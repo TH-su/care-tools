@@ -102,6 +102,21 @@ t('ずらす量: 上だけ当たる時はその下', A.shiftFor(240, 8, (n) => (
 t('ずらす量: 空きが無い時は押せる部品を避けた最初の所', A.shiftFor(240, 8, (n) => (n < 30 ? 2 : 1)) === 32);
 t('ずらす量: どこも押せる部品なら元の所', A.shiftFor(240, 8, () => 2) === 0);
 { let max = 0; A.shiftFor(100, 8, (n) => { max = Math.max(max, n); return 2; }); t('ずらす量: 上限を超えて探さない', max <= 100, max); }
+{
+  /* 置く所（seek）: 上限ごとに、すぐそば（外周）にも押せる部品が無い所 → 無ければ外周を見ない所 */
+  const no = () => false, top = (n) => (n < 40 ? 2 : 0);
+  t('置く所: 外周に当たりが無ければ、ずらす量と同じ', A.seek([240, 480], 8, top, no) === 40 && A.seek([240, 480], 8, () => 0, no) === 0);
+  t('置く所: 外周で当たる所は、当たらなくなるまで下げる', A.seek([240, 480], 8, top, (n) => n < 50) === 56);
+  t('置く所: 外周まで空いた所が無い時は、外周を見ない所（今より悪くしない）', A.seek([240, 480], 8, top, () => true) === 40);
+  t('置く所: 外周のために、遠い方の上限までは探さない', A.seek([240, 480], 8, top, (n) => n < 300) === 40);
+  t('置く所: 近い上限が押せる部品だけの時は、遠い上限で外周から', A.seek([240, 480], 8, (n) => (n < 300 ? 2 : 0), (n) => n < 310) === 312);
+  t('置く所: 遠い上限でも外周まで空かなければ、外周を見ない所', A.seek([240, 480], 8, (n) => (n < 300 ? 2 : 0), () => true) === 304);
+  t('置く所: 外周まで空けると字の上になり、外周を見なければ何も無い所がある時は、字を隠さない', A.seek([240, 480], 8, (n) => (n === 0 ? 1 : n === 104 ? 0 : 2), (n) => n === 104) === 104);
+  t('置く所: どこも字の上なら、外周の空いた字の上', A.seek([240, 480], 8, () => 1, (n) => n < 16) === 16);
+  t('置く所: どこも押せる部品なら元の所', A.seek([240, 480], 8, () => 2, no) === 0);
+  const seenN = {}; A.seek([240, 480], 8, (n) => { seenN[n] = (seenN[n] || 0) + 1; return 2; }, no);
+  t('置く所: 同じ所の当たりは1回だけ見る', Object.values(seenN).every((n) => n === 1), seenN);
+}
 
 {
   /* index.html（メニューの build と起動時）の決まりと同じ物か。index.html だけが変わった時もここで落ちる */
@@ -153,9 +168,11 @@ for (const p of NOT) t(p + ': 載せない', read(p).indexOf('su-appnav') < 0);
 console.log('\n— 4. 部品の決まり —');
 for (const w of ['localStorage.setItem', 'sessionStorage', 'innerHTML', 'insertAdjacentHTML', 'document.write', 'console.log', 'bumpFreq', 'bumpToday', 'setBall', 'loadAuth', "createElement('style')"]) t('su-appnav.js に ' + w + ' が無い', JS.indexOf(w) < 0);
 {
-  /* 役割の確かめ（startSync）は、窓を開いた時の1か所だけ。ログインの部品がもうある画面で、1回だけ */
+  /* 役割の確かめ（startSync）は、窓を開いた時の1か所だけ。ログインの部品がもうある画面で、成功・ログインなしの後は呼ばず、失敗した時だけ次に窓を開いた時に（3回まで） */
   const code = JS.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s\/\/ .*$/gm, ''), fn = /function askRole\(\) \{[\s\S]*?\n    \}/.exec(code);
-  t('SUMenu.startSync を呼ぶのは askRole の1か所だけ・SUAuth がある時だけ・1回だけ', !!fn && (code.match(/\.startSync\(/g) || []).length === 1 && /\.startSync\(/.test(fn[0]) && /if \(synced \|\| !window\.SUAuth \|\|/.test(fn[0]) && (code.match(/askRole\(\)/g) || []).length === 2);
+  t('SUMenu.startSync を呼ぶのは askRole の1か所だけ・SUAuth がある時だけ・成功とログインなしの後は呼ばない', !!fn && (code.match(/\.startSync\(/g) || []).length === 1 && /\.startSync\(/.test(fn[0]) && /if \(synced \|\| !window\.SUAuth \|\|/.test(fn[0]) && (code.match(/askRole\(\)/g) || []).length === 2 && /synced = true;/.test(fn[0]));
+  const op = /function open\(e\) \{[\s\S]*?\n    \}/.exec(code);
+  t('もう一度確かめるのは、失敗した後に窓を開いた時だけ・3回まで', !!op && /if \(failed && asked < ASK_MAX\) synced = false;/.test(op[0]) && /\bASK_MAX = 3;/.test(code) && (code.match(/synced = false/g) || []).length === 2 && (code.match(/failed = (?!false)/g) || []).length === 2 && /failed = sync === 'error'/.test(fn[0]));
 }
 t('su-appnav.js にアプリの表を持たない（index.html と su-menu.js のほかの画面の名前が無い）', !/['"][a-z0-9-]+\.html/.test(JS.replace(/'index\.html'/g, '')));
 {

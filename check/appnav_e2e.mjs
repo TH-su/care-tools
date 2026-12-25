@@ -1,16 +1,16 @@
 /* check/appnav_e2e.mjs — 右上に浮かぶアプリ切替のメニュー（su-appnav.js・2026-12-26 本人指示）の通し試験と撮影
  *   node check/appnav_e2e.mjs [--only basic|single|role|menuonly|same|state|overlap|scroll|follow|misc]（書かなければ全部）
  * 本物の Chromium で開き（外へは通信しない・ログインと答えは偽物・架空データだけ）、
- *   basic   丸を押すと窓が開き、押したアプリが新しいタブで開く・閉じ方・焦点・キーが裏の画面へ抜けない
+ *   basic   丸を押すと窓が開き、押したアプリが新しいタブで開く・閉じ方・焦点・キーと二度押しが裏の画面へ抜けない
  *   single  ホーム画面に追加したアプリ（新しいタブが無い）では、確かめてから今の画面と入れ替わる
- *   role    役割の控えが無い時に1回だけ確かめる・2分触らない窓は閉じる・定義の読み直し・遅れて届いた施設情報
+ *   role    役割の控えが無い時に1回だけ確かめる・失敗した時の確かめ直し・2分触らない窓は閉じる・定義の読み直し・遅れて届いた施設情報
  *   menuonly 使える人の管理では、一覧を読みに行かず「メニュー」だけを出す
  *   same    メニュー（index.html）に出ているタイルと、浮かぶ一覧の開く先が同じ並び（役割なし・現場の端末・管理者の控え）
  *   state   確かめ中・読み込み中・失敗ともう一度読む・ログインが変わったら閉じる
- *   overlap 載せる29画面と使える人の管理×4つの幅で、丸が右上の押せる部品に重ならない（重なりの表は check/out/appnav/overlap.json）
- *   scroll  少し送って窓を開け閉めした時・送った状態で読み込み直した時・初回の案内を閉じた時の丸の高さ
- *   follow  全画面で、ウィンドウと中の枠を送っても丸が同じ所にあり、少し送って開け閉めしても重ならない（check/out/appnav/scroll.json）
- *   misc    枠の中では出ない・送っても付いてくる・窓が出ている間は隠れる・印刷に出ない・文字 200%
+ *   overlap 載せる29画面と使える人の管理×4つの幅で、丸が右上の押せる部品に重ならず、空く所があれば間を 8px 以上あける（表は check/out/appnav/overlap.json）
+ *   scroll  少し送って窓を開け閉めした時・送った状態で読み込み直した時・初回の案内を閉じた時の丸の高さ・丸の二度押し
+ *   follow  全画面で、ウィンドウと中の枠を送っても丸が同じ所にあり、少し送って開け閉めしても貼り付いた部品に重ならない（check/out/appnav/scroll.json）
+ *   misc    枠の中では出ない・送っても付いてくる・窓・指摘の板・覆いが出ている間は隠れる・印刷に出ない・文字 200%
  * を確かめ、check/out/appnav/ に絵を残す。
  */
 import fs from 'node:fs';
@@ -83,7 +83,10 @@ const BALL = '#su-apn .su-apn-ball', ROW = '#su-apn-panel .su-apn-item';
 async function openList(page) {
   await page.click(BALL);
   await page.waitForSelector('#su-apn-panel[open] .su-apn-grid', { timeout: 10000 });
+  await page.waitForTimeout(400);   // 開いてから 350ms は、指・マウスの押下を窓の中で受けない（二度押しの守り）
 }
+/* 窓を閉じた所を、別の押下として押せるまで待つ（閉じてから1秒は、同じ所の押下を通さない） */
+const calm = (page) => page.waitForTimeout(1100);
 /* 管理者でログインした事務所PCとして、画面ごとの架空の材料（check/fixtures）で開く */
 const FX = { 'kintai-clock.html': 'kintai', 'support-overview.html': 'work-schedule' };
 async function openReal(file, vp, mobile, { clock = false, setup, wait = true } = {}) {
@@ -134,11 +137,63 @@ const probe = (page) => page.evaluate(() => {
   }
   return { hid, cover, press, soft, under, x: b.left, y: b.top, right: b.right, vw: visualViewport.width, shift: parseInt(w.style.getPropertyValue('--su-apn-shift') || '0', 10), over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
 });
+/* 丸と、いちばん近い押せる部品の間（px・41＝40px より離れている）。部品と別に、丸の外側を 1px ずつ広げながら細かく見て測る（右は画面の端なので見ない）。
+   room＝上限（画面の高さの4割か 240px）の中に、押せる部品に重ならず間が 8px 以上の所があるか（無い画面だけ、間が狭いままでよい）。
+   今いる所が字や絵の上でない時は、字や絵の上にしか無い所は数えない（roomText に出すだけ） */
+const gapOf = (page, soft) => page.evaluate((soft) => {
+  const w = document.getElementById('su-apn'), b = w.getBoundingClientRect(), cur = parseInt(w.style.getPropertyValue('--su-apn-shift') || '0', 10);
+  const PRESS = 'a[href],button,input,select,textarea,summary,label,[role="button"],[role="tab"],[role="link"],[data-on-click]', memo = new Map();
+  const pressEl = (e) => {
+    if (memo.has(e)) return memo.get(e);
+    let hit = !!e.closest(PRESS), stuck = false, moved = scrollY > 1;
+    for (let a = e; a; a = a.parentElement) {
+      const c = getComputedStyle(a);
+      if (a.hasAttribute('tabindex') && a.tabIndex >= 0 && !/auto|scroll/.test(c.overflow)) hit = true;
+      if (/fixed|sticky/.test(c.position)) stuck = true;
+      if (a.scrollTop > 1 && a !== document.documentElement) moved = true;
+    }
+    memo.set(e, hit && (stuck || !moved)); return memo.get(e);
+  };
+  const at = (x, y) => { if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return null; const e = document.elementsFromPoint(x, y).filter((v) => !w.contains(v))[0]; return e && pressEl(e) ? e : null; };
+  const texty = (top) => {
+    const box = { l: b.left, r: b.right, t: top, b: top + b.height }, seen = new Set();
+    for (let y = 1; y < b.height; y += 3) for (let x = 1; x < b.width; x += 3) {
+      const e = document.elementsFromPoint(b.left + x, top + y).filter((v) => !w.contains(v))[0];
+      if (!e || seen.has(e)) continue; seen.add(e);
+      if (e.closest('svg,img,canvas,video,iframe')) return true;
+      for (const n of e.childNodes) { if (n.nodeType !== 3 || !n.nodeValue.trim()) continue; const g = document.createRange(); g.selectNodeContents(n); if ([...g.getClientRects()].some((q) => q.left < box.r && q.right > box.l && q.top < box.b && q.bottom > box.t)) return true; }
+    }
+    return false;
+  };
+  const inside = (top) => { for (let y = 1; y < b.height; y += 3) for (let x = 1; x < b.width; x += 3) if (at(b.left + x, top + y)) return true; return false; };
+  const gap = (top, far) => {
+    for (let d = 0; d <= far; d++) {
+      const o = d + 0.5, L = b.left - o, T = top - o, B = top + b.height + o;
+      for (let y = T; y <= B; y += 2) { const e = at(L, y); if (e) return [d, e]; }
+      for (let x = L; x < b.right; x += 2) { const e = at(x, T) || at(x, B); if (e) return [d, e]; }
+    }
+    return [far + 1, null];
+  };
+  const [g, e] = gap(b.top, 40), out = { gap: g, near: e ? (e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + String(e.getAttribute('class') || '').split(' ')[0]) : '', room: null };
+  if (g < 8) { out.room = false; for (let n = 0; n <= Math.min(240, innerHeight * 0.4) && out.room === false; n += 8) { const top = b.top - cur + n; if (inside(top) || gap(top, 7)[0] < 8) continue; if (soft || !texty(top)) out.room = n; else if (out.roomText === undefined) out.roomText = n; } }
+  return out;
+}, soft);
 /* 通所の無い架空の施設（形だけ） */
 const FAC_DAYLESS = JSON.parse(fs.readFileSync(path.join(ROOT, 'facility-profile.sample.json'), 'utf8'));
 FAC_DAYLESS.offices = FAC_DAYLESS.offices.filter((o) => o.kind !== '通所');
 const rows = (page) => page.$$eval(ROW, (a) => a.map((x) => x.getAttribute('data-to')));
 const isOpen = (page) => page.evaluate(() => document.getElementById('su-apn-panel').open);
+
+const mid = async (page, sel) => { const l = page.locator(sel).first(); await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+/* 同じ場所を続けて2回（マウスは二度押し・指は ms 空けて2回タップ） */
+const twice = async (page, [x, y], ms, touch) => {
+  if (touch) { await page.touchscreen.tap(x, y); await page.waitForTimeout(ms); await page.touchscreen.tap(x, y); return; }
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(ms);
+  await page.mouse.down({ clickCount: 2 }); await page.mouse.up({ clickCount: 2 });
+};
+/* 窓の外で、画面まで届いた押下を数える */
+const spy = (page) => page.evaluate(() => { window.__hit = []; document.addEventListener('click', (e) => { if (!e.target.closest('#su-apn-panel')) { const b = e.target.closest('button,a,input,select') || e.target; window.__hit.push(b.id || b.className || b.tagName); } }, true); });
+const hits = (page) => page.evaluate(() => window.__hit || ['画面が移った']);
 
 try {
   if (want('basic')) {
@@ -177,16 +232,28 @@ try {
     t('開いた後は窓が閉じる', !(await isOpen(page)));
     /* 閉じる道とキー */
     await page.evaluate(() => { window.__keys = []; document.addEventListener('keydown', (e) => window.__keys.push(e.key)); });
-    const closedOk = () => page.evaluate(() => { const a = document.activeElement; return !document.getElementById('su-apn-panel').open && a.className === 'su-apn-ball' && a.getAttribute('aria-expanded') === 'false' && getComputedStyle(a).visibility === 'visible'; });
-    await openList(page); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+    const closedAt = (cls) => page.evaluate((cls) => { const a = document.activeElement, b = document.querySelector('#su-apn .su-apn-ball'); return !document.getElementById('su-apn-panel').open && (cls ? a === b : a === document.body) && b.getAttribute('aria-expanded') === 'false' && getComputedStyle(b).visibility === 'visible'; }, cls);
+    const closedOk = () => closedAt('ball'), closedBody = () => closedAt('');
+    const keyOpen = async () => { await page.focus(BALL); await page.keyboard.press('Enter'); await page.waitForSelector('#su-apn-panel[open] .su-apn-grid'); await page.waitForTimeout(400); };
+    /* 指・マウスで開いた時は、閉じても丸に焦点を残さない（次のキーは画面へ届く） */
+    await calm(page); await openList(page); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+    t('マウスで開いて Esc で閉じた後、焦点は丸に残らない', await closedBody());
+    await openList(page); await page.mouse.click(200, 500); await page.waitForTimeout(100);
+    t('マウスで開いて窓の外で閉じた後、焦点は丸に残らない', await closedBody());
+    await openList(page); await page.click('.su-apn-x'); await page.waitForTimeout(100);
+    t('マウスで開いて × で閉じた後、焦点は丸に残らない', await closedBody());
+    await page.evaluate(() => { window.__keys.length = 0; });
+    /* キーボードで開いた時は、閉じたら丸へ戻る */
+    await keyOpen(); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
     t('Esc で閉じて丸に焦点が戻る', await closedOk());
     await page.keyboard.press('Enter'); await page.waitForSelector('#su-apn-panel[open] .su-apn-grid');
     t('丸は Enter でも開く', await isOpen(page));
+    await page.waitForTimeout(400);
     await page.mouse.click(200, 500); await page.waitForTimeout(100);
     t('窓の外を押すと閉じて丸に焦点が戻る', await closedOk());
-    await openList(page); await page.click('.su-apn-x'); await page.waitForTimeout(100);
+    await keyOpen(); await page.click('.su-apn-x'); await page.waitForTimeout(100);
     t('× で閉じて丸に焦点が戻る', await closedOk());
-    await openList(page); await page.click('.su-apn-sec >> nth=0');
+    await keyOpen(); await page.click('.su-apn-sec >> nth=0');
     t('窓の中の余白を押しても閉じない', await isOpen(page));
     const ring = () => page.evaluate(() => { const a = document.activeElement, c = getComputedStyle(a); return [a.className, a.matches(':focus-visible'), c.outlineStyle, c.boxShadow]; });
     t('余白を押した時、箱に焦点の輪を出さない（輪を消す指定を使わずに）', JSON.stringify(await ring()) === JSON.stringify(['su-apn-box', false, 'none', 'none']), await ring());
@@ -208,10 +275,66 @@ try {
     const save = async () => { await page.evaluate(() => { window.__s.length = 0; }); await page.keyboard.press('Meta+s'); return page.evaluate(() => JSON.stringify(window.__s)); };
     const k0 = await save();
     await page.click(BALL); await page.waitForTimeout(300); const kIn = await save();
-    await page.click('.su-apn-x'); await page.waitForTimeout(200); const k1 = await save();
+    await page.waitForTimeout(200); await page.click('.su-apn-x'); await page.waitForTimeout(200); const k1 = await save();
+    await calm(page);
     await page.click(BALL); await page.waitForTimeout(300); await page.keyboard.press('Escape'); await page.waitForTimeout(200); const k2 = await save();
     t('週間計画: 窓を閉じた後も Cmd+S が画面へ届く（× の後・Esc の後）・窓の中では届かない', k0 === '[true]' && k1 === '[true]' && k2 === '[true]' && kIn === '[]', { k0, kIn, k1, k2 });
     await ctx.close();
+  }
+
+  if (want('basic')) {
+    console.log('\n— 1-1b. 二度押し —');
+    for (const [file, vp, mb, ms] of [['care-schedule.html', PC, false, 60], ['kintai.html', PC, false, 60], ['help.html', IPH, true, 150], ['care-schedule.html', IPH, true, 150]]) {
+      const { ctx, page, errs } = await openReal(file, vp, mb);
+      let pops = 0; ctx.on('page', () => { pops++; });
+      await settle(page); await openList(page); await spy(page);
+      const url = page.url(), at = await mid(page, '.su-apn-x');
+      await twice(page, at, ms, mb); await page.waitForTimeout(600);
+      const got = await hits(page), under = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y), b = e && (e.closest('button,a') || e); return b ? b.id || b.className || b.tagName : ''; }, at);
+      t(file + ' ' + vp.width + 'px: ×の二度押しの2回目が裏の画面（真下は ' + under + '）へ届かず、窓も開き直さない', got.length === 0 && !(await isOpen(page)) && page.url() === url && pops === 0, { got, url: page.url(), pops });
+      await calm(page);
+      await page.evaluate(() => { document.addEventListener('click', (e) => { if (!e.target.closest('#su-apn-panel,#su-apn')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true); });   // 届いたことだけを見る（画面は動かさない）
+      if (mb) await page.touchscreen.tap(...at); else await page.mouse.click(...at);
+      await page.waitForTimeout(200);
+      t(file + ' ' + vp.width + 'px: 閉じて1秒より後の、同じ所の押下は届く', (await hits(page)).length === 1 && errs.length === 0, [await hits(page), errs]);
+      await ctx.close();
+    }
+    {
+      /* 閉じた直後でも、ほかの場所の押下とキーボードは通す・窓の外の二度押し・行の二度押し */
+      const { ctx, page } = await open('help.html');
+      await page.waitForTimeout(1800); await openList(page); await spy(page);
+      await page.click('.su-apn-x'); await page.mouse.click(300, 600);
+      t('× を1回押して閉じた直後、ほかの場所の押下は画面へ届く', (await hits(page)).length === 1, await hits(page));
+      await page.waitForTimeout(150); await page.focus(BALL); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+      t('閉じた直後でも、丸は Enter で開く', await isOpen(page));
+      await page.waitForTimeout(400); await page.evaluate(() => { window.__hit.length = 0; });
+      await twice(page, [300, 600], 60, false); await page.waitForTimeout(200);
+      t('窓の外の二度押しは、閉じるだけで裏の画面へ届かない', !(await isOpen(page)) && (await hits(page)).length === 0, await hits(page));
+      await calm(page); await openList(page); await page.evaluate(() => { window.__hit.length = 0; });
+      let pops = 0; ctx.on('page', () => { pops++; });
+      await twice(page, await mid(page, ROW + '[data-to="unsent.html"]'), 60, false); await page.waitForTimeout(800);
+      t('行の二度押しで開く新しいタブは1つ・裏の画面へ届かない', pops === 1 && !(await isOpen(page)) && (await hits(page)).length === 0, [pops, await hits(page)]);
+      await ctx.close();
+    }
+    {
+      /* 打刻: 番号を入れている途中で丸を開け閉めしても、続きの番号と Enter が画面に届く */
+      const LOOK = { ok: true, staff: { id: 's1', name: '見本 一郎', kinds: ['in', 'out'] } };
+      const run = async (touchBall) => {
+        /* 時計の進む形で開く（止めた時計では、画面の側の重ね押しの守りが解けず、番号の画面へ進めない） */
+        const { ctx, page } = await openReal('kintai-clock.html', PC, false, { clock: true, setup: (c) => c.route('**/rpc/kintai_clock_lookup*', (r) => r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(LOOK) })) });
+        await settle(page);
+        await page.click('[data-k="bycode"]'); await page.waitForTimeout(600);
+        const at0 = await page.evaluate(() => document.getElementById('k-main').getAttribute('data-v'));
+        await page.keyboard.type('12');
+        if (touchBall) { await openList(page); await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
+        await page.keyboard.type('34'); await page.keyboard.press('Enter'); await page.waitForTimeout(800);
+        const r = await page.evaluate(() => ({ kinds: document.querySelectorAll('#k-panel [data-p]').length, v: document.getElementById('k-main').getAttribute('data-v'), p: document.getElementById('k-panel').textContent.replace(/\s+/g, ' ').slice(0, 80), open: document.getElementById('su-apn-panel').open }));
+        await ctx.close();
+        return Object.assign(r, { at0 });
+      };
+      const a = await run(false), b = await run(true);
+      t('打刻: 番号の途中で丸を開いて Esc で閉じても、続きの番号と Enter は「決定」になる（丸に触らない時と同じ画面）', a.at0 === 'code' && a.kinds === 2 && JSON.stringify(a) === JSON.stringify(b) && !b.open, [a, b]);
+    }
   }
 
   if (want('single')) {
@@ -235,17 +358,45 @@ try {
     t('Esc で窓が閉じ、移らない', !(await isOpen(page)) && page.url() === at0);
     await openList(page);
     t('開き直したら確かめの面を残さず、一覧から', (await asks()) === 0 && (await rows(page)).length === n0);
-    await page.click(ROW + '[data-to="unsent.html"]');
+    await page.click(ROW + '[data-to="unsent.html"]'); await page.waitForTimeout(400);
     await Promise.all([page.waitForURL(/\/unsent\.html$/), page.click('.su-apn-go')]);
     t('［移る］で同じタブの住所が変わり、新しいタブは開かない', /\/unsent\.html$/.test(page.url()) && pops === 0 && ctx.pages().length === 1);
     /* 一覧を読めない時（メニューの行だけの時）の［やめる］ */
     await ctx.route(/\/index\.html$/, (r) => r.abort());
     await page.waitForSelector('#su-apn', { state: 'attached' }); await page.waitForTimeout(500);
-    await page.click(BALL); await page.waitForSelector('.su-apn-retry');
-    await page.click(ROW); await page.click('.su-apn-acts .su-apn-retry'); await page.waitForSelector('.su-apn-msg[role="alert"]');
+    await page.click(BALL); await page.waitForSelector('.su-apn-retry'); await page.waitForTimeout(400);
+    await page.click(ROW); await page.waitForTimeout(400); await page.click('.su-apn-acts .su-apn-retry'); await page.waitForSelector('.su-apn-msg[role="alert"]');
     t('一覧を読めない時の［やめる］は、読み直して同じ知らせへ戻る', await isOpen(page) && (await asks()) === 0);
     t('画面のエラー 0', errs.length === 0, errs);
     await ctx.close();
+    /* 行の二度押し: 2回目が、同じ場所に出た確かめの面の［移る］に当たっても移らない */
+    for (const [vp, mb, gaps] of [[PC, false, [60]], [IPH, true, [60, 150]]]) for (const ms of gaps) {
+      const o = await open('help.html', { vp, mobile: mb, setup: (c) => c.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true })) });
+      const p = o.page, home = p.url(), tag = vp.width + 'px・' + ms + 'ms';
+      await p.waitForTimeout(500); await openList(p);
+      /* いちばん上の「メニュー」の行と、押した所が［移る］と重なる行（一度出して場所を測る） */
+      await p.click(ROW); await p.waitForTimeout(400);
+      const g = await p.locator('.su-apn-go').boundingBox(), x = g.x + g.width / 2;
+      await p.click('.su-apn-acts .su-apn-retry'); await p.waitForTimeout(400);
+      const over = await p.evaluate(([x, y0, y1]) => { const a = [...document.querySelectorAll('#su-apn-panel a.su-apn-item')].map((e) => [e.getAttribute('data-to'), e.getBoundingClientRect()]).filter(([, q]) => q.left <= x && q.right > x).map(([to, q]) => [to, Math.min(q.bottom, y1) - Math.max(q.top, y0)]).sort((m, n) => n[1] - m[1])[0]; return a; }, [x, g.y, g.y + g.height]);
+      for (const to of ['index.html', over[0]]) {
+        const q = await p.locator(ROW + '[data-to="' + to + '"]').boundingBox();
+        const y = to === 'index.html' ? q.y + q.height / 2 : (Math.max(q.y, g.y) + Math.min(q.y + q.height, g.y + g.height)) / 2;
+        await twice(p, [x, y], ms, mb); await p.waitForTimeout(500);
+        const at = p.url(), ask = at === home && await p.locator('#su-apn-ask').count() === 1;
+        const top = at === home ? await p.evaluate(([x, y]) => document.elementFromPoint(x, y).className, [x, y]) : '移った';
+        t(tag + ': 「' + to + '」の行の二度押しで、確かめの面が出たまま移らない' + (to === 'index.html' ? '' : '（2回目の真下は［移る］）'), at === home && ask && o.ctx.pages().length === 1 && (to === 'index.html' || (over[1] > 4 && top === 'su-apn-go')), { at, ask, over, top });
+        if (at !== home) break;
+        await p.click('.su-apn-acts .su-apn-retry'); await p.waitForTimeout(400);
+      }
+      if (p.url() === home) {
+        const back = (await rows(p)).length > 5;
+        await p.click(ROW + '[data-to="unsent.html"]'); await p.waitForTimeout(400);
+        await Promise.all([p.waitForURL(/\/unsent\.html$/, { timeout: 5000 }).catch(() => {}), p.click('.su-apn-go')]);
+        t(tag + ': その後の［やめる］は一覧へ戻り、350ms より後の［移る］1回で移る', back && /\/unsent\.html$/.test(p.url()) && o.errs.length === 0, [back, p.url(), o.errs]);
+      }
+      await o.ctx.close();
+    }
     const n = await open('help.html', { vp: IPH, mobile: true });
     await openList(n.page);
     const [np] = await Promise.all([n.ctx.waitForEvent('page'), n.page.click(ROW + '[data-to="unsent.html"]')]);
@@ -291,6 +442,23 @@ try {
       await page.waitForFunction(() => !/確かめています/.test(document.getElementById('su-apn-panel').textContent), null, { timeout: 12000 });
       const note = await page.locator('.su-apn-note').count() ? await page.textContent('.su-apn-note') : '', got = await rows(page);
       t('役割の確かめが' + name + ': ' + (re ? '案内の1行・事務所向けを出さない' : 'ログインなしの一覧'), re ? re.test(note) && !OFFICE.some((x) => got.includes(x)) : note === '' && got.length > 5 && !(await page.evaluate(() => localStorage.getItem('su_menu_v1'))), { note, got, n: rpc(reqs) });
+      await ctx.close();
+    }
+    for (const [name, bads] of [['1回だけ失敗', 1], ['失敗が続く', 99]]) {
+      /* 失敗した時だけ、次に窓を開いた時に確かめ直す（ページの間に3回まで） */
+      let n = 0;
+      const { ctx, page } = await openReal('unsent.html', PC, false, { setup: (c) => c.route('**/rpc/menu_get*', (r) => { if (r.request().method() === 'OPTIONS') return r.fallback(); n++; return n <= bads ? r.fulfill({ status: 500, contentType: 'application/json', headers: cors, body: '{"code":"XX000","message":"架空の失敗"}' }) : r.fallback(); }) });
+      await settle(page);
+      const seen = [];
+      for (let i = 0; i < 5; i++) {
+        await openList(page);
+        await page.waitForFunction(() => !/確かめています/.test(document.getElementById('su-apn-panel').textContent), null, { timeout: 12000 });
+        await page.waitForTimeout(500);   // 開いたままでは聞き直さない
+        seen.push([n, (await rows(page)).includes('payroll.html')]);
+        await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+      }
+      const want5 = bads === 1 ? [[1, false], [2, true], [2, true], [2, true], [2, true]] : [[1, false], [2, false], [3, false], [3, false], [3, false]];
+      t('役割の確かめが' + name + ': ' + (bads === 1 ? '開き直すと確かめ直し、事務所向けのアプリが出る・その後は呼ばない' : '開き直すたびに確かめ直すのは3回まで・開いたままでは聞き直さない'), JSON.stringify(seen) === JSON.stringify(want5), seen);
       await ctx.close();
     }
     {
@@ -419,10 +587,11 @@ try {
       await shot(page, 'iphone-loading');
       await page.click('.su-apn-x'); hold(); await page.waitForTimeout(300);
       t('閉じた後に届いた答えで窓を開かない', !(await isOpen(page)));
+      await calm(page);
       for (const m of ['500', 'broken']) {
         mode = m;
         if (!(await isOpen(page))) await page.click(BALL); else await page.click('.su-apn-retry');
-        await page.waitForSelector('.su-apn-retry');
+        await page.waitForSelector('.su-apn-retry'); await page.waitForTimeout(400);
         t('失敗（' + m + '）は「読めませんでした」・一覧は出さない・「メニュー」は出す', /アプリの一覧を読めませんでした/.test(await page.textContent('.su-apn-msg')) && (await page.locator(ROW).count()) === 1);
         await page.waitForTimeout(200);
       }
@@ -435,7 +604,7 @@ try {
     }
     {
       const { ctx, page } = await open('help.html', { setup: (c) => c.route('**/su-menu.js*', (r) => r.abort()) });
-      await page.click(BALL); await page.waitForSelector('.su-apn-retry');
+      await page.click(BALL); await page.waitForSelector('.su-apn-retry'); await page.waitForTimeout(400);
       t('su-menu.js を読めない時も一覧を出さない（絞り込みなしで全部は出さない）', (await page.locator(ROW).count()) === 1);
       await ctx.unroute('**/su-menu.js*'); await page.click('.su-apn-retry'); await page.waitForSelector('.su-apn-grid');
       t('su-menu.js が読めれば［もう一度読む］で出る', (await page.locator(ROW).count()) > 5);
@@ -457,6 +626,7 @@ try {
       const { ctx, page, errs, reqs } = await openReal(file, vp, mobile);
       await settle(page);
       const r = await probe(page);
+      if (!r.hid) Object.assign(r, await gapOf(page, !!r.soft));
       r.quiet = [reqs.filter((u) => /\/rpc\/menu_get/.test(u)).length, await page.evaluate(() => localStorage.getItem('su_menu_v1') !== null)];
       await shot(page, 'ov-' + file.replace('.html', '') + '-' + vp.width);
       await ctx.close();
@@ -477,6 +647,11 @@ try {
     }
     const loud = table.filter((r) => r.w === PC.width && (!r.quiet || r.quiet[1] || r.quiet[0] !== (r.own || 0)));
     t('丸を押さずに開いただけの画面では、menu_get を呼ばず su_menu_v1 を書かない（自分で聞く画面: ' + table.filter((r) => r.own).map((r) => r.file).join('・') + '）', loud.length === 0, loud.map((r) => [r.file, r.quiet, r.own]));
+    /* 押せる部品との間: 8px 以上の所が上限の中に無い画面だけ、間が狭いままでよい（名前と間を出す） */
+    const seenG = table.filter((r) => !r.hid && !r.bad), tight = seenG.filter((r) => r.gap < 8);
+    for (const r of seenG.filter((x) => x.gap < 8 && x.room !== false)) console.log('  間が狭い: ' + r.file + ' ' + r.w + 'px 間' + r.gap + 'px（' + r.near + '）・ずらした量 ' + r.shift + 'px・' + r.room + 'px なら空いている');
+    t('押せる部品との間は 8px 以上（空く所が上限の中に無い画面を除く）', seenG.length > 0 && seenG.every((r) => r.gap >= 8 || r.room === false), tight.map((r) => [r.file, r.w, r.gap, r.near, r.room]));
+    console.log('  8px あけられた ' + (seenG.length - tight.length) + ' ／ 空く所が無い ' + tight.length + ': ' + (tight.map((r) => r.file + ' ' + r.w + 'px（間 ' + r.gap + 'px・' + r.near + (r.roomText === undefined ? '' : '・字の上なら空く') + '）').join('、') || 'なし'));
     const seenN = table.filter((r) => !r.hid).length;
     console.log('  丸が出ていた ' + seenN + ' ／ 覆いの下で隠れていた ' + (table.length - seenN));
     console.log('  空きが無く、文字や絵の上に置いた画面: ' + (table.filter((r) => !r.hid && r.soft).map((r) => r.file + ' ' + r.w + 'px（' + r.soft + '）').join('、') || 'なし'));
@@ -526,6 +701,27 @@ try {
       t(file + ' 1280px: 初回の案内の × の後、案内なしで開いた時と同じ高さへ戻る（' + y0 + '→' + y1 + '）', had === 1 && again === 0 && y1 === y2 && y1 <= y0, { had, again, y0, y1, y2 });
       await ctx.close();
     }
+    /* 丸の二度押し（1回目の組の長さを抑えるため、この組で回す） */
+    for (const [file, vp, mb, gaps] of [['daycare-roster.html', PC, false, [60]], ['help.html', PC, false, [60]], ['care-schedule.html', IPH, true, [60, 120, 250]], ['help.html', IPH, true, [60, 120, 250]]]) {
+      const { ctx, page, errs } = await openReal(file, vp, mb);
+      let pops = 0; ctx.on('page', () => { pops++; });
+      await settle(page);
+      await openList(page); await page.keyboard.press('Escape'); await calm(page);   // 一覧を読み終えた形（2回目は行がすぐ出る）
+      const bad = [];
+      for (const ms of gaps) {
+        await twice(page, await mid(page, BALL), ms, mb); await page.waitForTimeout(500);
+        if (!(await isOpen(page)) || pops) bad.push([ms, await isOpen(page), pops]);
+        await page.keyboard.press('Escape'); await calm(page);
+      }
+      t(file + ' ' + vp.width + 'px: 丸の二度押し（' + gaps.join('・') + 'ms）で、窓は開いたまま・新しいタブは開かない', bad.length === 0 && errs.length === 0, [bad, errs]);
+      if (file === 'help.html') {
+        await openList(page);
+        const [np] = await Promise.all([ctx.waitForEvent('page'), page.click(ROW + '[data-to="unsent.html"]')]);
+        await np.waitForLoadState('domcontentloaded');
+        t(file + ' ' + vp.width + 'px: 開いて 350ms より後の行の押下は、新しいタブで開く', /\/unsent\.html$/.test(np.url()) && pops === 1, [np.url(), pops]);
+      }
+      await ctx.close();
+    }
   }
   if (want('follow')) {
     console.log('\n— 6. 29画面で、送っても付いてくる・少し送って開け閉めしても重ならない —');
@@ -569,7 +765,7 @@ try {
     await Promise.all(Array.from({ length: 4 }, async () => { for (let j = jobs.shift(); j; j = jobs.shift()) await follow(...j).catch((e) => table.push({ file: j[0], w: j[1].width, bad: String(e.message).slice(0, 200) })); }));
     table.sort((a, b) => a.file.localeCompare(b.file) || b.w - a.w);
     writeJson(path.join(OUT, 'scroll.json'), table);
-    for (const r of table) t(r.file + ' ' + r.w + 'px: ' + (r.hid ? '覆いの下（確かめなし）' : '送り 0・12・24 で開け閉めしても重ならず、送っても同じ所（ウィンドウ ' + r.reach + 'px・中の枠 ' + r.inner + '個）'), !r.bad && (r.hid || (!r.press.length && !r.moved.length)), r);
+    for (const r of table) t(r.file + ' ' + r.w + 'px: ' + (r.hid ? '覆いの下（確かめなし）' : '送り 0・12・24 で開け閉めしても、貼り付いた部品と送り0の部品に重ならず（送られた本文の部品は scroll.json の under）、送っても同じ所（ウィンドウ ' + r.reach + 'px・中の枠 ' + r.inner + '個）'), !r.bad && (r.hid || (!r.press.length && !r.moved.length)), r);
     t('覆いの下でない形で確かめた画面がほとんど', table.filter((r) => !r.hid && !r.bad).length >= table.length * 0.8);
   }
 
@@ -622,6 +818,26 @@ try {
       await ctx.close();
     }
     {
+      /* 「画面の場所を指して報告」の透明の板が出ている間は丸を隠す（丸が指摘の対象に選ばれないように） */
+      const { ctx, page } = await openReal('unsent.html', PC, false);
+      await settle(page);
+      const vis = () => page.evaluate(() => getComputedStyle(document.getElementById('su-apn')).visibility), v0 = await vis();
+      await page.click('.sur-fab'); await page.click('#sur-pick'); await page.waitForSelector('.sua-board', { state: 'attached' }); await page.waitForTimeout(700);
+      const v1 = await vis();
+      await page.click('.sua-bar [data-a="quit"]'); await page.waitForSelector('.sua-board', { state: 'detached' });
+      await page.keyboard.press('Escape'); await page.waitForTimeout(900);   // 報告の枠へ戻るので、それも閉じる
+      t('「画面の場所を指して報告」の板が出ている間は丸が隠れ、消えたら戻る', v0 === 'visible' && v1 === 'hidden' && (await vis()) === 'visible', [v0, v1, await vis()]);
+      await ctx.close();
+    }
+    for (const [file, name, st] of [['care-schedule.html', '現場の端末の止めの覆い', { su_device_role: 'field' }], ['resident-master.html', '現場の端末の止めの覆い', { su_device_role: 'field' }], ['staff-master.html', 'ログイン前の覆い', { su_device_role: 'office' }]]) {
+      const { ctx, page } = await open(file, { st });
+      await settle(page);
+      const r = await page.evaluate(() => { const b = document.querySelector('#su-apn .su-apn-ball'), q = b.getBoundingClientRect(); return { hid: getComputedStyle(b).visibility === 'hidden' || !q.width, text: document.body.innerText.trim().slice(0, 60) }; });   // 覆いの種類で、隠す（visibility）か描かれない（display）
+      t(file + ': ' + name + 'では丸が出ない', r.hid && r.text.length > 5, r);
+      await shot(page, 'cover-' + file.replace('.html', ''));
+      await ctx.close();
+    }
+    {
       /* 型の違う画面の上で、窓の見た目が画面の CSS に負けない */
       for (const f of ['resident-master.html', 'care-schedule.html', 'kintai.html', 'moushiokuri-viewer.html', 'support-overview.html', 'unsent.html', 'help.html', 'app-access.html', 'genogram.html']) {
         for (const [vp, tag, mb] of [[PC, 'pc', false], [IPH, 'iphone', true]]) {
@@ -633,7 +849,7 @@ try {
             const d = document.getElementById('su-apn-panel'), g = (q) => getComputedStyle(d.querySelector(q)), c = getComputedStyle(d), a = g('a.su-apn-item'), x = g('.su-apn-x'), r = d.getBoundingClientRect(), bl = getComputedStyle(document.querySelector('.su-apn-ball'));
             return { bg: c.backgroundColor, rad: c.borderRadius, pad: c.padding, right: Math.round(document.documentElement.clientWidth - r.right), top: Math.round(r.top), a: [a.color, a.fontSize, a.textDecorationLine, a.backgroundColor, a.paddingLeft, a.borderTopWidth], sec: [g('.su-apn-sec').color, g('.su-apn-sec').fontSize], x: [x.color, x.backgroundColor, x.fontSize, x.borderTopWidth, x.minHeight], ball: [bl.width, bl.height, bl.backgroundColor, bl.borderRadius, bl.padding] };
           });
-          const ref = { bg: 'rgba(32, 33, 36, 0.82)', rad: '14px', pad: '0px', right: 8, top: 8, a: ['rgb(255, 255, 255)', '16px', 'none', 'rgba(0, 0, 0, 0)', '14px', '0px'], sec: ['rgb(232, 234, 237)', '15px'], x: ['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)', '22px', '0px', '44px'], ball: ['48px', '48px', 'rgba(32, 33, 36, 0.45)', '50%', '0px'] };
+          const ref = { bg: 'rgba(32, 33, 36, 0.82)', rad: '10px', pad: '0px', right: 8, top: 8, a: ['rgb(255, 255, 255)', '16px', 'none', 'rgba(0, 0, 0, 0)', '14px', '0px'], sec: ['rgb(232, 234, 237)', '15px'], x: ['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)', '22px', '0px', '44px'], ball: ['48px', '48px', 'rgba(32, 33, 36, 0.45)', '50%', '0px'] };
           t(f + '（' + tag + '）: 窓と丸の見た目が指定どおり', JSON.stringify(s) === JSON.stringify(ref), Object.keys(ref).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(ref[k])).map((k) => [k, s[k]]));
           await shot(page, 'panel-' + f.replace('.html', '') + '-' + tag);
           await ctx.close();

@@ -2,13 +2,14 @@
  *
  * 何をするか:
  *   - 丸は画面の右上に固定で出し、送っても同じ所に付いてくる。右上に押せる部品や文字がある時は、下へずらして重ねない
+ *     （押せる部品との間は、空く所がある限り 8px 以上あける）
  *   - 丸を押すと一覧の窓（<dialog>）を出し、選んだアプリを新しいタブで開く。今の画面はそのまま残る
  *   - 一覧の正本はメニュー（index.html の #menuDef）の1か所だけ。初めて開いた時に読み、メニューと同じ絞り込み（su-menu.js の SUMenu.view・
  *     役割・管理者の並びと非表示・施設のアプリ・端末の用途）を当てる。この部品の中にアプリの表を持たない
  * 何をしないか（CLAUDE.md §2-6 共通部品の決まり）:
  *   - 誰が何をできるかを決めない（入口の整理だけ。守りは各アプリとデータベースが持つ）
  *   - この部品は端末に何も書かない。読むのは端末の用途（su_device_role）と、su-menu.js が読む控えだけ。役割の控えが無い時に窓を開くと、
- *     メニューと同じ道（SUMenu.startSync）で1回だけ役割を確かめる。その時の控えはメニューの部品が今までどおり書く（丸を押さない限り何も起きない）
+ *     メニューと同じ道（SUMenu.startSync）で1回だけ役割を確かめる（失敗した時だけ、次に窓を開いた時に確かめ直す・3回まで）。その時の控えはメニューの部品が今までどおり書く（丸を押さない限り何も起きない）
  *   - ホーム画面に追加したアプリ（iPhone・iPad・新しいタブが無い）では、押してすぐには移らず、確かめてから今の画面と入れ替える
  *   - 一覧を読めない時に、絞り込みを外して全部を出すことはしない（「読めませんでした」と出す）
  *   - 読み込めなくても画面は動く。例外を外に出さない。二重に読み込んでも1つしか動かない
@@ -93,10 +94,27 @@
       return soft < 0 ? 0 : soft;
     }
 
+    /* 丸を置く所。上限（maxes・小さい順）ごとに、外周も含めて押せる部品に当たらない所 → 無ければ、外周を見ずに押せる部品に重ならない所。
+       ただし、外周まで空けると字や絵の上にしか置けず、外周を見なければ何も無い所がある時は、何も無い所（すぐそばに押せる部品があっても、字を隠さない方）。
+       どの上限でも見つからなければ元の所。hitAt(n) は shiftFor と同じ・rimAt(n) は外周（すぐそば）に押せる部品があるか。同じ所は1回だけ見る */
+    function seek(maxes, step, hitAt, rimAt) {
+      var hits = {}, rims = {};
+      function hit(n) { return n in hits ? hits[n] : (hits[n] = hitAt(n)); }
+      function wide(n) { return hit(n) === 2 || (n in rims ? rims[n] : (rims[n] = !!rimAt(n))) ? 2 : hit(n); }
+      for (var i = 0; i < maxes.length; i++) {
+        var a = shiftFor(maxes[i], step, wide);
+        if (!wide(a)) return a;
+        var b = shiftFor(maxes[i], step, hit);
+        if (hit(b) && wide(a) < 2) return a;
+        if (hit(b) < 2) return b;
+      }
+      return 0;
+    }
+
     /* 新しいタブが無い表示か（iPhone・iPad のホーム画面に追加したアプリだけ）。display-mode では見ない（PC や Android の入れたアプリでは新しい窓で開くため） */
     function oneWindow(nav) { try { return !!nav && nav.standalone === true; } catch (e) { return false; } }
 
-    var api = { VERSION: VERSION, pick: pick, goOf: goOf, facName: facName, shiftFor: shiftFor, oneWindow: oneWindow };
+    var api = { VERSION: VERSION, pick: pick, goOf: goOf, facName: facName, shiftFor: shiftFor, seek: seek, oneWindow: oneWindow };
     window.SUAppNav = api;
 
     var inFrame = false;
@@ -198,14 +216,16 @@
     }
 
     /* 役割の控えが無い時だけ、メニューと同じ道で1回だけ確かめる（窓を開いた時だけ・ログインの部品がもうある画面だけ＝ここから読み込ませない）。
+       確かめが失敗した時だけ、次に窓を開いた時にもう一度（open で synced を戻す・ページの間に3回まで＝startSync は呼ぶたびに受け口を足すため）。
        sync: ''＝まだ・'wait'＝確かめ中・'ok' 'out' 'error'＝結果 */
-    var sync = '', synced = false;
+    var sync = '', synced = false, failed = false, asked = 0, ASK_MAX = 3;
     function askRole() {
       var M = window.SUMenu;
       if (synced || !window.SUAuth || !M || typeof M.startSync !== 'function') return;
-      synced = true; sync = 'wait';
-      try { M.startSync(function () {}, function (kind) { sync = String(kind || 'error'); redraw(); }); }
-      catch (e) { sync = 'error'; note('役割の確かめ', e); }
+      synced = true; sync = 'wait'; failed = false;
+      var my = ++asked;
+      try { M.startSync(function () {}, function (kind) { if (my !== asked) return; sync = String(kind || 'error'); failed = sync === 'error'; redraw(); }); }
+      catch (e) { sync = 'error'; failed = true; note('役割の確かめ', e); }
     }
 
     /* ── 窓の中身 ── */
@@ -216,7 +236,7 @@
         a.setAttribute('href', t.to); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener');
         /* 既定の動き（新しいタブを開く）を止めず、その後で閉じる */
         a.addEventListener('click', function (e) {
-          if (single) { e.preventDefault(); ask(t); } else setTimeout(close, 0);
+          if (single) { e.preventDefault(); ask(t); openedAt = nowMs(); } else { armGhost(e); setTimeout(close, 0); }
         });
       }
       a.setAttribute('data-to', t.to);
@@ -279,7 +299,7 @@
       var box = el('div', 'su-apn-acts'), go = el('button', 'su-apn-go', '移る'), no = el('button', 'su-apn-retry', 'やめる');
       go.type = 'button'; no.type = 'button';
       no.setAttribute('aria-describedby', 'su-apn-ask');
-      go.addEventListener('click', function () { close(); location.assign(t.to); });
+      go.addEventListener('click', function (e) { shut(e); location.assign(t.to); });
       no.addEventListener('click', function () {
         if (menuOnly) drawMenuOnly();
         else if (loaded) drawList(loaded.def);
@@ -310,11 +330,42 @@
       }).catch(function (e) { note('一覧', e); if (mine()) drawFail(); });
     }
 
+    /* ── 二度押しの守り（条件は su-dialog.js の armGhost・ghostClick・tooSoon と同じ。時刻は押した時の e.timeStamp・キーボード＝e.detail が0 は通す） ── */
+    var openedAt = 0, byKey = true;   // byKey＝窓を開いたのがキーボードか（閉じた時に焦点を丸へ戻すか）
+    var ghostUntil = 0, ghostSeqUntil = 0, ghostOn = false, ghostX = null, ghostY = null;
+    function nowMs() { try { if (window.performance && typeof performance.now === 'function') return performance.now(); } catch (e) { /* 何もしない */ } return Date.now(); }
+    function evT(e) { var t = e && e.timeStamp; return typeof t === 'number' && t > 0 && t < 1e12 ? t : nowMs(); }
+    function byHand(e) { return !!e && e.detail > 0; }
+    /* 窓を開いた押下の続き（丸の二度押しの2回目）を、丸の上に出た窓の中で受けない。開いてから 350ms。
+       行を押して確かめの面を出した時も同じ（行の二度押しの2回目が［移る］に当たって、確かめずに移らないように） */
+    function tooSoon(e) {
+      if (!byHand(e) || evT(e) - openedAt >= 350) return;
+      e.stopImmediatePropagation(); e.preventDefault();   // 行の既定の動き（新しいタブ）も止める
+    }
+    /* 窓を閉じた押下の続き（［×］の二度押しの2回目）を、裏の画面と丸へ通さない。閉じてから1秒の間、同じ場所（24px の内）と同じ押下の続きだけ */
+    function ghostClick(e) {
+      if (!byHand(e)) return;
+      var t = evT(e);
+      if (t >= ghostSeqUntil) return;
+      var near = ghostX != null && typeof e.clientX === 'number' ? Math.abs(e.clientX - ghostX) <= 24 && Math.abs(e.clientY - ghostY) <= 24 : t < ghostUntil;
+      if (!(near || e.detail >= 2) || (dlg.open && dlg.contains(e.target))) return;
+      e.stopImmediatePropagation(); e.preventDefault();
+    }
+    function armGhost(e) {
+      if (!byHand(e)) return;
+      var t = evT(e), at = typeof e.clientX === 'number' && typeof e.clientY === 'number';
+      ghostUntil = t + 350; ghostSeqUntil = t + 1000;
+      ghostX = at ? e.clientX : null; ghostY = at ? e.clientY : null;
+      if (!ghostOn) { window.addEventListener('click', ghostClick, true); window.addEventListener('dblclick', ghostClick, true); ghostOn = true; }
+    }
+
     /* ── 開く・閉じる ── */
-    function open() {
+    function open(e) {
       if (!dlg || dlg.open) return;
       try {
         dlg.showModal();
+        openedAt = nowMs(); byKey = !byHand(e);
+        if (failed && asked < ASK_MAX) synced = false;
         single = oneWindow(navigator);
         sub.textContent = single ? '今の画面から移ります' : '新しいタブで開きます';
         wrap.setAttribute('data-open', '1');
@@ -324,6 +375,7 @@
         fillList();
       } catch (e) { note('窓', e); }
     }
+    function shut(e) { armGhost(e); close(); }   // 押して閉じる時
     function close() { try { if (dlg && dlg.open) dlg.close(); } catch (e) { note('窓を閉じる', e); } }
     /* 開いたまま離れた窓は、2分触らなければ自分で閉じる（打刻の画面は、窓が出ている間は画面を消すのを待つため）。焦点は動かさない */
     var idleT = 0, quiet = false;
@@ -340,7 +392,8 @@
       clearTimeout(idleT);
       wrap.removeAttribute('data-open');
       ball.setAttribute('aria-expanded', 'false');
-      if (!quiet) { try { ball.focus({ preventScroll: true }); } catch (e) { /* 戻せなくても使える */ } }
+      /* 指・マウスで開いた時は丸に焦点を残さない（残すと、次の Enter が画面でなく丸に届く・打刻の番号の「決定」など） */
+      if (!quiet) { try { if (byKey) ball.focus({ preventScroll: true }); else ball.blur(); } catch (e) { /* 戻せなくても使える */ } }
       quiet = false;
       lookSoon();
     }
@@ -349,16 +402,21 @@
     var cur = 0, fresh = true, wide = 0, pendT = 0, scrollT = 0;   // scrollT＝送っている最中（最後の送りから 300ms）
     var PRESS = 'a[href],button,input,select,textarea,summary,label,[role="button"],[role="tab"],[role="link"],[data-on-click]';
     var FOCUS = '[tabindex]:not([tabindex="-1"])';
-    var COVER = 'dialog[open],[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
+    /* .sua-board は「画面の場所を指して報告」（su-annot.js）の透明の板。role も z-index も持たず（重なりの順は外側の箱が持つ）形では見分けられないので、
+       ここだけほかの部品の名前に頼る。隠さないと、丸の三本線が指摘の対象に選ばれる */
+    var COVER = 'dialog[open],[role="dialog"],[role="alertdialog"],[aria-modal="true"],.sua-board';
     function own(e) { return (wrap && wrap.contains(e)) || (dlg && dlg.contains(e)); }
     /* 見る点は縦横3つずつの9点（四隅と中央だけだと、左の真ん中に掛かる見出しの字を見落とす） */
-    var PTS = 9;
+    var PTS = 9, GAP = 8;
     function stackAt(r, i) {
       var c = i % 3, l = (i - c) / 3;
       var x = c === 0 ? r.left + 3 : (c === 1 ? (r.left + r.right) / 2 : r.right - 3);
       var y = l === 0 ? r.top + 3 : (l === 1 ? (r.top + r.bottom) / 2 : r.bottom - 3);
       return document.elementsFromPoint(x, y).filter(function (e) { return !own(e); });
     }
+    /* その点のいちばん上の物。1回の見直し（place）の間だけ覚え、同じ高さを2度たどらない（中身の多い画面で重いため） */
+    var tops = {};
+    function topAt(r, i) { var k = r.top + '|' + i; return k in tops ? tops[k] : (tops[k] = stackAt(r, i)[0]); }
     function covered(r) {
       var seen = [], W = window.innerWidth, H = window.innerHeight;
       for (var i = 0; i < PTS; i++) {
@@ -394,7 +452,7 @@
     }
     /* その場所に見えている物が、送られている枠の中か */
     function overSent(r) {
-      for (var i = 0; i < PTS; i++) for (var a = stackAt(r, i)[0]; a && a.nodeType === 1; a = a.parentElement) if (sent(a)) return true;
+      for (var i = 0; i < PTS; i++) for (var a = topAt(r, i); a && a.nodeType === 1; a = a.parentElement) if (sent(a)) return true;
       return false;
     }
     /* 要素の直下の文字が、実際に四角と交わるか（余白だけの所は空きとみなす） */
@@ -422,13 +480,25 @@
     function hitOf(r) {
       var worst = 0, seen = [];
       for (var i = 0; i < PTS && worst < 2; i++) {
-        var e = stackAt(r, i)[0];
+        var e = topAt(r, i);
         if (!e || seen.indexOf(e) >= 0) continue;
         seen.push(e);
         var kind = pressed(e) ? 2 : ((e.closest('svg') || /^(IMG|CANVAS|VIDEO|IFRAME)$/.test(e.tagName) || textHit(e, r)) ? 1 : 0);
         if (kind > worst && counts(e)) worst = kind;
       }
       return worst;
+    }
+    /* 丸のすぐ外（上下左へ 8px）に押せる部品があるか（隣の押せる部品との間を 8px 以上あける）。字と絵は数えない・右は画面の端なので見ない */
+    function rimOf(r) {
+      var L = r.left - GAP, T = r.top - GAP, B = r.bottom + GAP - 0.01, m = (r.left + r.right) / 2, h = (B - T) / 4, seen = [];
+      var ps = [[L, T], [L, T + h], [L, T + 2 * h], [L, T + 3 * h], [L, B], [m, T], [m, B], [r.right - 1, T], [r.right - 1, B]];
+      for (var i = 0; i < ps.length; i++) {
+        var e = document.elementFromPoint(ps[i][0], ps[i][1]);   // 丸の外なので、いちばん上の1つだけでよい（画面の外の点は何も返らない）
+        if (!e || own(e) || seen.indexOf(e) >= 0) continue;
+        seen.push(e);
+        if (pressed(e) && counts(e)) return true;
+      }
+      return false;
     }
     function put(n) {
       if (n === cur) return;   // 変わる時だけ書く（自分の書き込みで見張りを起こして往復しない）
@@ -440,6 +510,7 @@
     function place() {
       try {
         if (!wrap || !wrap.isConnected || wrap.hasAttribute('data-open')) return;
+        tops = {};
         var b = wrap.getBoundingClientRect();
         if (!b.width) return;   // 描かれていない（撮影の道具が隠した時など）
         var base = b.top - cur;
@@ -452,13 +523,12 @@
         if (!fresh) for (var u = 0; !down && u < cur; u += STEP) down = overSent(at(u));
         if (down && hit(cur) < (top ? 1 : 2)) return;
         var from = down ? cur : 0;
-        var find = function (max) { return from + shiftFor(max - from, STEP, function (n) { return hit(from + n); }); };
-        var n = find(Math.min(MAX_SHIFT, H * MAX_RATE));
         /* 上限まで押せる部品しか無い時（右端に押せる部品が縦に並ぶ画面）だけ、もう少し下まで探す＝押せる部品の上には置かない */
-        if (hit(n) === 2) n = find(H * FAR_RATE);
+        var n = from + seek([Math.min(MAX_SHIFT, H * MAX_RATE) - from, H * FAR_RATE - from], STEP,
+          function (k) { return hit(from + k); }, function (k) { return rimOf(at(from + k)); });
         fresh = false;
         put(n);
-      } catch (e) { note('位置', e); }
+      } catch (e) { note('位置', e); } finally { tops = {}; }   // 画面の部品をつかんだままにしない
     }
     /* まとめて1回だけ見直す。送っている最中は動かさず、落ち着いてから見る */
     function lookSoon(ms) {
@@ -514,15 +584,16 @@
         sub = el('span', 'su-apn-sub', '新しいタブで開きます');
         ttl.appendChild(sub);
         xBtn = el('button', 'su-apn-x', '×'); xBtn.type = 'button'; xBtn.setAttribute('aria-label', '閉じる');
-        xBtn.addEventListener('click', close);
+        xBtn.addEventListener('click', shut);
         body = el('div', 'su-apn-body');
         hd.appendChild(ttl); hd.appendChild(xBtn); box.appendChild(hd); box.appendChild(body); dlg.appendChild(box);
-        dlg.addEventListener('click', function (e) { if (e.target === dlg) close(); });   // 窓の外（箱の外）を押した時だけ
+        dlg.addEventListener('click', tooSoon, true);
+        dlg.addEventListener('click', function (e) { if (e.target === dlg) shut(e); });   // 窓の外（箱の外）を押した時だけ
         dlg.addEventListener('close', onClosed);
         ['pointerdown', 'touchstart', 'touchmove', 'wheel', 'scroll', 'keydown'].forEach(function (k) { dlg.addEventListener(k, touched, { passive: true, capture: true }); });
         dlg.addEventListener('keydown', function (e) { e.stopPropagation(); });   // 裏の画面のキーの受け口（打刻の Enter など）へ渡さない
       }
-      /* 丸を押すキーだけを裏へ渡さない（ほかのキー・保存などの組み合わせは画面へ届ける。窓を閉じた後は焦点が丸にあるため） */
+      /* 丸を押すキーだけを裏へ渡さない（ほかのキー・保存などの組み合わせは画面へ届ける。キーボードで開いた窓を閉じた後は焦点が丸にあるため） */
       ball.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation(); });
       ball.appendChild(lines());
       wrap.appendChild(ball);
