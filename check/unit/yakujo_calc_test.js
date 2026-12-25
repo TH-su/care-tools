@@ -540,7 +540,7 @@ console.log('\n— 12. 取り込みの一致率（correctionKinds・metricOf・s
   t('★名簿の不一致: 人が選び直した', Y.metricOf({ autoId: '11', pickId: '12', rows }).match === false);
   t('★名簿の不一致: 自動で振り分けられなかった', Y.metricOf({ autoId: '', pickId: '12', rows }).match === false);
   t('★自動で振り分けられなかった時は、人の方が空・未定でも一致にしない', Y.metricOf({ autoId: '', pickId: '', rows }).match === false && Y.metricOf({ rows }).match === false);
-  t('記録の項目は決まった9つだけ', Object.keys(m).sort().join() === 'at,dose,fixed,match,name,other,rows,time,unit', Object.keys(m));
+  t('記録の項目は決まった10だけ（2026-12-06 に用法を読めなかった行 unread を足した）', Object.keys(m).sort().join() === 'at,dose,fixed,match,name,other,rows,time,unit,unread', Object.keys(m));
   const leak = JSON.stringify(Y.metricOf({ at: '2026-10-26T01:00:00.000Z', autoId: '架空 太郎', pickId: '架空 太郎', name: '架空 太郎', rows }));
   t('★記録に氏名・薬名・入居者の番号・行の文字が入らない', !/架空|錠|朝食|太郎/.test(leak) && leak.indexOf('"11"') < 0, leak);
   t('★反映先を空にした行（judge が反映しない行）は直しに数えない', Y.metricOf({ rows: [{ kind: 'add', action: 'add', auto: A, line: '  ' }, { kind: 'change', action: 'change', auto: A, line: '' }] }).fixed === 0);
@@ -607,15 +607,15 @@ console.log('\n— 12. 取り込みの一致率（correctionKinds・metricOf・s
   const ap3 = cut3(RM3, 'yjApply_');
   const okBranch = ap3.slice(ap3.indexOf('if(r&&r.ok===true){'), ap3.indexOf('if(r&&r.already)'));
   t('★記録は「反映できた」（応答 ok）の分岐の中だけで、ほかの分岐（既に反映・確かめ中・食い違い・失敗）では記録しない', (ap3.match(/yjMetAdd_\(/g) || []).length === 1 && /yjMetAdd_\(met\)/.test(okBranch), okBranch);
-  t('★記録の材料は送る時点の確認表で作る（自動の方 x.a.id と人が決めた方 x.pick）', /var met=yjMetOk_\(\)\?YakujoCalc\.metricOf\(\{autoId:x\.a&&x\.a\.id, pickId:x\.pick, rows:c\.rows\}\):null;/.test(ap3) && ap3.indexOf('var met=') < ap3.indexOf('c.busy=true; c.writing=true'));
+  t('★記録の材料は送る時点の確認表で作る（自動の方 x.a.id と人が決めた方 x.pick）', /var met=yjMetOk_\(\)\?YakujoCalc\.metricOf\(\{autoId:x\.a&&x\.a\.id, pickId:x\.pick, rows:c\.rows, manual:x\.d\.manual, typed:c\.mode==='typed'\}\):null;/.test(ap3) && ap3.indexOf('var met=') < ap3.indexOf('c.busy=true; c.writing=true'));
   t('★ほかの場所から記録しない（変更なし・一覧に戻る・閉じるでは記録しない。まとめて反映は ok の分岐の中だけ）', (RM3.match(/yjMetAdd_\(/g) || []).length === 3 && (cut3(RM3, 'yjBulkApply_').match(/yjMetAdd_\(/g) || []).length === 1 && /if\(r&&r\.ok===true\)\{[^\n]*yjMetAdd_\(met\); return; \}/.test(cut3(RM3, 'yjBulkApply_')), (RM3.match(/yjMetAdd_\(/g) || []).length);
   const pt = cut3(RM3, 'yjMetPaint_');
   t('★欄は textContent で入れる（innerHTML を使わない）', /el\.textContent=YakujoCalc\.metricText/.test(pt) && !/innerHTML/.test(pt + cut3(RM3, 'yjMetAdd_') + cut3(RM3, 'yjMetRead_')));
   t('★取り込みを開いた時に欄を描く', /yjMetPaint_\(\)/.test(cut3(RM3, 'yjOpen_')));
   t('★現場用への切り替えでは欄を空にする（端末の記録は消さない）', /mt\.textContent=''/.test(cut3(RM3, 'yjPurge_')) && !/removeItem/.test(cut3(RM3, 'yjPurge_')));
   const modal = RM3.slice(RM3.indexOf('<div class="modal" id="mYakujo"'), RM3.indexOf('<!-- 端末用途ガード'));
-  t('★欄は取り込みの窓（#mYakujo）の中にあり、窓ごと印刷しない', /<div class="box">[\s\S]*<p class="yj-met" id="yjMetric"><\/p>\s*<div class="yj-body" id="yjBody"><\/div>\s*<\/div>\s*<\/div>\s*$/.test(modal.trim() + '\n') && /@media print\{ #mYakujo,#yjOpen\{display:none !important\} \}/.test(RM3));
-  t('共有部品の版（?v=）を上げた', /yakujo-calc\.js\?v=2026-11-13"/.test(RM3));
+  t('★欄は取り込みの窓（#mYakujo）の中にあり、窓ごと印刷しない', /<div class="box">[\s\S]*<p class="yj-met" id="yjMetric"><\/p>\s*<!--[^\n]*-->\s*<p class="yj-met-warn" id="yjMetWarn" role="status" hidden><\/p>\s*<!--[^\n]*-->\s*<div class="yj-met yj-macs" id="yjMacs"><\/div>\s*<div class="yj-body" id="yjBody"><\/div>\s*<\/div>\s*<\/div>\s*$/.test(modal.trim() + '\n') && /@media print\{ #mYakujo,#yjOpen\{display:none !important\} \}/.test(RM3));
+  t('共有部品の版（?v=）を上げた', /yakujo-calc\.js\?v=2026-12-08"/.test(RM3));
 }
 
 /* ── まとめて反映できるか（bulkCheck・半自動・代表者の決定 2026-11-04）──
@@ -901,6 +901,170 @@ console.log('\n[まとめて反映の画面（resident-master.html）]');
   t('★判定は YakujoCalc.bulkCheck で行い、確認表と同じ組み立て（yjBuild_）で行を作る', /yjBuild_\(cur, x\.d, r\[1\]\)/.test(pl) && /YakujoCalc\.bulkCheck\(/.test(pl));
   t('★読んだ定期薬・行を端末に保存しない', !/localStorage|sessionStorage|indexedDB|console\./.test(ba + pl + bh));
   t('★一覧に出す文字はすべて esc を通す', !/\+\s*(c\.name|r\.cur|r\.line)\s*\+/.test(bh.replace(/esc\([^)]*\)/g, '')));
+}
+
+console.log('\n— 12b. 一致率の注意（metricAlert・2026-12-06 本人指示・値は仮置き）—');
+{
+  const A = Y.METRIC_ALERT;
+  const rec0 = () => ({ at: '2026-11-01T00:00:00.000Z', rows: 5, match: true, fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0 });
+  const S = o => Object.assign({ n: 10, match: 10, rows: 100, fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0 }, o);
+  t('目安の値は 最少5件・名簿90%・行80%（仮置き）', A.minN === 5 && A.match === 90 && A.line === 80, A);
+  t('★どちらも目安以上なら出さない', Y.metricAlert(S({})) === '');
+  t('★ちょうど目安（名簿 90%・行 80%）は「下回った」ではないので出さない', Y.metricAlert(S({ n: 10, match: 9, rows: 100, fixed: 20 })) === '', Y.metricAlert(S({ match: 9, fixed: 20 })));
+  const w1 = Y.metricAlert(S({ n: 10, match: 8 }));
+  t('★名簿の一致が目安未満（80%）なら出し、名簿の％と目安を書く・行は書かない', /^⚠ 直近 10 件/.test(w1) && /名簿の一致 80%（目安 90% 以上）/.test(w1) && !/直さずに使えた行/.test(w1), w1);
+  const w2 = Y.metricAlert(S({ rows: 100, fixed: 21 }));
+  t('★行の一致が目安未満（79%）なら出す', /直さずに使えた行 79%（目安 80% 以上）/.test(w2) && !/名簿の一致/.test(w2), w2);
+  const w3 = Y.metricAlert(S({ n: 6, match: 3, rows: 10, fixed: 5 }));
+  t('★両方下回れば両方を書く', /名簿の一致 50%/.test(w3) && /直さずに使えた行 50%/.test(w3), w3);
+  t('★小数は1桁へ切り捨て（2/3 → 66.6%・目安を下回った値を目安と同じに見せない）', /名簿の一致 66\.6%/.test(Y.metricAlert(S({ n: 6, match: 4 }))), Y.metricAlert(S({ n: 6, match: 4 })));
+  const w95 = Y.metricAlert(S({ n: 30, match: 30, rows: 404, fixed: 81 }));
+  t('★目安をわずかに下回る（79.95%）も出し、79.9% と書く（丸めた値で比べない・反証レビュー 指摘2）', /直さずに使えた行 79\.9%/.test(w95), w95);
+  const wu = Y.metricAlert(S({ rows: 50, fixed: 0, unread: 20 }));
+  t('★用法を読めなかった行は「直さずに使えた行」に入れない（反証レビュー 指摘1）', /直さずに使えた行 60%/.test(wu), wu);
+  t('★前からの記録（unread なし）は0として数える', Y.metricAlert(S({ rows: 50, fixed: 10 })) === '');
+  t('★記録が最少件数未満（4件）なら、低くても出さない', Y.metricAlert(S({ n: 4, match: 0, rows: 10, fixed: 10 })) === '');
+  t('★最少件数ちょうど（5件）からは出す', Y.metricAlert(S({ n: 5, match: 0 })) !== '');
+  t('★行が0の時は行の一致を見ない（0で割らない）', Y.metricAlert(S({ rows: 0, fixed: 0 })) === '' && !/NaN|Infinity/.test(Y.metricAlert(S({ match: 0, rows: 0 }))));
+  t('★集計が無い・壊れている時は出さない', Y.metricAlert(null) === '' && Y.metricAlert(undefined) === '' && Y.metricAlert('x') === '' && Y.metricAlert({}) === '' && Y.metricAlert(Y.summarize(null)) === '');
+  /* metricOf: 用法を読めなかった行（buildRows の印） */
+  const UW = '書類の用法を読めなかったので、今の行のままにしています（原本と見比べてください）';
+  const mu = Y.metricOf({ rows: [
+    { kind: 'change', action: 'keep', auto: '架空錠K 1錠分1 朝食後', line: '架空錠K 1錠分1 朝食後', warns: [UW] },
+    { kind: 'change', action: 'keep', auto: '架空錠L 1錠分1 朝食後', line: '架空錠L 1錠分1 朝食後', warns: [UW] },
+    { kind: 'change', action: 'change', auto: '架空錠J 1錠分1 朝食後', line: '架空錠J 2錠分2 朝夕食後', warns: [UW] },
+    { kind: 'add', action: 'skip', auto: '架空軟膏 1日2回', line: '架空軟膏 1日2回', warns: [] },
+    { kind: 'same', action: 'keep', auto: '架空錠S 1錠分1 朝食後', line: '架空錠S 1錠分1 朝食後', warns: [] },
+  ] });
+  t('★metricOf: 用法を読めなかった行を数え、人が直して使った行は直した方にだけ数える・外用で足さない行は数えない', mu.rows === 5 && mu.unread === 2 && mu.fixed === 1, mu);
+  t('★unread の形が違う記録は捨てる・前からの記録（unread なし）は読む', Y.metricsLoad(JSON.stringify({ v: 1, list: [Object.assign(rec0(), { unread: -1 }), Object.assign(rec0(), { unread: 'x' }), rec0(), Object.assign(rec0(), { unread: 5, fixed: 1 })] })).length === 1);
+  /* 端末の控え → 集計 → 注意（直近30件だけで決まる） */
+  const r = (match, rows, fixed, i) => ({ at: '2026-11-' + String(1 + (i % 28)).padStart(2, '0') + 'T00:00:00.000Z', rows, match, fixed, name: fixed, dose: 0, unit: 0, time: 0, other: 0 });
+  let raw = null;
+  for (let i = 0; i < 10; i++) raw = Y.metricsSave(Y.metricsLoad(raw), r(false, 5, 3, i));
+  t('★控えから: 低い記録が続くと出す', Y.metricAlert(Y.summarize(Y.metricsLoad(raw))) !== '');
+  for (let i = 0; i < 30; i++) raw = Y.metricsSave(Y.metricsLoad(raw), r(true, 5, 0, i));
+  t('★控えから: 新しい30件が良ければ、古い低い記録は数えず出さない', Y.metricAlert(Y.summarize(Y.metricsLoad(raw))) === '');
+  t('★壊れた控えでも出さず止めない', Y.metricAlert(Y.summarize(Y.metricsLoad('{壊れた'))) === '');
+  const txt = Y.metricAlert(S({ n: 10, match: 0, rows: 10, fixed: 10 }));
+  t('★文に出すのは件数・％・目安だけ（数字と決まった語）', !/[<>]/.test(txt) && txt.replace(/[0-9.%]/g, '').indexOf('件') > 0, txt);
+
+  /* 画面の配線: 帯（#yjMetWarn）を偽の localStorage で動かす */
+  const RMw = readMaster(path.join(ROOT, 'resident-master.html'));
+  const cutw = (src, name) => { const h = src.indexOf('function ' + name + '('); let i = src.indexOf('{', h), d = 0; for (; i < src.length; i++) { if (src[i] === '{') d++; else if (src[i] === '}') { d--; if (d === 0) return src.slice(h, i + 1); } } };
+  const box = (role, list) => {
+    const store = {}, el = { textContent: '' }, wn = { textContent: '前', hidden: false };
+    if (list) store.yj_metrics = JSON.stringify({ v: 1, list });
+    const b = { YakujoCalc: Y, String, JSON, Date, role, localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+      $: id => (id === 'yjMetric' ? el : id === 'yjMetWarn' ? wn : null), el, wn };
+    b.getDeviceRole = () => b.role;
+    vm.createContext(b);
+    vm.runInContext(RMw.match(/var YJ_MET_KEY='[^']*';/)[0] + '\n' + ['yjCalcOk_', 'yjMetOk_', 'yjMetRead_', 'yjMetAdd_', 'yjMetPaint_'].map(n => cutw(RMw, n)).join('\n'), b);
+    return b;
+  };
+  const lowL = Array.from({ length: 6 }, (_, i) => r(false, 5, 2, i)), hiL = Array.from({ length: 6 }, (_, i) => r(true, 5, 0, i));
+  const lo = box('office', lowL); lo.yjMetPaint_();
+  t('★事務所PC・低い記録: 開いた時に帯を出し、文を textContent で入れる', lo.wn.hidden === false && /^⚠ 直近 6 件/.test(lo.wn.textContent), lo.wn);
+  const hi = box('office', hiL); hi.yjMetPaint_();
+  t('★事務所PC・良い記録: 帯を隠して空にする', hi.wn.hidden === true && hi.wn.textContent === '', hi.wn);
+  const fl = box('field', lowL); fl.yjMetPaint_();
+  t('★現場端末: 低い記録が残っていても帯を出さない', fl.wn.hidden === true && fl.wn.textContent === '', fl.wn);
+  const z = box('office'); z.yjMetPaint_();
+  t('★記録0件: 帯を出さない', z.wn.hidden === true);
+  const ad = box('office', Array.from({ length: 4 }, (_, i) => r(false, 5, 2, i))); ad.yjMetPaint_();
+  const before = ad.wn.hidden; ad.yjMetAdd_(Y.metricOf({ autoId: '', pickId: '12', rows: [] }));
+  t('★反映して5件目の低い記録が入ると、その場で帯を出す', before === true && ad.wn.hidden === false, ad.wn);
+  const pw = cutw(RMw, 'yjMetPaint_');
+  t('★帯は textContent と hidden だけで出す（innerHTML を使わない）', /wn\.textContent=w; wn\.hidden=!w;/.test(pw) && !/innerHTML/.test(pw));
+  t('★現場用への切り替えで帯も消す（端末の記録は消さない）', /mw\.hidden=true/.test(cutw(RMw, 'yjPurge_')) && !/removeItem/.test(cutw(RMw, 'yjPurge_')));
+  t('★帯の見た目は画面の注意の色（地 --warn-bg・字 #8a3a00）', /\.yj-met-warn\{[^}]*background:var\(--warn-bg\)[^}]*color:var\(--mpk-warn,#8a3a00\)/.test(RMw));
+}
+
+console.log('\n— 13. 手で入れる印（manualOf・typedRows・bulkCheck・metricOf・2026-12-06 本人指示・目安は仮置き）—');
+{
+  const res = (manual, error) => ({ kind: 'yakujo-yomitori', v: 1, docs: [Object.assign({ file: 'a', type: 'photo', error: error || '', pages: [{ w: 10, h: 10, img: '', lines: [], codes: {} }] }, manual === undefined ? {} : { manual })], skipped: [] });
+  const m = (x, e) => Y.parseResult(res(x, e)).docs[0].manual;
+  t('★前の版の結果のファイル（manual が無い）は印なし', JSON.stringify(m(undefined)) === '{"on":false,"why":[]}', m(undefined));
+  t('★決まった符号だけを受け取り、並びを決まった順にそろえる（知らない符号は捨てる）', JSON.stringify(m({ on: true, why: ['hand', 'x', 'skew', '<b>'] })) === '{"on":true,"why":["skew","hand"]}', m({ on: true, why: ['hand', 'x', 'skew'] }));
+  t('★理由の無い印・on が true でない印は印なし（文字の "true" も認めない）', !m({ on: true, why: [] }).on && !m({ on: 'true', why: ['skew'] }).on && m({ on: false, why: ['skew'] }).why.length === 0);
+  t('★読めない書類（error）には印を付けない', !m({ on: true, why: ['skew'] }, '写真を開けない').on);
+  t('理由の文は決まった語だけ（傾き・字が小さい・手書きらしい・かすれ（FAX など））', Y.manualText(['faint', 'small', 'zz', 'skew', 'hand']) === '傾き・字が小さい・手書きらしい・かすれ（FAX など）' && Y.manualText(null) === '');
+
+  const tr = Y.typedRows('1. マグミット錠250mg 2錠分2 朝夕食後\n\n　ランソプラゾールOD錠15mg「ケミファ」　1錠分1 夕食後\nカクウ錠1mg 1回1錠 疼痛時\nカクウテープ 1日1回 1枚 貼付');
+  t('★手で入れた行: 1行1剤・空の行は捨て・行の頭の番号を外す', tr.length === 4 && tr[0].raw === 'マグミット錠250mg' && tr[1].raw === 'ランソプラゾールOD錠15mg「ケミファ」', tr.map((r) => r.raw));
+  t('★施設の書き方（2錠分2 朝夕食後）は1日量として読む', tr[0].use.per === 'day' && tr[0].use.amount === 2 && tr[0].use.slots.join() === '朝,夕' && tr[0].use.meal === '食後', tr[0].use);
+  t('頓用・外用も読み分ける（lineSpec の ⚠ に任せる）', tr[2].use.prn === true && tr[3].topical === true);
+  t('★原本に枠を描かない（page 0・box null）・typed の印', tr.every((r) => r.page === 0 && r.box === null && r.typed === true));
+  const sp = Y.typedRows('カクウ錠 5mg 1錠 分1 朝食後\nカクウ軟膏 0.3% 1日2回\nカクウ錠 2.5 mg 1錠 分1\nカクウ注 10単位 朝食前');
+  t('★規格の前の空白では切らない（名前に規格が残る・単位はインスリンの量なので切る・反証レビュー 2026-12-06）', sp.map((r) => r.raw).join('|') === 'カクウ錠5mg|カクウ軟膏0.3%|カクウ錠2.5mg|カクウ注' && sp[0].rest === '1錠 分1 朝食後' && sp[3].rest === '10単位 朝食前', sp.map((r) => [r.raw, r.rest]));
+  t('空・null は行なし', Y.typedRows('').length === 0 && Y.typedRows(null).length === 0 && Y.typedRows(' \n　\n').length === 0);
+  t('★行の数は60まで・1行は200字まで', Y.typedRows(Array.from({ length: 80 }, (_, i) => 'カクウ錠' + i + 'mg 1錠分1 朝食後').join('\n')).length === 60 && Y.typedRows('カ'.repeat(500))[0].raw.length === 200);
+  /* 手で入れた行も、読んだ行と同じ組み立て（snap・lineSpec・matchCurrent・buildRows）を通る */
+  const cur = 'マグミット錠250mg 1回1錠 朝食後';
+  const specs = tr.slice(0, 2).map((r) => Y.lineSpec(r, Y.snap(r.raw, { current: [cur], used: [], items: ITEMS })));
+  t('手で入れた行の名前も今の定期薬・薬価基準で一字一致を見る', specs[0].spec.name === 'マグミット錠250mg' && specs[0].spec.dose === 1 && specs[0].spec.slots.join() === '朝,夕', specs[0]);
+
+  const row = (kind, c, line, action) => ({ kind, cur: c, line, raw: kind === 'left' ? '' : line, page: 1, box: null, warns: [], action, checked: false, auto: line });
+  const A0 = 'テストロール錠5mg 1回1錠 朝食後', A1 = 'テストロール錠5mg 1回2錠 朝食後';
+  const st = (manual) => ({ autoId: '11', pickId: '11', id: '11', dates: { labeled: ['2026-11-01'], other: [] }, today: '2026-11-04', server: 'ok', current: A0, lastChange: '', sameDay: '',
+    doc: { error: '', note: '', pagesTotal: 1, manual, pages: [{ no: 1, img: 'data:image/jpeg;base64,AA==', error: '', lines: [] }] }, rows: [row('change', A0, A1, 'change')] });
+  const b1 = Y.bulkCheck(st({ on: true, why: ['small', 'faint'] })), b0 = Y.bulkCheck(st(undefined)), b2 = Y.bulkCheck(st({ on: false, why: [] }));
+  t('★手で入れる印の書類はまとめて反映に入れない（理由を出す）', b1.ok === false && b1.none === false && b1.why.indexOf('手で入れる印の書類です（字が小さい・かすれ（FAX など））') >= 0, b1.why);
+  t('★印の無い書類・前の版の書類は今までどおり', b0.ok === true && b2.ok === true, [b0.why, b2.why]);
+
+  const typedRec = Y.metricOf({ at: '2026-12-06T01:00:00.000Z', autoId: '11', pickId: '11', manual: { on: true, why: ['hand', 'skew'] }, typed: true, rows: [Object.assign(row('change', A0, A1, 'change'), { auto: 'ちがう' })] });
+  t('★手で入れた行で反映した記録は行を数えない（一致率を上げない）・理由の符号と typed だけ', typedRec.rows === 0 && typedRec.fixed === 0 && typedRec.typed === true && JSON.stringify(typedRec.mk) === '["skew","hand"]' && typedRec.match === true, typedRec);
+  const ocrRec = Y.metricOf({ at: '2026-12-06T01:00:00.000Z', autoId: '11', pickId: '11', manual: { on: true, why: ['skew'] }, rows: [row('change', A0, A1, 'change')] });
+  t('★印の書類を読み取った行で反映した記録は、行を今までどおり数え理由を付ける', ocrRec.rows === 1 && JSON.stringify(ocrRec.mk) === '["skew"]' && ocrRec.typed === undefined, ocrRec);
+  const plain = Y.metricOf({ at: '2026-12-06T01:00:00.000Z', autoId: '11', pickId: '11', rows: [] });
+  t('印の無い書類の記録には mk・typed を付けない（前と同じ形）', !('mk' in plain) && !('typed' in plain));
+  const saved = JSON.parse(Y.metricsSave([], typedRec)).list[0];
+  t('★端末に残すのは数・日時・理由の符号・typed だけ（氏名・薬名は無い）', JSON.stringify(Object.keys(saved).sort()) === JSON.stringify(['at', 'dose', 'fixed', 'match', 'mk', 'name', 'other', 'rows', 'time', 'typed', 'unit', 'unread']), Object.keys(saved));
+  const ld = (o) => Y.metricsLoad(JSON.stringify({ v: 1, list: [Object.assign({ at: '2026-12-06T01:00:00.000Z', rows: 1, match: true, fixed: 0, name: 0, dose: 0, unit: 0, time: 0, other: 0 }, o)] }));
+  t('★壊れた理由（知らない符号・空・並びでない）の記録は捨てる', ld({ mk: ['zz'] }).length === 0 && ld({ mk: [] }).length === 0 && ld({ mk: 'skew' }).length === 0 && ld({ mk: ['skew'] }).length === 1);
+  t('★typed が true でない・typed なのに行を数えた記録は捨てる', ld({ typed: 'yes' }).length === 0 && ld({ typed: true }).length === 0 && ld({ typed: true, rows: 0 }).length === 1);
+  t('前の版の記録（mk・typed 無し）はそのまま読める', ld({}).length === 1 && !('mk' in ld({})[0]));
+  const sum = Y.summarize([typedRec, ocrRec, plain]);
+  t('集計: 手で入れる印の件数・理由ごとの件数・手で入れた行で反映した件数', sum.mk === 2 && sum.typed === 1 && sum.mkWhy.skew === 2 && sum.mkWhy.hand === 1 && sum.rows === 1, sum);
+  t('★欄の文に「手で入れる印 2 件（傾き 2・手書きらしい 1／手で入れた行で反映 1 件）」', /・手で入れる印 2 件（傾き 2・手書きらしい 1／手で入れた行で反映 1 件）$/.test(Y.metricText(sum)), Y.metricText(sum));
+  t('印の記録が無い時の欄の文は前と同じ', !/手で入れる/.test(Y.metricText(Y.summarize([plain]))));
+
+  /* 画面（resident-master.js）の守り。動きは check/yakujo_manual_e2e.mjs が通しで確かめる */
+  const RMm = readMaster(path.join(ROOT, 'resident-master.html'));
+  const cutm = (src, name) => { const h = src.indexOf('function ' + name + '('); let i = src.indexOf('{', h), d = 0; for (; i < src.length; i++) { if (src[i] === '{') d++; else if (src[i] === '}') { d--; if (d === 0) return src.slice(h, i + 1); } } return ''; };
+  t('★まだ行の道を選んでいない（ask）時は反映を送らない', /if\(S\.cur\.mode==='ask'\) return;/.test(cutm(RMm, 'yjApply_')));
+  t('★印と欄の文は esc を通す（理由の文・打った行）', /esc\(YakujoCalc\.manualText/.test(cutm(RMm, 'yjHandTag_')) && /esc\(c\.typedText/.test(cutm(RMm, 'yjHandHtml_')));
+  t('★打った行は端末に保存しない（localStorage・sessionStorage に書かない）', !/Storage/.test(cutm(RMm, 'yjHandHtml_') + cutm(RMm, 'yjHand_') + cutm(RMm, 'yjHandTag_')) && !/typedText[^;]*localStorage|localStorage[^;]*typedText/.test(RMm));
+}
+
+console.log('\n— 14. どの Mac で読んだか（macOf・macRows・本人指示 2026-12-07・日数の目安は仮置き）—');
+{
+  const base = (reader, at) => Object.assign(doc([[L('架空', 0.1, 0.1)]]), { reader, createdAt: at || '2026-12-07T09:00:00+09:00' });
+  const mac = { id: '0123456789abcdef', name: '事務所の Mac 2' };
+  const r1 = Y.parseResult(base({ version: '1.4', mac }));
+  t('14-1 印・呼び名・版・時刻（UTC にそろえる）を拾う', r1.ok && r1.mac && r1.mac.id === mac.id && r1.mac.name === '事務所の Mac 2' && r1.mac.ver === '1.4' && r1.mac.at === '2026-12-07T00:00:00.000Z', r1.mac);
+  t('14-2 前の版（印なし）は null・取り込みは今までどおり', (() => { const r = Y.parseResult(base({ version: '1.3' })); return r.ok && r.mac === null && r.docs.length === 1; })());
+  t('14-3 reader が無い・形が違う時も null', Y.parseResult(base(undefined)).mac === null && Y.parseResult(base('x')).mac === null && Y.parseResult(base({ version: '1.4', mac: 'x' })).mac === null);
+  const bad = [{ id: 'FEE9DB64C1B5ABBA', name: 'a' }, { id: 'fee9db64c1b5abb', name: 'a' }, { id: '0123456789abcdef', name: '' }, { id: '0123456789abcdef', name: 'a<b' },
+    { id: '0123456789abcdef', name: 'a\nb' }, { id: '0123456789abcdef', name: 'あ'.repeat(21) }, { id: '0123456789abcdef', name: '{x}' }];
+  t('14-4 印・呼び名の形が違えば null（大文字・15字・空・< ・改行・21字・{ }）', bad.every((m) => Y.parseResult(base({ version: '1.4', mac: m })).mac === null));
+  t('14-5 呼び名は20字ちょうどまで・前後の空白は除く', Y.parseResult(base({ version: '1.4', mac: { id: mac.id, name: ' ' + 'あ'.repeat(20) + ' ' } })).mac.name === 'あ'.repeat(20));
+  t('14-6 版・時刻の形が違えば null', Y.parseResult(base({ version: '1.4.1', mac })).mac === null && Y.parseResult(base({ version: '1.4', mac }, '2026/12/07')).mac === null);
+  const now = Date.parse('2026-12-07T12:00:00+09:00');
+  const rows = Y.macRows([
+    { mac: 'aaaaaaaaaaaaaaaa', name: '事務所の Mac 1', ver: '1.4', last_run_at: '2026-11-20T08:05:00+09:00' },
+    { mac: 'bbbbbbbbbbbbbbbb', name: '事務所の Mac 2', ver: '1.4', last_run_at: '2026-12-07T09:03:00+09:00' },
+    { mac: 'BAD', name: 'x', last_run_at: '2026-12-07T09:00:00+09:00' }, null,
+    { mac: 'cccccccccccccccc', name: '<x>', last_run_at: '2026-12-07T09:00:00+09:00' },
+  ], now);
+  t('14-7 形の違う行は捨て、新しい順に並べる', rows.length === 2 && rows[0].id === 'bbbbbbbbbbbbbbbb' && rows[1].id === 'aaaaaaaaaaaaaaaa', rows.map((r) => r.id));
+  t('14-8 日本時間で書き、印は頭8字だけ', rows[0].text === '事務所の Mac 2（bbbbbbbb）：最後に読んだ 12/7 09:03（今日）・版 1.4' && !rows[0].stale, rows[0].text);
+  t('14-9 ' + Y.MAC_STALE_DAYS + '日を過ぎた Mac に ⚠ と確かめる文を付ける', rows[1].stale && /^⚠ 事務所の Mac 1（aaaaaaaa）：最後に読んだ 11\/20 08:05（17日前）/.test(rows[1].text) && /動いているか確かめて/.test(rows[1].text), rows[1].text);
+  t('14-10 ちょうど14日はまだ ⚠ にしない', !Y.macRows([{ mac: 'aaaaaaaaaaaaaaaa', name: 'M', ver: '1.4', last_run_at: new Date(now - 14 * 86400000).toISOString() }], now)[0].stale);
+  const ev = Y.macRows([{ mac: 'aaaaaaaaaaaaaaaa', name: 'M', ver: '1.4', last_run_at: '2026-12-06T23:00:00+09:00' },
+    { mac: 'bbbbbbbbbbbbbbbb', name: 'N', ver: '1.4', last_run_at: '2026-12-07T00:05:00+09:00' }], Date.parse('2026-12-07T09:00:00+09:00'));
+  t('14-12 前の日の夜は24時間未満でも「1日前」・同じ日は「今日」（日本時間の日付で数える）', /（今日）/.test(ev[0].text) && /（1日前）/.test(ev[1].text), ev.map((r) => r.text));
+  t('14-11 一覧が配列でない時は空', Y.macRows(null, now).length === 0 && Y.macRows({}, now).length === 0);
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

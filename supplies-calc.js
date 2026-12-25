@@ -1017,6 +1017,34 @@
     return sum;
   }
 
+  /* 適格請求書の「税率ごとの合計と消費税額」（2026-12-08 本人指示）。明細の金額は税込なので、
+     税率ごとに合計し、消費税額は「合計 × 税率 ÷ (100 + 税率)」を1枚の紙・税率ごとに1回だけ切り捨てる（行ごとに丸めない・切り捨ては仮置き）。
+     税率の分からない行（taxRate が数でない）は 10% に混ぜず、rate: null の1行にまとめる。金額の無い行は足さない。
+     返すのは税率の高い順 [{rate, total, tax}]（rate: null の行は最後・tax は null） */
+  function taxSummary(rows) {
+    var list = Array.isArray(rows) ? rows : [];
+    var by = {}, keys = [], unknown = null;
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (!r || !isNum(r.amount)) continue;
+      if (!isNum(r.taxRate) || r.taxRate < 0 || r.taxRate > 100) {
+        unknown = unknown || { rate: null, total: 0, tax: null };
+        unknown.total += r.amount;
+        continue;
+      }
+      var k = String(r.taxRate);
+      if (!by[k]) { by[k] = { rate: r.taxRate, total: 0, tax: 0 }; keys.push(k); }
+      by[k].total += r.amount;
+    }
+    var out = keys.map(function (k) {
+      var g = by[k];
+      g.tax = Math.floor(g.total * g.rate / (100 + g.rate));
+      return g;
+    }).sort(function (a, b) { return b.rate - a.rate; });
+    if (unknown) out.push(unknown);
+    return out;
+  }
+
   /* ── 公開 ──────────────────────────────────────────────────────── */
 
   var SuppliesCalc = {
@@ -1060,6 +1088,7 @@
     billRows: billRows,
     stockMoveSummary: stockMoveSummary,
     billTotal: billTotal,
+    taxSummary: taxSummary,
     /* 日付 */
     today: today,
     monthRange: monthRange,

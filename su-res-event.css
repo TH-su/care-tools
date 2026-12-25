@@ -1,0 +1,75 @@
+/* su-res-event.css — 「出来事から届いた変更」の帯と行（su-res-event.js）・入居者マスタの出来事の窓（rm-event.js）の見た目。
+   名前は sue-（帯と行）・rev-（窓）だけで書く（ほかの部品に当てない）。画面だけで印刷しない（2026-12-23） */
+@media screen {
+  .sue-band { box-sizing: border-box; margin: 8px 12px; padding: 8px 12px; border: 2px solid #8a5a00; border-radius: 10px; background: #fff8e6; color: #1f2a44; font-size: 1rem; line-height: 1.6; text-align: start; }
+  /* 画面全体が固定の並びの画面（週間計画）: 左下に浮かせる。右下の「不具合を報告」に重ねない・窓（z-index 200〜）より下 */
+  .sue-band.sue-dock { position: fixed; left: 12px; bottom: 12px; z-index: 90; margin: 0; max-width: min(760px, calc(100vw - 180px)); box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
+  .sue-dock .sue-body { max-height: 50vh; }
+  .sue-band[hidden], .sue-msg[hidden] { display: none !important; }
+  .sue-top { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; }
+  .sue-ttl { font-weight: 700; }
+  .sue-btn { box-sizing: border-box; min-height: 44px; min-width: 88px; padding: 6px 16px; border: 1px solid #5b6478; border-radius: 8px; background: #fff; color: #1f2a44; font: inherit; font-weight: 700; cursor: pointer; }
+  .sue-btn.sue-ok { background: #1f2a44; border-color: #1f2a44; color: #fff; }
+  .sue-btn:disabled { background: #e8e8e8; border-color: #9aa0ab; color: #4a5160; cursor: default; }
+  .sue-btn:focus-visible, .sue-link:focus-visible { outline: 3px solid #0b57d0; outline-offset: 2px; }
+  .sue-msg { margin: 6px 0 0; font-weight: 700; color: #14532d; }
+  .sue-msg.sue-ng { color: #8f0c0c; }
+  .sue-body { max-height: 60vh; overflow: auto; }
+  .sue-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+  .sue-row { box-sizing: border-box; padding: 8px 12px 10px; border: 1px solid #cfc7b8; border-radius: 8px; background: #fff; color: #1f2a44; }
+  .sue-hd { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; }
+  .sue-who { font-size: 1.0625rem; }
+  .sue-tg { padding: 0 8px; border: 1px solid #5b6478; border-radius: 4px; font-weight: 700; font-size: .9375rem; }
+  .sue-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0; }
+  .sue-cmp p { margin: 0; padding: 6px 10px; border-radius: 6px; background: #f2f3f5; display: grid; grid-template-columns: auto 1fr; gap: 0 10px; overflow-wrap: anywhere; }
+  .sue-cmp .sue-want { background: #e8f0fe; }
+  .sue-same .sue-want { background: #e8f5ec; }
+  .sue-k { font-weight: 700; white-space: nowrap; }
+  .sue-ft { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .sue-link { display: inline-flex; align-items: center; min-height: 44px; color: #0b4a8f; font-weight: 700; }
+  .sue-wait { color: #6a3e00; font-weight: 700; }
+
+  #mEvent .box { max-width: 980px; width: 96vw; max-height: 92vh; }
+  .rev-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 10px; }
+  .rev-tab { min-height: 44px; padding: 6px 14px; border: 1px solid #5b6478; border-radius: 8px; background: #fff; color: #1f2a44; font: inherit; font-weight: 700; cursor: pointer; }
+  .rev-tab[aria-selected="true"] { background: #1f2a44; border-color: #1f2a44; color: #fff; }
+  .rev-tab:focus-visible, .rev-form input:focus-visible, .rev-form select:focus-visible { outline: 3px solid #0b57d0; outline-offset: 2px; }
+  .rev-form[hidden] { display: none; }
+  .rev-form { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; margin: 6px 0 10px; }
+  .rev-f { display: grid; gap: 4px; font-weight: 700; min-width: 0; }
+  .rev-f input, .rev-f select { box-sizing: border-box; min-height: 44px; max-width: 100%; padding: 0 10px; border: 1px solid #5b6478; border-radius: 6px; background: #fff; color: #1f2a44; font: inherit; font-size: 1rem; }
+  .rev-kinds { display: flex; flex-wrap: wrap; min-width: 0; gap: 8px; border: 0; margin: 0; padding: 0; }
+  .rev-kinds legend { padding: 0; font-weight: 700; margin-bottom: 4px; }
+  .rev-kind { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; box-sizing: border-box; padding: 6px 16px; border: 1px solid #5b6478; border-radius: 8px; background: #fff; font-weight: 700; cursor: pointer; }
+  .rev-kind input { width: 20px; height: 20px; min-height: 0; margin: 0; }
+  .rev-kind:has(input:checked) { background: #e8f0fe; border-color: #0b57d0; box-shadow: inset 0 0 0 1px #0b57d0; }
+  .rev-note { margin: 4px 0; color: #3d4557; }
+  .rev-msg { margin: 6px 0; font-weight: 700; color: #14532d; }
+  .rev-msg.rev-ng { color: #8f0c0c; }
+  .rev-to { margin: 6px 0 12px; padding-left: 1.4em; }
+  .rev-card { border: 1px solid #cfc7b8; border-radius: 8px; padding: 8px 12px 10px; margin: 0 0 10px; background: #fff; }
+  .rev-card.rev-left { border-left: 6px solid #8a5a00; }
+  .rev-ch { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; margin: 0 0 6px; }
+  .rev-tblw { overflow-x: auto; }
+  .rev-tbl { width: 100%; border-collapse: collapse; }
+  .rev-tbl th, .rev-tbl td { border-top: 1px solid #e4ded2; padding: 4px 8px; text-align: start; vertical-align: middle; }
+  #mEvent .rev-tbl th { font-weight: 700; text-align: start; }
+  .rev-s { font-weight: 700; white-space: nowrap; }
+  .rev-s.rev-open { color: #8f0c0c; }
+  .rev-s.rev-wait { color: #6a3e00; }
+  .rev-s.rev-done { color: #14532d; }
+  .rev-acts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 8px; }
+  .rev-bad { margin: 4px 0; color: #8f0c0c; font-weight: 700; }
+}
+@media screen and (max-width: 700px) {
+  .sue-band { margin: 8px; }
+  .sue-band.sue-dock { left: 8px; right: 8px; bottom: 76px; margin: 0; max-width: none; }
+  .sue-cmp { grid-template-columns: 1fr; }
+  /* 画面ごとの状況は、横に動かさずに読めるよう1行を2段にする */
+  .rev-tbl, .rev-tbl tbody { display: block; }
+  .rev-tbl thead { display: none; }
+  .rev-tbl tr { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; justify-content: space-between; padding: 6px 0; border-top: 1px solid #e4ded2; }
+  .rev-tbl td { border: 0; padding: 0; }
+  .rev-tbl td:empty { display: none; }
+}
+@media print { .sue-band { display: none !important; } }

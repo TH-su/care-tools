@@ -67,6 +67,7 @@ function run({ hasTarget, role }) {
     SYNC,
     suGetDeviceRole: () => role,
     migrateClearNotes_: () => { calls.push('migrateClearNotes_'); return false; },
+    csFirstPullDone_: () => calls.push('csFirstPullDone_'),
     csApplyMasterIdParam: () => calls.push('csApplyMasterIdParam'),
     csFinishMasterIdPending_: (pulled) => calls.push('csFinishMasterIdPending_:' + pulled),
     csNote_: () => {},
@@ -100,7 +101,7 @@ const t = (name, fn) => fn().then(() => { pass++; process.stdout.write('ok ' + n
     r.timers[0].fn();
     r.resolvePull(true);
     await new Promise((res) => setImmediate(res));
-    assert.deepStrictEqual(r.calls, ['startupPull', 'migrateClearNotes_', 'csApplyMasterIdParam', 'csFinishMasterIdPending_:true', 'startPolling']);
+    assert.deepStrictEqual(r.calls, ['startupPull', 'migrateClearNotes_', 'csApplyMasterIdParam', 'csFinishMasterIdPending_:true', 'startPolling', 'csFirstPullDone_']);
   });
 
   await t('取得に失敗した時も、取得待ちの指定は「読めなかった」として決める', async () => {
@@ -108,7 +109,7 @@ const t = (name, fn) => fn().then(() => { pass++; process.stdout.write('ok ' + n
     r.timers[0].fn();
     r.resolvePull(false);
     await new Promise((res) => setImmediate(res));
-    assert.deepStrictEqual(r.calls, ['startupPull', 'migrateClearNotes_', 'csApplyMasterIdParam', 'csFinishMasterIdPending_:false', 'startPolling']);
+    assert.deepStrictEqual(r.calls, ['startupPull', 'migrateClearNotes_', 'csApplyMasterIdParam', 'csFinishMasterIdPending_:false', 'startPolling', 'csFirstPullDone_']);
   });
 
   await t('現場の端末: 取りに行かない', async () => {

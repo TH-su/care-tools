@@ -2,7 +2,24 @@
 <html lang="ja" data-ds="ops">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-N8OCs3KJNcAxOflSqnjR1WVfGBP49Ryt8lEhG+vChdg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-bjKLXZTPI7kmiTQMfOFO1r76krfxvsg9xl3mN+IdBkA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-print.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-25">
+<link rel="preload" as="script" href="su-ho-read.js?v=2026-12-23">
+<link rel="preload" as="script" href="ho-sum-calc.js?v=2026-12-22">
+<link rel="preload" as="script" href="ho-sum.js?v=2026-12-22">
+<link rel="preload" as="script" href="su-voice-calc.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-voice.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<!-- /su-preload -->
+<meta name="su-csp-media" content="blob">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="robots" content="noindex,nofollow">
@@ -281,7 +298,7 @@ body { padding-bottom: var(--bnav-h, 76px); }
 .bnav { position:fixed; bottom:0; left:0; right:0; z-index:100; background:var(--surf);
         border-top:1px solid var(--g3); display:flex;
         padding-bottom:env(safe-area-inset-bottom); }
-.bnav button { flex:1; padding:12px 2px 14px; border:none; background:none; color:var(--g6);
+.bnav button { flex:1; padding:12px 2px 14px; border:none; background:none; color:var(--g7); /* 選んでいないタブの字も地との差 7:1 以上（--g6 は 5.39:1 だった・2026-12-04 デザインの検品・印刷には出ない部品） */
                font-size: 0.75rem; line-height:1.3; cursor:pointer; min-height:48px; min-width:0; }
 .bnav button[aria-selected="true"] { color:var(--pri); font-weight:700; box-shadow:inset 0 3px 0 var(--pri); }
 .bnav button:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
@@ -294,6 +311,8 @@ select, input[type=text], input[type=password], input[type=date] {
   border-radius:8px; background:var(--surf); color:var(--g9); min-height:44px; }
 button.btn { font:inherit; font-size: 0.875rem; padding:11px 14px; border:1px solid var(--g3);
              border-radius:8px; background:var(--surf); color:var(--g9); cursor:pointer; min-height:44px; }
+/* iPhone・iPad 縦では入力の文字を 16px にする（16px 未満の欄は、押すと iPhone が画面を勝手に拡大する・2026-12-23）。画面だけ */
+@media screen and (max-width:899px){ select, input[type=text], input[type=password], input[type=date] { font-size:1rem; } }
 /* ★hidden 属性は UA の display:none に頼るため、上の .bar { display:flex } に負けて隠れない。
      入居者別・バイタル・検索の「まとめてコピー／印刷」の帯が、読み込む前・選ぶ前から出ていた（2026-10-09 実測）。 */
 .bar[hidden] { display:none; }
@@ -352,6 +371,35 @@ button.btn:focus-visible, select:focus-visible, input:focus-visible { outline:2p
 .sum .cat { margin:3px 0 0; }
 .sum .cat .tag { background:var(--surf); color:var(--pri-d); border:1px solid var(--sum-bd); margin-right:4px; }
 .sum .body { font-size: 0.875rem; line-height:1.5; }
+/* AI要約（1人ずつ・2026-12-07）。画面だけ（noprint） */
+.hsum { margin:6px 0 8px; }
+.sum.hsum .lbl { font-size:0.9375rem; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.hsum .hsum-list { margin:2px 0 0; padding-left:1.2em; font-size:1rem; }
+.hsum .hsum-list li { margin:4px 0; }
+.hsum .hsum-ref { font:inherit; font-size:0.9375rem; padding:2px 10px; min-height:44px; margin:2px 2px 0 0; border:1px solid var(--sum-bd); border-radius:6px; background:var(--surf); color:var(--pri-d); cursor:pointer; }
+.sum.hsum .acts .hsum-go { font:inherit; font-size:0.9375rem; padding:4px 14px; min-height:44px; border:1px solid var(--sum-bd); border-radius:6px; background:var(--surf); color:var(--pri-d); cursor:pointer; }
+.sum.hsum .acts .hsum-go:disabled { opacity:.6; cursor:default; }
+.hsum .hsum-ng { font-weight:700; font-size:1rem; }
+.hsum .body.muted { font-size:0.9375rem; color:var(--g9); }
+.hsum .hsum-note { font-size:0.9375rem; margin:6px 0 0; color:var(--g9); }
+/* AI要約への返事（2026-12-12 本人指示）。画面だけ（.hsum は noprint の箱の中） */
+.hsum .hsum-fb { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:8px 0 0; font-size:0.9375rem; }
+.hsum .hsum-fb-q { margin:0; font-size:0.9375rem; color:var(--g9); flex-basis:auto; }
+.hsum .hsum-fb .hsum-ng { flex-basis:100%; margin:2px 0 0; }
+.hsum .hsum-fb-btn { font:inherit; font-size:0.9375rem; padding:4px 14px; min-height:44px; border:1px solid var(--sum-bd); border-radius:6px; background:var(--surf); color:var(--pri-d); cursor:pointer; }
+.hsum .hsum-fb-btn:disabled { opacity:.6; cursor:default; }
+.hsum .hsum-pick { font:inherit; font-size:1rem; min-height:44px; margin:2px 0 0; border:1px solid var(--sum-bd); border-radius:6px; background:var(--surf); color:var(--pri-d); }
+/* 元を必ず読む・元を開いた割合（2026-12-18 本人指示）。画面だけ（.hsum は noprint の箱の中）。色だけにせず文字で「未読」「既読」を出す */
+.hsum .hsum-must { margin:2px 0 8px; padding:6px 10px; border:2px solid var(--pri-d); border-radius:6px; background:var(--surf); }
+.hsum .hsum-must-h { margin:0; font-weight:700; font-size:1rem; color:var(--pri-d); }
+.hsum .hsum-must-st { margin:4px 0 0; font-size:0.9375rem; }
+.hsum .hsum-must-list { display:flex; flex-wrap:wrap; gap:6px 8px; margin:6px 0 0; }
+.hsum .hsum-must-go { font:inherit; font-size:0.9375rem; padding:4px 12px; min-height:44px; border:1px solid var(--sum-bd); border-radius:6px; background:var(--surf); color:var(--pri-d); cursor:pointer; }
+.hsum-stats { margin:8px 0 0; font-size:0.9375rem; }
+.hsum-stats > summary { cursor:pointer; min-height:44px; box-sizing:border-box; padding:11px 0 4px; list-style:none; color:var(--g9); }
+.hsum-stats > summary::-webkit-details-marker { display:none; }
+.hsum-stats .hsum-stats-list { margin:2px 0 0; padding-left:1.2em; }
+@media screen { .ev.hsum-hit { outline:3px solid var(--pri-d); outline-offset:2px; } }   /* 紙には出さない（.daygrp.jumped と同じ考え） */
 
 .muted { color:var(--g6); font-size: 0.8125rem; }
 .note { background:var(--warn-bg); color:var(--warn-tx); border-radius:8px; padding:10px 12px;
@@ -368,6 +416,8 @@ button.btn:focus-visible, select:focus-visible, input:focus-visible { outline:2p
 .field label { display:block; font-size: 0.75rem; color:var(--g7); margin-bottom:4px; }
 .field input { width:100%; }
 .hint { font-size: 0.75rem; color:var(--g6); line-height:1.6; margin-top:4px; }
+/* 画面だけ、ヒントの字を補助の字の色（--g7）にして地との差を 7:1 以上にする（--g6 は白地 5.39:1 だった・2026-12-04 デザインの検品）。紙は --g6 のまま */
+@media screen { .hint { color:var(--g7); } }
 /* 未接続の時だけ出す導入手順（2026-10-10） */
 .guide { margin:0; padding-left:1.4em; font-size: 0.8125rem; line-height:1.7; }
 .guide li + li { margin-top:6px; }
@@ -619,6 +669,12 @@ mark { background:var(--mark-bg); color:inherit; padding:0 1px; border-radius:2p
 }
 /* 見出しの「使い方」（「← メニュー」の右隣・同じ大きさと色・使い方の画面のこの画面の節へ・画面だけ・印刷しない・代表者の決定 2026-11-13） */
 @media print{.su-help-link{display:none !important}}
+/* iPad 縦と iPhone（899px 以下）：見出しの「← メニュー」「使い方」の箱そのものを 44px の高さにし（字の大きさ・色は変えない・字は縦の中央）、
+   接続設定の入力の文字を 16px にする（iPhone で入力の時に勝手に拡大されないため）。PC と印刷は変えない（2026-12-04 デザインの検品） */
+@media screen and (max-width:899px){
+  .hdr .back{display:inline-flex;align-items:center;min-height:44px}
+  #cfgUrl,#cfgToken{font-size:16px}
+}
 </style>
 </head>
 <body>
@@ -632,6 +688,8 @@ mark { background:var(--mark-bg); color:inherit; padding:0 1px; border-radius:2p
 
 <main>
   <!-- ── 入居者別 ── -->
+  <!-- 「話して残す」で届いた申し送りの下書きの帯（2026-12-23・su-voice.js・0件の時は何も出さない・画面だけ） -->
+  <div id="su-voice-band" class="noprint"></div>
   <section id="scr-resident" class="scr on" role="tabpanel" aria-labelledby="tab-resident">
     <div id="banner"></div>
     <div class="cd noprint">
@@ -849,15 +907,22 @@ mark { background:var(--mark-bg); color:inherit; padding:0 1px; border-radius:2p
      読めない時は従来どおりの印刷（下の @media print の @page）に倒れる -->
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <link rel="stylesheet" href="su-resident-hop.css?v=2026-11-02">
+<link rel="stylesheet" href="su-voice.css?v=2026-12-23">
+<script src="su-errors.js?v=2026-12-23"></script>
+<script src="su-devcfg.js?v=2026-12-06.2"></script>
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="su-errors.js?v=2026-11-21"></script>
-<script src="su-devcfg.js?v=2026-11-16"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
-<script src="su-facility.js?v=2026-11-28"></script>   <!-- 紙の見出しの施設名（施設情報から読む・2026-11-13） -->
-<script src="su-resident-hop.js?v=2026-11-13"></script>
+<script src="su-perf.js?v=2026-12-06.2"></script>
+<script src="su-facility.js?v=2026-12-23"></script>   <!-- 紙の見出しの施設名（施設情報から読む・2026-11-13） -->
+<script src="su-resident-hop.js?v=2026-12-25"></script>
 <!-- 出来事・バイタル・食事量を新しい保存先の写しから読む入口（2026-11-05 代表者の決定 案C・段1）。スイッチ moushi_read が切の間・読み込めない時は今までどおり Google から読む -->
-<script src="su-ho-read.js?v=2026-11-16"></script>
+<script src="su-ho-read.js?v=2026-12-23"></script>
+<!-- AI要約（1人ずつ・氏名を伏せて送る・元の記録で確かめてから出す・2026-12-07 本人指示）。計算は ho-sum-calc.js・箱と通信は ho-sum.js -->
+<script src="ho-sum-calc.js?v=2026-12-22"></script>
+<script src="ho-sum.js?v=2026-12-22"></script>
+<!-- 「話して残す」の下書きを受け取って1件ずつ確定する口（2026-12-23 本人指示）。現場の端末・ログインしていない時は何もしない -->
+<script src="su-voice-calc.js?v=2026-12-23"></script>
+<script src="su-voice.js?v=2026-12-23"></script>
 <script>
 'use strict';
 /* ══════════════════════════════════════════════════════════════════
@@ -886,7 +951,8 @@ var DATA = { from:'', to:'', reqFrom:'', reqTo:'', reqMode:'', reqDays:0,
              events:[], ledger:[], loadedAt:0 };
 /* ★AI要約は一旦表示しない（2026-10-09 本人指示）。要約の文に他の入居者の内容が
      混ざることがあるため。サーバーが返しても受け取った時点で捨て、どのタブにも出さない
-     （入居者別・日付別・検索・まとめコピー・カテゴリの印）。戻す時はここを true にする。 */
+     （入居者別・日付別・検索・まとめコピー・カテゴリの印）。戻す時はここを true にする。
+   ★入居者別の「AI要約（1人ずつ・ho-sum.js・2026-12-07）」はこの要約とは別物。1人の記録だけを材料に作るので混ざらない。 */
 var SHOW_AI_SUMMARY = false;
 function ledgerRows(v){ return SHOW_AI_SUMMARY ? normRows(v) : []; }
 /* 出来事（events）を読む時の引数。要約を出さない間は GAS に「要約を返さない」（noLedger）を頼み、応答を軽くする（2026-10-28 本人指示）。
@@ -1029,7 +1095,10 @@ function mskCfgOk_(){ var c = loadCfg(); return !!(c.url && c.token); }
 function mskOn_(){ return mskCfgOk_() || MSK_LIVE; }
 function saveCfg(url, token){
   /* このキーは本ツール専用（共有キーではない）ので丸ごと書いてよい。 */
-  lsSet(LS_CFG, JSON.stringify({ url:url, token:token }));
+  var v = JSON.stringify({ url:url, token:token });
+  lsSet(LS_CFG, v);
+  /* 書けたかを読み直して返す（2026-12-03 全体の見直し。プライベートブラウズ等で書けない時も「保存しました」と出ていた） */
+  try{ return localStorage.getItem(LS_CFG) === v; }catch(e){ return false; }
 }
 
 /* ── API ──────────────────────────────────────────── */
@@ -1671,6 +1740,25 @@ function renderTimeline(){
   $('who').appendChild(who);
   $('ractions').hidden = false;
 
+  /* AI要約（1人ずつ・2026-12-07 本人指示）。送る材料はこの方の行（rows）だけ。ほかの方は氏名とヨミだけを伏せ字の辞書に渡す */
+  var hsNodes = (typeof WeakMap === 'function') ? new WeakMap() : null;
+  if(typeof HoSum === 'object' && HoSum){
+    /* 伏せ字の辞書は、申し送りの表記と名簿の表記の両方から作る（空白のある表記からだけ姓・名を分けられるため）。
+       名簿に同じお名前の方が2人以上いれば、この方の記録だけを取り出せないので送らない（dup） */
+    var others = [], seenRaw = {}, alias = [], dup = 0;
+    function addOther(nm, kn){ var k = normName(nm); if(!nm || seenRaw[nm]) return; seenRaw[nm] = 1;
+      if(k === SEL){ alias.push(nm); return; } others.push({ name:nm, kana:kn || '' }); }
+    DATA.events.forEach(function(e){ if(e.name){ var rr = rosterByNorm(normName(e.name)); addOther(e.name, rr ? rr.kana : ''); } });
+    ROSTER.forEach(function(r){ if(r.norm === SEL) dup++; addOther(r.name, r.kana); });
+    /* 記入者の名前も伏せ字の辞書に渡す（文字列だけ。記入者そのものは送らない） */
+    var staff = [], seenSt = {};
+    DATA.events.forEach(function(e){ var w = e.reporter ? String(e.reporter) : ''; if(w && !seenSt[w]){ seenSt[w] = 1; staff.push(w); } });
+    var hp = HoSum.panel({ key:SEL, name:name, kana: m ? m.kana : '', alias:alias, dup:dup, rows:rows, others:others, staff:staff,
+                           stamp: DATA.from + '|' + DATA.to + '|' + DATA.loadedAt,
+                           nodeOf: function(r){ return hsNodes ? (hsNodes.get(r) || null) : null; } });
+    if(hp) box.appendChild(hp);
+  }
+
   var byDate = groupByDate(rows);
   var lgByDate = groupByDate(lg);
   var dates = Object.keys(byDate).concat(Object.keys(lgByDate));
@@ -1686,7 +1774,7 @@ function renderTimeline(){
     grp.appendChild(hd);
 
     (lgByDate[d] || []).forEach(function(l){ grp.appendChild(sumNode(l)); });
-    (byDate[d] || []).sort(sortWithin).forEach(function(e){ grp.appendChild(evNode(e, d)); });
+    (byDate[d] || []).sort(sortWithin).forEach(function(e){ var en = evNode(e, d); if(hsNodes) hsNodes.set(e, en); grp.appendChild(en); });
     box.appendChild(grp);
   });
 }
@@ -1812,6 +1900,13 @@ function hhmm(ms){
   var t = new Date(ms);
   return t.getHours() + ':' + ('0' + t.getMinutes()).slice(-2);
 }
+/* 読み込んだのが今日でない時は日付も付ける（12/31 16:00）。時刻だけだと、前の日に読んだ写しを今日の内容と読み違える（2026-12-23） */
+function hhmmOn(ms){
+  if(!ms) return '';
+  var t = new Date(ms), n = new Date();
+  var same = t.getFullYear() === n.getFullYear() && t.getMonth() === n.getMonth() && t.getDate() === n.getDate();
+  return (same ? '' : (t.getMonth() + 1) + '/' + t.getDate() + ' ') + hhmm(ms);
+}
 function renderDateView(force){
   var box = $('dtimeline');
   var d = $('theDate').value;
@@ -1831,7 +1926,7 @@ function renderDateView(force){
     box.textContent = '';
     var evs0 = DATA.events.filter(function(e){ return e.date === d; });
     var lgs0 = DATA.ledger.filter(function(l){ return l.date === d; });
-    var at = hhmm(DATA.loadedAt);
+    var at = hhmmOn(DATA.loadedAt);
     $('dstatus').textContent = fmtDate(d) + '　' + evs0.length + '件（'
       + (at ? at + ' に読み込んだ内容です' : '読み込み済みの範囲から表示') + '）';
     $('dateFresh').hidden = false;
@@ -3014,7 +3109,7 @@ function sqSyncScope(){
     sc.textContent = '検索対象期間: '
       + (LOADING ? RG_STALE_MSG : '期間が変わりました。「読み込み」を押してください。');
   }else if(usable){
-    var at0 = hhmm(DATA.loadedAt);
+    var at0 = hhmmOn(DATA.loadedAt);
     sc.textContent = '検索対象期間: ' + DATA.from + ' 〜 ' + DATA.to
       + (at0 ? '（' + at0 + ' に読み込んだ内容です。' : '（')
       + '取り込み済みの記録だけを探します）';
@@ -5039,9 +5134,10 @@ function applyMasterIdParam(){
     if(u && !/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/.test(u)){
       toast('URL の形が違います。管理者から受け取った Google の受け口の URL を、最後まで貼ってください', true); return;
     }
-    saveCfg(u, t);
+    var okSaved = saveCfg(u, t);
     mskGuide_();
-    toast('保存しました');
+    if(okSaved) toast('保存しました');
+    else toast('この端末に保存できませんでした（プライベートブラウズなど）。通常の画面で開き直してから保存してください', true);
   });
   $('cfgTest').addEventListener('click', function(){
     apiRead('ping', {}).then(function(r){
@@ -5152,11 +5248,13 @@ function applyMasterIdParam(){
     /* 最初のタブを読み終えたら、裏でほかのタブを読んでおく（先読み・2026-10-17 第2弾） */
     pfAfterFirst();
   }
+  /* 「話して残す」の下書きの帯（2026-12-23）。部品が無い・現場の端末・ログインしていない・0件の時は何も出ない */
+  if(window.SUVoice && !applyDeviceGuard()) SUVoice.band($('su-voice-band'));
 })();
 </script>
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-net.js?v=2026-11-12.2"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
-<script src="su-report.js?v=2026-11-23.2" data-tool="申送ビューア"></script>
+<script src="su-report.js?v=2026-12-06.2" data-tool="申送ビューア"></script>
 </body>
 </html>

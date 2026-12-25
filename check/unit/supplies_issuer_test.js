@@ -131,7 +131,12 @@ t('一覧・出庫が応答に無い時の案内も、読み直しても直ら�
   const a2 = run('byResident', null);
   t('★入居者ごと・明細なし: 上の欄を出さない・描き直しもしない（読み込み中の表示を消さない）', a2.indexOf('issuer:billIssuer') < 0 && a2.indexOf('bill') < 0, a2);
   const a3 = run('flat', [{ id: 'm1' }]);
-  t('1枚続き: 今までどおり上の1か所に発行者の欄を入れる', a3.indexOf('issuer:billIssuer') >= 0 && a3.indexOf('bill') < 0, a3);
+  /* 2026-12-08 反証レビュー: 1枚続きも明細ごと描き直す（後から届いた登録番号・振込先で、内訳・※・振込先の欠けた紙を刷らない）。
+     上の1か所の発行者の欄は renderBill の中で入れる */
+  const rb = (src.match(/\nfunction renderBill\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  t('1枚続き・明細あり: 明細ごと描き直し、上の1か所の発行者の欄は renderBill の中で入れる', a3.indexOf('bill') >= 0 && /renderIssuer\('billIssuer'\);/.test(rb), a3);
+  const a4 = run('flat', null);
+  t('1枚続き・明細なし: 今までどおり上の1か所に発行者の欄だけを入れる', a4.indexOf('issuer:billIssuer') >= 0 && a4.indexOf('bill') < 0, a4);
   t('どの刷り方でも、設定のプレビューと料金表の欄は描き直す', [a1, a2, a3].every(c => c.indexOf('settings') >= 0 && c.indexOf('issuer:sheetIssuer') >= 0));
 }
 

@@ -62,8 +62,8 @@ function makeCtx(opt) {
     lineOf(/var WR_SESSION_RE = [^\n]*/), cut('wrHasSession_'),
     lineOf(/var wrWhoAcct_ = [^\n]*/),
     lineOf(/var wrWhoGen_ = [^\n]*/),
-    cut('suGetDeviceRole'), cut('wrIsField'), cut('wrWho_'), cut('wrWhoLabel_'),
-    cut('wrAuthLoad_'), (src.indexOf('function wrNoLoginBand_(') >= 0 ? cut('wrNoLoginBand_') : ''), cut('wrResolveWho_'), cut('apiPush')
+    cut('suGetDeviceRole'), cut('wrIsField'), cut('wrWho_'), (src.indexOf('function wrSessionEmail_(') >= 0 ? cut('wrSessionEmail_') : ''), cut('wrWhoLabel_'),
+    cut('wrAuthLoad_'), (src.indexOf('function wrNoLoginBand_(') >= 0 ? cut('wrNoLoginBand_') : ''), cut('wrResolveWho_'), 'var _lastSaveOk = true, _wrDelIds = new Set(); function wrPqDropDeleted_(){}', cut('apiPush')
   ].join('\n'), ctx, { filename: 'weight-record.html' });
   ctx._loaded = loaded;
   return ctx;

@@ -8,7 +8,7 @@
    2. 数える部品（su-perf.js）は note だけを、アプリと場所（where）ごとに数える
       - report（帯を出す方）は数えない。例外の文・種類（氏名らしい値を含めた架空の文）は残さない。決まりに合わない場所は「その他」
    3. perf-report.js の「黙って失敗した回数」の表の行の組み立て
-   4. 空の catch の数: 置き換えた数＋残った数＝元の数。置き換えた関数の中に残した空の catch は、表示だけのもの（決まった一覧）
+   4. 空の catch の数: 2026-12-05 に残りもすべて記録つき（wsCatchNote_）にした。残るのは記録の部品の中の2つだけ
    実行: node check/unit/ws_silent_note_test.js */
 'use strict';
 process.env.TZ = 'Asia/Tokyo';
@@ -392,22 +392,20 @@ const boom = (log, name) => function () { log.push(name); throw new TypeError('�
 
   console.log('\n— 4. 空の catch の数 —');
   {
-    const now = countEmpty(WS), before = countEmpty(original(WS));
-    t('置き換えた数＋残った数＝元の数（' + SITES.length + ' ＋ ' + now + ' ＝ ' + before + '）', before === now + SITES.length, { now, before });
-    /* 置き換えた関数の中に残した空の catch＝表示だけ（同期の表示・保存の表示の書き換え）・送らない読み込みの整形 */
-    const KEEP = {
-      flushAll_: [], pushDayNow: ['updateSyncBadge_(); } catch (eSb0) {}', 'updateSyncBadge_(); } catch (eSb1) {}'],
-      pushCareNow: ['updateSyncBadge_(); } catch (eSb) {}'], altClient_: [], gas: ['riders[k](copies[k]); } catch (eR) {}'], withAppVer_: [], unlockIntentSet_: [],
-      noteSyncSuccess_: [], verifyPutLanded_: [], schedulePushDay: []
-    };
+    /* 2026-12-05（本人指示）: 残していた空の catch（表示だけのものを含む）も、正本の道具（tools/catch-note.mjs）で
+       場所の名前だけを記録する形（wsCatchNote_・種類「空のcatch」）にした。残る空の catch は、記録の部品そのものの中の2つだけ
+       （wsNote_ と wsCatchNote_＝記録の失敗は記録しない）。足した1文を取り除くと、足した数だけ空の catch に戻る */
+    const { stripCatchNote } = require('../ws-catch-note-strip.cjs');
+    const now = countEmpty(WS), back = countEmpty(stripCatchNote(WS));
+    const added = (WS.match(/wsCatchNote_\('c\./g) || []).length;
+    const inHelpers = (grab(WS, 'wsNote_').match(EMPTY_RE) || []).length + ((WS.match(/\nfunction wsCatchNote_\([\s\S]*?\n\}/) || [''])[0].match(EMPTY_RE) || []).length;
+    t('残る空の catch は記録の部品の中の2つだけ（' + now + '）', now === 2 && inHelpers === 2, { now, inHelpers });
+    t('足した記録の1文を取り除くと、足した数だけ空の catch に戻る（' + now + ' ＋ ' + added + ' ＝ ' + back + '）', back === now + added && added > 0, { now, added, back });
+    t('置き換えた後の版から、置き換える前の版（16か所も空）を作ると空の catch の数が合う', countEmpty(original(stripCatchNote(WS))) === back + SITES.length, null);
+    const KEEP = ['flushAll_', 'pushDayNow', 'pushCareNow', 'altClient_', 'gas', 'withAppVer_', 'unlockIntentSet_', 'noteSyncSuccess_', 'verifyPutLanded_', 'schedulePushDay', 'altPushNow_'];
     const left = {};
-    Object.keys(KEEP).forEach((fn) => { left[fn] = (grab(WS, fn).match(EMPTY_RE) || []).length; });
-    const want = {};
-    Object.keys(KEEP).forEach((fn) => { want[fn] = KEEP[fn].length + (fn === 'noteSyncSuccess_' ? 1 : 0); });   /* noteSyncSuccess_ の最後は表示（✓同期）の書き換え */
-    t('置き換えた関数に残した空の catch は、表示だけのもの（決まった一覧）', JSON.stringify(left) === JSON.stringify(want)
-      && Object.keys(KEEP).every((fn) => KEEP[fn].every((s) => grab(WS, fn).indexOf(s) >= 0)), { left, want });
-    t('altPushNow_・pushDayNow・flushAll_ の中に空の catch が残っていない（表示の2つを除く）',
-      (grab(WS, 'altPushNow_').match(EMPTY_RE) || []).length === 0 && left.flushAll_ === 0 && left.pushDayNow === 2, null);
+    KEEP.forEach((fn) => { left[fn] = (grab(WS, fn).match(EMPTY_RE) || []).length; });
+    t('前に表示だけとして残した catch（同期の表示の書き換えなど）も記録つきになった', KEEP.every((fn) => left[fn] === 0), left);
   }
 
   console.log('\n結果: ' + pass + ' 件成功 / ' + fail + ' 件失敗');

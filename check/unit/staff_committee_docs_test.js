@@ -208,6 +208,20 @@ test('committeeDocs: 開催の条件は §B の値、見出し語の順（回数
   assert.equal(S.committeeDocs('hygiene').meet.method, '—');
 });
 
+test('committeeDocs: 熊本市以外の施設では、開催の条件の「（熊本市）」をその市の定めの確認に置き換える（2026-12-03 全体の見直し）', () => {
+  const S = fresh();
+  S.setLocality({ municipality: '架空市' });
+  assert.equal(S.committeeDocs('accident').meet.keep, '5年保存（架空市の定めを確認）');
+  /* どの委員会の開催の条件にも「熊本市」を残さない（他の市の紙に出さない） */
+  ['accident', 'infection', 'restraint', 'abuse', 'hygiene', 'fire', 'safety', 'disaster', 'harass'].forEach((c) => {
+    const d = S.committeeDocs(c); if (!d) return;
+    Object.keys(d.meet).forEach((k) => assert.ok(!/熊本市/.test(d.meet[k]), c + '.' + k + ': ' + d.meet[k]));
+  });
+  /* 熊本市（既定）に戻せば今の文のまま */
+  S.setLocality({ municipality: '熊本市' });
+  assert.equal(S.committeeDocs('accident').meet.keep, '5年保存（熊本市）');
+});
+
 /* ── 6. 事故発生防止の担当者 ─────────────────────────────────────── */
 
 test('committeeStats: 事故発生防止は担当者が空なら「指導指針の要件です」の注意を出す', () => {

@@ -35,12 +35,14 @@ function jst(isoText) {
   return p(d.getUTCMonth() + 1) + '/' + p(d.getUTCDate()) + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
 }
 
-/* ログインの偽物（check・client・STATUS だけ。check の回数は window.__checks に数える） */
+/* ログインの偽物（check・client・STATUS だけ。check の回数は window.__checks に、呼んだ部品ごとの回数は window.__who に数える）
+   メニューには札の部品のほかにも確かめを呼ぶ部品がある（c71d2fd の端末の用途 su-device-role.js・27110df の本番の健康の札 su-health-badge.js）。
+   本物の su-auth.js は同時の確かめを1本にまとめるので、ここでは部品ごとに数えて札の部品の回数を見る */
 function fakeAuth(role) {
   return `(function(){var S={SIGNED_OUT:'signed_out',DENIED:'denied',MFA_ENROLL:'mfa_enroll',MFA_VERIFY:'mfa_verify',OK:'ok',ERROR:'error'};
   var c=null;window.__checks=0;window.SUAuth={STATUS:S,ROLE_LABEL:{admin:'管理者',office:'事務所',field:'現場'},
   client:function(){return c||(c=supabase.createClient('https://jhbernqawjrzqwrmqrih.supabase.co','sb_publishable_fake',{auth:{persistSession:false,autoRefreshToken:false}}));},
-  check:function(){window.__checks++;return Promise.resolve({status:S.OK,role:'${role}',roleLabel:'',email:'kakuu@example.com',mfa:${role === 'admin'},label:'架空 太郎'});}};})();`;
+  check:function(){window.__checks++;var w=(String(new Error().stack).match(/su-[a-z-]+[.]js/g)||[]).filter(function(x){return x!=='su-auth.js';})[0]||'?';(window.__who=window.__who||{})[w]=(window.__who[w]||0)+1;return Promise.resolve({status:S.OK,role:'${role}',roleLabel:'',email:'kakuu@example.com',mfa:${role === 'admin'},label:'架空 太郎'});}};})();`;
 }
 
 const srv = await startServer(repoDir);
@@ -89,7 +91,14 @@ try {
     t('札に氏名らしい値は出ない', b.every((x) => !/架空|太郎|次郎/.test(x.text)), b);
     t('写しの記録を読む要求は1本・at と failed だけ・成功（failed=eq.0）を新しい順に1行', state.runs.length === 1 &&
       /select=at%2Cfailed|select=at,failed/.test(state.runs[0]) && /failed=eq\.0/.test(state.runs[0]) && /order=at\.desc/.test(state.runs[0]) && /limit=1/.test(state.runs[0]), state.runs);
-    t('確かめ（SUAuth.check）は1回', (await page.evaluate(() => window.__checks)) === 1, '');
+    {
+      const who = await page.evaluate(() => window.__who || {});
+      t('札の部品の確かめ（SUAuth.check）は1回', who['su-sync-stale.js'] === 1, who);
+      /* 後から足した札（貼り薬の予定日・連絡の順番・受診の薬の確定待ち）も、数だけの口を聞く前にログインを確かめる */
+      t('確かめを呼ぶのはメニューの決まった部品だけ（写しの札・本番の健康の札・端末の用途・貼り薬・連絡の順番・受診の薬の札）',
+        Object.keys(who).every((k) => ['su-sync-stale.js', 'su-health-badge.js', 'su-device-role.js',
+          'su-tile-badge.js'].includes(k)), who);
+    }
     t('画面のエラーなし', state.errors.length === 0, state.errors);
     if (shots) { fs.mkdirSync(shots, { recursive: true }); await page.locator('a.tile[href="resident-master.html"]').screenshot({ path: path.join(shots, 'menu-stale-badge.png') }); }
     await context.close();
@@ -133,9 +142,16 @@ try {
   {
     const { context, page, state } = await openMenu({ device: 'field', login: true, rows: [{ at: OLD, failed: 0 }] });
     await page.waitForTimeout(2500);
-    const checks = await page.evaluate(() => window.__checks);
+    /* 端末の用途の部品（su-device-role.js）は現場端末でもログインの有無を確かめる（管理者が決めた用途を受け取るため）。
+       貼り薬の予定日の札（su-patch-due-badge.js）も現場の端末に出す札なので確かめる（menu.md の貼り薬カレンダーの決まり）。
+       薬の見守りの帯（su-medwatch-band.js・2026-12-15）も現場の端末だけに出す帯なので確かめる（.claude/rules/med-watch.md）。
+       事務所だけの札の部品（写しの札・本番の健康の札・連絡の順番・受診の薬の札）が確かめないことを見る。
+       4つの札は共通の作り（su-tile-badge.js・2026-12-16）から確かめるので、そこからの確かめは現場に出す貼り薬の札の1回だけを許す */
+    const who = await page.evaluate(() => window.__who || {});
     t('ログインの記録あり（管理者）: 札の部品は確かめない・写しの記録を読まない・札なし',
-      !checks && state.runs.length === 0 && (await badges(page)).length === 0, { checks, runs: state.runs, authReq: state.authReq });
+      !who['su-sync-stale.js'] && !who['su-health-badge.js'] && !who['su-fam-order-badge.js'] && !who['su-hvmed-badge.js'] && !who['su-medwatch-badge.js'] &&
+      Object.keys(who).every((k) => k === 'su-device-role.js' || (k === 'su-tile-badge.js' && who[k] === 1) || k === 'su-medwatch-band.js') &&
+      state.runs.length === 0 && (await badges(page)).length === 0, { who, runs: state.runs, authReq: state.authReq });
     console.log('    （参考: この時メニューの並びの部品が読んだもの: ' + (state.authReq.join('・') || 'なし') + '）');
     await context.close();
   }

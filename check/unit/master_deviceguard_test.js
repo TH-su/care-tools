@@ -179,6 +179,8 @@ function load(src, old){
     'editing', 'MEAL_EDIT', 'MEAL_EDIT_LABEL', 'MEAL_MAX_LEN', 'bulkRows', '_navPushed'].concat(NEW_VARS.filter(n => !old || hasVar(src, n)))
     /* 入院/退院の結果の控え（2026-10-02 追加・openResident が見る）。それより前の版には無いので、有る時だけ */
     .concat(['hospPend_'].filter(n => hasVar(src, n)))
+    /* デイ利用日の曜日を施設情報の営業曜日から作る（2026-12-08 追加・a4BuildDayMap と a4EnsureDayMap が見る）。それより前の版には無いので、有る時だけ */
+    .concat(['A4_DOW_JA', 'A4_DC_DAYS_DEFAULT'].filter(n => hasVar(src, n)))
     /* 薬の変更候補（2026-10-06 追加）。applyDeviceGuard が現場用への切り替えで mcPurge_ を呼ぶ。それより前の版には無いので、有る時だけ */
     .concat(['mcGen', 'mcCur', 'mcBulk'].filter(n => hasVar(src, n)))
     /* 薬情の取り込み（2026-10-22 追加）。applyDeviceGuard が現場用への切り替えで yjPurge_ を呼ぶ。それより前の版には無いので、有る時だけ */
@@ -198,6 +200,8 @@ function load(src, old){
     .concat(['hospWho_', 'hospDoneMsg_', 'hospOnList_', 'hospNote_', 'hospApplyPend_'].filter(n => hasFn(src, n)))
     /* 合言葉の欄が空の時に保存済みの値を使う（2026-11-12 追加）。それより前の版には無いので、有る時だけ */
     .concat(['rmLocalCfg_'].filter(n => hasFn(src, n)))
+    /* デイ利用日の営業曜日（2026-12-08 追加）。それより前の版には無いので、有る時だけ */
+    .concat(['a4DcDays_'].filter(n => hasFn(src, n)))
     /* toggleHosp の失敗の文の言い換え（2026-11-12 追加）。有る時だけ */
     .concat(['rmNote_', 'rmErrWords_'].filter(n => hasFn(src, n)))
     .concat(['mcPurge_'].filter(n => hasFn(src, n)))
@@ -994,7 +998,7 @@ async function main(){
     await flush();
     L.last('apiGetRetry:getMealList').reject(new Error('架空の通信失敗'));
     await flush();
-    eq('mealLoad: 通信失敗は従来の文言・mealRows null・mealLoading false', [L.v('mealMsg'), L.v('mealRows'), L.v('mealLoading')], ['取得に失敗しました: 架空の通信失敗', null, false]);
+    eq('mealLoad: 通信失敗は職員向けの文（2026-12-03 全体の見直しで例外の文をそのまま出すのをやめた）・mealRows null・mealLoading false', [L.v('mealMsg'), L.v('mealRows'), L.v('mealLoading')], ['食形態一覧を読めませんでした（架空の通信失敗）。通信を確かめて、もう一度押してください', null, false]);
   }
   {
     const L = load(SRC);
@@ -1028,6 +1032,51 @@ async function main(){
     L.last('apiGetRetry:getResident').reject(new Error('架空の通信失敗'));
     await flush();
     t('openResident: 通信失敗は従来の失敗表示（もう一度読み込むボタンつき）', String(L.els.viewBox.innerHTML).includes('取得に失敗しました: 架空の通信失敗') && String(L.els.viewBox.innerHTML).includes('viewRetry'), L.els.viewBox.innerHTML);
+  }
+
+  /* ── G11b. 別の方を開いた後に遅れて届いた応答を捨てる（2026-12-03 全体の見直し・応答の順を入れ替えて動かす） ── */
+  group('G11b. 別の方を開いた後に遅れて届いた応答を捨てる');
+  {
+    const L = load(SRC);
+    L.box.openResident(901);
+    await flush();
+    const c901 = L.last('apiGetRetry:getResident');
+    L.box.openResident(902);
+    await flush();
+    const c902 = L.last('apiGetRetry:getResident');
+    c902.resolve(recResp(902));
+    await flush();
+    c901.resolve(recResp(901));
+    await flush();
+    eq('901→902 の順に開き、902・901 の順に届く → 画面は 902 のまま（遅れた 901 は描かない）', [(L.v('curResident') || {}).id, L.cnt.renderView], [902, 1]);
+  }
+  {
+    const L = load(SRC);
+    L.box.openResident(901);
+    await flush();
+    const c901 = L.last('apiGetRetry:getResident');
+    L.box.openResident(902);
+    await flush();
+    const c902 = L.last('apiGetRetry:getResident');
+    c902.resolve(recResp(902));
+    await flush();
+    c901.reject(new Error('架空の通信失敗'));
+    await flush();
+    t('901 の失敗が遅れて届く → 902 の画面を「取得に失敗」で塗りつぶさない', (L.v('curResident') || {}).id === 902 && !String(L.els.viewBox.innerHTML).includes('取得に失敗しました'), String(L.els.viewBox.innerHTML).slice(0, 80));
+  }
+  {
+    const L = load(SRC);
+    L.box.openResident(901);
+    await flush();
+    const c901 = L.last('apiGetRetry:getResident');
+    L.box.openResident(902);
+    await flush();
+    c901.resolve(recResp(901));
+    await flush();
+    eq('901→902 の順に開き、901 だけが先に届く → 901 を描かない（902 を待つ）', [L.v('curResident'), L.cnt.renderView], [null, 0]);
+    L.last('apiGetRetry:getResident').resolve(recResp(902));
+    await flush();
+    eq('続いて 902 が届く → 902 を描く', [(L.v('curResident') || {}).id, L.cnt.renderView], [902, 1]);
   }
 
   /* ── G12. 現場端末では取りに行かない ── */
@@ -1273,12 +1322,12 @@ async function main(){
     await flush();
     const stamp = L.last('apiPost:saveResident').args.record.updatedAt;
     if(path === '失敗→取り直し確認側'){ L.last('apiPost:saveResident').reject(new Error('架空の通信失敗')); await flush(); }
-    openEditFake(L, 902);   // 事務所PCのまま別の方を開いても、従来どおり更新される（dg===devGen）
+    openEditFake(L, 902);   // 事務所PCのまま別の方を開いた（2026-12-03 反証レビューで改めた: 別の編集画面の照合の時刻は書き換えない。書き換えると別の方の保存が誤って競合で止まり、同じ方を開き直した時は古い中身が競合で止まらずに書かれた）
     L.set('editBaseUpdatedAt="目印-保存前";');
     if(path === '成功側') L.last('apiPost:saveResident').resolve({ record: { id: 901, name: '架空N', updatedAt: stamp } });
     else L.last('apiGet:getResident').resolve({ record: { id: 901, name: '架空N', updatedAt: stamp } });
     await flush();
-    eq('P2（' + path + '）: 事務所PCのまま → 従来どおり editBaseUpdatedAt を更新する', L.v('editBaseUpdatedAt'), stamp);
+    eq('P2（' + path + '）: 事務所PCのまま別の方の編集を開いた後に届いた応答 → editBaseUpdatedAt は書き換えない', L.v('editBaseUpdatedAt'), '目印-保存前');
   }
 
   group('G13-2. 食形態一覧（mealSeq は進めない・mealLoad は devGen で捨てる・保存の確認は捨てない）');

@@ -108,5 +108,17 @@ t('見直した時刻と人', au[0].reviewedAt === '2026-11-11 14:00' && au[0].r
 t('見直していない記録に reviewedBy だけあっても出さない', Y.replaceAudit([rec({ docRows: ALL, reviewedBy: 'x@example.test' })])[0].reviewedBy === '');
 t('配列でなければ空', Y.replaceAudit('x').length === 0);
 
+console.log('■ 6. 受診の結果の反映（how「受診」・2026-12-05 本人指示）');
+const HV = rec({ how: '受診', docRows: '足す｜（受診の結果）｜見本E錠 1錠 朝食後' });
+t('受診の結果の反映は足すだけでも hv', Y.reviewKind(HV) === 'hv');
+t('受診の結果の中止・変えるも hv（期間の中でも auto にしない）', Y.reviewKind(rec({ how: '受診', at: iso(IN), docRows: STOP })) === 'hv'
+  && Y.reviewKind(rec({ how: '受診', docRows: CHG })) === 'hv');
+const hm = Y.reviewMark(HV, NOW);
+t('印の文言は「受診の結果の反映（日時・確かめた人 …）」', hm && hm.kind === 'hv' && hm.text.indexOf('受診の結果の反映（') === 0 && hm.text.indexOf('確かめた人 adm@example.test') > 0, hm);
+t('見直した受診の結果の反映は出さない・14日を過ぎたら出さない', Y.reviewMark(rec({ how: '受診', reviewedAt: iso(NOW), reviewedBy: 'n@example.test' }), NOW) === null
+  && Y.reviewMark(rec({ how: '受診', at: iso(NOW - 15 * DAY) }), NOW) === null);
+t('見直し待ちの数に入る', Y.reviewPending([HV, rec({ docRows: CHG })], NOW) === 1);
+t('完全入れ替えの一覧には入れない（中止があっても）', Y.replaceAudit([rec({ how: '受診', at: iso(IN), docRows: STOP })]).length === 0);
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

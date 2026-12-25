@@ -4,7 +4,7 @@
    「サーバー側にも入っていない。もう一度お試しください」とだけ出て、理由が伝わらなかった（反証レビュー 2026-10-17 中）。
    守りたいこと:
      A 入居者マスタ: 'refused:' の断りは、取り直しへ進まず、理由をそのまま見せて止まる（conflict より前で判定）
-     B 入居調整: お名前が空の案件は、入居者マスタへ送る前に止める（送ってから「登録確認待ち」で止まらない）
+     B 入居申込・調整: お名前が空の案件は、入居者マスタへ送る前に止める（送ってから「登録確認待ち」で止まらない）
    ★画面の本物の関数を切り出して動かす。
    実行: node check/unit/master_refused_test.js */
 'use strict';
@@ -34,7 +34,7 @@ console.log('— A 入居者マスタ —');
   t('A refused でない失敗は従来どおり先へ進む', box.h(new Error('通信失敗')) === 'next');
   t('A conflict は従来どおり先へ進む（この後の conflict の判定へ）', box.h(new Error('conflict')) === 'next');
 }
-console.log('\n— B 入居調整 —');
+console.log('\n— B 入居申込・調整 —');
 {
   const i = AF.indexOf('function sendMasterRecord(c, adm) {'), seg = AF.slice(i, i + 600);
   /* 知らせは画面の中の窓（SUDialog.alert）で出す（2026-11-13 第6段 AF-02）。止める位置（msRec を作る前・送る前）は前のまま */

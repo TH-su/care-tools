@@ -187,8 +187,9 @@
     cfg.exempt.forEach(function (s) { ex[s] = 1; });
     /* 職員: 今の月分の名簿（在籍）を軸に、前の月分にだけいる人は出さない（辞めた人を知らせない） */
     var curM = by[cur], staff = [];
-    /* 打刻の画面に出さない仮の枠（clock_visible が false）も出さない（職員マスタとの突き合わせと同じ・反証レビュー） */
-    ((curM && curM.people) || []).forEach(function (p) { if (p && p.staff && p.staff.active !== false && p.staff.clock_visible !== false) staff.push(p.staff); });
+    /* 打刻の画面に出さない仮の枠（clock_visible が false で、職員マスタと結んでいない）も出さない（職員マスタとの突き合わせと同じ・反証レビュー）。
+       名前を出さないだけの在籍の人（職員マスタと結んである・長く休む人など）は見張りに残す（2026-12-23） */
+    ((curM && curM.people) || []).forEach(function (p) { if (p && p.staff && p.staff.active !== false && (p.staff.clock_visible !== false || p.staff.master_id)) staff.push(p.staff); });
     var today = isDate(input.today) ? input.today : null;
     function stateOf(m) {
       var per = by[m] && by[m].period;

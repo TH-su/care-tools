@@ -15,7 +15,8 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
-const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const { readFacesheet } = require('../facesheet-page.cjs');
+const read = f => f === 'resident-master.js' ? require('../master-page.cjs').masterJs() : f === 'facesheet.html' ? readFacesheet(path.join(ROOT, f)) : fs.readFileSync(path.join(ROOT, f), 'utf8');
 const SRC = fs.readFileSync(process.env.DCR_HTML || path.join(ROOT, 'daycare-roster.html'), 'utf8');
 const FAC_SRC = read('su-facility.js');
 const SAMPLE = JSON.parse(read('facility-profile.sample.json'));
@@ -269,11 +270,19 @@ console.log('— 6. フェイスシート・入居者マスタの階の一覧 �
   /* 2画面の階の一覧の処理（「区画は １階・２階 と、施設情報…」から fl-4col の行まで）を画面から切り出して動かす */
   function grabFloorList(file) {
     const src = read(file);
-    const a = src.indexOf('    /* 区画は １階・２階 と、施設情報の floors にある3階以上');
+    /* フェイスシートは 2026-12-05 から階の番号を fsFloorNos_（印 FLOOR-NOS-BEGIN〜END）で floors() だけから作る。その関数も一緒に入れる */
+    const head = file === 'facesheet.html' ? '    /* 区画は施設情報の floors() の階だけ' : '    /* 区画は １階・２階 と、施設情報の floors にある3階以上';
+    const a = src.indexOf(head);
     if (a < 0) throw new Error('階の一覧の処理が見つかりません: ' + file);
     const b = src.indexOf("'<div class=\"fl-4col\">'", a);
     const e = src.indexOf('\n', b);
-    return src.slice(a, e);
+    let pre = '';
+    if (file === 'facesheet.html') {
+      const fa = src.indexOf('/* FLOOR-NOS-BEGIN'), fb = src.indexOf('/* FLOOR-NOS-END */');
+      if (fa < 0 || fb < 0) throw new Error('fsFloorNos_ が見つかりません');
+      pre = 'var fsFloorSig_=null;\n' + src.slice(fa, fb) + '\n';
+    }
+    return pre + src.slice(a, e);
   }
   const people = [{ room: '101', kana: 'あ' }, { room: '201', kana: 'い' }, { room: '301', kana: 'う' }, { room: '', kana: 'え' }];
   for (const file of ['facesheet.html', 'resident-master.js']) {

@@ -2,7 +2,22 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-yZGvWfBIuKXxycICSz1zB7va3Y/rZ9sRHaxXtyoGyU0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-HLbfYw0llu7SwwwpqfS/6cszKnz/legWwIwsiYS8Z7s=' 'sha256-FHrnzn11oTtAKWzy3Dl3NGq9TQYsRt5bIkODYDk4OVo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-print.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-patch-sync.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
+<link rel="preload" as="script" href="patch-due-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-17">
+<link rel="preload" as="script" href="patch-marks.js?v=2026-12-23">
+<link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
+<link rel="preload" as="script" href="res-event-pages.js?v=2026-12-23.3">
+<link rel="preload" as="script" href="su-res-event.js?v=2026-12-23.4">
+<link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <!-- 他ツールと同じ指定を揃えている。氏名はこのHTMLには含まれず入力欄にしか存在しないため、
      この meta が効かないブラウザでもキャッシュ経由で氏名が残ることはない -->
@@ -168,9 +183,10 @@ body {
 .cell .top { display: flex; align-items: center; gap: 1mm; width: 100%; }
 .cell .dn { font-size: 3.8mm; font-weight: 800; line-height: 1; }
 .cell.sun .dn { color: #b00; } .cell.sat .dn { color: #05a; }
+/* 角は高さの半分ちょうど（999px＝丸い端）。2.4mm は札の高さの半分を超えて縮める計算が入り、撮るたびに角の端の色が揺れることがある（2026-12-16・紙も画面も描かれる形は同じ） */
 .cell .cyc {
   font-size: 2.7mm; font-weight: 800; color: #fff; background: #444;
-  border-radius: 2.4mm; padding: .2mm 1.4mm; line-height: 1.35; white-space: nowrap;
+  border-radius: 999px; padding: .2mm 1.4mm; line-height: 1.35; white-space: nowrap;
 }
 .cell .cyc.off { background: #fff; color: #b00; border: .35mm solid #b00; }
 .cell .sp { flex: 1 1 auto; }
@@ -201,6 +217,36 @@ body {
   html.pc-fieldstop body > *:not(#pcFieldStop) { display: none !important; }
   html.pc-fieldstop #pcFieldStop { display: block !important; font-size: 5mm; padding: 10mm; }
 }
+/* 貼った印の欄・帯（2026-12-12 本人指示・画面だけ・印は共通 DB 統合 0205・patch-marks.js）。未実施の一覧の紙（#pmSheet）は一覧の印刷の時だけ出す */
+.pm[hidden], .pmband[hidden], #pmMsg[hidden] { display: none !important; }
+.pm summary { font-weight: 700; min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.pm-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.pm-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--g3); }
+.pm-nm { font-weight: 700; flex: 0 1 12em; }
+.pm-st { flex: 1 1 14em; font-size: 0.9375rem; }
+.pm-st.late { color: #992b0a; font-weight: 700; }
+.pm-past { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.875rem; color: var(--g9); }
+.pm-bs { display: flex; flex-wrap: wrap; gap: 8px; }
+.pm-unk { color: var(--g9); font-size: 0.875rem; }
+.pm .msg { font-size: 0.9375rem; margin: 8px 0 0; color: var(--g9); }
+p.pmband, .pm p.hint { font-size: 0.9375rem; }   /* 現場の端末で読める大きさ（15px） */
+.pm .msg.ng { color: #b3261e; font-weight: 700; }
+#pmSheet { display: none; }
+@media print {
+  html.pm-printing body > *:not(#pmSheet) { display: none !important; }
+  html.pm-printing body > section#pmSheet { display: block !important; color: #000; font-size: 4mm; }
+  #pmSheet .pm-sh-ttl { display: flex; align-items: flex-end; gap: 4mm; border-bottom: .4mm solid #000; padding-bottom: 1.5mm; }
+  #pmSheet h2 { font-size: 5.6mm; margin: 0; }
+  #pmSheet .pm-sh-day { font-size: 4.4mm; font-weight: 700; }
+  #pmSheet .su-print-head { flex: 1 1 0; min-width: 0; justify-content: flex-end; font-size: 3mm; }
+  #pmSheet h3 { font-size: 4.4mm; margin: 5mm 0 1.5mm; }
+  #pmSheet table { width: 100%; border-collapse: collapse; }
+  #pmSheet th, #pmSheet td { border: .3mm solid #000; padding: 1.4mm 2mm; text-align: left; vertical-align: top; }
+  #pmSheet th { background: #eee; }
+  #pmSheet tr { break-inside: avoid; }
+  #pmSheet .pm-none { margin: 1.5mm 0; }
+  #pmSheet .pm-foot { margin-top: 5mm; font-size: 3.2mm; }
+}
 @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
 /* 用紙は固定寸法なので、狭い画面では横スクロールで全体を確認できるようにする */
 @media (max-width: 800px) { .wrap { justify-content: flex-start; overflow-x: auto; } }
@@ -208,13 +254,15 @@ body {
 @media screen {
   :root[data-su-theme] .hint.warn { color: #992b0a; }   /* 注意の字（淡い橙の地 7.1:1） */
   :root[data-su-theme] .cell.sun .dn { color: #b30000; }   /* 日曜の日付（白地 7.2:1） */
+  :root[data-su-theme] .notes .ast { color: #b30000; }   /* 必須の印（白地 7.2:1・6.75:1 だった・2026-12-04 デザインの検品） */
 }
 /* 見出しの「使い方」（「← メニュー」の右隣・同じ大きさと色・使い方の画面のこの画面の節へ・画面だけ・印刷しない・代表者の決定 2026-11-13） */
 @media print{.su-help-link{display:none !important}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-11-27">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">   <!-- 紙の見出しの施設名・印刷日（.su-print-head・印刷だけ・2026-11-13） -->
+<link rel="stylesheet" href="su-res-event.css?v=2026-12-23.4">
 </head>
 <body>
 <p id="pcFieldStop" hidden></p>   <!-- 種類を書いた施設の現場の端末で印刷しようとした時だけ紙に出す（画面には出さない・代表者の決定 2026-11-18） -->
@@ -231,6 +279,17 @@ body {
   <p class="hint warn svband noprint" id="svband" role="status" hidden>サーバーに届かないため、この端末の控えを表示しています</p>
   <!-- 施設情報が読めず端末の控えも無い時だけ出す（既定の背中8箇所で表示していることを知らせる・保存は止めない・紙には出さない・2026-11-13） -->
   <p class="hint warn svband noprint" id="pcFacBand" role="status" hidden>施設情報が読めないため、既定の貼る場所で表示しています。</p>
+  <!-- 貼った印（2026-12-12 本人指示・文と位置は仮置き）。ログインして共通 DB の口（統合 0205）がある時だけ出す。氏名は帯と欄の中だけ・端末に残さない・紙には出さない -->
+  <p class="hint warn pmband noprint" id="pmBand" role="status" hidden></p>
+  <div class="cd pm noprint" id="pmBox" hidden>
+    <details id="pmDet" open>
+      <summary><span>貼った印（<span id="pmSum"></span>）</span></summary>
+      <p class="hint">貼り替えたら［今日 貼った］を押してください。印は共通の保存先に残り、どの端末からでも同じに見えます。前日までに印の無い日があると、上の帯とメニューの札に人数が出ます。入院などで貼らない間は［貼るのをやめた］を押してください（印の無い日がある時は、その最初の日から止められます。次に［貼った］を押すと、また数えます）。印は、その方に初めて［貼った］を押した日から数えます。</p>
+      <ul class="pm-list" id="pmList"></ul>
+      <p class="msg" id="pmMsg" role="status" hidden></p>
+      <div class="row"><button class="btn" id="pmPrintBtn" type="button">🖨 未実施の一覧を印刷</button></div>
+    </details>
+  </div>
   <div class="cd">
     <div class="row">
       <div class="fld" style="flex:1 1 210px">
@@ -271,7 +330,7 @@ body {
       <summary>端末を替える時（設定の書き出し・読み込み）</summary>
       <p class="hint">この端末の開始日と場所の設定を1つのファイルに書き出し、新しい端末で読み込めます。ファイルに入るのは入居者のID・開始日・場所・設定した人と時刻だけで、氏名は入りません。</p>
       <div class="row">
-        <button class="btn" id="ioExport" type="button">設定を書き出す</button>
+        <button class="btn" id="ioExport" type="button" aria-label="設定を書き出す">設定を書き出す</button>
         <button class="btn" id="ioPick" type="button">設定を読み込む</button>
         <input id="ioFile" type="file" accept="application/json,.json" hidden aria-label="設定を読み込む">
       </div>
@@ -284,14 +343,14 @@ body {
   </div>
 
   <div class="cd">
-    <div class="nav">
+    <nav class="nav" aria-label="表示する月">
       <button class="btn" id="prev" type="button">◀ 前月</button>
       <span class="now" id="now" aria-live="polite"></span>
       <button class="btn" id="next" type="button">翌月 ▶</button>
       <button class="btn" id="today" type="button">今月</button>
       <span class="sp"></span>
       <button class="btn pri" id="print" type="button">🖨 印刷</button>
-    </div>
+    </nav>
     <p class="hint">新しく開いたときは当月、再読み込みしたときは直前に見ていた月が出ます。<b>印刷する前に、上の年月を必ず確認してください。</b></p>
     <!-- 画面だけの目印（.cell.today）の説明。紙には出さない（.ctl ごと noprint） -->
     <p class="hint">画面では、今日の日付のますを<b>青い枠</b>で囲んでいます（紙には出ません）。</p>
@@ -343,17 +402,27 @@ body {
   </div>
 </div>
 
+<!-- 未実施の一覧の紙（2026-12-12 本人指示・形は仮置き）。［未実施の一覧を印刷］の時だけ紙に出す（画面とカレンダーの紙には出さない）。中身は patch-marks.js が刷る直前に入れる -->
+<section id="pmSheet" aria-hidden="true">
+  <div class="pm-sh-ttl">
+    <h2>貼り薬の貼り替え 未実施の一覧</h2>
+    <span class="pm-sh-day" id="pmSheetDay"></span>
+    <span class="su-print-head" data-su-print-head="name date"></span>
+  </div>
+  <div id="pmSheetBody"></div>
+</section>
+
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
-<script src="su-errors.js?v=2026-11-21"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
+<script src="su-perf.js?v=2026-12-06.2"></script>
 <!-- 紙の見出しの施設名・印刷日（施設情報は下の su-facility.js から読む・印刷の前に施設情報を待つのは貼り薬の印刷のボタンの suFacReady_・2026-11-13） -->
 <script src="su-print.js?v=2026-11-13"></script>
 <!-- 入居者ごとの設定を Supabase へ送る部品（段階2「送るだけ」・2026-10-17）。スイッチ su-backend.json の patch_push が入った時だけ送る。
      段階3（2026-10-25）: スイッチ patch_read が入の時だけ、事務所PCはサーバーの設定を読んで表示する（端末の控えは控えとして残す） -->
 <script src="su-patch-sync.js?v=2026-11-16"></script>
 <!-- 施設情報（facility-profile.json）。貼り薬の名前と貼る場所を施設ごとに書いた時だけ使う（書いていなければ今のまま・代表者の決定 2026-11-13） -->
-<script src="su-facility.js?v=2026-11-28"></script>
+<script src="su-facility.js?v=2026-12-23"></script>
 <script>
 'use strict';
 (function () {
@@ -407,18 +476,23 @@ var LS_MOVED = 'apc2_res_moved';
 var ROSTER_KEY = 'su_residents_common';   /* 入居者マスタが書く共有名簿。ここでは読むだけ */
 /* ★設定した職員と時刻（2026-10-11・監査10月版 第2版 貼り薬カレンダー 第1手）。
    入居者ごとの設定は apc2_res の各人の欄に by・at を足す。手入力の設定は apc2_setby に {by, at}。
-   by はログイン中なら職員名（ログインの表示名とアカウント）、ログインしていなければ端末の用途（現場の端末／事務所PC）。
+   by はログインのアカウント（ログインの表示名とアカウント）だけから取る。ログインを確かめられない端末では設定を保存しない
+   （開始日・場所・種類の欄を止め、帯で知らせる・2026-12-08 本人指示。前は端末の用途（現場の端末／事務所PC）を名前の代わりに残していた）。
    氏名（入居者）は入れない。紙の見出しの行の右端には日時だけを小さく出す（職員は出さない・2026-10-11 本人指示。
    記録の無い古い設定では出さない＝今の紙のまま） */
 var LS_SETBY = 'apc2_setby';
 var PC_SESSION_RE = /^sb-[a-z0-9]+-auth-token$/;
-var pcWhoAcct = '', pcWhoGen = 0;
-function pcDeviceLabel() {
-  var r = '';
-  try { r = localStorage.getItem('su_device_role') || ''; } catch (e) { r = ''; }
-  return r === 'field' ? '現場の端末' : '事務所PC';
+/* pcWhoSt: ログインの確かめの状態。'checking'＝確かめている途中・'ok'＝アカウントの名前が取れた・'none'＝ログインしていない・'unknown'＝確かめられない */
+var pcWhoAcct = '', pcWhoGen = 0, pcWhoSt = 'checking';
+function pcWho() { return pcWhoAcct; }
+/* 設定（開始日・場所・種類）を保存してよいか。ログインのアカウントから記録者を取れた時だけ（2026-12-08 本人指示） */
+function pcCanMark() { return !!pcWhoAcct; }
+function pcLoginMsg() {
+  if (pcCanMark()) return '';
+  return pcWhoSt === 'checking'
+    ? '⚠ ログインを確かめています。確かめ終わるまで、開始日と場所は変えられません。 '
+    : '⚠ この端末はログインしていない（またはログインを確かめられない）ため、開始日と場所を設定できません。設定した人をログインのアカウントで残すためです。メニューからログインしてから入れてください。 ';
 }
-function pcWho() { return pcWhoAcct || pcDeviceLabel(); }
 function pcWhoLabel(st) {
   if (!st || ['ok', 'mfa_verify', 'mfa_enroll'].indexOf(st.status) < 0 || !st.email) return '';
   var acct = String(st.email).split('@')[0].slice(0, 40);
@@ -452,13 +526,20 @@ function pcAuthLoad() {
 /* ログインしていれば職員名を取り直す。遅れて返った古い結果は捨てる（世代番号）。確かめられなかった時は前の値のまま */
 function pcResolveWho() {
   var gen = ++pcWhoGen;
-  if (!pcHasLogin()) { pcWhoAcct = ''; return; }
+  if (!pcHasLogin()) { pcWhoAcct = ''; pcWhoSt = 'none'; pcWhoShow(); return; }
+  if (!pcWhoAcct) { pcWhoSt = 'checking'; pcWhoShow(); }
+  /* 確かめが返らないまま止まった時（通信が止まった等）は、8秒で「確かめられない」にする（返ってきたら下で取り直す） */
+  setTimeout(function () { if (gen === pcWhoGen && !pcWhoAcct && pcWhoSt === 'checking') { pcWhoSt = 'unknown'; pcWhoShow(); } }, 8000);
   pcAuthLoad().then(function () { return window.SUAuth ? window.SUAuth.check() : null; }).then(function (st) {
     if (gen !== pcWhoGen) return;
-    if (!st || st.status === 'error') return;
+    if (!st || st.status === 'error') { if (!pcWhoAcct) pcWhoSt = 'unknown'; pcWhoShow(); return; }   /* 確かめられない時は前の値のまま（前に取れていなければ止めたまま） */
     pcWhoAcct = pcWhoLabel(st);
-  }).catch(function () {});
+    pcWhoSt = pcWhoAcct ? 'ok' : 'none';
+    pcWhoShow();
+  }).catch(function () { if (gen !== pcWhoGen) return; if (!pcWhoAcct) pcWhoSt = 'unknown'; pcWhoShow(); });
 }
+/* ログインの確かめが変わったら欄の止めと帯を描き直す（描く関数がまだ無い起動の途中は何もしない） */
+function pcWhoShow() { try { if (typeof render === 'function' && state && state.start) render(); } catch (e) { /* 描けなくても次の描画で直る */ } }
 /* 保存されていた by・at を検証して返す（形が違えば空＝出さない） */
 function pcSetByOf(v) {
   if (!v || typeof v !== 'object') return { by: '', at: '' };
@@ -824,6 +905,7 @@ function pcProvisional() {
 /* 選ぶ欄で種類を選んだ時。まだ何も書かない（開始日・場所を入れ直した時に saveSettings→pcKindSave が書く）。
    決まっている種類に戻した時は、その方の設定を表示し直す */
 function pcKindPick(v) {
+  if (!pcCanMark()) { var ks0 = document.getElementById('pcKind'); if (ks0) ks0.value = String(pcKindCur); render(); return; }   /* ログインしていない端末では種類を替えない（欄は止めてある・念のため） */
   var k = parseInt(v, 10);
   if (!(k === 1 || pcKindIn(PKINDS, k)) || !pcKindUiOn()) { pcSetKind(pcKindCur); return; }
   var kr = pcKindFor(state.rid);
@@ -1026,6 +1108,8 @@ function loadState() {
   state.y = mo.y; state.m = mo.m;
 }
 function saveSettings() {
+  /* ログインのアカウントから記録者を取れない端末では書かない。入力の前の値（保存されている設定）へ戻す（欄は止めてある・念のため） */
+  if (!pcCanMark()) { if (state.rid) selectResident(state.rid); else loadState(); return; }
   if (pcKindSave()) return;               /* 別の種類・選びの行のある方の保存は別の枝（pcKindSave）。既定の種類で選びの行の無い方は下の今までの道 */
   var wasConfirmed = state.confirmed;
   state.confirmed = true;                 /* 人が入力し直した時点で確定扱いにする */
@@ -1379,6 +1463,11 @@ function renderHeaderInfo() {
   var byTx = (state.confirmed && state.setBy && state.setAt) ? ('設定：' + pcFmtAt(state.setAt)) : '';
   el.pby.textContent = byTx;                     /* textContent なので名前がタグとして解釈されない */
   el.pby.hidden = !byTx;
+  /* ログインしていない端末では設定の欄を止める（読む・印刷するのは今までどおり） */
+  var lk = !pcCanMark();
+  el.st.disabled = lk; el.no.disabled = lk; el.pv.disabled = lk; el.adoptbtn.disabled = lk;
+  var ksel = document.getElementById('pcKind'); if (ksel) ksel.disabled = lk;
+  var iob = document.getElementById('ioApply'); if (iob) iob.disabled = lk;
   el.st.value = state.start.iso;
   el.no.value = String(state.no);
   el.pv.value = String(state.prev);
@@ -1412,6 +1501,7 @@ function renderHeaderInfo() {
     /* 前日と同じ場所に貼る表になっている＝同一部位への連日貼付。気づかせて止める */
     msg = '⚠ 前日の場所と開始日の場所が同じ' + state.no + '番です。同じ場所へ2日続けて貼る表になります。どちらかを直してください。 ';
   }
+  msg = pcLoginMsg() + msg;
   el.sthint.className = msg ? 'hint warn' : 'hint';
   el.sthint.textContent = msg + base;
 }
@@ -1561,6 +1651,7 @@ function ioOnFile(file) {
 }
 function ioApply() {
   if (!ioPending) return;
+  if (!pcCanMark()) { ioShow('ログインしていないため、読み込めません。メニューからログインしてから読み込んでください。', true); return; }
   /* 押した時点で取り直す（見せてから押すまでの間に、この端末や別のタブで設定が変わっていても上書きしない） */
   var all = readByRes();
   if (all === null) { ioShow('この端末の入居者ごとの設定が読めないため、読み込めません。', true); ioReset(); return; }
@@ -1621,7 +1712,9 @@ document.getElementById('ioFile').addEventListener('change', function (e) { ioOn
 document.getElementById('ioApply').addEventListener('click', ioApply);
 document.getElementById('ioCancel').addEventListener('click', function () { ioReset(); ioShow(''); });
 pcResolveWho();
-window.addEventListener('storage', function (e) { if (!e || !e.key || PC_SESSION_RE.test(e.key)) pcResolveWho(); });
+/* ログインの控えが変わった（ログイン・ログアウト・別のアカウント）時は、前の人の名前を持ち越さず、確かめ直すまで設定を止める */
+window.addEventListener('storage', function (e) { if (!e || !e.key || PC_SESSION_RE.test(e.key)) { pcWhoAcct = ''; pcResolveWho(); } });
+window.addEventListener('online', function () { if (!pcWhoAcct) pcResolveWho(); });   /* 圏外で開いて確かめられなかった端末は、回線が戻ったら確かめ直す */
 document.addEventListener('visibilitychange', function () { if (!document.hidden) pcResolveWho(); });
 /* 端末の用途が現場へ変わったら、届く前の応答を捨てて読み込み直す（CLAUDE.md §2-5。読むスイッチが切の間は今までどおり何もしない）。
    ログインし直した時は、帯が出ていれば読み直す */
@@ -1645,7 +1738,7 @@ window.addEventListener('storage', function (e) {
 el.adoptbtn.addEventListener('click', function () {
   var lg = legacySetting();
   /* 既に設定がある方には使わない（押した時点で取り直して、この方の設定を黙って上書きしない） */
-  if (!state.rid || !lg || state.storeBad || movedTo() || !pcAdoptOk() || resSetting(state.rid)) { render(); return; }
+  if (!pcCanMark() || !state.rid || !lg || state.storeBad || movedTo() || !pcAdoptOk() || resSetting(state.rid)) { render(); return; }
   state.start = lg.start; state.no = lg.no; state.prev = lg.prev;
   saveSettings();
   if (state.canSave) { try { localStorage.setItem(LS_MOVED, state.rid); } catch (e) { /* 次に出ても押した時に再判定する */ } }
@@ -1677,6 +1770,8 @@ function pcFieldPrintStop() { return pcKindUiOn() && pcIsField(); }
    事務所PCと、施設情報を読めた種類なしの施設の現場の端末には印を付けない（今のまま） */
 function pcPrintStopMsg() {
   if (!pcIsField()) return '';
+  var pmCl = document.documentElement.classList;
+  if (pmCl && typeof pmCl.contains === 'function' && pmCl.contains('pm-printing')) return '';   /* 未実施の一覧（貼り薬の種類に依らない紙）は止めない（2026-12-12・仮置き） */
   var rdy = false;
   try { rdy = !!(window.SUFacility && SUFacility.ready()); } catch (e) { rdy = false; }
   if (!rdy) return PC_FAC_NG_MSG;
@@ -1690,6 +1785,7 @@ function pcFieldStopSync() {
   document.documentElement.classList.toggle('pc-fieldstop', !!m);
 }
 window.addEventListener('beforeprint', pcFieldStopSync);
+window.pcFieldStopSync = pcFieldStopSync;   /* 未実施の一覧の印刷（patch-marks.js）が印を付け外しした後に付け直すため（2026-12-12） */
 window.addEventListener('afterprint', pcFieldStopSync);
 var PC_FAC_NG_MSG = '⚠️ 施設情報が読めません。貼り薬の名前と貼る場所を正しく刷れないため、印刷を中止しました。通信を確かめて画面を再読み込みしてから、もう一度押してください';
 pcFieldStopSync();   /* 開いた時に1回。施設情報が届いた時も付け直す */
@@ -1786,8 +1882,27 @@ el.pv.addEventListener('change', function () {
 </script>
 
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
-<script src="su-intro.js?v=2026-11-18"></script>
+<!-- 貼った印（2026-12-12 本人指示）: 数え方の読み取り（純関数）・名簿の口（メモリだけで読む）・印の欄と帯と未実施の一覧 -->
+<script src="patch-due-calc.js?v=2026-12-12"></script>
+<script src="su-res-read.js?v=2026-12-17"></script>
+<script src="patch-marks.js?v=2026-12-23"></script>
+<!-- 出来事から届いた変更（2026-12-23 本人指示・共通 DB 統合 0249）。入居者マスタで入れた入院・退院の変更の候補を帯で出す。事務所の端末だけ・画面だけ（印刷しない） -->
+<script src="res-event-calc.js?v=2026-12-23.5"></script>
+<script src="res-event-pages.js?v=2026-12-23.3"></script>
+<script src="su-res-event.js?v=2026-12-23.4"></script>
+<script>
+(function () {
+  if (!window.SUResEvent || !window.ResEventPages) return;
+  /* 貼り薬カレンダーの確定は、今ある「貼った印」の口で「貼り薬をやめた」を付ける（res-event-pages.js）。貼る場所・開始日は変えない */
+  SUResEvent.mount({
+    page: 'patch-calendar', after: document.querySelector('header.hdr'),
+    who: function (rid) { return window.PatchMarks && PatchMarks.who ? PatchMarks.who(rid) : null; },
+    adapters: { patch: ResEventPages.patch(SUResEvent.rpc(), function () { if (window.PatchMarks) PatchMarks.refresh(); }) }
+  });
+})();
+</script>
+<script src="su-intro.js?v=2026-12-06"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
-<script src="su-report.js?v=2026-11-23.2" data-tool="貼り薬カレンダー"></script>
+<script src="su-report.js?v=2026-12-06.2" data-tool="貼り薬カレンダー"></script>
 </body>
 </html>

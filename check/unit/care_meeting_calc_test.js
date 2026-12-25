@@ -131,7 +131,7 @@ console.log('\n— 4. 出席者 —');
   t('番号・記号を外し、／・/・：で分ける', a.list.length === 4 && a.list[0].role === '看護師' && a.list[1].name === '架空 二郎' && a.list[2].role === '家族', a.list);
   t('★所属（職種）の無い人は知らせる（氏名は残す）', a.list[3].name === '架空 四郎' && a.list[3].role === '' && a.warns.some(w => /所属（職種）がありません/.test(w)), a);
   const ten = C.parseAttendees(Array.from({ length: 10 }, (_, i) => '職種' + i + '／架空 ' + i).join('\n'));
-  t('9名を超えると、印刷の表に入らないことを知らせる（保存はする）', ten.list.length === 10 && ten.warns.some(w => /印刷の表に入るのは 9 名まで/.test(w)), ten.warns);
+  t('9名を超えても印刷は2段組みで全員刷れるので、印刷の知らせは出さない（2026-12-06 本人指示）', ten.list.length === 10 && !ten.warns.some(w => /印刷/.test(w)), ten.warns);
   const many = C.parseAttendees(Array.from({ length: 22 }, (_, i) => '職種／架空 ' + i).join('\n'));
   t('★20名を超える時は切り詰めずに知らせる', many.list.length === 22 && many.warns.some(w => /20 名まで/.test(w)), many.warns);
   const long = C.parseAttendees('職種／' + 'あ'.repeat(41));
@@ -601,6 +601,136 @@ console.log('— 9. 審査の指摘（2026-11-17）の直し —');
   const row = [{ rec: { sourceName: '甲野 一郎', heldDate: '2024-04-01' } }];
   t('9-4 名簿に同じ番号の方が2回あっても1名に数え、番号の違う同名2名は今までどおり入れない',
     C.impPlan(row, dupRoster, '2026-11-17').items[0].status === 'new' && C.impPlan(row, twoRoster, '2026-11-17').items[0].status === 'ambiguous');
+}
+
+console.log('\n— 10. 確定に足りない欄・手順・紙の2段組み・まとめての取り消し（2026-12-06 本人指示） —');
+{
+  const today = '2026-12-06';
+  const full = { heldDate: '2026-12-01', createdDate: '2026-12-02', place: '架空の会議室', kind: '新規', attendees: [{ role: '介護支援専門員', name: '架空 担当' }],
+    items: '架空の項目', content: '架空の内容', conclusion: '架空の結論', issues: 'なし', sourceName: '架空 一郎' };
+  const g0 = C.finalGaps(full, { today, residentOk: true });
+  t('10-1 全部そろった記録は足りない欄も確かめてほしい欄も無い', g0.need.length === 0 && g0.warn.length === 0, g0);
+  const g1 = C.finalGaps({ items: '架空' }, { today, residentOk: false });
+  t('10-1 足りない欄を全部並べる（利用者名・開催日・出席者・検討内容・結論）', JSON.stringify(g1.need.map((x) => x.key)) === JSON.stringify(['sourceName', 'heldDate', 'attendees', 'content', 'conclusion']), g1.need);
+  t('10-1 確かめてほしい欄（残された課題・開催場所・開催の理由）は need に入れない', JSON.stringify(g1.warn.map((x) => x.key)) === JSON.stringify(['issues', 'place', 'kind']));
+  t('10-1 開催日が今日より後・形の違いは理由を分ける', C.finalGaps(Object.assign({}, full, { heldDate: '2026-12-07' }), { today, residentOk: true }).need[0].why === '今日より後の日付です' &&
+    C.finalGaps(Object.assign({}, full, { heldDate: '2026/12/01' }), { today, residentOk: true }).need[0].why === '形が違います（YYYY-MM-DD）');
+  t('10-1 字数の超え・21名の出席者・40字を超える出席者も欄で示す', C.finalGaps(Object.assign({}, full, { content: 'あ'.repeat(5001) }), { today, residentOk: true }).need[0].key === 'content' &&
+    C.finalGaps(Object.assign({}, full, { attendees: Array.from({ length: 21 }, (_, i) => ({ role: 'r', name: 'n' + i })) }), { today, residentOk: true }).need[0].key === 'attendees' &&
+    C.finalGaps(Object.assign({}, full, { attendees: [{ role: 'あ'.repeat(41), name: '架空' }] }), { today, residentOk: true }).need[0].key === 'attendees');
+  t('10-1 今日の日付が読めない時は欄の無い1件で止める', C.finalGaps(full, { today: '', residentOk: true }).need.some((x) => x.key === '' && /今日の日付/.test(x.why)));
+  /* ★足りない欄が無い ⇔ checkFinal で止まらない（でたらめな記録 3000 件で確かめる） */
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  let agree = 0, warnAgree = 0, n = 3000, bad = null;
+  for (let i = 0; i < n; i++) {
+    const r = {
+      heldDate: pick(['', '2026-12-01', '2026-12-07', '2026-13-01', '2026/12/01', today]),
+      createdDate: pick(['', '2026-11-30', '2026-12-03', 'x']),
+      kind: pick(['', '新規', 'でたらめ']), place: pick(['', '架空']),
+      attendees: pick([[], [{ role: 'r', name: '' }], [{ role: 'r', name: '架空' }], Array.from({ length: 21 }, () => ({ role: 'r', name: 'n' })), [{ role: 'あ'.repeat(41), name: 'n' }], 'x']),
+      items: pick(['', ' ', '架空']), content: pick(['', '架空', 'あ'.repeat(5001)]), conclusion: pick(['', '架空']), issues: pick(['', 'なし']),
+      nextText: pick(['', 'あ'.repeat(201)])
+    };
+    const ctx = { today: pick([today, today, '']), residentOk: pick([true, true, false]) };
+    const cf = C.checkFinal(r, ctx), gp = C.finalGaps(r, ctx);
+    if ((cf.stop === '') === (gp.need.length === 0)) agree++; else if (!bad) bad = { r, ctx, cf, gp };
+    if (JSON.stringify(cf.warns) === JSON.stringify(gp.warn.map((w) => w.label === '残された課題' ? '「残された課題」が空です（無ければ「なし」と書いてください）' : w.label === '開催場所' ? '「開催場所」が空です' : w.label === '開催の理由' ? '「開催の理由」が選ばれていません' : '作成年月日が開催日より前です'))) warnAgree++;
+  }
+  t('10-2 ★足りない欄が無い時だけ checkFinal で止まらない（でたらめな記録 3000 件で全部一致）', agree === n, bad);
+  t('10-2 確かめてほしい欄は checkFinal の warns と同じ並び（3000 件）', warnAgree === n);
+  t('10-2 同じ欄は need に1回だけ', [C.finalGaps({ heldDate: '2026/12/01', content: 'あ'.repeat(5001) }, { today, residentOk: true })].every((g) => new Set(g.need.map((x) => x.key)).size === g.need.length));
+  const fs = (o) => C.flowSteps(o).map((x) => x.state).join(',');
+  t('10-3 手順の状態（開いていない → 1が今ここ／足りない欄あり → 2／無し → 3／確定 → 全部済み）',
+    fs({ opened: false, need: 3 }) === 'now,todo,todo' && fs({ opened: true, need: 2 }) === 'done,now,todo' && fs({ opened: true, need: 0 }) === 'done,done,now' && fs({ final: true }) === 'done,done,done' && fs() === 'now,todo,todo');
+  const A = (k) => Array.from({ length: k }, (_, i) => ({ role: 'r' + i, name: 'n' + i }));
+  const p0 = C.printAttRows([]), p9 = C.printAttRows(A(9)), p10 = C.printAttRows(A(10)), p11 = C.printAttRows(A(11)), p20 = C.printAttRows(A(20)), p22 = C.printAttRows(A(22));
+  t('10-4 9名までは様式の3組×3段（0名も3段）', p0.mode === '3x3' && p0.rows.length === 3 && p0.rows.every((r) => r.length === 3 && r.every((x) => x === null)) && p9.mode === '3x3' && p9.rows[2][2].name === 'n8' && p9.rows[0][1].name === 'n1');
+  t('10-4 10名から2段組み（左右2組）。左の段を上から先に埋める', p10.mode === '2col' && p10.rows.length === 5 && p10.rows[0][0].name === 'n0' && p10.rows[0][1].name === 'n5' && p10.rows[4][1].name === 'n9');
+  t('10-4 奇数の時は右の段の最後が空', p11.rows.length === 6 && p11.rows[5][0].name === 'n5' && p11.rows[5][1] === null && p11.rows[4][1].name === 'n10');
+  t('10-4 20名は10段に全員入る', p20.rows.length === 10 && p20.rows.flat().filter(Boolean).length === 20 && p20.rows[9][1].name === 'n19');
+  t('10-4 保存できる人数を超えた分は表に入れない（画面が表の下に続ける）', p22.rows.flat().filter(Boolean).length === 20);
+  const list = [
+    { meetingId: 'M1', status: 'final', heldDate: '2026-04-01' }, { meetingId: 'M2', status: 'draft', heldDate: '2026-06-01' },
+    { meetingId: 'M3', status: 'final', heldDate: '2026-05-01' }, { meetingId: 'M4', status: 'final', heldDate: '2026-03-01', deleted: true }, null ];
+  const bt = C.bulkRemoveTargets(list, ['M1', 'M2', 'M3', 'M3', 'M4', 'M9', '', null]).map((m) => m.meetingId);
+  t('10-5 まとめて取り消すのは確定で取り消されていない記録だけ・開催日の新しい順・同じ番号は1回', JSON.stringify(bt) === JSON.stringify(['M3', 'M1']), bt);
+  t('10-5 選んでいない・形の違う入力では空', C.bulkRemoveTargets(list, []).length === 0 && C.bulkRemoveTargets(null, ['M1']).length === 0 && C.bulkRemoveTargets(list, 'M1').length === 0);
+}
+
+/* 11. 次回の担当者会議の候補日・招集の文・メニューの札（2026-12-09 本人指示） */
+{
+  const D = '2026-12-09';
+  const nc = (o) => C.nextCandidates(Object.assign({ today: D }, o));
+  let r = nc({ lastHeld: '2026-07-01', careCertStart: '2026-04-01', careCertEnd: '2027-01-31' });
+  t('11-1 6か月と認定の更新の2つを日付の早い順に出す（6か月＝前回の6か月後・認定＝終わりの日）',
+    r.list.length === 2 && r.list[0].kind === 'interval' && r.list[0].date === '2027-01-01' && r.list[0].left === 23
+    && r.list[1].kind === 'cert' && r.list[1].date === '2027-01-31' && r.list[1].reason === '認定の更新' && r.next.kind === 'interval', r);
+  r = nc({ lastHeld: '2027-01-10', careCertStart: '2026-04-01', careCertEnd: '2027-01-31', today: '2027-01-15' });
+  t('11-2 次の認定の始まりの30日前から後に会議があれば認定の候補は出さない', !r.list.some((x) => x.kind === 'cert'), r);
+  r = nc({ lastHeld: '2026-11-20', careCertStart: '2027-01-01', careCertEnd: '2027-12-31' });
+  t('11-3 認定の始まりが先の日付の時はその前日を出す（30日前より前の会議は数えない）', r.list.some((x) => x.kind === 'cert' && x.date === '2026-12-31'), r);
+  r = nc({ lastHeld: '2026-12-05', careCertStart: '2027-01-01', careCertEnd: '2027-12-31' });
+  t('11-3b 始まりの30日前から後に会議があれば、次の終わりの日へ進む', r.list.some((x) => x.kind === 'cert' && x.date === '2027-12-31'), r);
+  r = nc({ lastHeld: '2026-02-01', careCertStart: '2026-06-01', careCertEnd: '2027-05-31' });
+  t('11-4 今の認定期間にまだ会議が無い時は始まりの前日（過ぎた日・left が負）', r.list.some((x) => x.kind === 'cert' && x.date === '2026-05-31' && x.left < 0), r);
+  r = nc({ lastHeld: '2026-07-01', hospitalized: true });
+  t('11-5 入院中は6か月を出さず、退院の予定日が無ければ日付なしで知らせる', !r.list.some((x) => x.kind === 'interval') && r.list.length === 1 && r.list[0].kind === 'discharge' && r.list[0].date === '' && r.next === null, r);
+  r = nc({ lastHeld: '2026-07-01', hospitalized: true, dischargePlan: '2026-12-20' });
+  t('11-6 退院の予定日を入れると、その日を開催の理由「退院・退所」の候補日にする', r.next && r.next.kind === 'discharge' && r.next.date === '2026-12-20' && r.next.reason === '退院・退所' && r.next.left === 11, r);
+  t('11-6b 予定日の形が違えば日付なし', nc({ hospitalized: true, dischargePlan: '2026/12/20' }).list[0].date === '');
+  const log = [{ field: 'hospitalized', val: true, ts: '2026-11-01T01:00:00Z' }, { field: 'hospitalized', val: false, ts: '2026-11-20T01:00:00Z' }];
+  r = nc({ meetings: [{ heldDate: '2026-10-01', status: 'final' }], stateLog: log, hospitalized: false });
+  t('11-7 退院した後に会議が無い時は退院した日（過ぎた日）', r.list.some((x) => x.kind === 'discharge' && x.date === '2026-11-20' && x.left < 0), r);
+  r = nc({ meetings: [{ heldDate: '2026-11-25', status: 'final' }], stateLog: log, hospitalized: false });
+  t('11-7b 退院した後に会議があれば退院の候補は出さない', !r.list.some((x) => x.kind === 'discharge'), r);
+  r = nc({ meetings: [{ heldDate: '2026-07-01', status: 'final' }, { heldDate: '2026-12-01', status: 'draft' }, { heldDate: '2026-11-01', status: 'final', deleted: true }] });
+  t('11-8 下書き・取り消しは数えない（確定した会議だけ）', r.next && r.next.date === '2027-01-01', r);
+  t('11-9 記録も認定も無い・今日が日付でない時は候補なし', nc({}).list.length === 0 && C.nextCandidates({ today: 'x', lastHeld: '2026-07-01' }).list.length === 0);
+
+  const base = { facility: '架空の家', resident: '架空 太郎', date: '2027-01-05', timeText: '14:00〜14:30', place: '1階 相談室',
+    agenda: C.agendaDraft('認定の更新', '入浴の回数'), invitees: [{ role: 'ケアマネージャー（架空居宅）', name: '架空 花子' }, { role: 'ご家族（長女）', name: '架空 春子' }, { role: '訪問介護', name: '架空 一郎' }],
+    sender: '架空 次郎', reason: '認定の更新', issued: '2026-12-09' };
+  const iv = C.inviteText(base), txt = iv.lines.join('\n');
+  t('11-10 招集の文に日時（曜日つき）・場所・議題の案・出席をお願いする方（ケアマネ・家族・事業所）を書く',
+    iv.ok && txt.includes('日時　2027年1月5日（火）　14:00〜14:30') && txt.includes('場所　1階 相談室') && txt.includes('議題（案）')
+    && txt.includes('要介護認定の更新に伴うケアプランの見直し') && txt.includes('前回の残された課題の確かめ')
+    && txt.includes('・ケアマネージャー（架空居宅）　架空 花子\u69d8') && txt.includes('・ご家族（長女）　架空 春子\u69d8') && txt.includes('・訪問介護　架空 一郎\u69d8'), txt);
+  t('11-11 表題・作った日・宛名・施設名・担当の行の位置を返す', iv.lines[iv.titleAt] === 'サービス担当者会議の開催のご案内' && iv.lines[iv.issuedAt] === '2026年12月9日'
+    && iv.lines.includes('関係者各位') && iv.lines.includes('架空の家') && iv.lines.includes('担当　架空 次郎') && iv.lines[iv.lines.length - 1] === '以上', iv.lines);
+  t('11-12 避ける語を使わない（ご無沙汰・昨今・さしあげ・平仮名のよろしく・ダッシュ2つ）', !/ご無沙汰|昨今|さしあげ|よろしく|——/.test(txt));
+  t('11-13 日付が無い・氏名が無い・出席をお願いする方が0人の時は作らない',
+    !C.inviteText(Object.assign({}, base, { date: '' })).ok && !C.inviteText(Object.assign({}, base, { resident: ' ' })).ok && !C.inviteText(Object.assign({}, base, { invitees: [{ role: ' ', name: '' }] })).ok);
+  const iv2 = C.inviteText(Object.assign({}, base, { place: '', agenda: '', timeText: '', facility: '', sender: '', issued: '', reason: '', interval: true })), tx2 = iv2.lines.join('\n');
+  t('11-14 場所・議題が空の時は「決まり次第お知らせします」・6か月の候補からなら6か月の理由・作った日なし', iv2.ok && tx2.includes('場所　（決まり次第お知らせします）') && tx2.includes('前回の会議から6か月') && iv2.issuedAt === -1 && iv2.lines[0] === '関係者各位', tx2);
+  t('11-15 議題の案は理由ごと・残された課題が「なし」なら足さない・6か月の議題は6か月の候補の時だけ', C.agendaDraft('退院・退所', 'なし').split('\n').length === 2 && C.agendaDraft('退院・退所', '').includes('退院後の生活') && C.agendaDraft('', '', true).includes('6か月'));
+  /* 反証レビュー 2026-12-09: 理由の空（開催の理由を選んでいない下書き）と「前回から6か月」を分ける */
+  const ivBlank = C.inviteText(Object.assign({}, base, { reason: '' })).lines.join('\n');
+  t('11-15b 開催の理由を選んでいない時は、文に6か月と言い切らない・議題にも6か月と書かない', !/6か月/.test(ivBlank) && !/6か月/.test(C.agendaDraft('', '')) && !/6か月/.test(C.agendaDraft('新規', '')), ivBlank);
+  t('11-15c 区分変更・新規・状態の変化はそれぞれの議題、区分変更は理由の文も出す',
+    C.agendaDraft('区分変更', '').includes('要介護度の変更') && C.agendaDraft('新規', '').includes('原案') && C.agendaDraft('状態の変化', '').includes('状態の変化')
+    && C.inviteText(Object.assign({}, base, { reason: '区分変更' })).lines.join('\n').includes('要介護度の変更に合わせて開く'));
+  /* 区分変更で認定期間の始まりが動いた方は「認定の更新」と呼ばない（画面の期限の知らせと同じ条件） */
+  const ccN = C.nextCandidates({ today: '2026-12-09', meetings: [{ heldDate: '2026-10-01', status: 'final' }], careCertStart: '2026-11-15', careCertEnd: '2027-11-30',
+    careLevelHistory: [{ note: '区分変更', changedAt: '2026-11-20' }] });
+  t('11-15d 区分変更を記録した後に会議が無い方は、今の認定期間の始まりを区分変更として出し、その始まりを「認定の更新」とは呼ばない（次の更新は出す）',
+    ccN.list.some((c) => c.kind === 'change' && c.reason === '区分変更' && c.date === '2026-11-20') && !ccN.list.some((c) => c.kind === 'cert' && c.date === '2026-11-14') && ccN.list.some((c) => c.kind === 'cert' && c.date === '2027-11-30'), ccN.list);
+  const ccDone = C.nextCandidates({ today: '2026-12-09', meetings: [{ heldDate: '2026-11-25', status: 'final' }], careCertStart: '2026-11-15', careCertEnd: '2027-11-30',
+    careLevelHistory: [{ note: '区分変更', changedAt: '2026-11-20' }] });
+  t('11-15e 区分変更の後に確定した会議があれば区分変更の候補は出さない', !ccDone.list.some((c) => c.kind === 'change'), ccDone.list);
+  const iv3 = C.inviteText(Object.assign({}, base, { resident: '<b>架空</b>', place: '"><img src=x>' }));
+  t('11-16 危ない値は文字のまま（組むだけで HTML にしない）', iv3.lines.join('\n').includes('"><img src=x>') && iv3.lines.join('\n').includes('<b>架空</b>様'));
+
+  const rs = [{ masterId: '1', active: true }, { masterId: '2', active: true }, { masterId: '3', active: true, hospitalized: true }, { masterId: '4', active: false }, { masterId: '5', active: true }];
+  const sum = { '1': { lastHeld: '2026-06-15' }, '2': { lastHeld: '2026-11-01' }, '3': { lastHeld: '2026-01-01' }, '4': { lastHeld: '2026-01-01' }, '5': { lastHeld: '2026-11-01' } };
+  const certs = { '2': { careCertStart: '2025-12-01', careCertEnd: '2026-12-31' }, '3': { careCertStart: '2026-02-01', careCertEnd: '2027-01-20' }, '4': { careCertEnd: '2026-12-10' } };
+  const m = C.menuDueSummary(rs, sum, D, certs);
+  t('11-17 認定期間を渡すと次回の候補日が過ぎた人数・30日以内の人数を足す（入院中は認定だけ・退去は数えない）',
+    m.cand === true && m.cOver === 1 && m.cSoon === 2 && m.overdue === 0 && m.soon === 1, m);
+  t('11-18 控えは件数と日付だけ（氏名・番号・日付の並びを入れない）', Object.keys(m).sort().join(',') === 'at,cOver,cSoon,cand,cm,overdue,soon,v', Object.keys(m));
+  const m0 = C.menuDueSummary(rs, sum, D);
+  t('11-19 認定期間を渡さない時は今までどおり（cand を足さない）', m0.cand === undefined && m0.cOver === undefined && m0.soon === 1, m0);
+  t('11-20 認定期間の形が違う時も今までどおり', C.menuDueSummary(rs, sum, D, []).cand === undefined && C.menuDueSummary(rs, sum, D, 'x').cand === undefined);
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

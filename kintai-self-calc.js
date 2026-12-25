@@ -127,6 +127,14 @@
     });
     return ends;
   }
+  /* 表の出勤・退勤の升の文字（2026-12-09・見せるだけ）。その日と違う日付の打刻（夜勤の退勤など）は「翌」「前」を付ける。打刻が無ければ空 */
+  function punchCell(at, date) {
+    if (at == null || !isFinite(at) || !isDate(date)) return '';
+    var d = todayOf(at);
+    return (d > date ? '翌 ' : d < date ? '前 ' : '') + hm(at);
+  }
+  /* 曜日（0＝日〜6＝土・日本時間の日付から・表の土日の色に使う） */
+  function dowOf(date) { return isDate(date) ? new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10))).getUTCDay() : -1; }
   function dayRows(month, C, today) {
     var p = month && month.people && month.people[0];
     if (!p) return [];
@@ -135,10 +143,15 @@
     var types = [];
     try { types = C && typeof C.leaveTypesOf === 'function' ? C.leaveTypesOf(month.config) : []; } catch (e) { types = []; }
     return (p.days || []).map(function (d) {
-      var sched = [], punches = [], counted = [], flags = [];
+      var sched = [], punches = [], counted = [], flags = [], firstIn = null, lastOut = null;
       (d.blocks || []).forEach(function (b) {
         if (b.schedStart != null && b.schedEnd != null) sched.push(hm(b.schedStart) + '〜' + hm(b.schedEnd));
-        (b.punches || []).forEach(function (x) { punches.push((x.kind === 'in' ? '出 ' : '退 ') + hm(x.at)); });
+        (b.punches || []).forEach(function (x) {
+          punches.push((x.kind === 'in' ? '出 ' : '退 ') + hm(x.at));
+          /* 表の出勤・退勤の列（2026-12-09・見せるだけ）: その日のいちばん早い出勤といちばん遅い退勤 */
+          if (x.kind === 'in' && isFinite(x.at) && (firstIn == null || x.at < firstIn)) firstIn = x.at;
+          if (x.kind === 'out' && isFinite(x.at) && (lastOut == null || x.at > lastOut)) lastOut = x.at;
+        });
         if (b.countStart != null && b.countEnd != null) counted.push(hm(b.countStart) + '〜' + hm(b.countEnd));
         (b.flags || []).forEach(function (f) {
           if (f === 'office') return;   /* 事務所が足した打刻は職員には印を出さない（承認した直しも含む） */
@@ -150,7 +163,7 @@
       var absences = (Array.isArray(d.absences) ? d.absences : []).map(function (a) { return absLabel(a, types); }).filter(Boolean);
       return { date: d.date, label: dayLabel(d.date), sched: sched.join('・'), punches: punches.join('　'), counted: counted.join('・'),
         work: d.workMin > 0 ? minText(d.workMin) : '', workMin: d.workMin || 0, paid: d.paidDays || 0, flags: flags, absences: absences, future: !!(today && d.date > today),
-        kinds: dayKinds(d, ends) };
+        kinds: dayKinds(d, ends), inAt: punchCell(firstIn, d.date), outAt: punchCell(lastOut, d.date), dow: dowOf(d.date) };
     });
   }
   /* 月の合計（実働・出勤日数・有休の日数・残業・夜勤の回数）。
@@ -198,7 +211,8 @@
       uses = uses.concat(L.hourlyUses(abs, dayMinOfLeave(lv, C, L)));
     }
     var grants = Array.isArray(lv.grants) ? lv.grants : [];
-    return L.summary({ hireDate: lv.hire_date || null, profile: lv.profile || null, grants: grants, uses: uses, asOf: today });
+    return L.summary({ hireDate: lv.hire_date || null, profile: lv.profile || null, grants: grants, uses: uses, asOf: today,
+      adjusts: (Array.isArray(lv.adjusts) ? lv.adjusts : []) });   /* 残りの直し（統合 0257）。返さない古い受け口では今までどおり */
   }
   /* 有給の答えのいちばん新しい月分の設定（無ければ {}）。時間単位の有休・特別休暇の種類・1日の時間はこれで決める（管理画面は今の設定で決める・受け口の月分の設定は今の設定） */
   function leaveCfgOf(lv) {
@@ -397,7 +411,7 @@
     wrong: '暗証番号が違います。',
     locked: '暗証番号を続けて間違えたため、しばらく開けません。時間をおいてから入れてください。',
     badpin: '暗証番号は4桁の数字で入れてください。',
-    samecode: '打刻の番号と同じ数字は暗証番号に使えません。別の4桁にしてください。',
+    samecode: '打刻のパスコードと同じ数字は暗証番号に使えません。別の4桁にしてください。',
     invalid: 'この登録の番号は使えません（打ち間違い・使ったことのある番号・期限の10分を過ぎた番号・取り消した番号のどれかです）。番号を確かめるか、管理者にもう一度出してもらってください。',
     limited: '番号での登録が一時止まっています。15分ほど待ってから、管理者にもう一度番号を出してもらってください（QR を読めば登録できます）。',
     toomany: 'このスマホは登録できません（1人2台まで）。前のスマホの登録を管理者に取り消してもらってください。',
@@ -415,6 +429,9 @@
     conflict: 'この申請はもう承認・差し戻し・取り下げされています。一覧を読み直しました。',
     notfound: 'この申請は見つかりませんでした。一覧を読み直しました。',
     format: '画面の送り方が正しくありません。ページを読み込み直してください。',
+    /* 打刻のパスコード（統合 0256・文は仮置き） */
+    badpass: 'パスコードは、数字か英字（半角）で4〜6文字にしてください。',
+    samepin: 'この画面を開く時の暗証番号と同じ物は使えません。別のパスコードにしてください。',
     server: 'サーバーで止まりました。少し待ってからもう一度試してください。',
     net: '通信できませんでした。電波・Wi-Fi を確かめてからもう一度試してください。',
     origin: 'この住所からは使えません。決められた住所で開いてください。',
@@ -432,10 +449,20 @@
     baddate: '休む日が正しくないか、先すぎます（次の月分の終わりまで）。',
     badkind: '休暇の申請は、まだ受け付けられません（事務所の仕組みの更新待ち）。事務所に伝えてください。'
   };
+  /* 打刻のパスコードの確かめ（英数字4〜6文字・2回とも同じ）。よければ空の文字 */
+  function passProblem(a, b) {
+    if (typeof a !== 'string' || !/^[0-9A-Za-z]{4,6}$/.test(a)) return ERR.badpass;
+    return a.toLowerCase() === String(b).toLowerCase() ? '' : '2つのパスコードが違います。もう一度入れてください。';
+  }
+  /* 今の種類の言い方（受け口の kind。値は来ない・知らない種類は空） */
+  function passKindText(k) {
+    return k === 'own' ? '今は、自分で決めたパスコードです。' : k === 'birthday' ? '今は、はじめのパスコード（誕生日の月日4桁）です。' : k === 'code' ? '今は、はじめのパスコード（事務所が伝えた番号）です。' : '';
+  }
   function errorText(code, where, leaveType) {
     if (where === 'leave' && code === 'badkind' && leaveType === 'hourly') return '時間単位の有休は、この事業所では今は使えません。1日か半日で申請してください。';   /* 反証 2026-11-24 の 3 */
     if (where === 'leave' && ERR_LEAVE[code]) return ERR_LEAVE[code];
     if (where === 'leave') where = 'request';
+    if (where === 'pass' && code === 'format') return '打刻のパスコードの変更は、まだ使えません（事務所の仕組みの更新待ち）。';   /* 古い受け口は知らない操作を format で断る */
     if (where === 'request' && code === 'locked') return ERR.lockedday;
     if (where === 'request' && code === 'toomany') return ERR.reqlimit;
     return ERR[code] || ERR.server;
@@ -444,8 +471,8 @@
   var api = {
     IDLE_MS: IDLE_MS, hourlyLeaveOn: hourlyLeaveOn, HOURLY_NOTE: HOURLY_NOTE, DRAFT_NOTE: DRAFT_NOTE, draftNote: draftNote, KIND_JA: KIND_JA, STATUS_JA: STATUS_JA, ERR: ERR,
     isDate: isDate, isYm: isYm, todayOf: todayOf, ymOf: ymOf, nextYm: nextYm, prevYm: prevYm, addDays: addDays, hm: hm, minText: minText,
-    dayLabel: dayLabel, ymdJa: ymdJa, ymJa: ymJa, shortOf: shortOf, codeFromHash: codeFromHash, pinProblem: pinProblem,
-    currentYm: currentYm, dayRows: dayRows, monthTotals: monthTotals, monthHead: monthHead, computeOf: computeOf,
+    dayLabel: dayLabel, ymdJa: ymdJa, ymJa: ymJa, shortOf: shortOf, codeFromHash: codeFromHash, pinProblem: pinProblem, passProblem: passProblem, passKindText: passKindText,
+    currentYm: currentYm, dayRows: dayRows, punchCell: punchCell, dowOf: dowOf, monthTotals: monthTotals, monthHead: monthHead, computeOf: computeOf,
     absLabel: absLabel, dayKinds: dayKinds, nightEndsOf: nightEndsOf, leaveOf: leaveOf, leaveView: leaveView, buildRequest: buildRequest, requestRow: requestRow, errorText: errorText,
     hourlyNoteOn: hourlyNoteOn, leaveCfgOf: leaveCfgOf, dayMinOfLeave: dayMinOfLeave,
     NOTICE_TAIL: NOTICE_TAIL, punchesOn: punchesOn, noticeText: noticeText, noticeRows: noticeRows,

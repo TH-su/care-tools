@@ -24,15 +24,22 @@
   var APPS = [
     { key: 'resident-master', href: 'resident-master.html', ic: '🗂️', nm: '入居者マスタ', def: { office: true, field: false } },
     { key: 'staff-master', href: 'staff-master.html', ic: '🪪', nm: '職員マスタ', def: { office: true, field: false } },
-    { key: 'admission-flow', href: 'admission-flow.html', ic: '🚪', nm: '入居調整', def: { office: true, field: false } },
+    { key: 'admission-flow', href: 'admission-flow.html', ic: '🚪', nm: '入居申込・調整', def: { office: true, field: false } },
     { key: 'care-meeting', href: 'care-meeting.html', ic: '🤝', nm: '担当者会議の記録', def: { office: true, field: false } },
     { key: 'training-plan', href: 'training-plan.html', ic: '🏃', nm: '個別機能訓練計画書', def: { office: true, field: false } },
     { key: 'connection-settings', href: 'connection-settings.html', ic: '🔌', nm: '接続設定', def: { office: true, field: false } },
     { key: 'equip-log', href: 'equip-log.html', ic: '🔧', nm: '設備・修繕の記録', def: { office: true, field: false } },
     /* 受診連絡（2026-11-27 本人指示）。病院あての手紙と受診の結果。処方・病状を扱うので事務所・管理者だけ（現場の端末も止める＝二重） */
     { key: 'hospital-visit', href: 'hospital-visit.html', ic: '🏥', nm: '受診連絡', def: { office: true, field: false } },
-    /* 事故報告書（2026-11-28 本人指示）。行政へ出す事故報告書。入居者の状態・事故の中身を扱うので事務所・管理者だけ（現場の端末も止める＝二重） */
-    { key: 'accident-report', href: 'accident-report.html', ic: '🚑', nm: '事故報告書', def: { office: true, field: false } },
+    /* 事故報告書（2026-11-28 本人指示）。行政へ出す事故報告書。2026-12-18 の本人指示「事務所と同じに全部」で現場も既定で開ける
+       （データベースの関数 acc_*（統合 0231）も現場を通す）。管理者は「アプリの使える人」で現場を外せる */
+    { key: 'accident-report', href: 'accident-report.html', ic: '🚑', nm: '事故報告書', def: { office: true, field: true } },
+    /* ヒヤリハット（2026-12-08 本人指示）。事故報告書の画面の ?view=hiyari と現場の端末で開く「書く画面」。現場も既定で開ける
+       （書けるのは短い様式だけ・見られるのは自分が書いた分だけ・事故報告書は読まない。データベースの関数 hy_*（統合 0187）が役割を確かめる） */
+    { key: 'hiyari', href: 'accident-report.html?view=hiyari', ic: '⚠️', nm: 'ヒヤリハット', def: { office: true, field: true } },
+    /* 話して残す（2026-12-23 本人指示）。話した録音を事務所の Mac の中で文字にし、下書きを見比べて確定する画面。現場も既定で開ける
+       （現場に見えるのは自分のアカウントで話した分だけ・データベースの関数 vn_*（統合 0250）が役割を確かめる） */
+    { key: 'voice-note', href: 'voice-note.html', ic: '🎙️', nm: '話して残す', def: { office: true, field: true } },
     /* 勤怠管理（2026-11-18 新設）。打刻の画面は現場のタブレットで使うので現場も既定で開ける（データベースが現場に許すのは
        番号で名前を引くことと打刻することだけ）。管理画面（修正・承認・締め・出力）は事務所・管理者だけ */
     { key: 'kintai-clock', href: 'kintai-clock.html', ic: '⏱️', nm: '出勤・退勤の打刻', def: { office: true, field: true } },
@@ -152,7 +159,37 @@
     if (!appOf(key)) return Promise.resolve(decide(key, true, null, null));
     if (!hasSession()) return Promise.resolve(decide(key, false, null, null));
     var st = null;
-    return withTimeout(authLoad().then(function () { return window.SUAuth.check(fresh ? { fresh: true } : undefined); }), 15000)
+    /* 本人の分（app_access_mine）は、ログインの確かめの控え（su-auth.js の同じタブの5分の控え）が無い時だけ、確かめと同時に聞き始める
+       （控えが無い時の確かめは my_account・allowed_accounts の往復がある。その後に本人の分を聞くと往復が1つ増えるため・代表者「進めて」2026-12-05）。
+       控えがある時は確かめがすぐ終わるので、今までどおり確かめの後に、要る時だけ聞く（管理者・使える人に無い人には聞かない）。
+       同時に聞いた答えを使うのは、確かめの結論が「本人の分が要る」の時だけ。要らない時は答えを捨てる（記録もしない）。
+       同時に聞いた答えが断り（error。supabase-js は通信の失敗も例外でなく error で返す）だった時は、確かめの後にもう一度だけ聞き直す
+       （確かめの途中のログインの更新と重なった場合に備える）。この部品の15秒の打ち切りは聞き直さない（待つ時間の上限は直す前と同じ約30秒）。 */
+    var early = null;
+    function ask() {
+      return withTimeout(window.SUAuth.client().rpc('app_access_mine'), 15000).then(function (r) {
+        if (r && r.error) {
+          var c = r.error.code, m = String(r.error.message || '');
+          if (c === 'PGRST202' || /app_access_mine/.test(m) && /could not find|not find the function/i.test(m)) return { mine: { missing: true } };
+          if (c === '42501') return { mine: { role: null } };   // 使える人に無い・止められた
+          return { mine: { error: true }, dbErr: r.error };
+        }
+        var d0 = r && r.data;
+        if (!isObj(d0) || d0.ok !== true) return { mine: { error: true } };
+        return { mine: { role: d0.role, rules: isObj(d0.rules) ? d0.rules : null, mine: isObj(d0.mine) ? d0.mine : null } };
+      }, function (e) { return { thrown: e }; });
+    }
+    /* 控えが「使える」形で残っているか（期限切れの控えは su-auth.js が使わず消しもしないので、期限まで見る・反証レビュー 2026-12-05） */
+    function memoHeld() {
+      try {
+        var o = JSON.parse(sessionStorage.getItem('su_auth_ok_v1') || 'null');
+        return !!o && o.v === 1 && typeof o.u === 'number' && Date.now() < o.u;
+      } catch (e) { return false; }
+    }
+    return withTimeout(authLoad().then(function () {
+      if (!fresh && !memoHeld()) { try { early = ask(); } catch (e) { early = null; } }
+      return window.SUAuth.check(fresh ? { fresh: true } : undefined);
+    }), 15000)
       .then(function (s) {
         st = s;
         /* 端末にログインの印が残っているのに「ログインしていない」と答えた時は、期限切れの更新が通信の失敗で通らなかった場合がある
@@ -161,17 +198,11 @@
         /* データベースに聞くまでもない結論（ログインなし・使える人に無い・確かめられない・管理者）はここで決める */
         var pre = decide(key, true, st, { missing: true });
         if (pre.why === 'signedout' || pre.why === 'denied' || pre.why === 'error' || pre.why === 'unknown' || pre.src === 'admin') return { pre: pre };
-        return withTimeout(window.SUAuth.client().rpc('app_access_mine'), 15000).then(function (r) {
-          if (r && r.error) {
-            var c = r.error.code, m = String(r.error.message || '');
-            if (c === 'PGRST202' || /app_access_mine/.test(m) && /could not find|not find the function/i.test(m)) return { mine: { missing: true } };
-            if (c === '42501') return { mine: { role: null } };   // 使える人に無い・止められた
-            note('本人の分を読めない', r.error);
-            return { mine: { error: true } };
-          }
-          var d0 = r && r.data;
-          if (!isObj(d0) || d0.ok !== true) return { mine: { error: true } };
-          return { mine: { role: d0.role, rules: isObj(d0.rules) ? d0.rules : null, mine: isObj(d0.mine) ? d0.mine : null } };
+        var got = early ? early.then(function (x) { return x.dbErr ? ask() : x; }) : ask();
+        return got.then(function (x) {
+          if (x.thrown) throw x.thrown;
+          if (x.dbErr) note('本人の分を読めない', x.dbErr);
+          return x;
         });
       })
       .then(function (x) { return x.pre || decide(key, true, st, x.mine); })
@@ -188,6 +219,8 @@
     mfa: '管理者のアカウントは、ログインの画面で2段階認証（認証アプリの6桁）を済ませると開けます。',
     unknown: 'このページの決まりを読めませんでした。ページを読み込み直してください。'
   };
+  /* 覆いの理由 → 使い方の言葉のまとまりの印（help-find-calc.js の GATE_TOPIC と同じ） */
+  var HELP_TOPIC = { field: 'open', role: 'open', denied: 'open', unknown: 'open', signedout: 'login', mfa: 'login', error: 'offline' };
   var box = null, mo = null;
   function inertOne(c) {
     if (c !== box && c.setAttribute && !c.hasAttribute('inert')) { c.setAttribute('inert', ''); c.setAttribute('data-sug-inert', ''); }
@@ -253,6 +286,14 @@
       a.href = 'login.html' + (nx ? '?next=' + encodeURIComponent(nx) : '');
       acts.appendChild(a);
     }
+    /* 断りの文から、使い方の「困っていることから探す」の対処へ1押しで飛ぶ（2026-12-06 本人指示・文は仮置き）。
+       印は help-find-calc.js の GATE_TOPIC と同じ値（check/unit/help_find_test.js が確かめる）。画面の名前（ファイル名）だけを渡す */
+    var hlp = el('a', 'sug-btn', '対処を見る（使い方）');
+    var nxh = nextName();
+    hlp.href = 'help.html?t=' + (HELP_TOPIC[d.why] || 'open') + (HELP_TOPIC[d.why] ? '&why=' + d.why : '') + (nxh ? '&from=' + nxh.replace(/\.html$/, '') : '');
+    /* 保存していない入力がある時は、案内（別のタブで…）と同じく別のタブで開く（同じタブで離れて入力を失わない・反証レビュー） */
+    if (d.dirty) { hlp.target = '_blank'; hlp.rel = 'noopener'; }
+    acts.appendChild(hlp);
     var m = el('a', 'sug-btn', 'メニューへ'); m.href = 'index.html';
     acts.appendChild(m);
     cd.appendChild(acts);
@@ -280,7 +321,14 @@
     show(null, name);
     return probe(key, false).then(function (d) {
       if (my !== gen) return false;
-      if (!d.allow) { show(d, name); return false; }
+      if (!d.allow) {
+        /* 画面が断りの代わりに行き先を決める時（例: 事故報告書を現場のアカウントで開いた時はヒヤリを書く画面へ・2026-12-08）。
+           行き先の画面も自分の確かめを通る。onDeny が真を返した時だけ覆いを出さない（例外・偽は今までどおり覆う） */
+        var moved = false;
+        try { moved = !!(opts.onDeny && opts.onDeny({ why: d.why, role: d.role })); } catch (e) { moved = false; }
+        if (!moved) show(d, name);
+        return false;
+      }
       hide();
       lastAt = Date.now();
       watch(key, name, opts);

@@ -98,7 +98,7 @@ function makeEnv() {
   vm.runInContext(cut('aiFetch') + '\n' + cut('aiErrText') + '\n' + cut('aiErrFatal'), sb);
   return sb;
 }
-const BODY = () => ({ model: 'claude-sonnet-5', max_tokens: 4096, system: 's', messages: [{ role: 'user', content: 'x' }] });
+const BODY = () => ({ model: 'claude-sonnet-5-6', max_tokens: 4096, system: 's', messages: [{ role: 'user', content: 'x' }] });
 async function msgOf(sb, body) {
   try { await sb.aiFetch(body || BODY()); return 'OK'; } catch (e) { return String(e && e.message); }
 }
@@ -111,7 +111,7 @@ async function msgOf(sb, body) {
     const j = await sb.aiFetch(BODY());
     t('成功は GAS が返した Anthropic の応答（data）をそのまま返す', j && Array.isArray(j.content), j);
     t('★GAS へ action:"ai" で頼む', sb.calls.length === 1 && sb.calls[0].payload.action === 'ai', sb.calls);
-    t('★本文（body）はそのまま GAS に渡す', sb.calls[0].payload.body.model === 'claude-sonnet-5');
+    t('★本文（body）はそのまま GAS に渡す', sb.calls[0].payload.body.model === 'claude-sonnet-5-6');
     t('★計画書の専用GASの接続先へ送る', sb.calls[0].target.endpoint === sb.CFG.url && sb.calls[0].target.token === 'tok-test');
     t('★要求に API キーを載せない', JSON.stringify(sb.calls[0]).indexOf('sk-ant') < 0 && !('x-api-key' in sb.calls[0].payload));
     t('★画面のコードに Anthropic の URL・キー置き場が残っていない',
@@ -168,7 +168,7 @@ async function msgOf(sb, body) {
     const sb = makeEnv();
     sb.resp = (p, n) => (n === 1 ? { ok: true, status: 400, detail: 'does not support the `fallbacks` parameter' }
       : { ok: true, status: 200, data: { content: [] } });
-    const body = Object.assign(BODY(), { model: 'claude-opus-5', fallbacks: 'default' });
+    const body = Object.assign(BODY(), { model: 'claude-opus-5-6', fallbacks: 'default' });
     const j = await sb.aiFetch(body);
     t('fallbacks の拒否は外して1回だけ送り直す', !!j && sb.calls.length === 2 && !('fallbacks' in sb.calls[1].payload.body), sb.calls.map((c) => Object.keys(c.payload.body)));
     const sb2 = makeEnv(); sb2.resp = { ok: true, status: 400, detail: 'other' };
@@ -211,7 +211,7 @@ async function msgOf(sb, body) {
     let reply = { ok: true, status: 200, data: { content: [{ type: 'text', text: '[{"name":"アムロジピン","effect":"高血圧"}]' }] } };
     const rb = { localStorage: { getItem: (k) => (k in store ? store[k] : null) },
       fetch: (url, opt) => { sent.push({ url: url, opt: opt }); return Promise.resolve({ ok: true, json: () => Promise.resolve(reply) }); },
-      mdKey: (x) => String(x || '').trim(), MD_AI_MODEL: 'claude-sonnet-5', MD_AI_MAXTOK: 8000, MD_AI_TIMEOUT: 500,
+      mdKey: (x) => String(x || '').trim(), MD_AI_MODEL: 'claude-sonnet-5-6', MD_AI_MAXTOK: 8000, MD_AI_TIMEOUT: 500,
       window: {},   // 証明を添える部品（su-gas-auth.js）が無い画面＝今までどおりの本文（2026-10-29）
       Promise, JSON, Object, String, Number, Error, setTimeout, clearTimeout };
     vm.createContext(rb);

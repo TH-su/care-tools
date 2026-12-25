@@ -5,6 +5,7 @@
  *
  * ・純関数だけ。ファイル・通信・時計に触れない（入口は check/score.mjs・試験は check/unit/score_calc_test.js）
  * ・画面の HTML は読むだけ。採点は「知らせ」であって門ではない（PR の必須チェックにしない）
+ *   例外: シフト作成の配信だけは check/unit/shift_app_deploy_test.js が合計を前の配信と比べて門にする（本人指示 2026-12-06）
  * ・返す detail は件数・割合だけ。画面のソースの断片・エラーの文面は入れない（公開の成果物に出るため）
  *
  * ── 点の付け方（すべて仮置き・2026-11-12）──
@@ -26,9 +27,10 @@
  *   leave  beforeunload の形（addEventListener('beforeunload' か、右辺が null・undefined・'' でない onbeforeunload =）か、
  *          画面の中のスクリプトの confirm( の文言に「保存」「破棄」「変更」「閉じ」「消え」がある。
  *          入力欄（input・select・textarea・contenteditable）が静的にも JS の文字にも無い画面は対象外
+ *          LEAVE_READONLY の画面（入力欄が表示の切り替えだけの読むだけの画面）も対象外（2026-12-08）
  * ★その画面のための部品（2026-11-12 直し）: 画面が <script src> で読む同じサイトの部品のうち、ファイル名が画面名と同じか「画面名-」で始まる .js
  *          （isOwnScript。例 menu-settings.html → menu-settings.js、staff-master.html → staff-master.js・staff-master-calc.js）は、
- *          入力欄の有無・leave の beforeunload の形・engmsg・hex の JS の部分・dialog で、画面の中のスクリプトと同じに数える
+ *          入力欄の有無・net の online／offline・leave の beforeunload の形・engmsg・hex の JS の部分・dialog で、画面の中のスクリプトと同じに数える
  *          （画面の中から部品へ移しただけで点が動かないように）。leave の confirm の語は部品の中では数えない
  *          （部品の書き出し・消す処理の confirm の「保存」「消え」で「あり」にしない・代表者の決定 2026-11-12 推奨1・仮置き。移した時に動くのは下がる向きだけ）。
  *          共通部品の su-*.js・ほかの画面の部品（ats.html が借りる staff-master-calc.js など）・外の部品の同梱物は見ない
@@ -56,10 +58,12 @@
  *   load   動的: 開いてから load まで ≤1000ms=1・≤2000ms=2/3・≤4000ms=1/3・それより遅い=0
  *   size   HTML の大きさ ≤150KB=1・≤400KB=2/3・≤800KB=1/3・それより大きい=0
  *   sync   defer・async・type=module の無い <script src> のうち、大きい部品（SYNC_BIG_BYTES 以上・sizes が無い時は全部）の数 0=1・1=2/3・2=1/3・3以上=0
+ *          その画面のための部品（isOwnScript）で、同じ住所（?v= まで同じ）の先読みの指示（<link rel="preload" as="script">）がある物は数えない
+ *          （画面の中のスクリプトを部品へ移して同時に読み始めるようにしただけで点が下がらないように・代表者の決定 2026-12-12）
  * そろっている（共通部品）
  *   report su-report.js を読む。REPORT_EXEMPT（CLAUDE.md で除くと決めた画面＝ログイン・使える人の管理・動作記録・写しの見比べ）は対象外
  *   hdr    見出しが class="hdr"（topbar 型も可）
- *   hex    16進色の直書きの数（画面の CSS と style 属性。色の名前の定義 --名前: #… は数えない。JS は色の指定の形と '#rrggbb' の文字だけ）
+ *   hex    16進色の直書きの数（画面の CSS（その画面のための CSS ファイル＝isOwnCss を含む・2026-12-13）と style 属性。色の名前の定義 --名前: #… は数えない。JS は色の指定の形と '#rrggbb' の文字だけ）
  *          ≤20=1・≤80=2/3・≤200=1/3・それより多い=0
  *   dialog 止めて知らせる窓 alert(・confirm(・prompt( の数 ≤5=1・≤20=2/3・≤50=1/3・それより多い=0
  */
@@ -77,9 +81,32 @@ export const AXIS_POINTS = 20;
 export const HOP_PAGES = ['facesheet.html', 'genogram.html', 'care-schedule.html', 'weight-record.html',
   'moushiokuri-viewer.html', 'training-plan.html', 'care-meeting.html'];
 /* 見た目の共通の型を当てないと決めた画面（CLAUDE.md §3） */
+/* 閉じる前の確かめ（leave）を課さない、読むだけの画面（2026-12-08 本人「やって」）。入力欄が表示の切り替え（選ぶ欄・チェック・検索の欄）だけで、
+   保存する中身を持たないため、閉じても失うものが無い。足す時は理由を書く。表の画面が文字を打つ欄・書き込みを持ったら check/unit/score_calc_test.js が落ちる。
+   allowInputs は、業務の記録ではない端末の設定の窓（自分の保存のボタンを持つ）の文字の欄の id だけを名指しで外す（ほかの文字の欄が増えれば落ちる・2026-12-12） */
+export const LEAVE_READONLY = [
+  { page: 'support-overview.html', reason: '週間計画を読むだけの俯瞰。入力欄は重ねる週数・左右の連動の切り替えだけで、「4週を1枚」の印刷も集計済みの盤面を刷るだけで保存する中身を持たない' },
+  { page: 'help.html', reason: '使い方の頁。入力欄は節を探す検索の欄だけ' },
+  { page: 'facesheet.html', reason: '入居者マスタを読んで見る・刷るだけの画面。文字を打つ欄は接続設定の窓の接続先と合言葉だけで、窓の「保存して再読込」で保存する', allowInputs: ['cfgUrl', 'cfgToken'] },
+];
+export const LEAVE_READONLY_PAGES = LEAVE_READONLY.map((x) => x.page);
 export const THEME_EXEMPT = ['index.html', 'care-meeting.html', 'moushiokuri-viewer.html', 'shift-app.html', 'work-schedule.html', 'kotowaza-jiten.html'];
 /* 「不具合を報告」ボタンを置かないと決めた画面（CLAUDE.md §3: ログイン・使える人の管理・動作記録・写しの見比べ）。端末の登録（enroll）は決まりに無いので課す */
 export const REPORT_EXEMPT = ['login.html', 'accounts.html', 'perf-report.html', 'shadow-check.html'];
+/* 採点しない画面（理由つき）。業務の中身を持たない案内・転送だけのページは、点を付けても「画面の質」を表さず、平均を下げるだけなので外す。
+   ・kind 'moved'    … ほかのサイトへ移した案内だけ（移転の札）
+   ・kind 'transfer' … 前の URL を残すための転送だけのページ。点の代わりに、to（行き先）へ移ることを
+                       check/unit/score_transfer_test.js が確かめる（script＝転送を行う同じサイトの部品・行き先の住所の形は to で始まる）。
+                       passHash が true の行は #t=（時刻の位置）を渡すことを、無い行は何も渡さないことを確かめる
+   ・画面を統合して前の URL を転送のページにした時は、ここに1行足す（中身のある画面は足さない。試験がどの行も「中身の無い案内のページか」を確かめて落とす） */
+export const SCORE_EXCLUDE = [
+  { page: 'kotowaza-jiten.html', kind: 'moved', reason: '家庭用のため学習ツールの別サイトへ移した案内だけ（2026-09-24）' },
+  { page: 'visit-overview.html', kind: 'transfer', to: 'support-overview.html?view=visit', script: 'visit-overview-go.js', passHash: true,
+    reason: '訪問 週間俯瞰を全支援 週間俯瞰の「訪問だけ」へ統合し、前の URL は転送だけになった（本人指示 2026-12-05）。中身は support-overview.html で採点する' },
+  { page: 'overview-compare.html', kind: 'transfer', to: 'support-overview.html?view=compare', script: 'overview-compare-go.js',
+    reason: '左右比較を全支援 週間俯瞰の「左右比較」（?view=compare）へ統合し、前の URL は転送だけになった（本人指示 2026-12-06）。中身は support-overview.html で採点する' },
+];
+export const SCORE_EXCLUDE_PAGES = SCORE_EXCLUDE.map((x) => x.page);
 export const MENU_PAGE = 'index.html';
 export const SYNC_BIG_BYTES = 64 * 1024;   // 大きい部品の境目（仮置き・共通部品 su-*.js はいちばん大きいものでも 50KB 未満なので数えず、外の部品の同梱物（200KB 前後）を数える）
 
@@ -157,6 +184,15 @@ function scriptText(parts) {
 }
 function scriptSrcs(parts) {
   return parts.scripts.map((s) => parseAttrs(s.attrs)).filter((a) => a.src != null);
+}
+/* 先読みの指示（<link rel="preload" as="script" href>）の住所の集まり（コメントの中の link は splitHtml が外している） */
+function preloadScriptHrefs(markup) {
+  const out = new Set();
+  for (const m of String(markup || '').matchAll(/<link\b([^>]*)>/gi)) {
+    const a = parseAttrs(m[1]);
+    if (String(a.rel || '').toLowerCase().split(/\s+/).includes('preload') && String(a.as || '').toLowerCase() === 'script' && a.href) out.add(a.href);
+  }
+  return out;
 }
 function baseName(src) { return String(src || '').split(/[?#]/)[0].split('/').pop(); }
 function loadsPart(parts, js, file) {
@@ -345,6 +381,15 @@ export function isOwnScript(page, file) {
   return f === stem + '.js' || f.startsWith(stem + '-');
 }
 
+/* その画面のための CSS か（ファイル名が「画面名.css」か「画面名-」で始まる .css。共通の su-*.css は入れない）。2026-12-13: 入居者マスタが頭の <style> を
+   resident-master.css へ一字一句そのまま移した時、16進色の数が見かけだけ減らないよう、画面の中の <style> と同じに数える（isOwnScript と同じ考え） */
+export function isOwnCss(page, file) {
+  const stem = String(page || '').replace(/\.html$/i, '');
+  const f = baseName(file);
+  if (!stem || !/\.css$/i.test(f) || /^su-/i.test(f)) return false;
+  return f === stem + '.css' || f.startsWith(stem + '-');
+}
+
 /* 1画面を採点する。opts.css: 読み込んでいる同じサイトの CSS（名前→中身）・opts.sizes: 部品の大きさ（名前→バイト）・
    opts.scripts: 画面が読む同じサイトのスクリプト（名前→中身・使うのはその画面のための部品だけ＝isOwnScript）・opts.dynamic: 動的に測った値 */
 export function scorePage(name, html, opts = {}) {
@@ -375,12 +420,16 @@ export function scorePage(name, html, opts = {}) {
   else r.help = hasHelpLink ? bool(true, '使い方へのリンクあり') : NA('メニューへ戻る道で数える');
 
   /* 失わない */
-  const ownNet = /addEventListener\(\s*['"`](online|offline)['"`]|navigator\.onLine|\bon(online|offline)\s*=/.test(js);
+  /* 画面のための部品（isOwnScript）の中も見る（2026-12-07・シフト作成が画面の中のスクリプトを shift-app-*.js へ出した時、
+     画面の中から部品へ移しただけで「なし」に下がった。上の★の「移しても点が見かけだけ動かない」をこの項目にも当てる） */
+  const ownNet = /addEventListener\(\s*['"`](online|offline)['"`]|navigator\.onLine|\bon(online|offline)\s*=/.test(jsAll);
   r.net = bool(loadsPart(parts, js, 'su-net.js') || ownNet, loadsPart(parts, js, 'su-net.js') ? 'su-net.js' : ownNet ? '画面が自分で扱う' : 'なし');
   r.errors = bool(loadsPart(parts, js, 'su-errors.js'), '');
   const editable = labelStats(parts.markup).total > 0 || /contenteditable/i.test(parts.markup)
     || /<(input|textarea|select)\b|createElement\(\s*['"`](input|textarea|select)['"`]|contentEditable/i.test(jsAll);
   if (!editable) r.leave = NA('入力欄が無い');
+  else if (LEAVE_READONLY_PAGES.includes(page)) r.leave = NA(LEAVE_READONLY.find((x) => x.page === page).allowInputs
+    ? '読むだけの画面（文字を打つ欄は端末の接続設定の窓だけ）' : '読むだけの画面（入力欄は表示の切り替えだけ）');
   else {
     /* その画面のための部品は beforeunload の形（addEventListener('beforeunload' か onbeforeunload =）だけを見る。confirm の語の決め方は画面の中のスクリプトだけに当てる
        （部品の書き出し・消す処理の confirm の「保存」「消え」で「あり」にしない・代表者の決定 2026-11-12 推奨1・仮置き）。共通部品・借りた部品は見ない */
@@ -409,15 +458,20 @@ export function scorePage(name, html, opts = {}) {
   const kb = parts.bytes / 1024;
   r.size = { frac: step(kb, [150, 400, 800], STEP3), detail: Math.round(kb) + 'KB' };
   const sync = scriptSrcs(parts).filter((a) => a.defer == null && a.async == null && String(a.type || '').toLowerCase() !== 'module');
-  const big = sizes ? sync.filter((a) => (Number(sizes[baseName(a.src)]) || 0) >= SYNC_BIG_BYTES) : sync;
-  r.sync = { frac: step(big.length, [0, 1, 2], STEP3), detail: big.length + '本' };
+  const big0 = sizes ? sync.filter((a) => (Number(sizes[baseName(a.src)]) || 0) >= SYNC_BIG_BYTES) : sync;
+  /* その画面のための部品で、同じ住所の先読みの指示がある物は数えない（代表者の決定 2026-12-12）。共通部品・外の部品の同梱物は先読みがあっても数える */
+  const pre = preloadScriptHrefs(parts.markup);
+  const big = big0.filter((a) => !(isOwnScript(page, a.src) && pre.has(a.src)));
+  const skipped = big0.length - big.length;
+  r.sync = { frac: step(big.length, [0, 1, 2], STEP3), detail: big.length + '本' + (skipped ? '（先読みに載せた画面の部品' + skipped + '本は数えない）' : '') };
 
   /* そろっている */
   r.report = REPORT_EXEMPT.includes(page) ? NA('ボタンを置かないと決めた画面') : bool(loadsPart(parts, js, 'su-report.js'), '');
   const hdr = [...parts.markup.matchAll(/\sclass\s*=\s*("([^"]*)"|'([^']*)')/gi)]
     .some((m) => String(m[2] != null ? m[2] : m[3]).split(/\s+/).some((c) => c === 'hdr' || c === 'topbar'));
   r.hdr = bool(hdr, '');
-  const hex = countHexColors(parts.styles.join('\n'), styleAttrs, jsAll);
+  const ownCss = (opts && opts.css && typeof opts.css === 'object') ? Object.keys(opts.css).filter((k) => isOwnCss(page, k)).map((k) => String(opts.css[k])) : [];
+  const hex = countHexColors(parts.styles.concat(ownCss).join('\n'), styleAttrs, jsAll);
   r.hex = { frac: step(hex, [20, 80, 200], STEP3), detail: hex + '件' };
   const dl = countDialogs(jsAll);
   r.dialog = { frac: step(dl, [5, 20, 50], STEP3), detail: dl + '件' };

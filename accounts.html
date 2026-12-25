@@ -3,6 +3,25 @@
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
+<link rel="preload" as="script" href="supabase-js-2.112.4.js">
+<link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-export.js?v=2026-12-13">
+<link rel="preload" as="script" href="su-export-crypt.js?v=2026-10-26.2">
+<link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
+<link rel="preload" as="script" href="accounts-export.js?v=2026-12-07">
+<link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
+<link rel="preload" as="script" href="accounts-noemail.js?v=2026-12-12">
+<link rel="preload" as="script" href="accounts-enroll.js?v=2026-12-12">
+<link rel="preload" as="script" href="accounts-mfa.js?v=2026-12-05">
+<link rel="preload" as="script" href="su-mfa-self.js?v=2026-12-08">
+<link rel="preload" as="script" href="accounts-history.js?v=2026-12-12">
+<link rel="preload" as="script" href="accounts.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="robots" content="noindex,nofollow">
@@ -30,13 +49,15 @@
     （同じ施設の有効な現場だけ・事務所と管理者は選べない・登録したログインは180日使わないと切れる）でログインさせる1回限り・10分の QR を出す。端末はカメラで読むと enroll.html が開いてログインする。
     QR に入れるのは enroll.html の住所と番号（# の後ろ）だけ。番号は画面のメモリにだけ持ち、データベースにはハッシュだけを置く。画面だけで印刷しない。
     QR の下に8文字の「登録の番号」（2026-11-16 代表者の決定 案A・統合 0095）を出す。ホーム画面に置いたアプリはログインの画面でこれを打って登録する（QR と同じ1回限り・10分・QR を消すと画面からも消える）。
+  ★「登録した端末」（2026-12-05 本人指示・accounts-enroll.js・care-backend 統合 0160）: QR でログインした端末を1台ずつ、用途・登録した日・最後に使った日と一緒に出し、1台ずつ取り消せる。
+  ★「2段階認証を外す」（2026-12-05 本人指示・代表者の決定・accounts-mfa.js・統合 0160）: 管理者が依頼し、依頼した人とも外される人とも別の管理者が承認した時だけ外れる（判定はデータベース）。
 -->
 <link rel="stylesheet" href="su-auth.css?v=2026-09-26">
-<link rel="stylesheet" href="su-enroll.css?v=2026-11-16">
+<link rel="stylesheet" href="su-enroll.css?v=2026-12-12">
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-11-27">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
 <!-- 見出しの「← メニュー」とログイン中の役割の札の見た目（画面だけ・印刷しない・2026-11-12） -->
-<link rel="stylesheet" href="su-shell.css?v=2026-11-13">
+<link rel="stylesheet" href="su-shell.css?v=2026-12-23">
 </head>
 <body>
 <header class="hdr su-shell-hdr">
@@ -64,8 +85,13 @@
     <section class="cd">
       <h2>使える人を追加</h2>
       <p class="muted">追加した人は、その人の Google アカウントで「ログイン」の画面から入れます（初めての時に自動で作られます）。</p>
+      <p class="muted">Google のアカウントを持たない現場の職員は、下の「Google のアカウントが無い」に印を付けて追加し、「端末登録の QR」の招待で本人のスマホから入ってもらいます（事務所が代わりに Google のアカウントを作らなくて済みます）。</p>
+      <div class="fld">
+        <label class="en-chk" for="f-noemail"><input id="f-noemail" type="checkbox"> Google のアカウントが無い（現場だけ・招待の QR で入る）</label>
+        <span class="hint" id="f-noemail-hint" hidden>メールアドレスは要りません。役割は「現場」に決まり、あとから事務所・管理者には変えられません。2段階認証の要る画面（給与など）は使えません。</span>
+      </div>
       <div class="grid2">
-        <div class="fld">
+        <div class="fld" id="f-email-box">
           <label for="f-email">Google のメールアドレス</label>
           <input id="f-email" class="inp" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例: xxxx@gmail.com">
         </div>
@@ -105,13 +131,14 @@
     <section class="cd" id="sec-enroll" hidden>
       <h2>端末登録の QR</h2>
       <p class="muted">現場の端末のカメラでこの QR を読むと、選んだ現場のアカウントでその端末がログインします（Google のアカウントを端末に入れなくてよくなります）。QR は1回だけ・10分まで使えます。登録した端末のログインは、180日使わないと切れます（使っている間は切れません）。</p>
+      <p class="muted">新しい職員の招待: まだ一度もログインしていない現場の人を選ぶと「招待の QR」になります。本人が自分のスマホのカメラで読むか、スマホのログインの画面の『登録の番号』に8文字を入れると、そのスマホだけで初めてのログインと端末の登録が済みます（Google のアカウントは要りません）。</p>
       <div id="en-msg" class="msg" role="status" aria-live="polite"></div>
       <div id="en-form" hidden>
         <div class="grid2">
           <div class="fld">
             <label for="en-acct">ログインさせるアカウント</label>
             <select id="en-acct" class="sel"></select>
-            <span class="hint">選べるのは現場のアカウントだけです（事務所・管理者は今までどおり Google でログインします）。一度 Google でログインしたことのあるアカウントだけ選べます。</span>
+            <span class="hint">選べるのは現場のアカウントだけです（事務所・管理者は今までどおり Google でログインします）。「まだログインしていない」人は招待になります。</span>
           </div>
           <div class="fld">
             <label for="en-role">端末の用途</label>
@@ -120,6 +147,7 @@
               <option value="field">現場の端末</option>
               <option value="office">事務所PC</option>
             </select>
+            <span class="hint" id="en-invite-hint" hidden>招待は本人のスマホを「現場の端末」として登録します（変えられません）。</span>
           </div>
         </div>
         <div class="fld">
@@ -134,6 +162,7 @@
         <div class="en-qr" id="en-qr" hidden>
           <div id="en-qr-img"></div>
           <p class="en-for" id="en-qr-for"></p>
+          <p class="en-short-note muted" id="en-qr-invite" hidden>本人が自分のスマホのカメラでこの QR を読むと、初めてのログインと端末の登録が済みます。QR が読めない時やホーム画面に置いたアプリでは、スマホのログインの画面の『登録の番号』に下の8文字を入れます。ホーム画面に置いて使う人は、先にログインの画面をホーム画面に追加し、そのアプリで8文字を入れてもらってください。目の前で画面を見せるか口で伝えてください（チャット・メールでは送らないでください）。</p>
           <div class="en-short" id="en-qr-short-box" hidden>
             <p class="en-short-lb">登録の番号</p>
             <p class="en-short-code" id="en-qr-short"></p>
@@ -146,6 +175,47 @@
         <h3>出した QR と登録した端末（直近30日）</h3>
         <ul class="acct" id="en-list"></ul>
       </div>
+    </section>
+
+    <section class="cd" id="sec-devices" hidden>
+      <h2>登録した端末 <span class="muted" id="dv-count"></span></h2>
+      <p class="muted">端末登録の QR でログインした端末です。最後に使った日から180日使わないと、ログインは自動で切れます。なくした・使わなくなった端末は、ここで1台ずつ取り消してください（その端末はその場で何も見られなくなります）。用途は QR を出した時に選んだものです。</p>
+      <div id="dv-msg" class="msg" role="status" aria-live="polite"></div>
+      <ul class="acct" id="dv-list"></ul>
+    </section>
+
+    <!-- 自分の2段階認証の手段（予備の認証アプリ・2026-12-08 本人指示・su-mfa-self.js） -->
+    <section class="cd" id="sec-mfa-self" hidden>
+      <h2>自分の2段階認証（予備の認証アプリ）</h2>
+      <div id="mfa-self-box"></div>
+    </section>
+
+    <section class="cd" id="sec-mfa" hidden>
+      <h2>2段階認証を外す（認証アプリをなくした人）</h2>
+      <p class="muted">認証アプリの入ったスマートフォンをなくした・替えた管理者・事務所の人の2段階認証を外します。管理者が依頼を出し、依頼した人とも外される人とも別の管理者が承認した時だけ外れます。承認できるのは、依頼の7日より前から管理者で、依頼より前に2段階認証を登録していた管理者です。依頼は24時間で切れます。外れた人はログインが切れ（今開いている画面は長くても1時間ほどで使えなくなります）、管理者は、次に Google でログインした時に出る登録の画面で登録し直します。事務所の人は、ログインした後の画面で「2段階認証を登録する」を押して登録し直します。</p>
+      <div id="mf-msg" class="msg" role="status" aria-live="polite"></div>
+      <div id="mf-form" hidden>
+        <p class="msg warn" id="mf-few" hidden></p>
+        <div class="fld">
+          <label for="mf-target">2段階認証を外す人</label>
+          <select id="mf-target" class="sel"></select>
+          <span class="hint">本人から頼まれたことを、口頭か電話で確かめてから依頼してください。</span>
+        </div>
+        <div class="acts">
+          <button type="button" class="btn ng" id="b-mf-request">外す依頼を出す</button>
+          <button type="button" class="btn" id="b-mf-reload">読み直す</button>
+        </div>
+        <h3>依頼（直近30日）</h3>
+        <ul class="acct" id="mf-list"></ul>
+      </div>
+    </section>
+
+    <section class="cd" id="sec-history" hidden>
+      <h2>取り消しと2段階認証の記録</h2>
+      <p class="muted">端末登録の QR・招待を出した・端末を登録した・取り消した記録と、2段階認証を外す依頼・承認・取り下げの記録です（誰が・いつ・承認した人）。新しい順に最大300件。端末の記録は、使われなかった QR は出してから90日ほど、取り消した端末は取り消してから90日ほどで消えます（使っている端末の記録は消えません）。2段階認証の記録は1年分です。</p>
+      <div id="hi-msg" class="msg" role="status" aria-live="polite"></div>
+      <div class="acts"><button type="button" class="btn" id="b-hi-reload">読み直す</button></div>
+      <ul class="acct" id="hi-list"></ul>
     </section>
 
     <section class="cd" id="sec-export" hidden>
@@ -204,18 +274,22 @@
 
 <p class="foot">停止・役割の変更は、その人が開いている画面にもその場で効きます（次に読み書きした時点で）。</p>
 
-<script src="su-errors.js?v=2026-11-21"></script>
-<script src="su-dialog.js?v=2026-11-14.2"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
+<script src="su-dialog.js?v=2026-12-17"></script>
 <script src="supabase-js-2.112.4.js"></script>
 <script src="su-auth.js?v=2026-11-21"></script>
-<script src="su-export.js?v=2026-10-26"></script>
+<script src="su-export.js?v=2026-12-13"></script>
 <script src="su-export-crypt.js?v=2026-10-26.2"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
-<script src="accounts-export.js?v=2026-11-13"></script>
+<script src="accounts-export.js?v=2026-12-07"></script>
 <script src="su-qr.js?v=2026-11-08"></script>
-<script src="accounts-enroll.js?v=2026-11-16.3"></script>
-<script src="accounts.js?v=2026-11-13"></script>
-<script src="su-shell.js?v=2026-11-28.2"></script>
+<script src="accounts-noemail.js?v=2026-12-12"></script>
+<script src="accounts-enroll.js?v=2026-12-12"></script>
+<script src="accounts-mfa.js?v=2026-12-05"></script>
+<script src="su-mfa-self.js?v=2026-12-08"></script>
+<script src="accounts-history.js?v=2026-12-12"></script>
+<script src="accounts.js?v=2026-12-12"></script>
+<script src="su-shell.js?v=2026-12-23"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 </body>
 </html>

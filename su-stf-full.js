@@ -1,4 +1,4 @@
-/* su-stf-full.js — 職員マスタの正本の切り替え・戻す（統合 0045・2026-11-02 代表者「全て進めて」案2・入居調整の su-adm-full.js と同じ手順）
+/* su-stf-full.js — 職員マスタの正本の切り替え・戻す（統合 0045・2026-11-02 代表者「全て進めて」案2・入居申込・調整の su-adm-full.js と同じ手順）
  *
  * 写しは職員マスタの GAS が1時間ごとに自動で取る（統合 0044・この部品は写さない）。この部品は写しの見比べ画面の管理者のボタンから呼ぶ。
  *   切り替える: 札（stf_op_begin cutover）→ 職員マスタの GAS の保存を止めて、止めた後の写しを GAS が取る（stfCutover on）
@@ -38,7 +38,7 @@
     if (!r || r.error || !r.data || r.data.ok !== true) throw new Error(dbWhy(r && (r.error || r.data && r.data.error)));
     return r.data.token;
   }
-  /* 後片付けは、届かなかった時に少し待って3回まで送り直す（入居調整・計画書と同じ・2026-10-30 の学び） */
+  /* 後片付けは、届かなかった時に少し待って3回まで送り直す（入居申込・調整・計画書と同じ・2026-10-30 の学び） */
   var UNDO_WAIT = [2000, 5000, 10000];
   async function again(io, fn) {
     var waits = Array.isArray(io.undoWait) ? io.undoWait : UNDO_WAIT;

@@ -186,18 +186,65 @@ const CENSUS = {
   "accounts.html": [],
   "accounts-export.js": [],
   "accounts-enroll.js": [],   // 端末登録の QR（2026-11-08）: 代入なし（textContent と createElementNS だけ）
+  "accounts-noemail.js": [],  // Google のアカウントが無い現場の職員の代わりの住所（2026-12-12）: 代入なし（文字を返すだけ）
+  "accounts-mfa.js": [],   // 2段階認証を外す（2026-12-05）: 代入なし（textContent と replaceChildren だけ）
+  "accounts-history.js": [],   // 取り消しと2段階認証の記録（2026-12-06）: 代入なし（textContent と replaceChildren だけ）
+  "patch-due-calc.js": [],   // 貼り薬の印なしの数え方の純関数（2026-12-12）: 代入なし（文字と数を返すだけ）
+  "patch-marks.js": [],   // 貼り薬カレンダーの貼った印・帯・一覧の紙（2026-12-12）: 代入なし（textContent・createElement・replaceChildren だけ）
+  "su-patch-due-badge.js": [],
+  "fam-contact-calc.js": [],   // 家族の連絡の順番の確かめと候補の純関数（2026-12-13）: 代入なし（文字と数を返すだけ）
+  "su-fam-order-badge.js": [],   // メニューの連絡の順番の札（2026-12-13）: 代入なし（textContent だけ）
+  "rec-complete-calc.js": [],   // 記録の完成度の判定の純関数（2026-12-17）: 代入なし（文字と数を返すだけ）
+  "su-rc-badge.js": [],   // メニューの記録の欠けの札（2026-12-17）: 代入なし（su-tile-badge.js が textContent で出す）
+  "weight-watch-calc.js": [],   // 体重の見張りの判定・渡す形・文の純関数（2026-12-18）: 代入なし（文字と数を返すだけ）
+  "su-ww-badge.js": [],   // メニューの体重の見張りの札（2026-12-18）: 代入なし（su-tile-badge.js が textContent で出す）
+  "su-hvmed-badge.js": [],   // メニューの受診の結果の薬の確定待ちの札（2026-12-14）: 代入なし（textContent だけ）
+  "su-event-badge.js": [],   // メニューの出来事の未確定の札（2026-12-23）: 代入なし（su-tile-badge.js が textContent で出す）
+  "res-event-calc.js": [],   // 出来事の届け先の表・文・数え方の純関数（2026-12-23）: 画面に触らない
+  "res-event-pages.js": [],  // 出来事の［確定］でデイ利用表・貼り薬カレンダーの口を呼ぶ処理（2026-12-23）: 画面に触らない
+  "su-res-event.js": [],     // 出来事から届いた変更の帯（2026-12-23）: 代入なし（createElement と textContent だけ）
+  "rm-event.js": [],         // 入居者マスタの出来事の窓（2026-12-23）: 代入なし（createElement・Option・textContent だけ）
+  "su-ins-badge.js": [],   // メニューの証の期限の札（2026-12-20）: 代入なし（su-tile-badge.js が textContent で出す）
+  "res-svc-calc.js": [],   // 自費サービスの月の額と入力の読み取りの純関数（2026-12-26）: 画面に触らない
+  "res-ins-calc.js": [],   // 証の期限の日数・区分・負担割合証の確かめの一覧と1行の純関数（2026-12-20）: 画面に触らない
+  "su-medwatch-badge.js": [],   // メニューの薬の見守りの「気になる」の札（2026-12-15）: 代入なし（textContent だけ）
+  "su-fsemg-badge.js": [],   // メニューの救急の紙の項目なしの札（2026-12-21）: 代入なし（textContent だけ）
+  "su-six-calc.js": [],   // メニューの今日の数字の計算（2026-12-25）: 代入なし（純関数だけ）
+  "su-six.js": [],   // メニューの今日の数字（2026-12-25）: 代入なし（textContent だけ）
+  "su-tile-alert.js": [],   // メニューの注意の札を赤い星と小窓にまとめる部品（2026-12-25）: 代入なし（textContent だけ）
+  "su-tile-badge.js": [],   // メニューの4つの札の共通の作り（2026-12-16）: 代入なし（textContent だけ）
+  "su-medwatch-band.js": [],    // メニューの見守りの帯（2026-12-15）: 代入なし（createElement と textContent だけ・姓・見る点・申し送りの候補の文も textContent）
+  "su-medwatch-sweep.js": [],   // 見る点を付ける処理（2026-12-15）: 画面に触らない
+  "med-watch-calc.js": [],      // 見る点の振り分けと文の純関数（2026-12-15・表は 2026-12-16 に med-watch-table.js へ分けた）: 画面に触らない
+  "med-watch-table.js": [],
+  "med-trace-calc.js": [],      // 服薬情報提供書の純関数と PDF の配置（2026-12-19）: 画面に触らない     // 見る点の表だけ（2026-12-16 に分けた）: 画面に触らない
+  "fam-contact-pick.js": [   /* 事故報告書・受診連絡の家族の連絡の順番の候補の箱（2026-12-13）。続柄・氏名・時間帯・方法・電話・ボタンの文・断りの文は esc を通す。番号と固定の文のほかは入れない */
+    [E, "box.innerHTML = h"]
+  ],   // メニューの貼り薬の札（2026-12-12）: 代入なし（textContent だけ）
+  "su-cs-health-auto.js": [],   // メニューの毎朝の接続の確かめ（2026-12-13）: 代入なし（隠したフレームを置くだけ・文字を入れない）
+  "help-start.js": [],   // 最初の30分で覚える5つ（2026-12-09）: 代入なし（textContent・hidden・属性だけ）
+  "login-invite.js": [],   // 招待の案内の紙（2026-12-05）: 代入なし（textContent と replaceChildren だけ）
+  "tp-kasan-calc.js": [],   // 加算の要件の判定（2026-12-12）: 代入なし（純関数・画面に触らない）
+  "tp-step-calc.js": [],   // 作業の流れの段の判定（2026-12-22）: 代入なし（純関数・画面に触らない）
+  "tp-eval-calc.js": [],   // 3か月ごとの評価の下書き（2026-12-17）: 代入なし（純関数・画面に触らない）
   "enroll.html": [],
   "unsent.html": [],
   "unsent.js": [],   // 未送信の一覧（2026-11-14）: 代入なし（textContent だけ）
   "unsent-calc.js": [],
+  "so-accept-calc.js": [],
+  "visit-recon-calc.js": [],   // 実績と照合の純関数（2026-12-26）: 代入なし（画面に触らない）
+  "visit-recon.js": [],   // 実績と照合の窓（2026-12-26）: 代入なし（textContent だけ）
+  "tp-ai-diff-calc.js": [],   // 計画書のAIの案（前回との違い）の純関数（2026-12-07）: 代入なし（画面の部品に触らない）
   "enroll.js": [],
   "su-qr.js": [],
   "accounts.js": [],
   "app-access.html": [],
   "app-access.js": [],
+  "admission-kpi-calc.js": [],   // 段階ごとの集計（経路別・2026-12-12）: 代入なし（HTML の文字列を返すだけ・値は esc を通す）
   "admission-flow.html": [
+    [E, "$('lgrp').innerHTML = defs.map(function (d) { var on = (listGroup === d[0]); return '<button type=\"button\" data-g=\"' + d[0] + '\" class=\"' + (on ? 'on' : '') + '\" aria-pressed=\"' + (on ? 'true' : 'false') + '\">' + esc(d[1]) + '<b>' + n[d[0]] + '</b></button>'; }).join('')"],
     [N, "$('sumbar').innerHTML = fpill('month', '今月の問い合わせ', inThisMonth) + fpill('working', '進行中', working) + fpill('movein', '今月入居予定', moveThisMonth) + fpill('nudge', '連絡待ち', nudgeAll, 'border-color:#ffcc80') + fpill('over', '期限超過', overAll, 'border-color:#f5c6c0') + (listFilter ? '<button class=\"pill f\" id=\"clearF\" type=\"button\">✕ しぼりこみを解除</button>' : '') + (delCount ? '<button class=\"pill\" id=\"toggleDel\" type=\"button\" style=\"cursor:pointer\">' + (showDeleted ? '削除済みを隠す' : '削除済みも表示 (' + delCount + ')') + '</button>' : '') + (canUndo() ? '<button class=\"pill\" id=\"undoBtn\" type=\"button\" style=\"cursor:pointer\">↩ 元に戻す</button>' : '')"],   /* 件数と固定のボタン */
-    [F, "box.innerHTML = (listQ || listFilter) ? '<div class=\"empty\">条件に合う案件がありません。<br>検索語を消すか、しぼりこみを解除してください。</div>' : '<div class=\"empty\">まだ案件がありません。<br>問い合わせが来たら右下の「＋」で起票してください。</div>'"],
+    [F, "box.innerHTML = (listQ || listFilter) ? '<div class=\"empty\">条件に合う案件がありません。<br>検索語を消すか、しぼりこみを解除してください。' + (listGroup !== 'all' ? '<br>上の「すべて」を押すと、ほかの区分の案件も対象になります。' : '') + '</div>' : (listGroup !== 'all' && DB.candidates.some(function (c) { return !c.deleted; })) ? '<div class=\"empty\">この区分の案件はありません。<br>上の「すべて」を押すと全部を表示します。</div>' : '<div class=\"empty\">まだ案件がありません。<br>問い合わせが来たら右下の「＋」で起票してください。</div>'"],
     [E, "box.innerHTML = h"],
     [E, "$('todayBox').innerHTML = h"],
     [E, "$('viewBox').innerHTML = h"],
@@ -210,16 +257,38 @@ const CENSUS = {
     [E, "$('msBody').innerHTML = '<p style=\"font-size:0.84375rem\">以下の内容で入居者マスタに<b>新規登録</b>します。登録後の変更はマスタ側で行ってください。</p>' + '<table>' + rows.join('') + '</table>' + '<div class=\"fld\" style=\"max-width:16em\"><label for=\"msAdm\">入居日（予定）</label>' + dateCellHtml('msAdm', '', adm, '入居日（予定）') + '</div>' + '<p class=\"note warn\"><b>登録するとその方は週間計画・デイ利用表に「入居済」として出ます。</b>' + '入居者マスタには「入居前」という区別がないためです。入居日より前に登録する場合は、登録後に' + '<a href=\"care-schedule.html\">週間計画</a>でその方を開き「入居前」を押してください。</p>' + (undone.length ? '<p class=\"note warn\">未完了の連携タスクが ' + undone.length + ' 件あります（登録は可能です。未完了の一覧はマスタの「入居までの経過」欄に注記されます）。</p>' : '')"],
     [E, "box.innerHTML = renderPrintSheet(c)"],
     [F, "box.innerHTML = ''"],
+    [F, "out.innerHTML = '<p class=\"note err\">受入れ案内の数の部品を読み込めませんでした。画面を読み込み直してください。</p>'"],   /* 受入れ相談の案内の箱の数（2026-12-17）: 固定の断り */
+    [F, "out.innerHTML = ''"],
+    [E, "out.innerHTML = h"],   /* 受入れ相談の案内の箱の表: 経路「受入れ案内」の数・期間の表記・刷った回数だけで全部 esc を通す（氏名・紹介元は入れない） */
+    [F, "out.innerHTML = '<p class=\"note err\">段階ごとの集計の部品を読み込めませんでした。画面を読み込み直してください（下の集計はそのまま使えます）。</p>'"],   /* 段階ごとの集計（経路別）の断りの文・2026-12-12 */
+    [F, "out.innerHTML = '<p class=\"note warn\">始めの日と終わりの日を選んでください（始めの日は終わりの日と同じか前にします）。</p>'"],
+    [E, "out.innerHTML = (sum.rows.length ? K.renderTables(sum) : '<p class=\"empty\" style=\"padding:8px 0\">この期間に問い合わせのあった案件はありません。</p>') + '<ul class=\"akp-notes\">' + K.notes(sum).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'"],   /* 経路の名前と数は admission-kpi-calc.js の renderTables が esc を通す・注記は esc・氏名は持たない */
+    [E, "box.innerHTML = '<div class=\"pk-hd\"><div class=\"pk-t\">入居申込・調整 段階ごとの集計（経路別）</div>' + '<span class=\"su-print-head\" data-su-print-head=\"name date\"></span></div>' + '<p class=\"pk-per\">期間：' + esc(r.label) + '（問い合わせの日）・' + esc(sum.total.n[0]) + '件</p>' + (sum.rows.length ? K.renderTables(sum) : '<p>この期間に問い合わせのあった案件はありません。</p>') + '<ul class=\"akp-notes\">' + K.notes(sum).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'"],   /* 集計の紙（同じ組み立て・氏名は持たない） */
+    [E, "$('akpRange').innerHTML = '<span class=\"akp-d\">' + dateCellHtml('akpFrom', 'aria-label=\"期間の始めの日\"', '', '期間の始めの日') + '</span>' + '<span class=\"akp-sep\">〜</span><span class=\"akp-d\">' + dateCellHtml('akpTo', 'aria-label=\"期間の終わりの日\"', '', '期間の終わりの日') + '</span>'"],   /* 期間の日付の欄（固定の文と dateCellHtml だけ・dateCellHtml は値を esc する） */
+    [F, "box.innerHTML = ''"],
     [E, "$('kpiBox').innerHTML = h"],
-    [E, "$('syncBody').innerHTML = '<dl class=\"kv\">' + '<dt>台帳の同期先</dt><dd>' + (t.endpoint ? '設定済み（入居調整の専用サーバー）' : AF_LIVE ? '—' : '<span style=\"color:var(--err)\">未設定</span>') + '</dd>' + '<dt>入居者マスタ</dt><dd>' + (m.url ? '設定済み' : AF_MLIVE ? '—' : '<span style=\"color:var(--err)\">未設定</span>') + '</dd>' + '<dt>状態</dt><dd>' + esc($('syncChip').textContent) + (dirty ? '（未送信の変更あり・<a href=\"unsent.html\">未送信の一覧</a>）' : '') + '</dd>' + '<dt>案件</dt><dd>' + DB.candidates.filter(function (c) { return !c.deleted; }).length + '件（削除済み ' + DB.candidates.filter(function (c) { return c.deleted; }).length + '件）</dd>' + (afIsAdmin_ ? '<dt>サーバー版</dt><dd>' + (caps ? esc(asStr(caps.codeVersion) || '不明') : '<span style=\"color:var(--g6)\">未確認</span>') + ' <button class=\"btn sm\" id=\"syPing\" type=\"button\">確認する</button></dd>' + '<dt>サーバーの防御</dt><dd>' + (caps ? esc(asArr(caps.guards).join('・') || 'なし') : '—') + '</dd>' : '<dt>サーバー</dt><dd>' + (caps ? '確認済み' : '<span style=\"color:var(--g6)\">未確認</span>') + ' <button class=\"btn sm\" id=\"syPing\" type=\"button\">確認する</button></dd>') + '</dl>' + (caps && !serverOk ? '<p class=\"note err\">🛑 <b>接続先が入居調整の専用サーバーではありません</b>（応答した名札: ' + esc(asStr(caps.server) || '不明') + '）。<a href=\"connection-settings.html\">接続設定</a>の「入居調整」に、' + '入居調整用に作った Google の受け口の URL が入っているか確認してください。このまま保存すると、相談者の情報が別の置き場へ書き込まれます。</p>' : '') + (caps && serverOk && !guardOk ? (afIsAdmin_ ? '<p class=\"note err\">⚠️ サーバー側の消失ガード（admwipe）が有効になっていません。Apps Script でコードを保存しただけになっていないか確認してください（デプロイ → デプロイを管理 → 鉛筆 → バージョン「新バージョン」→ デプロイ）。</p>' : '<p class=\"note err\">⚠️ サーバーの守りの設定が済んでいません。管理者に伝えてください。</p>') : '') + '<p class=\"note\">接続先の設定は <a href=\"connection-settings.html\">接続設定</a> で行います（このアプリはそこで入れた値を読むだけです）。</p>' + '<h2 style=\"font-size:0.9375rem;margin:12px 0 6px\">端末のバックアップ</h2>' + '<dl class=\"kv\">' + '<dt>いまの保存</dt><dd>' + (cu ? cu.n + '件（' + esc(fmtDt(cu.at)) + '）' : 'なし') + '</dd>' + '<dt>1世代前</dt><dd>' + (b1 ? b1.n + '件（' + esc(fmtDt(b1.at)) + '）<button class=\"btn sm\" id=\"syR1\" type=\"button\" style=\"margin-left:6px\">復元</button>' : 'なし') + '</dd>' + '<dt>2世代前</dt><dd>' + (b2 ? b2.n + '件（' + esc(fmtDt(b2.at)) + '）<button class=\"btn sm\" id=\"syR2\" type=\"button\" style=\"margin-left:6px\">復元</button>' : 'なし') + '</dd>' + (bd ? '<dt>合わせる前の控え</dt><dd>' + bd.n + '件（' + esc(fmtDt(bd.at)) + '）<button class=\"btn sm\" id=\"syRD\" type=\"button\" style=\"margin-left:6px\">復元</button><button class=\"btn sm\" id=\"syRDdel\" type=\"button\" style=\"margin-left:6px\">消す</button></dd>' : '') + '</dl>' + '<div class=\"btn-row\" style=\"justify-content:flex-start\">' + '<button class=\"btn sm\" id=\"syExport\" type=\"button\">⬇️ 控えのファイルに書き出す</button>' + '<button class=\"btn sm\" id=\"syImport\" type=\"button\">⬆️ 控えのファイルから取り込む</button></div>' + '<p class=\"note\">書き出したファイルには合言葉は含まれません。取り込みは<b>置き換えではなく統合</b>です（今ある案件は消えません）。</p>'"]
+    [E, "$('syncBody').innerHTML = '<dl class=\"kv\">' + '<dt>台帳の同期先</dt><dd>' + (t.endpoint ? '設定済み（入居申込・調整の専用サーバー）' : AF_LIVE ? '—' : '<span style=\"color:var(--err)\">未設定</span>') + '</dd>' + '<dt>入居者マスタ</dt><dd>' + (m.url ? '設定済み' : AF_MLIVE ? '—' : '<span style=\"color:var(--err)\">未設定</span>') + '</dd>' + '<dt>状態</dt><dd>' + esc($('syncChip').textContent) + (dirty ? '（未送信の変更あり・<a href=\"unsent.html\">未送信の一覧</a>）' : '') + '</dd>' + '<dt>案件</dt><dd>' + DB.candidates.filter(function (c) { return !c.deleted; }).length + '件（削除済み ' + DB.candidates.filter(function (c) { return c.deleted; }).length + '件）</dd>' + (afIsAdmin_ ? '<dt>サーバー版</dt><dd>' + (caps ? esc(asStr(caps.codeVersion) || '不明') : '<span style=\"color:var(--g6)\">未確認</span>') + ' <button class=\"btn sm\" id=\"syPing\" type=\"button\">確認する</button></dd>' + '<dt>サーバーの防御</dt><dd>' + (caps ? esc(asArr(caps.guards).join('・') || 'なし') : '—') + '</dd>' : '<dt>サーバー</dt><dd>' + (caps ? '確認済み' : '<span style=\"color:var(--g6)\">未確認</span>') + ' <button class=\"btn sm\" id=\"syPing\" type=\"button\">確認する</button></dd>') + '</dl>' + (caps && !serverOk ? '<p class=\"note err\">🛑 <b>接続先が入居申込・調整の専用サーバーではありません</b>（応答した名札: ' + esc(asStr(caps.server) || '不明') + '）。<a href=\"connection-settings.html\">接続設定</a>の「入居申込・調整」に、' + '入居申込・調整用に作った Google の受け口の URL が入っているか確認してください。このまま保存すると、相談者の情報が別の置き場へ書き込まれます。</p>' : '') + (caps && serverOk && !guardOk ? (afIsAdmin_ ? '<p class=\"note err\">⚠️ サーバー側の消失ガード（admwipe）が有効になっていません。Apps Script でコードを保存しただけになっていないか確認してください（デプロイ → デプロイを管理 → 鉛筆 → バージョン「新バージョン」→ デプロイ）。</p>' : '<p class=\"note err\">⚠️ サーバーの守りの設定が済んでいません。管理者に伝えてください。</p>') : '') + '<p class=\"note\">接続先の設定は <a href=\"connection-settings.html\">接続設定</a> で行います（このアプリはそこで入れた値を読むだけです）。</p>' + '<h2 style=\"font-size:0.9375rem;margin:12px 0 6px\">端末のバックアップ</h2>' + '<dl class=\"kv\">' + '<dt>いまの保存</dt><dd>' + (cu ? cu.n + '件（' + esc(fmtDt(cu.at)) + '）' : 'なし') + '</dd>' + '<dt>1世代前</dt><dd>' + (b1 ? b1.n + '件（' + esc(fmtDt(b1.at)) + '）<button class=\"btn sm\" id=\"syR1\" type=\"button\" style=\"margin-left:6px\">復元</button>' : 'なし') + '</dd>' + '<dt>2世代前</dt><dd>' + (b2 ? b2.n + '件（' + esc(fmtDt(b2.at)) + '）<button class=\"btn sm\" id=\"syR2\" type=\"button\" style=\"margin-left:6px\">復元</button>' : 'なし') + '</dd>' + (bd ? '<dt>合わせる前の控え</dt><dd>' + bd.n + '件（' + esc(fmtDt(bd.at)) + '）<button class=\"btn sm\" id=\"syRD\" type=\"button\" style=\"margin-left:6px\">復元</button><button class=\"btn sm\" id=\"syRDdel\" type=\"button\" style=\"margin-left:6px\">消す</button></dd>' : '') + '</dl>' + '<div class=\"btn-row\" style=\"justify-content:flex-start\">' + '<button class=\"btn sm\" id=\"syExport\" type=\"button\">⬇️ 控えのファイルに書き出す</button>' + '<button class=\"btn sm\" id=\"syImport\" type=\"button\">⬆️ 控えのファイルから取り込む</button></div>' + '<p class=\"note\">書き出したファイルには合言葉は含まれません。取り込みは<b>置き換えではなく統合</b>です（今ある案件は消えません）。</p>' + (afIsAdmin_ ? '<h2 style=\"font-size:0.9375rem;margin:12px 0 6px\">Google ドライブに残っている書類</h2><div id=\"syDrv\">' + afDrvHtml_() + '</div>' : '')"],
+    [E, "el.innerHTML = afDrvHtml_()"],   /* Google ドライブに残っている書類（書類名・案件名・断りの文は esc を通す・2026-12-07） */
+    [E, "box.innerHTML = '<p class=\"note\">1件ずつ「どうする」を選んでから押してください。同じ番号の案件がある行・似ている今の案件がある行は、初めは「もうある（足さない）」にしています。' + '「新しく足す」の案件だけを台帳に足し、保存が終わると仕上げ番の窓が閉じます。</p>' + '<div class=\"sb-scroll\"><table><thead><tr><th>番号</th><th>氏名</th><th>段階</th><th>似ている今の案件</th><th>どうする</th></tr></thead><tbody>' + s.rows.map(function (r, i) { var c = r.cand, sim = r.similar.map(function (d) { return esc(d.name || '（氏名なし）') + '（' + esc(stageLabel(d.stage)) + '）'; }); if (r.inDb) sim.unshift('同じ番号の案件がもう台帳にあります'); if (r.inDel) sim.splice(1, 0, '消した案件です'); if (r.prev >= 0) sim.push('上の行と同じ方かもしれません（' + esc(r.prev + 1) + '番）'); return '<tr><td>' + esc(i + 1) + '</td><td>' + esc(c.name || '（氏名なし）') + (c.kana ? '<br><span class=\"sb-kana\">' + esc(c.kana) + '</span>' : '') + '</td>' + '<td>' + esc(stageLabel(c.stage)) + (c.stageDates && c.stageDates.inquiry ? '<br>' + esc(c.stageDates.inquiry) : '') + '</td>' + '<td>' + (sim.length ? sim.join('<br>') : 'ありません') + '</td>' + '<td><select data-sbc=\"' + esc(i) + '\" aria-label=\"' + esc((i + 1) + '番の案件をどうするか') + '\">' + afSbOptions_(r).map(function (k) { return '<option value=\"' + esc(k) + '\"' + (r.choice === k ? ' selected' : '') + '>' + esc(AF_SB_CHOICE[k]) + '</option>'; }).join('') + '</select></td></tr>'; }).join('') + '</tbody></table></div>'"]   /* 仕上げ番から届いた入居相談の一覧（氏名・ふりがな・段階・似ている案件の氏名・番号は esc を通す・2026-12-12） */
   ],
   "ats-calc.js": [],
   "ats.html": [
+    [E, "p.innerHTML=h+'</div><p class=\"muted\">職種の入った応募者がいません。詳細の「応募の職種」を入れると比べられます。</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
+    [E, "p.innerHTML=h+'<p class=\"muted\" role=\"status\">読み込んでいます…</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
+    [E, "p.innerHTML=h+'<p class=\"muted\" role=\"status\">読み込んでいます…</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
+    [E, "p.innerHTML=h+'<p class=\"msg warn\" role=\"alert\">'+esc(cmpData.err)+'</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
+    [E, "p.innerHTML=h+'<p class=\"muted\">この職種で、提出済みの評価のある方はまだいません'+(m.none?'（評価の無い方 '+esc(m.none)+' 人）':'')+'。</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
+    [E, "p.innerHTML=h"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
+    [E, "p.innerHTML=h"],  // 定着面談（氏名・面談の日・所見・選んだ値は esc を通す・2026-12-12）
+    [E, "box.innerHTML=followInner_(a)"],  // 定着面談（氏名・面談の日・所見・選んだ値は esc を通す・2026-12-12）
+    [E, "box.innerHTML=followInner_(a)"],  // 定着面談（氏名・面談の日・所見・選んだ値は esc を通す・2026-12-12）
     [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、採用管理は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
     [E, "g.innerHTML='<h2>管理者だけが使える画面です</h2><p>'+esc(why)+'</p><p><a class=\"btn pri\" href=\"login.html?next=ats.html\">ログインの画面へ</a></p>'"],
     [F, "$('a-pane').innerHTML=''"],
     [F, "$('a-print').innerHTML=''"],
-    [E, "if(p) p.innerHTML=boardHtml_()"],
+    [E, "b.innerHTML=bodyHtml_(activeList_(base))"],
+    [E, "s.outerHTML=sumHtml_(base,endedCount_())"],
+    [E, "p.innerHTML=boardHtml_()"],
     [E, "u.innerHTML='<span>'+esc(text)+'</span><button type=\"button\" class=\"btn sm\" data-act=\"undo\">元に戻す</button>'"],
     [F, "u.innerHTML=''"],
     [F, "p.innerHTML=''"],
@@ -238,15 +307,20 @@ const CENSUS = {
     [E, "p.innerHTML=html"],
     [E, "if(p) p.innerHTML=printSchedHtml_()"],
     [F, "if(p) p.innerHTML=''"],
+    [E, "if(p) p.innerHTML=printDashHtml_()"],   /* 採用の集計の紙（経路・人数・金額だけ・esc を通す・氏名は出さない・2026-12-08） */
+    [F, "if(p) p.innerHTML=''"],
     [F, "if(p) p.innerHTML=''"],
     [E, "if(p) p.innerHTML=printSheetHtml_(printIv)"],
     [F, "p.innerHTML='<h2>集計</h2><p class=\"muted\">読み込んでいます…</p>'"],
     [E, "p.innerHTML=h+'</div>'"],
-    [E, "d.innerHTML='<div class=\"dlg-in\"><h2 id=\"a-dlg-h\">'+esc(o.title)+'</h2>'+(o.lines||[]).map(function(l){ return '<p>'+esc(l)+'</p>'; }).join('')+(o.bodyHtml||'')+ '<div class=\"dlg-btns\"><button type=\"button\" class=\"btn\" data-dlg=\"no\">やめる</button>'+(o.alt?'<button type=\"button\" class=\"btn ng\" data-dlg=\"alt\">'+esc(o.alt)+'</button>':'')+'<button type=\"button\" class=\"btn '+(o.danger?'ngf':'pri')+'\" data-dlg=\"ok\">'+esc(o.ok)+'</button></div></div>'"]
+    [E, "d.innerHTML='<div class=\"dlg-in\"><h2 id=\"a-dlg-h\">'+esc(o.title)+'</h2>'+(o.lines||[]).map(function(l){ return '<p>'+esc(l)+'</p>'; }).join('')+(o.bodyHtml||'')+ '<div class=\"dlg-btns\"><button type=\"button\" class=\"btn\" data-dlg=\"no\">'+esc(o.no||'やめる')+'</button>'+(o.alt?'<button type=\"button\" class=\"btn ng\" data-dlg=\"alt\">'+esc(o.alt)+'</button>':'')+(o.noOk?'':'<button type=\"button\" class=\"btn '+(o.danger?'ngf':'pri')+'\" data-dlg=\"ok\">'+esc(o.ok)+'</button>')+'</div></div>'"]
   ],
   "care-meeting-calc.js": [],
   "care-plan-calc.js": [],
+  "meeting-plan-calc.js": [],
   "care-meeting.html": [
+    [E, "w.innerHTML=stepsHtml_(ed)"],   /* 2026-12-06: 手順の帯（足りない欄の名前と理由は FIELDS の名前と決まった文・esc を通る） */
+    [E, "w.innerHTML=recZoneHtml_(ed,ed.busy||writeStop||!!ed.conflict,true)"],   /* 2026-12-09: 録音の枠（録音の名前・受け口の知らせは esc を通る） */
     [F, "if(el) el.innerHTML=''"],
     [F, "if(g) g.innerHTML='<p>担当者会議の記録は事務所PCだけで使えます</p>'"],
     [F, "if(kind==='nocfg') g.innerHTML='<p>接続設定で入居者マスタの接続先を入れてください</p><p><a class=\"btn\" href=\"connection-settings.html\">接続設定を開く</a></p>'"],
@@ -255,7 +329,7 @@ const CENSUS = {
     [F, "el.innerHTML=''"],
     [F, "el.innerHTML='<p class=\"al-none\">記録の一覧を読めていないため、期限の知らせは出していません。</p>'"],
     [E, "el.innerHTML=alertsHtml_(alertsFor_(cur,meetings,CareMeetingCalc.todayJST()))"],
-    [E, "if(el) el.innerHTML=cur?listHtml_(meetings,ed&&ed.mode==='edit'?ed.meetingId:'',listState,listErr):''"],
+    [E, "if(el) el.innerHTML=cur?bulkHtml_()+listHtml_(meetings,ed&&ed.mode==='edit'?ed.meetingId:'',listState,listErr):''"],   /* 2026-12-06: まとめての取り消し（開催日・開催の理由・知らせの文は esc を通る） */
     [F, "el.innerHTML=''"],
     [E, "el.innerHTML=prevHtml_(prevOf_(meetings,ed))"],
     [E, "box.innerHTML=editorHtml_(ed,cur)"],
@@ -263,6 +337,30 @@ const CENSUS = {
     [E, "d.innerHTML='<div class=\"dlg-in\"><h2 id=\"cm-dlg-h\">'+esc(o.title)+'</h2>'+o.lines.map(function(l){return '<p>'+esc(l)+'</p>'}).join('')+ (o.input?'<label class=\"fl\" for=\"cm-dlg-tx\">理由</label><textarea id=\"cm-dlg-tx\" rows=\"3\" aria-describedby=\"cm-dlg-cnt\"></textarea><span class=\"cnt\" id=\"cm-dlg-cnt\">残り '+NOTE_MAX+' 字</span>':'')+ '<div class=\"dlg-btns\"><button type=\"button\" class=\"btn\" data-dlg=\"no\">やめる</button><button type=\"button\" class=\"btn '+(o.danger?'ng':'pri')+'\" data-dlg=\"ok\"'+(o.input?' disabled':'')+'>'+esc(o.ok)+'</button></div></div>'"],
     [F, "d.innerHTML=''"],
     [E, "if(p&&ed&&cur) p.innerHTML=printHtml_(cur,ed.rec,ed.status)"],
+    [F, "if(p) p.innerHTML=''"],
+    /* 2026-12-09: 次回の担当者会議の候補日と招集の文（候補日・理由・下書きの値・入力欄・出席をお願いする方の所属と氏名は esc を通る） */
+    [F, "el.innerHTML=''"],
+    [F, "el.innerHTML=''"],
+    [E, "el.innerHTML=nextHtml_()"],
+    /* 2026-12-16: 前回決めて反映されていない変更の欄（変更の中身・日付・決めたことの語・知らせは esc を通る・描けない時は空にする） */
+    [E, "el.innerHTML=carryHtml_()"],
+    [F, "el.innerHTML=''"],
+    /* 2026-12-18: 体重管理から届いた議題の候補の欄（候補の1行は weight-watch-calc.js が確かめ直した数から組み、esc を通る・描けない時は空にする） */
+    [E, "el.innerHTML=wwHtml_()"],
+    [F, "el.innerHTML=''"],
+    [E, "if(el&&inv) el.innerHTML=invPvHtml_()"],
+    [E, "if(p) p.innerHTML=r.ok?invPrintHtml_(r):''"],
+    [F, "if(p) p.innerHTML=''"],
+    /* 2026-12-12: 期限内に開いた割合の一覧の紙（氏名・根拠・日付・理由の語は esc を通る・刷り終えたら空にする） */
+    [E, "if(p) p.innerHTML=r?otPrintHtml_(r):''"],
+    [F, "if(p) p.innerHTML=''"],
+    /* 2026-12-20: 出席できない方への照会（照会の文の見本と記録の欄・出した照会の欄・照会の文の紙。相手の名前・会議の日・文は esc を通る・描けない時・刷り終えたら空にする） */
+    [E, "if(el&&inv&&inv.inq&&inv.inq.open) el.innerHTML=inqPvHtml_()"],
+    [E, "el.innerHTML=inqListHtml_()"],
+    [F, "el.innerHTML=''"],
+    [E, "if(p) p.innerHTML=d?inqPrintHtml_(d):''"],
+    /* 2026-12-20 反証レビュー: 照会の回答の一覧だけの描き直し（相手・要点は esc を通る） */
+    [E, "if(el&&ed) el.innerHTML=inqEdListHtml_(ed)"],
     [F, "if(p) p.innerHTML=''"]
   ],
   "equip-calc.js": [],
@@ -272,7 +370,9 @@ const CENSUS = {
   "kintai-monitor.js": [], /* v5（2026-11-20）: 管理者のホームの箱の純関数（DOM に触れない） */
   "kintai-staffing-calc.js": [],   /* 2026-11-28: 今日の人員配置の純関数（決まりの確かめ・数え方。DOM に触れない） */
   "kintai-staffing.js": [],        /* 2026-11-28: 今日の人員配置と設定の決まりの欄。HTML の文を返すだけで代入しない（代入は kintai.js の m.innerHTML の1か所・外からの値は esc） */
+  "kintai-shift-check.js": [],   /* 2026-12-25: シフトと勤怠の予定の突き合わせの純関数（DOM に触れない） */
   "kintai-today.js": [],   /* 2026-11-27: ホームの今日の出勤状況（1人1行）の純関数（DOM に触れない） */
+  "kintai-sched-hist.js": [],   /* 2026-12-17: シフトの読み込みで変わった予定の純関数（DOM に触れない・文字を返すだけ。代入は kintai.js の m.innerHTML の1か所・外からの値は esc） */
   "kintai-rules.js": [],
   "kintai-shaho.js": [],
   "kintai-cert-calc.js": [],   /* 2026-11-25: 資格の失効の警告の純関数（判定・箱・入力の確かめ。DOM に触れない） */
@@ -280,19 +380,31 @@ const CENSUS = {
   "kintai-holiday.js": [],   /* 2026-11-25: 日本の祝日の算出と会社の休日の純関数（DOM に触れない） */
   "kintai-yearly.js": [],   /* 2026-11-25: 年別・事業所別の集計の純関数（DOM に触れない） */
   "kintai-views.js": [],
-  "kintai-list.js": [],   /* 2026-11-28: 勤怠一覧・シフト表の文を作るだけ（innerHTML へ入れるのは kintai.js の paint・外からの値は esc を通す） */
+  "kintai-list.js": [],
+  "kintai-names.js": [],   /* 2026-12-23: 打刻画面の名前。表示は textContent と createElement だけ（代入0か所） */
+  "kintai-rejects.js": [],   /* 2026-12-26: 記録されていない打刻の知らせ。表示は textContent と createElement だけ（代入0か所） */
+  "kintai-timecard.js": [],   /* 2026-11-30: 個人の月のタイムカードの文を作るだけ（innerHTML へ入れるのは kintai.js の paint・日付・メモ・事業所名・祝日の名前は ctx.esc を通し、数は月の集計の値だけ） */   /* 2026-11-28: 勤怠一覧・シフト表の文を作るだけ（innerHTML へ入れるのは kintai.js の paint・外からの値は esc を通す） */
+  "payroll-getsuhen.js": [],   /* 2026-12-26: 社会保険の等級の見直しの札の文を作るだけ（入れるのは payroll.js の put・氏名・手当の名前・金額は esc を通す） */
   "payroll-list.js": [],   /* 2026-11-28: 給与明細一覧・賞与の表の上の段の文を作るだけ（入れるのは payroll.js の put・外からの値は esc を通す） */   /* 2026-11-25: 年別・事業所別・休日のタブの文を作るだけ（innerHTML へ入れるのは kintai.js の paint） */
+  "kintai-allow.js": [],   /* 2026-12-08: 手当の自動の数えの純関数（DOM に触れない） */
   "kintai-extras.js": [],   /* 段A1（2026-11-25）: 日ごとの補助項目の純関数（掃除・合計・表示・CSV の末尾の列。DOM に触れない） */   /* v5（2026-11-20）: 勤怠の決まりの見張り（休憩不足・勤務の間・連続勤務）の純関数（DOM に触れない・総点検） */
   "kintai-freee-import.js": [],   /* 2026-11-23: freee の月の集計の取り込みの純関数（CSV の読み・突き合わせ・DOM に触れない・統合 0123） */
   "kintai-ledger.js": [],   /* 総点検（2026-11-20）: 年次有給休暇管理簿の行を作る純関数（DOM に触れない） */
+  "kintai-shift-plan.js": [],   /* 2026-12-04（ROOT-v8）: シフトの予定から勤怠の職員の行と予定の行を作る純関数（DOM に触れない・受け口が写して使う） */
   "kintai-self-calc.js": [],  /* v5 段5（2026-11-20）: 職員本人の画面の純関数（DOM に触れない） */
   "kintai-self.js": [],       /* v5 段5（2026-11-20）: 職員本人の画面。表示は textContent と createElement だけ（代入0か所） */
   "kintai-board-calc.js": [], /* 段B（2026-11-25）: お知らせと補助項目の申請の純関数（DOM に触れない） */
   "kintai-board.js": [],      /* 段B（2026-11-25）: 管理画面の部品。HTML の文を返すだけで代入しない（代入は kintai.js の m.innerHTML の1か所・中身は esc） */
   "kintai-self-board.js": [], /* 段B（2026-11-25）: 本人の画面の部品。表示は textContent と createElement だけ（代入0か所） */
   "kintai-self-slip.js": [],   // 自分の勤怠の給与明細（2026-11-28）: 代入なし（textContent だけ）
+  "kintai-self-visit.js": [],   // 自分の勤怠の支援の時間（2026-12-10）: 代入なし（textContent だけ）
+  "kintai-visit-calc.js": [],   // 支援の時間の純関数（2026-12-10）: DOM に触れない
+  "kintai-visits.js": [],   // 勤怠管理の支援の時間のタブ（2026-12-10）: 文を組んで返すだけ（代入は kintai.js の paint・外の値は全部 esc）
   "shift-symbols.js": [],
+  /* 勤務表の解析の部品（シフト作成・シフト分析が読む・2026-12-05）。画面に HTML を入れる所は無い */
+  "shift-parse.js": [],
   "payroll-calc.js": [],
+  "payroll-seg.js": [],
   "payroll-rates.js": [],
   "payroll-tax-table.js": [],
   "payroll-export.js": [],
@@ -303,6 +415,17 @@ const CENSUS = {
   "payroll-yearend-ui.js": [],
   "payroll-santei.js": [],   // 定時決定の純関数（2026-11-26）: 代入なし（DOM に触れない）
   "payroll-santei-ui.js": [],   // 定時決定のタブ（2026-11-26）: 代入なし（文字を返し、入れるのは payroll.js の put・外の値は全部 esc を通す）
+  "payroll-freee-forms.js": [],   /* 2026-12-25: 帳票（freee と同じ形）の文を作るだけ（入れるのは payroll.js の put・外からの値は esc を通す） */
+  "kintai-freee-forms.js": [],   /* 2026-12-25: 勤怠の freee と同じ形の紙・CSV の文を作るだけ（外からの値は esc を通す） */
+  "staff-roster.js": [   /* 2026-12-25: 労働者名簿の紙。html() が氏名・住所・日付・職種を全部 esc で入れる（ほかは固定の文） */
+    [E, "box.innerHTML = html(rows, o)"],
+  ],
+  "cmt-meet-calc.js": [],   /* 2026-12-25: 委員会の会議の期限・議題の案・紙の文を作るだけ（紙の値は全部 esc を通す） */
+  "cmt-meet.js": [   /* 2026-12-25: 議事録・予定・未開催の記録の紙。cmt-meet-calc.js の sheet・listSheet が全部 esc で組んだ文だけを入れる（ほかは h() の textContent） */
+    [E, "box.innerHTML = html"],
+  ],
+  "su-xlsx.js": [],   /* 2026-12-25: Excel のファイルを作る純関数（画面に触れない） */
+  "payroll-freee-archive.js": [],   /* 2026-12-19: 過去の明細（freee）のタブの文を作るだけ（入れるのは payroll.js の put・外からの値は esc を通す・探す欄は行の hidden だけを替える） */
   "kintai.html": [],
   "kintai-clock.html": [],
   "kintai-self.html": [],
@@ -324,6 +447,8 @@ const CENSUS = {
     [E, "if (gm) gm.innerHTML = mgrHtml()"],
     /* v5 段4（2026-11-20）: 年次有給休暇管理簿の紙。ledgerHtml は氏名・日付・日数・時間を全部 esc で入れる（ほかは固定の文） */
     [E, "if (r) r.innerHTML = ledgerHtml()"],
+    /* 2026-12-25: freee と同じ形のタイムカード・出勤簿の紙。kintai-freee-forms.js が値を全部 esc で入れる（ほかは固定の文） */
+    [E, "if (r) r.innerHTML = kffPaper ? kffPaper.html : ''"],
     /* 段A1（2026-11-25）: 設定の「補助項目」に空の行を足す。exSetRow(i, null, false) は行の番号（数）と固定の文だけで組む（項目の値は空・保存済みの行は描く時に esc を通す） */
     [N, "tb.insertAdjacentHTML('beforeend', exSetRow(i, null, false))"],
     [F, "g.innerHTML = '<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、勤怠管理は開きません。出勤・退勤の打刻は「出勤・退勤の打刻」の画面から行います。</p><p><a class=\"btn\" href=\"kintai-clock.html\">打刻の画面へ</a> <a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"]
@@ -334,27 +459,51 @@ const CENSUS = {
     [E, "if (el) el.innerHTML = html"]
   ],
   "kintai-clock.js": [
-    [E, "p.innerHTML = '<p class=\"lbl\" id=\"k-lbl\">打刻の番号を入れてください</p>' + (msg || '') + '<div class=\"code' + (code ? '' : ' ph') + '\" id=\"k-code\" aria-labelledby=\"k-lbl\">' + (code ? esc(code.replace(/./g, '●').slice(0, -1) + code.slice(-1)) : '4〜6桁の番号') + '</div>' + '<div class=\"keys\" role=\"group\" aria-label=\"番号のボタン\">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return '<button type=\"button\" data-k=\"' + n + '\">' + n + '</button>'; }).join('') + '<button type=\"button\" class=\"k-clr\" data-k=\"clr\">消す</button><button type=\"button\" data-k=\"0\">0</button>' + '<button type=\"button\" class=\"k-ok\" data-k=\"ok\"' + (KintaiCalc.isCode(code) ? '' : ' disabled') + '>決定</button></div>' + '<button type=\"button\" class=\"back\" data-k=\"home\">最初の画面へ戻る</button>'"],
+    [E, "p.innerHTML = '<p class=\"lbl\" id=\"k-lbl\">打刻の番号を入れてください</p>' + (msg || '') + '<div class=\"code' + (code ? '' : ' ph') + '\" id=\"k-code\" aria-labelledby=\"k-lbl\">' + (code ? esc(code.replace(/./g, '●').slice(0, -1) + code.slice(-1)) : CODE_HINT) + '</div>' + abcHtml() + keysHtml() + '<button type=\"button\" class=\"back\" data-k=\"home\">最初の画面へ戻る</button>'"],
     [F, "$('k-panel').innerHTML = '<p class=\"lbl\">確かめています…</p>'"],
     [F, "$('k-panel').innerHTML = '<p class=\"lbl\">確かめています…</p>'"],   /* v3: 氏名とパスコードの照合中（固定の文） */
     [E, "p.innerHTML = (msg ? '<p class=\"msg warn\" role=\"alert\">' + esc(msg) + '</p>' : '') + '<button type=\"button\" class=\"h-code\" data-k=\"bycode\">名前が出ない時は 番号で打刻</button>'"],   /* v3.1: 待受（出勤/退勤は HTML に固定）。知らせ（固定の文・friendly の文）は esc を通る */
     [E, "$('k-hist').innerHTML = items.map(function (x) { var k = x.kind === 'in' ? 'in' : 'out'; var ms0 = Date.parse(x.at), d0 = new Date(ms0 + 9 * 3600000); var day = jstDayNo(ms0) === jstDayNo(Date.now()) ? '' : (d0.getUTCMonth() + 1) + '/' + d0.getUTCDate() + ' '; /* 今日でない打刻は日付を添える（総点検 2026-11-20） */ return '<li class=\"h-' + k + '\"><span class=\"t\">' + day + hm(ms0) + '</span><span class=\"k\">' + (k === 'in' ? '出勤' : '退勤') + '</span><span class=\"n\">' + esc(x.name) + '</span></li>'; }).join('')"],   /* v3.1: 今日の打刻。名前（サーバーの値）は esc を通る。時刻は hm の数・日付は月と日の数、種類は出勤/退勤の2つに決める（総点検 2026-11-20 で日付を足した） */
     [F, "$('k-panel').innerHTML = '<p class=\"lbl\">名簿を読んでいます…</p>'"],
-    [E, "$('k-panel').innerHTML = '<div class=\"pk-top\"><p class=\"pk-q ' + (pickKind === 'in' ? 'q-in' : 'q-out') + '\" id=\"k-pkq\">' + esc(label + 'する人を選んでください') + '</p>' + '<button type=\"button\" class=\"pk-no\" data-k=\"home\">やめる</button></div>' + '<div class=\"offs\" role=\"group\" aria-label=\"事業所\">' + OFFICES.map(function (o) { return '<button type=\"button\" class=\"off' + (o[0] === office ? ' on' : '') + '\" data-o=\"' + o[0] + '\" aria-pressed=\"' + (o[0] === office ? 'true' : 'false') + '\">' + o[1] + '</button>'; }).join('') + '</div>' + (list.length ? '<div class=\"names\" role=\"group\" aria-labelledby=\"k-pkq\">' + list.map(function (s) { return '<button type=\"button\" class=\"nm\" data-sid=\"' + esc(s.id) + '\">' + esc(s.name) + '</button>'; }).join('') + '</div>' : '<p class=\"state\">この事業所の人は名簿にいません。「全部」を押してください。</p>')"],   /* v3: 氏名の格子。名簿の id・名前（サーバーの値）は esc を通る。事業所の札は画面の中の定数の表 OFFICES */
-    [E, "$('k-panel').innerHTML = '<p class=\"who\"><span class=\"' + (pickKind === 'in' ? 'q-in' : 'q-out') + '\">' + label + '</span> ' + esc(pickSt.name) + ' さん</p>' + '<p class=\"lbl\" id=\"k-lbl\">パスコードを入れてください</p>' + (msg || '') + '<div class=\"code' + (code ? '' : ' ph') + '\" id=\"k-code\" aria-labelledby=\"k-lbl\">' + (code ? code.replace(/./g, '●') : '4〜6桁の番号') + '</div>' + '<div class=\"keys\" role=\"group\" aria-label=\"番号のボタン\">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return '<button type=\"button\" data-k=\"' + n + '\">' + n + '</button>'; }).join('') + '<button type=\"button\" class=\"k-clr\" data-k=\"clr\">消す</button><button type=\"button\" data-k=\"0\">0</button>' + '<button type=\"button\" class=\"k-ok\" data-k=\"ok\"' + (KintaiCalc.isCode(code) ? '' : ' disabled') + '>決定</button></div>' + '<button type=\"button\" class=\"back\" data-k=\"home\">やめる</button>'"],   /* v3: パスコード。選んだ人の名前は esc を通る。msg は esc 済みの知らせ、表示は●だけ */
+    [E, "$('k-panel').innerHTML = '<div class=\"pk-top\"><p class=\"pk-q ' + (pickKind === 'in' ? 'q-in' : 'q-out') + '\" id=\"k-pkq\">' + esc(label + 'する人を選んでください') + '</p>' + '<button type=\"button\" class=\"pk-no\" data-k=\"home\">やめる</button></div>' + (ordered ? '<div class=\"pk-bar\">' : '') + '<div class=\"offs\" role=\"group\" aria-label=\"事業所\">' + OFFICES.map(function (o) { return '<button type=\"button\" class=\"off' + (o[0] === office ? ' on' : '') + '\" data-o=\"' + o[0] + '\" aria-pressed=\"' + (o[0] === office ? 'true' : 'false') + '\">' + o[1] + '</button>'; }).join('') + '</div>' + (ordered ? '<div class=\"srt\" role=\"group\" aria-label=\"名前の並び\">' + SORTS.map(function (o) { return '<button type=\"button\" class=\"so' + (o[0] === sortBy ? ' on' : '') + '\" data-s=\"' + o[0] + '\" aria-pressed=\"' + (o[0] === sortBy ? 'true' : 'false') + '\">' + o[1] + '</button>'; }).join('') + '</div></div>' : '') + (list.length ? (ordered && sortBy === 'kana' ? kanaHtml(list) : '<div class=\"names\" role=\"group\" aria-labelledby=\"k-pkq\">' + list.map(nmBtn).join('') + '</div>') : '<p class=\"state\">この事業所の人は名簿にいません。「全部」を押してください。</p>')"],   /* v3: 氏名を選ぶ。名簿の id・名前は nmBtn（esc を通る）で入れる。並び（SORTS）・行の見出し（ROWS と「その他」）・事業所は画面の中の決まった表（2026-12-23） */
+    [E, "$('k-panel').innerHTML = '<p class=\"who\"><span class=\"' + (pickKind === 'in' ? 'q-in' : 'q-out') + '\">' + label + '</span> ' + esc(pickSt.name) + ' さん</p>' + '<p class=\"lbl\" id=\"k-lbl\">パスコードを入れてください</p>' + (msg || '') + '<div class=\"code' + (code ? '' : ' ph') + '\" id=\"k-code\" aria-labelledby=\"k-lbl\">' + (code ? code.replace(/./g, '●') : CODE_HINT) + '</div>' + abcHtml() + keysHtml() + '<button type=\"button\" class=\"back\" data-k=\"home\">やめる</button>'"],   /* v3: パスコード。選んだ人の名前は esc を通る。msg は esc 済みの知らせ、表示は●だけ。案内（passLbl・codeHint）は画面の中の固定の文だけ（2026-12-24） */
     [F, "$('k-panel').innerHTML = '<p class=\"lbl\">記録しています…</p>'"],
     [N, "$('k-foot').innerHTML = h"],
-    [E, "$('k-panel').innerHTML = '<p class=\"lbl\">送れなかった打刻</p><p class=\"msg warn\">事務所の管理画面で、この人（番号）・時刻の打刻を足してください。足したら「消す」を押します。</p>' + '<table class=\"qlist\"><tbody>' + f.map(function (x) { var d = new Date(x.at + 9 * 3600000); /* 名前で選んだ控え（sid あり）は、●で隠して入れたパスコードを出さず、選んだ名前（名簿から引く・控えには名前を入れない）を出す */ var st = x.sid ? (roster || []).filter(function (s) { return s.id === x.sid; })[0] : null; var who1 = x.sid ? (st ? '選んだ名前 ' + esc(st.name) : '名前で選んだ打刻（番号 ' + esc(x.code) + '）') : '番号 ' + esc(x.code); /* 名簿に居ない人（休止など）は誰の分か分かるように番号を出す */ return '<tr><td>' + who1 + '</td><td>' + (x.kind === 'in' ? '出勤' : '退勤') + '</td><td>' + (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + hm(x.at) + '</td><td>' + esc(x.why || '') + '</td></tr>'; }).join('') + '</tbody></table>' + '<button type=\"button\" class=\"back\" data-k=\"clearfail\">事務所へ伝えたので消す</button><button type=\"button\" class=\"back\" data-k=\"back\">戻る</button>'"],  /* 総点検 2026-11-20: 選んだ名前（名簿の値）は esc・番号も esc を通る */
+    [E, "$('k-panel').innerHTML = '<p class=\"lbl\">送れなかった打刻</p><p class=\"msg warn\">事務所の勤怠管理にも同じ知らせが出ます。事務所で打刻を足したら「消す」を押します。</p>' + '<table class=\"qlist\"><tbody>' + f.map(function (x) { var d = new Date(x.at + 9 * 3600000); /* 名前で選んだ控え（sid あり）は、●で隠して入れたパスコードを出さず、選んだ名前（名簿から引く・控えには名前を入れない）を出す */ var st = x.sid ? (roster || []).filter(function (s) { return s.id === x.sid; })[0] : null; var who1 = x.sid ? (st ? '選んだ名前 ' + esc(st.name) : '名前で選んだ打刻（今の名簿にいない人・職員ID ' + esc(x.sid) + '）') : '番号 ' + esc(maskCode(x.code)); /* 名簿に居ない人（休止など）は誰の分か分かるように職員ID を出す（番号は出さない） */ return '<tr><td>' + who1 + '</td><td>' + (x.kind === 'in' ? '出勤' : '退勤') + '</td><td>' + (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + hm(x.at) + '</td><td>' + esc(x.why || '') + '</td></tr>'; }).join('') + '</tbody></table>' + '<button type=\"button\" class=\"back\" data-k=\"clearfail\">事務所へ伝えたので消す</button><button type=\"button\" class=\"back\" data-k=\"back\">戻る</button>'"],  /* 総点検 2026-11-20: 選んだ名前（名簿の値）は esc・番号・職員ID も esc を通る */
     [E, "$('k-panel').innerHTML = (offline ? '<p class=\"msg warn\" role=\"alert\">' + esc(offMsg) + '</p>' : '<p class=\"who\">' + esc(who.name) + ' さん</p><p class=\"' + stCls + '\">' + esc(stTxt || 'どちらかを押してください') + '</p>') + '<div class=\"acts\"><button type=\"button\" class=\"b-in' + (sug === 'in' ? ' sug' : '') + '\" data-p=\"in\">出勤</button>' + '<button type=\"button\" class=\"b-out' + (sug === 'out' ? ' sug' : '') + '\" data-p=\"out\">退勤</button></div>' + '<button type=\"button\" class=\"back\" data-k=\"back\">番号を入れ直す</button>'"],
     [E, "$('k-panel').innerHTML = '<p class=\"who\">' + esc(who.name) + ' さん</p><p class=\"msg warn ask\" role=\"alert\">' + esc(q) + '</p>' + '<div class=\"acts\"><button type=\"button\" class=\"' + (kind === 'in' ? 'b-in' : 'b-out') + '\" data-p=\"' + kind + '\" data-sure=\"1\">はい</button>' + '<button type=\"button\" class=\"b-no\" data-k=\"no\">やめる</button></div>'"],
     [E, "$('k-panel').innerHTML = '<div class=\"done\" role=\"alert\">' + (o.name ? '<p class=\"d-name\">' + esc(o.name) + '</p>' : '') + '<p class=\"d-kind\">' + esc(o.big) + '</p>' + (o.time ? '<p class=\"d-time\">' + esc(o.time) + '</p>' : '') + '<p class=\"d-sub\">' + esc(o.sub) + '</p>' + (o.small ? '<p class=\"d-small\">' + esc(o.small) + '</p>' : '') + '<p class=\"d-tap\">画面を押すと、すぐ次の人へ</p>' + '<div class=\"d-bar\" aria-hidden=\"true\"><i></i></div></div>'"]
   ],
   "revenue-calc.js": [],
+  "vacancy-calc.js": [],   // 空室と案件の計算の純関数（2026-12-25）: 画面に触らない
+  "rm-vacancy.js": [
+    [E, "box.innerHTML = h"],   // 空室と案件の節（2026-12-25）: 名前・居室・段階・介護度・日付・文は全部 esc、金額は数だけ（RevenueCalc.yen）を esc
+  ],
+  "res-photo-calc.js": [],   // 顔写真の純関数（2026-12-02）: 代入なし
+  "fs-aud-calc.js": [],   // フェイスシートの渡す相手と渡した控えの純関数（2026-12-20）: 代入なし
+  "fs-emg-calc.js": [],   // フェイスシートの病院・救急隊用の紙の純関数（2026-12-21）: 代入なし
+  "fs-emg.js": [],   // 病院・救急隊用の紙を組む部品（2026-12-21）: 代入なし（createElement と textContent だけ）
+  "su-res-photo.js": [],   // 顔写真の読み書きの部品（2026-12-02）: 代入なし（canvas と img の src だけ）
+  "resident-photo.js": [   // 顔写真と写真つき一覧（2026-12-02）。写真は img の src へ形を確かめてから入れる（文字の連結で img を作らない）
+    [E, "slot.innerHTML = h"],   /* 固定のボタンと、知らせの文（決まった文）を esc */
+    [F, "box.innerHTML = '<div class=\"empty\">この端末では写真つき一覧を使えません</div>'"],
+    [E, "box.innerHTML = '<div id=\"phoRoot\"><div id=\"phoRetBox\"></div>' + pickHtml() + '<div id=\"phoWrap\">' + sheetHtml() + '</div></div>'"],   /* 氏名・居室・番号・病名・薬・主治医は esc、人数は数だけ */
+    [F, "box.innerHTML = '<div class=\"empty\">写真つき一覧を作れませんでした</div>'"],
+    [E, "w.innerHTML = sheetHtml()"],   /* 上と同じカードの組み立て */
+    [F, "fig.innerHTML = '<span class=\"pho-none\">写真なし</span>'"],
+    [E, "el.innerHTML = cFormHtml(mem)"],   /* 同意の欄（2026-12-06・統合 0169）: 日付・選択肢の値と表示名は esc（表示名は決まった表の文字） */
+    [E, "if (b) b.innerHTML = rHtml()"],   /* 消す期限を過ぎた写真の一覧（2026-12-06）: 番号・氏名・居室・わけ・日付は esc、件数は数だけ */
+  ],
   "accident-report-calc.js": [],
+  "accident-hy.js": [
+    [E, "box.innerHTML = '<div class=\"hy-row\"><div class=\"hy-f\"><label class=\"lb\" for=\"a-hy-d\">いつ（日付）</label><input type=\"date\" id=\"a-hy-d\" value=\"' + esc(st.form.d) + '\" min=\"' + esc(C.addDays(t, -C.HY_BACK)) + '\" max=\"' + esc(t) + '\"></div>' + '<div class=\"hy-f\"><label class=\"lb\" for=\"a-hy-h\">何時ごろ</label><select id=\"a-hy-h\">' + hourOpts() + '</select></div></div>' + '<div class=\"hy-f\"><span class=\"lb\" id=\"a-hy-pl\">どこで（いくつでも）</span>' + chips('place') + '</div>' + '<div class=\"hy-f\"><span class=\"lb\" id=\"a-hy-kl\">種類（事故になっていたら何だったか・いくつでも）</span>' + chips('kind') + '</div>' + '<div class=\"hy-f\"><label class=\"lb\" for=\"a-hy-what\">どうなりそうだったか</label><textarea id=\"a-hy-what\" maxlength=\"' + C.HY_TEXT + '\" rows=\"3\" placeholder=\"例：立ち上がる時にふらついて、転びそうになった\"></textarea></div>' + '<div class=\"hy-f\"><label class=\"lb\" for=\"a-hy-act\">その場の対応</label><textarea id=\"a-hy-act\" maxlength=\"' + C.HY_TEXT + '\" rows=\"3\" placeholder=\"例：支えて座ってもらい、けががないことを確かめた\"></textarea></div>' + '<p class=\"sub hy-note\">氏名・居室の番号は書かないでください（集計には場所・時間帯・種類の数だけを使います）。</p>' + (st.off ? '<p class=\"due-ng\">ヒヤリハットはまだ使えません（データベースの準備待ち）。管理者に知らせてください。</p>' : '') + '<p class=\"msg\" id=\"a-hy-msg\" role=\"alert\"></p>' + '<div class=\"hy-send\"><button type=\"button\" class=\"btn pri\" data-hy-act=\"send\" id=\"a-hy-send\"' + (st.off ? ' disabled' : '') + '>送る</button><span class=\"state\" id=\"a-hy-state\" role=\"status\" aria-live=\"polite\"></span></div>'"],
+    [F, "box.innerHTML = '<p class=\"empty\">読み込んでいます…</p>'"],
+    [E, "box.innerHTML = h"],   /* 自分の一覧・確かめの欄: 日付・場所・種類・本文・書いた人・断りの文は esc（rowHtml）、件数は数だけ */
+    [E, "box.innerHTML = h"],   /* 同上 */
+  ],
   "accident-report.html": [
-    [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、事故報告書は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
     [E, "$('a-res').innerHTML=list.length?list.map(function(r){ return '<li><button type=\"button\" data-act=\"pick\" data-id=\"'+esc(r.id)+'\"><span class=\"rm\">'+esc(r.room)+'</span><span class=\"nm\">'+esc(r.name)+'</span></button></li>'; }).join(''):'<li class=\"empty\">'+(roster.length?'見つかりません。名前・ふりがな・居室の番号で探してください。':'入居者の名簿を読めていません。')+'</li>'"],
-    [E, "$('a-recent').innerHTML=rows.length?rows.map(function(r){ return '<li><button type=\"button\" data-act=\"open-recent\" data-rid=\"'+esc(r.resident_id)+'\" data-aid=\"'+esc(r.id)+'\">'+ '<span class=\"dt\">'+esc(C.mdw(r.occurred_on)||'発生日なし')+'</span><span class=\"nm\">'+esc(r.resident_name||'（名前なし）')+'</span>'+kindTag_(r)+'</button></li>'; }).join(''):'<li class=\"empty\">まだ事故報告書はありません。左で入居者を選ぶと書き始められます。</li>'"],
+    [E, "$('a-recent').innerHTML=rows.length?rows.map(function(r){ return '<li><button type=\"button\" data-act=\"open-recent\" data-rid=\"'+esc(r.resident_id)+'\" data-aid=\"'+esc(r.id)+'\">'+ '<span class=\"dt\">'+esc(C.mdw(r.occurred_on)||'発生日なし')+'</span><span class=\"nm\">'+esc(r.resident_name||'（名前なし）')+watchTag_(wOf[String(r.id)])+'</span>'+kindTag_(r)+'</button></li>'; }).join(''):'<li class=\"empty\">まだ事故報告書はありません。左で入居者を選ぶと書き始められます。</li>'"],   /* 見張りの札（watchTag_）は段階の名前と日数の文を esc（2026-12-06） */
     [F, "$('a-form').innerHTML='<p class=\"empty\">読み込んでいます…</p>'"],
     [F, "$('a-past').innerHTML=''"],
     [F, "$('a-pv').innerHTML=''"],
@@ -366,9 +515,69 @@ const CENSUS = {
     [E, "root.innerHTML=C.paperHtml(paperModel_())"],
     [E, "if(p) p.innerHTML=C.paperHtml(paperModel_())"],
     [F, "if(p) p.innerHTML=''"],
-    [F, "$('a-bigpv').innerHTML=''"]
+    [F, "$('a-bigpv').innerHTML=''"],
+    [E, "box.innerHTML=h"],   /* 提出の期限の欄（2026-12-06）。氏名・番号・日付・注記・出典の URL は esc、決まった文は固定 */
+    [E, "box.innerHTML=h+measuresHtml_()+effectHtml_()"],   /* 提出の期限の欄の下に再発防止策の期限切れ・見直しの時期（2026-12-07）と見直す策（2026-12-18・効き目）。氏名・策の文・担当・種別の名前・日付・件数は esc、決まった文は固定 */
+    [E, "b.innerHTML=h"],   /* 市への報告の下書きの欄（2026-12-13）。理由・様式の版の文・出典の URL・期限・まだの欄の名前は esc、決まった文は固定 */
+    [F, "body.innerHTML='<p class=\"as-none\">読み込んでいます…</p>'"],
+    [F, "body.innerHTML='<div class=\"due-ngrow\"><p class=\"due-ng\">事故報告書を読めなかったため、集計できません。読み直してください。</p><button type=\"button\" class=\"btn sm\" data-act=\"due-reload\">読み直す</button></div>'"],
+    [E, "body.innerHTML=C.periodHtml(C.periodStats(chains,perFrom,perTo,statsOpts_()))"],   /* 期間のまとめの表（2026-12-09・calc の periodHtml が選択肢の名前と件数を esc） */
+    [E, "body.innerHTML=C.statsHtml(C.monthStats(chains,statsYm,statsOpts_()))"],   /* 集計の表（calc の statsHtml が選択肢の名前と件数を esc） */
+    [E, "if(p) p.innerHTML=statsPrintHtml_()"],   /* 集計の紙（固定の印の枠＋statsHtml） */
+    [F, "if(p) p.innerHTML=''"]
   ],
   "hospital-visit-calc.js": [],
+  "hv-med-calc.js": [],
+  "hv-med-alert.js": [],
+  "rm-lazy.js": [   /* 入居者マスタの窓の部品を押した時に読む入口（2026-12-13）。窓を捨てる時に中身を空にするだけ */
+    [F, "if (b) b.innerHTML = ''"]
+  ],
+  "hv-trace.js": [   /* 受診連絡の服薬情報提供書の窓（2026-12-19）。氏名・居室・変えた薬・見る点・記録・月の表・下書きの欄の値は esc を通す */
+    [E, "$('h-dlg-box').innerHTML = h"],
+    [E, "$('h-dlg-box').innerHTML = editHtml()"]
+  ],
+  "rm-ins.js": [   /* 入居者マスタの証の期限の窓（2026-12-20）。氏名・居室・証の名前・日付・割合・写しの名前・知らせる1行は esc を通す */
+    [F, "if (b) b.innerHTML = ''"],
+    [E, "tr.innerHTML = julyCells(S, L[i], i)"],   // 7月の一覧の1行だけ（氏名・居室・割合・日付は h を通す・2026-12-20 検品）
+    [N, "sum.innerHTML = julySumHtml(S)"],          // 確かめ済みの数と期の年だけ
+    [E, "b.innerHTML = o"]
+  ],
+  "rm-svc.js": [   /* 入居者マスタの自費サービスの窓（2026-12-26）。氏名・居室・番号・打った文字・額・断りの文は h（esc と同じ）を通す */
+    [F, "if (b) b.innerHTML = ''"],
+    [E, "if (st === S && b) b.innerHTML = ratesHtml(S)"],   // 単価の行と入力（打った文字・額は h を通す）
+    [E, "b.innerHTML = o"],
+    [E, "if (s) s.innerHTML = x"]               // 1行の知らせ（文は h を通す・名前は入れない）
+  ],
+  "rm-medwatch.js": [   /* 入居者マスタの薬の見守りの窓（2026-12-15）。氏名・居室・変わった行・見る点・申し送りの候補の文は h（esc と同じ）を通す */
+    [F, "if (b) b.innerHTML = ''"],
+    [F, "el('mwBody').innerHTML = ''"],
+    [E, "b.innerHTML = o"]
+  ],
+  "rm-hvmed.js": [   /* 窓を捨てる時の空にする代入は rm-lazy.js へ移した（2026-12-13） */
+    [F, "el('hvmBody').innerHTML = ''"],
+    [E, "box.innerHTML = h + detail(S, S.cur)"],
+    [E, "box.innerHTML = h + '<p class=\"yr-note\">読み込んでいます…</p>'"],
+    [E, "box.innerHTML = h + '<p class=\"yr-note\">反映待ちはありません。</p>'"],
+    [E, "box.innerHTML = h"],
+    [E, "if (b && st && st.cur) b.innerHTML = alertHtml(st.cur)"],   /* 知らせの印（文・元・住所は esc を通す・住所は pmda の決まった形だけ） */
+    [E, "if (t && st && st.cur && st.cur.loaded && st.cur.plan) t.innerHTML = rowsTable(st.cur)"]   /* 行の横の知らせの印（2026-12-14・行と印の文は esc を通す） */
+  ],
+  "geno-fam-calc.js": [],
+  "rm-genofam.js": [   /* 家族構成図からの直しの候補（2026-12-12）。氏名・続柄・連絡先・理由は esc を通す。窓を捨てる時の空にする代入は rm-lazy.js へ移した（2026-12-13） */
+    [F, "el('gfmBody').innerHTML = ''"],
+    [E, "box.innerHTML = h + '<p class=\"yr-note\">読み込んでいます…</p>'"],
+    [E, "box.innerHTML = h"],
+    [E, "box.innerHTML = h"]
+  ],
+  "geno-fam.js": [   /* 家族構成図の「入居者マスタの家族」の窓（2026-12-12）。氏名・続柄・連絡先・日時は esc を通す */
+    [F, "box.innerHTML = '<p class=\"fam-note\">この図では使えません。</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">入居者マスタの家族の欄を読んでいます…</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">入居者マスタの家族の欄を読めませんでした。通信とログインを確かめて、図を開き直してください（図はこのまま使えます）。</p>'"],
+    [F, "box.innerHTML = '<p class=\"fam-note\">図を読み込んでいます。少し待ってから開き直してください。</p>'"],
+    [E, "box.innerHTML = h.join('')"],
+    [N, "o.innerHTML = '<option value=\"\">（決めていない）</option>' + F.ORDERS.map(function (x) { return '<option value=\"' + x + '\">' + x + '番</option>'; }).join('')"],   /* 連絡の順番の選択肢（2026-12-13）。fam-contact-calc.js の定数の表だけ */
+    [E, "m.innerHTML = '<option value=\"\">（決めていない）</option>' + ms.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('')"]   /* 連絡の方法の選択肢。選択肢に無い前の値（入居者マスタの文）を含むので esc を通す */
+  ],
   "hospital-visit.html": [
     [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、受診連絡は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
     [E, "$('h-res').innerHTML=list.length?list.map(function(r){ return '<li><button type=\"button\" data-act=\"pick\" data-id=\"'+esc(r.id)+'\"><span class=\"rm\">'+esc(r.room)+'</span><span class=\"nm\">'+esc(r.name)+'</span></button></li>'; }).join(''):'<li class=\"ro empty\">'+(roster.length?'見つかりません。名前・ふりがな・居室の番号で探してください。':'入居者の名簿を読めていません。')+'</li>'"],
@@ -383,8 +592,10 @@ const CENSUS = {
     [E, "sel.innerHTML=h"],
     [E, "$('lp-prev').innerHTML=h"],
     [E, "$('lp-meds').innerHTML=mh"],
-    [E, "$('rp-letter').innerHTML= '<div class=\"grid2\"><div class=\"fi\"><label for=\"f-letter_date\">手紙の日付</label><input type=\"date\" id=\"f-letter_date\" value=\"'+esc(v.letter_date)+'\"></div>'+ '<div class=\"fi\"><label for=\"f-visit_date\">受診日</label><input type=\"date\" id=\"f-visit_date\" value=\"'+esc(v.visit_date)+'\"></div></div>'+ '<h3>宛先の病院</h3>'+chips+ '<div class=\"grid3\" style=\"margin-top:8px\"><div class=\"fi\"><label for=\"f-hospital_name\">病院名</label><input type=\"text\" id=\"f-hospital_name\" maxlength=\"80\" value=\"'+esc(v.hospital_name)+'\"></div>'+ '<div class=\"fi\"><label for=\"f-dept\">受診科</label><input type=\"text\" id=\"f-dept\" maxlength=\"40\" value=\"'+esc(v.dept)+'\"></div>'+ '<div class=\"fi\"><label for=\"f-doctor\">医師名（宛名）</label><input type=\"text\" id=\"f-doctor\" maxlength=\"60\" value=\"'+esc(v.doctor)+'\"></div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-letter_title\">題（空なら「'+esc(settings.titleTail)+'」）</label><input type=\"text\" id=\"f-letter_title\" maxlength=\"40\" value=\"'+esc(v.letter_title)+'\"></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-letter_body\">本文（枠の中に刷る文）</label><textarea id=\"f-letter_body\" rows=\"18\" maxlength=\"8000\">'+esc(v.letter_body)+'</textarea></div>'+ '<div class=\"acts\"><button type=\"button\" class=\"btn orange sm\" data-act=\"letter-start\"'+(C.trim(v.letter_body)||(!medsOk_()&&!prevHasMeds_())?' disabled':'')+'>前回の薬で書き始める</button>'+ '<span class=\"sub\" style=\"color:var(--ink2);font-size:.9375rem;align-self:center\">本文が空の時だけ使えます。左の「前回の受診」「服薬中の薬」からも差し込めます。</span></div>'"],
-    [E, "$('rp-result').innerHTML= '<div class=\"grid2\"><div class=\"fi\"><label for=\"f-visit_kind\">受診種別</label><select id=\"f-visit_kind\">'+opt_(settings.kinds,v.visit_kind)+'</select></div>'+ '<div class=\"fi\"><label for=\"f-visit_date2\">受診日</label><input type=\"date\" id=\"f-visit_date2\" value=\"'+esc(v.visit_date)+'\"></div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><span class=\"lb\">受診病院・受診科</span><div class=\"ro\" style=\"min-height:44px;padding:8px 10px\">'+esc([v.hospital_name,v.dept].filter(Boolean).join(' ')||'（手紙のタブで選びます）')+'</div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-result_body\">診察内容</label><textarea id=\"f-result_body\" rows=\"14\" maxlength=\"8000\">'+esc(v.result_body)+'</textarea></div>'+ diffHtml_(v.result_body)+ '<div class=\"acts\"><button type=\"button\" class=\"btn orange sm\" data-act=\"result-start\"'+(C.trim(v.result_body)||!medsOk_()?' disabled':'')+'>今の定期薬で書き始める</button></div>'+ '<div class=\"grid2\" style=\"margin-top:12px\"><div class=\"fi\"><label for=\"f-result1\">結果</label><select id=\"f-result1\">'+opt_(settings.results1,v.result1)+'</select></div>'+ '<div class=\"fi\"><label for=\"f-result2\">結果（もう1つ）</label><select id=\"f-result2\">'+opt_(settings.results2,v.result2)+'</select></div></div>'+ '<div class=\"grid2\" style=\"margin-top:12px\"><div class=\"fi\"><span class=\"lb\" id=\"lb-am\">追加薬</span><div class=\"radios\" role=\"radiogroup\" aria-labelledby=\"lb-am\">'+ ['有','無'].map(function(x){ return '<label><input type=\"radio\" name=\"f-added_med\" value=\"'+x+'\"'+(v.added_med===x?' checked':'')+'>'+x+'</label>'; }).join('')+ '<button type=\"button\" class=\"btn quiet sm\" data-act=\"am-clear\">選び直す</button></div></div>'+ '<div class=\"fi\"><label for=\"f-added_med_note\">追加薬の内容</label><input type=\"text\" id=\"f-added_med_note\" maxlength=\"200\" value=\"'+esc(v.added_med_note)+'\"></div></div>'+ '<div class=\"grid2\" style=\"margin-top:12px\"><div class=\"fi\"><label for=\"f-next_date\">次回の受診日</label><input type=\"date\" id=\"f-next_date\" value=\"'+esc(v.next_date)+'\"></div><div></div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-result_note\">備考</label><textarea id=\"f-result_note\" rows=\"4\" maxlength=\"4000\">'+esc(v.result_note)+'</textarea></div>'"],
+    /* 2026-12-18: 手紙の本文の上に体重管理から届いた手紙の下書き（hvWwHtml_・文は weight-watch-calc.js が確かめ直した数から組み、esc を通る） */
+    [E, "$('rp-letter').innerHTML= '<div class=\"grid2\"><div class=\"fi\"><label for=\"f-letter_date\">手紙の日付</label><input type=\"date\" id=\"f-letter_date\" value=\"'+esc(v.letter_date)+'\"></div>'+ '<div class=\"fi\"><label for=\"f-visit_date\">受診日</label><input type=\"date\" id=\"f-visit_date\" value=\"'+esc(v.visit_date)+'\"></div></div>'+ '<h3>宛先の病院</h3>'+chips+ '<div class=\"grid3\" style=\"margin-top:8px\"><div class=\"fi\"><label for=\"f-hospital_name\">病院名</label><input type=\"text\" id=\"f-hospital_name\" maxlength=\"80\" value=\"'+esc(v.hospital_name)+'\"></div>'+ '<div class=\"fi\"><label for=\"f-dept\">受診科</label><input type=\"text\" id=\"f-dept\" maxlength=\"40\" value=\"'+esc(v.dept)+'\"></div>'+ '<div class=\"fi\"><label for=\"f-doctor\">医師名（宛名）</label><input type=\"text\" id=\"f-doctor\" maxlength=\"60\" value=\"'+esc(v.doctor)+'\"></div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-letter_title\">題（空なら「'+esc(settings.titleTail)+'」）</label><input type=\"text\" id=\"f-letter_title\" maxlength=\"40\" value=\"'+esc(v.letter_title)+'\"></div>'+ hvWwHtml_()+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-letter_body\">本文（枠の中に刷る文）</label><textarea id=\"f-letter_body\" rows=\"18\" maxlength=\"8000\">'+esc(v.letter_body)+'</textarea></div>'+ '<div class=\"acts\"><button type=\"button\" class=\"btn orange sm\" data-act=\"letter-start\"'+(C.trim(v.letter_body)||(!medsOk_()&&!prevHasMeds_())?' disabled':'')+'>前回の薬で書き始める</button>'+ '<span class=\"sub\" style=\"color:var(--ink2);font-size:.9375rem;align-self:center\">本文が空の時だけ使えます。左の「前回の受診」「服薬中の薬」からも差し込めます。</span></div>'"],
+    [E, "$('rp-result').innerHTML= '<div class=\"grid2\"><div class=\"fi\"><label for=\"f-visit_kind\">受診種別</label><select id=\"f-visit_kind\">'+opt_(settings.kinds,v.visit_kind)+'</select></div>'+ '<div class=\"fi\"><label for=\"f-visit_date2\">受診日</label><input type=\"date\" id=\"f-visit_date2\" value=\"'+esc(v.visit_date)+'\"></div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><span class=\"lb\">受診病院・受診科</span><div class=\"ro\" style=\"min-height:44px;padding:8px 10px\">'+esc([v.hospital_name,v.dept].filter(Boolean).join(' ')||'（手紙のタブで選びます）')+'</div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-result_body\">診察内容</label><textarea id=\"f-result_body\" rows=\"14\" maxlength=\"8000\">'+esc(v.result_body)+'</textarea></div>'+ diffHtml_(v.result_body)+ '<div class=\"acts\"><button type=\"button\" class=\"btn orange sm\" data-act=\"result-start\"'+(C.trim(v.result_body)||!medsOk_()?' disabled':'')+'>今の定期薬で書き始める</button></div>'+ '<div class=\"grid2\" style=\"margin-top:12px\"><div class=\"fi\"><label for=\"f-result1\">結果</label><select id=\"f-result1\">'+opt_(settings.results1,v.result1)+'</select></div>'+ '<div class=\"fi\"><label for=\"f-result2\">結果（もう1つ）</label><select id=\"f-result2\">'+opt_(settings.results2,v.result2)+'</select></div></div>'+ '<div class=\"grid2\" style=\"margin-top:12px\"><div class=\"fi\"><span class=\"lb\" id=\"lb-am\">追加薬</span><div class=\"radios\" role=\"radiogroup\" aria-labelledby=\"lb-am\">'+ ['有','無'].map(function(x){ return '<label><input type=\"radio\" name=\"f-added_med\" value=\"'+x+'\"'+(v.added_med===x?' checked':'')+'>'+x+'</label>'; }).join('')+ '<button type=\"button\" class=\"btn quiet sm\" data-act=\"am-clear\">選び直す</button></div></div>'+ '<div class=\"fi\"><label for=\"f-added_med_note\">追加薬の内容</label><input type=\"text\" id=\"f-added_med_note\" maxlength=\"200\" value=\"'+esc(v.added_med_note)+'\"></div></div>'+ '<div class=\"grid2\" style=\"margin-top:12px\"><div class=\"fi\"><label for=\"f-next_date\">次回の受診日</label><input type=\"date\" id=\"f-next_date\" value=\"'+esc(v.next_date)+'\"></div><div></div></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-result_note\">備考</label><textarea id=\"f-result_note\" rows=\"4\" maxlength=\"4000\">'+esc(v.result_note)+'</textarea></div>'+ '<div class=\"fi\" style=\"margin-top:10px\"><label for=\"f-family_contact\">家族への連絡</label><div id=\"rp-famc\"></div><textarea id=\"f-family_contact\" rows=\"3\" maxlength=\"400\">'+esc(v.family_contact)+'</textarea></div>'+ '<div class=\"hvmed\" id=\"rp-hvmed\">'+hvMedHtml_()+'</div>'"],
+    [E, "if(b) b.innerHTML=hvMedHtml_()"],
     [E, "$('rp-paper').innerHTML='<div class=\"paperwrap\">'+C.letterHtml(v,settings,facName_())+'</div>'+ '<p class=\"sub\" style=\"color:var(--ink2);font-size:.9375rem\">署名（施設名・肩書と氏名）と定型文は「設定」で変えられます。</p>'"],
     [E, "if(p) p.innerHTML=C.letterHtml(draft,settings,facName_())"],
     [F, "if(p) p.innerHTML=''"],
@@ -395,25 +606,7 @@ const CENSUS = {
     [F, "$('h-who').innerHTML='<b>入居者を選んでください</b>'"],
     [F, "$('h-who').innerHTML='<b>入居者を選んでください</b>'"]
   ],
-  "equip-log.html": [
-    [F, "g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、設備・修繕の記録は開きません。</p><p><a class=\"btn\" href=\"index.html\">メニューへ戻る</a></p>'"],
-    [F, "if(x) x.innerHTML=''"],
-    [E, "if(tab==='map') p.innerHTML=mapHtml_()"],
-    [E, "else if(tab==='assets') p.innerHTML=assetsHtml_()"],
-    [E, "else if(tab==='events') p.innerHTML=eventsHtml_()"],
-    [E, "else if(tab==='sched') p.innerHTML=schedHtml_()"],
-    [E, "else if(tab==='cost') p.innerHTML=costHtml_()"],
-    [E, "else if(tab==='vendors') p.innerHTML=vendorsHtml_()"],
-    [E, "else if(tab==='fields') p.innerHTML=fieldsHtml_()"],
-    [E, "w.innerHTML=vendorInner_(id,cur)"],
-    [E, "if(c&&form&&form.kind==='card'&&String(form.row.id)===cardFor) c.innerHTML=cardEventsHtml_(form.row)"],
-    [E, "d.innerHTML='<div class=\"dlg-in\">'+html+'</div>'"],
-    [F, "d.innerHTML=''"],
-    [E, "if(c&&form&&form.kind==='event'&&form.row) c.innerHTML=filesHtml_(form.row)"],
-    [E, "if(p) p.innerHTML=evPrintHtml_()"],   /* 点検・修繕の記録の紙（2026-11-14）。記録・業者・設備・場所・増やした項目・検索語は全部 esc を通る */
-    [F, "if(p) p.innerHTML=''"],
-    [F, "a.innerHTML='<p>保存していない入力があります。保存せずに閉じますか？</p><div class=\"acts\"><button type=\"button\" class=\"btn\" data-act=\"ask-no\">入力に戻る</button><button type=\"button\" class=\"btn ng\" data-act=\"ask-ok\">保存せずに閉じる</button></div>'"]
-  ],
+  "equip-log.html": [],   /* 2026-12-08 本人指示: 画面を部品（createElement・setAttribute・文字の部品）だけで組むようにし、HTML の代入を0か所にした（試験 equip_page_test の 18） */
   "care-schedule.html": [
     [E, "p.innerHTML = h"],   /* 「この方の画面 ▾」の一覧。部品（su-resident-hop.js）が全部の値を esc して返す（試験 resident_hop_test） */
     [F, "cb.innerHTML = ''"],
@@ -428,7 +621,7 @@ const CENSUS = {
     [E, "sel.innerHTML = '<option value=\"\">-- 利用者を選択 --</option>' + csVisibleResidents().slice().sort(csResidentSort).map(r => `<option value=\"${escHtml(r.id)}\" ${r.id === cur ? 'selected' : ''}>${escHtml(r.name)}</option>` ).join('')"],
     [F, "ul.innerHTML = '<li style=\"font-size: 0.8125rem;color:var(--g6);padding:8px 0\">' + (DB.residents.length ? '対象の利用者がいません（「対象外も表示」で全員表示）' : '利用者が登録されていません') + '</li>'"],
     [E, "ul.innerHTML = vis.slice().sort(csResidentSort).map(r => `<li class=\"res-item ${r.id === DB.currentResidentId ? 'active' : ''}\"> <span>${escHtml(r.name)}${r.external ? ' <span style=\"font-size: 0.6875rem;color:#1565c0\">（外部）</span>' : ''}${(r.targetSchedule === false) ? ' <span style=\"font-size: 0.6875rem;color:var(--g6)\">（対象外）</span>' : ''}${r.movedOut ? ' <span style=\"font-size: 0.6875rem;color:var(--ng)\">（退去）</span>' : ''}${r.preAdmitted ? ' <span style=\"font-size: 0.6875rem;color:var(--pre)\">（入居前）</span>' : ''}${r.hospitalized ? ' <span style=\"font-size: 0.6875rem;color:#e65100\">（入院中）</span>' : ''}</span> ${r.movedOut ? `<button class=\"del-res\" ${csOutStyle(r, 'var(--pri)')}${csOutAttr(r)} data-on-click=\"restoreResident\" data-args='[\"${String(r.id).replace(/[^A-Za-z0-9_-]/g,'')}\"]'>復帰</button>` : `<button class=\"del-res\" style=\"color:#e65100\" data-on-click=\"toggleHospitalized\" data-args='[\"${String(r.id).replace(/[^A-Za-z0-9_-]/g,'')}\"]'>${r.hospitalized ? '退院' : '入院'}</button> <button class=\"del-res\" ${csOutStyle(r, 'var(--g7)')}${csOutAttr(r)} data-on-click=\"moveOutResident\" data-args='[\"${String(r.id).replace(/[^A-Za-z0-9_-]/g,'')}\"]'>退去</button> <button class=\"del-res\" style=\"color:var(--pre)\" data-on-click=\"togglePreAdmission\" data-args='[\"${String(r.id).replace(/[^A-Za-z0-9_-]/g,'')}\"]'>${r.preAdmitted ? '入居済' : '入居前'}</button>`} <button class=\"del-res res-del-x\" ${csOutStyle(r, 'var(--ng)')}${csOutAttr(r)} data-on-click=\"removeResident\" data-args='[\"${String(r.id).replace(/[^A-Za-z0-9_-]/g,'')}\"]' aria-label=\"この利用者を削除\"${csMasterOwned(r) ? '' : ' title=\"この利用者を削除\"'}>✕</button> </li>` ).join('')"],
-    [N, "$('#col-header').innerHTML = DAYS_JA.map((d, i) => { let unitsHtml = ''; if (res && res.events) { const dayEvents = res.events.filter(ev => ev.dayOfWeek === i); if (dayEvents.length > 0) { // 日合計は減算（同一建物減算）と処遇改善加算を含まない単位数（総合事業＝月額は週次日計から除外） const dayTotal = dayEvents.reduce((s, ev) => SOGO_VISIT_CODES[ev.category] ? s : s + sumDisplayUnits(getUnitBreakdown(ev, res)), 0); /* 限度額超過判定は coverage を利用。ただし coverage が 0 になる理由は2つあり、 「限度額を使い切って賄えなかった」だけでなく「そもそも単位が0＝算定対象外」でも 0 になる。 後者（要支援・自立・介護度未設定の通所）まで超過（赤字）にすると誤警告が画面と紙に出るため、 表示単位が正のイベントに限って超過とみなす。 */ const isOver = !!(coverage && dayEvents.some(ev => coverage.get(ev.id) === 0 && sumDisplayUnits(getUnitBreakdown(ev, res)) > 0)); if (dayTotal > 0 || isOver) { const overClass = isOver ? ' over' : ''; unitsHtml = `<span class=\"day-units${overClass}\">${dayTotal}単位</span>`; } } } return `<div class=\"day-cell ${i===5?'sat':i===6?'sun':''}\">${d}${unitsHtml}</div>`; }).join('')"],
+    [N, "$('#col-header').innerHTML = DAYS_JA.map((d, i) => { let unitsHtml = ''; if (res && res.events) { const dayEvents = res.events.filter(ev => ev.dayOfWeek === i); if (dayEvents.length > 0) { // 日合計は減算（同一建物減算）と処遇改善加算を含まない単位数（総合事業＝月額は週次日計から除外） const dayTotal = dayEvents.reduce((s, ev) => SOGO_VISIT_CODES[ev.category] ? s : s + (csUDisplay_(ev, res) || 0), 0); /* 受け口の答えの表示の単位（2026-12-12） */ /* 限度額超過判定は coverage を利用。ただし coverage が 0 になる理由は2つあり、 「限度額を使い切って賄えなかった」だけでなく「そもそも単位が0＝算定対象外」でも 0 になる。 後者（要支援・自立・介護度未設定の通所）まで超過（赤字）にすると誤警告が画面と紙に出るため、 表示単位が正のイベントに限って超過とみなす。 */ const isOver = !!(coverage && dayEvents.some(ev => coverage.get(ev.id) === 0 && (csUDisplay_(ev, res) || 0) > 0)); if (dayTotal > 0 || isOver) { const overClass = isOver ? ' over' : ''; unitsHtml = `<span class=\"day-units${overClass}\">${dayTotal}単位</span>`; } } } return `<div class=\"day-cell ${i===5?'sat':i===6?'sun':''}\">${d}${unitsHtml}</div>`; }).join('')"],
     [F, "inner.innerHTML = ''"],
     [F, "inner.innerHTML = ''"],
     [F, "container.innerHTML = ''"],
@@ -445,13 +638,13 @@ const CENSUS = {
     [F, "body.innerHTML = '<div class=\"evlist-empty\">利用者が選択されていません</div>'"],
     [F, "body.innerHTML = '<div class=\"evlist-empty\">予定が登録されていません</div>'"],
     [E, "body.innerHTML = (_evlistView === 'svc') ? renderEventListBySvc(sorted) : (_evlistView === 'simple') ? renderSimplePlanList(sorted) : renderEventListByDay(sorted)"],
-    [N, "desc.innerHTML = '各利用者の介護度・負担・利用状況の横断一覧。月〜土＝通所(デイ)利用日に○。' + `報酬額＝使用単位数(月)×${escHtml(String(FEE_PER_UNIT))}円（福祉用具は含まない）。`"],
-    [F, "tbody.innerHTML = '<tr><td id=\"rl-empty\" colspan=\"15\">表示対象の利用者がいません</td></tr>'"],
+    [E, "desc.innerHTML = '各利用者の介護度・負担・利用状況の横断一覧。' + (!dcDays.length ? '' : (dcDefault ? '月〜土' : escHtml(dcDays.map(d => DAYS_JA[d]).join('・'))) + '＝通所(デイ)利用日に○。') + `報酬額＝使用単位数(月)×${escHtml(String(FEE_PER_UNIT))}円（福祉用具は含まない）。`"],
+    [N, "tbody.innerHTML = `<tr><td id=\"rl-empty\" colspan=\"${9 + dcDays.length}\">表示対象の利用者がいません</td></tr>`"],
     [F, "if (tfoot) tfoot.innerHTML = ''"],
     [F, "if (totalEl) totalEl.innerHTML = ''"],
     [E, "tbody.innerHTML = h"],
-    [N, "totalEl.innerHTML = '報酬額 総合計' + `<span class=\"rl-total-amt\">¥${totalFee.toLocaleString()}</span>` + '<span class=\"rl-total-exp-label\">想定</span>' + `<span class=\"rl-total-exp\">¥${totalFeeExp.toLocaleString()}</span>` + `<span class=\"rl-total-sub\">対象 ${list.length}名・報酬額＝使用単位数(月)×${FEE_PER_UNIT}円（福祉用具除く）` + '／想定＝負担限度額で頭打ちにした単位から福祉用具を引いた額</span>'"],
-    [N, "tfoot.innerHTML = '<tr>' + '<td class=\"rl-foot-label\" colspan=\"13\">報酬額 合計</td>' + `<td class=\"rl-fee\">${totalFee.toLocaleString()}</td>` + `<td class=\"rl-fee rl-fee-exp\">${totalFeeExp.toLocaleString()}</td>` + '</tr>'"],
+    [N, "totalEl.innerHTML = '報酬額 総合計' + `<span class=\"rl-total-amt\">¥${csUNum_(totalFee)}</span>` + '<span class=\"rl-total-exp-label\">想定</span>' + `<span class=\"rl-total-exp\">¥${csUNum_(totalFeeExp)}</span>` + `<span class=\"rl-total-sub\">対象 ${list.length}名・報酬額＝使用単位数(月)×${FEE_PER_UNIT}円（福祉用具除く）` + '／想定＝負担限度額で頭打ちにした単位から福祉用具を引いた額</span>'"],
+    [N, "tfoot.innerHTML = '<tr>' + `<td class=\"rl-foot-label\" colspan=\"${7 + dcDays.length}\">報酬額 合計</td>` + `<td class=\"rl-fee\">${csUNum_(totalFee)}</td>` + `<td class=\"rl-fee rl-fee-exp\">${totalFeeExp === null ? '—' : totalFeeExp.toLocaleString()}</td>` + '</tr>'"],
     [F, "tbody.innerHTML = '<tr><td colspan=\"8\" style=\"padding:16px;text-align:center;color:var(--g6)\">対象の利用者がいません</td></tr>'"],
     [E, "tbody.innerHTML = h"],
     [F, "if (wkBox) wkBox.innerHTML = ''"],
@@ -460,12 +653,22 @@ const CENSUS = {
     [F, "btnsEl.innerHTML = ''"]
   ],
   "connection-settings.html": [],
+  "cs-units-calc.js": [],   // 週間計画の単位の計算（2026-12-12）: 画面に触れない純関数
+  "cs-recon-calc.js": [],   // 週間計画の請求の照合（2026-12-18）: 画面に触れない純関数
+  "cs-recon.js": [],        // 週間計画の請求の照合の窓（2026-12-18）: textContent と createElement だけ
   "daycare-roster.html": [],
-  "facesheet.html": [
-    [E, "gb.innerHTML=html"],   // 家族構成図の枠: ほかの端末から届いた絵（JPEG の data URL だけ）を esc を通して img に入れる（統合 0056）
+  "dcr-day-calc.js": [],
+  "dcr-day.js": [],   // 当日の変更（2026-12-07）: 文字は textContent だけで入れる
+  "dcr-tr-calc.js": [],
+  "dcr-tr.js": [],   // 送迎表（2026-12-08）: 文字は textContent だけで入れる（住所も紙の箱へ textContent で入れる）
+  "facesheet.html": [],
+  /* 2026-12-12 に画面のスクリプトを3つの部品（一覧・詳細・印刷）へ移した（代入の一覧はそのまま移した・HTML には代入が残っていない） */
+  "facesheet-list.js": [
     [E, "box.innerHTML=mealHtml(q)"],
     [F, "box.innerHTML='<div class=\"empty\">'+(roster.length?'該当する入居者がいません':(fsOn_()?'入居者がいません。入居者マスタで登録するか「設定」で接続してください':fsNoCfgMsg_()))+'</div>'"],
-    [E, "box.innerHTML=html"],
+    [E, "box.innerHTML=html"]
+  ],
+  "facesheet-detail.js": [
     [F, "$('hlBand').innerHTML=''"],
     [F, "$('ftabs').innerHTML=''"],
     [F, "$('viewBox').innerHTML='<div class=\"loading\">読み込み中…</div>'"],
@@ -473,7 +676,10 @@ const CENSUS = {
     [E, "$('viewBox').innerHTML='<div class=\"empty\">'+esc(String((e&&e.message)||'')==='該当データなし'?'この方の記録が見つかりませんでした。一覧から選び直してください':fsErrWords_(e,'フェイスシートの取得','取得できませんでした。通信の状態を確かめて、しばらくしてからもう一度開いてください'))+'</div>'"],
     [E, "if(c.getAttribute('data-meds-id')===key) c.innerHTML=fullMedsBody('薬剤情報（定期）',curRec.medsRegular)"],
     [E, "$('hlBand').innerHTML=hl.length?'<div class=\"hlband\" role=\"group\" aria-label=\"安全上の注意\">'+hl.join('')+'</div>':''"],
-    [E, "if(e.getAttribute('data-du-id')===key)e.innerHTML=html"],
+    [E, "if(e.getAttribute('data-du-id')===key)e.innerHTML=html"]
+  ],
+  "facesheet-print.js": [
+    [E, "gb.innerHTML=html"],   // 家族構成図の枠: ほかの端末から届いた絵（JPEG の data URL だけ）を esc を通して img に入れる（統合 0056）
     [F, "box.innerHTML=''"],
     [F, "$('ftabs').innerHTML=''"],
     [E, "$('viewBox').innerHTML='<div class=\"fpanel on\" data-panel=\"safe\">'+sheet(body)+'</div>'"],
@@ -486,6 +692,11 @@ const CENSUS = {
     [F, "sel.innerHTML = '<option value=\"\">— 保存済みから読込 —</option>'"]
   ],
   "help-sec.js": [],
+  "help-find-calc.js": [],   /* 使い方の探す入口の純関数・画面に入れない（2026-12-06） */
+  "help-vocab.js": [],       /* 見つからなかった言葉を数える語の一覧（データだけ・画面に入れない・2026-12-08） */
+  "help-alias.js": [],       /* 節の言い換え（データだけ・画面に入れない・2026-12-08） */
+  "help-find.js": [],        /* 結果は textContent だけで入れる（2026-12-06） */
+  "help-stats.js": [],       /* 管理者の回数の表は textContent だけで入れる（2026-12-06） */
   "help.html": [],
   "index.html": [],
   "kotowaza-jiten.html": [],
@@ -521,6 +732,8 @@ const CENSUS = {
   "su-gas-auth.js": [],
   "moushiokuri-viewer.html": [],
   "overview-compare.html": [],
+  "overview-compare.js": [],
+  "overview-compare-go.js": [],
   "patch-calendar.html": [],
   "perf-report.html": [],
   "perf-report.js": [
@@ -534,20 +747,26 @@ const CENSUS = {
   ],
   "resident-master.html": [],
   /* 2026-11-13 に画面のスクリプトを resident-master.js へ移した（代入の一覧はそのまま移した・HTML に残した判定の区間には代入が無い） */
-  "resident-master.js": [
+  /* 2026-12-12 に resident-master.js を13の部品へ分けた（並びも中身も変えずに移した）。代入の行は区分・注記を変えずに、実際に入った部品へ載せ直した */
+  "resident-master-core.js": [
     [E, "gb.innerHTML=html"],   // 家族構成図の枠: ほかの端末から届いた絵（JPEG の data URL だけ）を esc を通して img に入れる（統合 0056）
     [E, "box.innerHTML=items.map(function(a){ return '<a href=\"'+esc(a.href)+'\" target=\"_blank\" rel=\"noopener\">'+ '<span class=\"ai\" aria-hidden=\"true\">'+esc(a.ic)+'</span>'+ '<span class=\"at\"><span>'+esc(facFill(a.name))+'</span><span class=\"ad\">'+esc(facFill(a.desc))+'</span></span></a>'; }).join('')"],
     [F, "if(!vma) box.innerHTML+='<p class=\"applead\" style=\"margin:4px 0 0\">訪問診療アプリは「☁️同期設定」でURLを登録すると表示されます。</p>'"],
     [E, "box.innerHTML=revHtml()"],   // 収支の見通し（2026-11-07）: 氏名・介護度・予定の名前・知らせの文は esc、金額は数だけ（RevenueCalc.yen）
     [E, "box.innerHTML=mealHtml(q)"],
     [E, "box.innerHTML=mfHtml()"],
+    [F, "else box.innerHTML='<div class=\"empty\">写真つき一覧の部品を読み込めませんでした。ページを読み込み直してください</div>'"],   // 写真つき一覧の部品が読めない時（2026-12-02）
     [F, "box.innerHTML='<div class=\"empty\">'+(roster.length?'該当する入居者がいません':'入居者がいません。「同期設定」でURLを設定するか「新規」で登録してください')+'</div>'"],
     [E, "box.innerHTML=html"],
-    [E, "$('revMain').innerHTML=r.main"],   // 収支の見通しの数字の部分だけを差し替える（中身は revHtml と同じ）
-    [E, "if(ll) ll.innerHTML=revLimLineText_(r.o.L)"],   // 収支の見通しの限度額の行（介護度の名前は esc・単位は数だけ）
+  ],
+  "resident-master-sheets.js": [
+  ],
+  "resident-master-meds.js": [
     [E, "a.innerHTML=esc(st.msg||'')+(st.login ? ' <a href=\"login.html?next=resident-master.html\" target=\"_blank\" rel=\"noopener\">ログイン画面を開く（別のタブ）</a>'+ '<br>ログインしたら、この小窓の「🔄 もう一度確かめる」を押してください。' : '')"],
     [E, "$('msScroll').innerHTML='<table class=\"ms-tbl\"><thead><tr><th>居室</th><th>氏名</th><th>時間帯（定期薬から）</th>'+ '<th>確認が必要な行・読み取れない行</th><th>care-log の今</th><th>差分</th></tr></thead><tbody id=\"msBody\">'+ msRows.map(msRowHtml_).join('')+'</tbody></table>'"],
     [N, "cell.innerHTML=msDfHtml_(row, d)"],   /* 決まった表（MED_SLOT_LBL）の時間帯の名前だけ */
+  ],
+  "resident-master-medcand.js": [
     [E, "bar.innerHTML=show?('<button type=\"button\" class=\"mc-open\" id=\"mcOpen\"'+(n?'':' disabled')+'>💊 薬の変更候補（'+n+'件）</button>'+ (note?'<span class=\"mc-note\">'+esc(note)+'</span>':'')):''"],
     [E, "if(dm.innerHTML!==want) dm.innerHTML=want"],
     [F, "$('mcListBox').innerHTML=''"],
@@ -560,13 +779,19 @@ const CENSUS = {
     [E, "$('mcWork').innerHTML=mcBulk?mcBulkHtml_():(mcCur?mcWorkHtml_():'<p class=\"mc-empty\">左の一覧から候補を選んでください。</p>')"],
     [E, "if(dv) dv.innerHTML=mcDiffHtml_()"],
     [E, "if(dv) dv.innerHTML=mcDiffHtml_()"],
+  ],
+  "resident-master-yakujo.js": [
     [F, "$('yjBody').innerHTML=''"],
     [F, "$('yjBody').innerHTML=''"],
     [F, "box.innerHTML=''"],
     [E, "box.innerHTML=h"],
+  ],
+  "resident-master-yjphoto.js": [
     [F, "b.innerHTML=''"],
     [E, "b.innerHTML=h"],
     [F, "if(b) b.innerHTML=''"],
+  ],
+  "resident-master-detail.js": [
     [F, "$('viewBox').innerHTML='<div class=\"loading\">読み込み中…</div>'"],
     [F, "$('viewBox').innerHTML='<div class=\"empty\">同期設定のURLが未設定です</div>'"],
     [E, "$('viewBox').innerHTML='<div class=\"empty\">取得に失敗しました: '+esc(e&&e.gone?String(e.message||''):rmErrWords_(e,'この方の取得'))+ (e&&e.gone?'':'<div style=\"margin-top:12px\"><button class=\"btn btn-sec\" id=\"viewRetry\" type=\"button\">🔄 もう一度読み込む</button></div>'+ '<div style=\"margin-top:8px;font-size:0.8125rem;color:var(--g6)\">混み合う時間帯は、どなたかの保存が終わるまで数十秒かかることがあります。</div>')+ '</div>'"],
@@ -581,21 +806,27 @@ const CENSUS = {
     [N, "out.innerHTML='<p class=\"muted\">点検を中止しました（'+i+' / '+targets.length+' 名まで読み取り。1文字も書いていません）。</p>'"],
     [N, "out.innerHTML='<p class=\"muted\">点検中… '+i+' / '+targets.length+' 名</p>' +'<button class=\"btn btn-gray\" type=\"button\" id=\"medsAuditStopBtn\">中止</button>'"],
     [E, "out.innerHTML=h+'</div>'"],
+  ],
+  "resident-master-yjreview.js": [
     [E, "if(el&&el.getAttribute('data-id')===id) el.innerHTML=yjlHtml_(r.rows)"],
+    [F, "el.innerHTML=''"],
     /* 薬情の見直し（2026-11-11）: 印（yrMarkHtml_）と一覧（yrPaint_）の外からの値は全部 esc を通す */
     [E, "el.innerHTML=yrMarkHtml_(id, yjlMem.rows)"],
-    [E, "box.innerHTML=h"],
-    [E, "box.innerHTML='<p class=\"yr-note\" role=\"alert\">読み込めませんでした：'+esc(A.err)+'</p>'"],
     [F, "box.innerHTML='<p class=\"yr-note\" role=\"status\">読み込んでいます…</p>'"],
-    [F, "el.innerHTML=''"],
-    [F, "if(b) b.innerHTML=''"],
+    [E, "box.innerHTML='<p class=\"yr-note\" role=\"alert\">読み込めませんでした：'+esc(A.err)+'</p>'"],
+    [E, "box.innerHTML=h"],
     [F, "$('yrBody').innerHTML=''"],
+    [F, "if(b) b.innerHTML=''"],
     [F, "if(sl) sl.innerHTML=''"],
+  ],
+  "resident-master-view.js": [
     [F, "b.innerHTML=''"],
     [E, "$('wisheet').innerHTML=wiHtml_(curResident)"],
     [F, "nav.innerHTML=''"],
     [E, "nav.innerHTML=secs.map(function(s,i){ return '<button type=\"button\" data-vgo=\"'+i+'\">'+esc(viewSecName_(s))+'</button>'; }).join('')+ '<button type=\"button\" class=\"all\" data-vall=\"open\">すべて開く</button>'+ '<button type=\"button\" class=\"all\" data-vall=\"fold\">すべてたたむ</button>'"],
     [E, "$('viewBox').innerHTML=glanceHtml_(r)+h"],
+  ],
+  "resident-master-edit.js": [
     [E, "$('editBox').innerHTML=h"],
     [N, "box.insertAdjacentHTML('beforeend',bfDisRowsEdit([{}],n))"],   /* 空の既往歴の行（[{}]）と行の番号だけ */
     [F, "bar.innerHTML=''"],
@@ -611,16 +842,24 @@ const CENSUS = {
     [E, "box.innerHTML=h"],
     [E, "box.innerHTML=h"],
     [E, "box.innerHTML=h"],
+  ],
+  "resident-master-revenue.js": [
+    [E, "$('revMain').innerHTML=r.main"],   // 収支の見通しの数字の部分だけを差し替える（中身は revHtml と同じ）
+    [E, "if(ll) ll.innerHTML=revLimLineText_(r.o.L)"],   // 収支の見通しの限度額の行（介護度の名前は esc・単位は数だけ）
+  ],
+  "resident-master-a4.js": [
     [E, "if(e.getAttribute('data-du-id')===key)e.innerHTML=html"],
     [F, "box.innerHTML=''"],
     [E, "$('a4sheet').innerHTML=h"],
     [F, "if(b)b.innerHTML=''"],
+  ],
+  "resident-master-boot.js": [
     [F, "$('bulkScroll').innerHTML='<div class=\"loading\">読み込み中…</div>'"],
     [F, "$('bulkScroll').innerHTML='<div class=\"empty\">対象の方がいません</div>'"],
     [E, "$('bulkScroll').innerHTML='<div class=\"empty\">取得に失敗しました: '+esc(rmErrWords_(e,'一括編集の読み込み'))+'</div>'"],
     [N, "$('bulkTabs').innerHTML=BULK_GROUPS.map(function(g){ return '<button class=\"chip'+(g[0]===bulkGroup?' on':'')+'\" type=\"button\" data-bg=\"'+esc(g[0])+'\">'+esc(g[1])+'</button>'; }).join('')"],
     [E, "$('bulkScroll').innerHTML=h"],
-    [E, "$('nameWarnBody').innerHTML= '<p>次の <b>'+nmv.keyChanged.length+'名</b> の氏名を、スペースではなく<b>文字そのもの</b>を変えます。</p>'+ '<div class=\"nw-names\">'+names+'</div>'+ (nmv.dup.length?('<p class=\"nw-danger\"><b>⚠️ 直した後に同姓同名になります: '+esc(nmv.dup.join('・'))+'</b><br>'+ '同姓同名の方は、家族構成図や体重の最新値が同じ方のものとして扱われます。</p>'):'')+ '<p class=\"nw-danger\"><b>① デイ利用日が、紙の上で誤って読まれることがあります（いちばん重い）</b><br>'+ 'A4様式・詳細画面の印刷・フェイスシートで「▲ 未確認」になります。'+ '<b>週間計画側の記録が利用者Noで紐づいていない方は「未確認」ではなく【空欄】</b>になり、'+ '紙の上で「デイ利用なし」と読まれます。この様式は救急搬送先や処方と同じ紙で'+ '<b>外部（居宅・病院）へ渡ります</b>。<br>'+ '→ <b>印刷の前に、週間計画アプリでも同じ氏名に直してください。</b></p>'+ '<p>スペースの調整と違い、文字が変わると次のことも起きます（<b>エラーは出ません。「無い」ように見えるだけです</b>）。</p>'+ '<ol>'+ '<li><b>排泄ケア記録のマスタ連携が止まります。</b>以後この方をマスタで入院・退去にしても届かず、'+ '居室・ふりがな・介護度も更新されません。<b>自然には戻りません</b>'+ '（排泄ケア記録で氏名を揃えるか「表記ゆれ確認済み」にすると戻ります）</li>'+ '<li><b>家族構成図</b>が「未作成」になります（図そのものは消えていません。'+ 'ジェノグラムで新しい氏名で保存し直すと戻ります）</li>'+ '<li><b>支援経過の取込</b>が見送られます（元のスプレッドシートの氏名も直してください）</li>'+ '<li><b>申送ビューア</b>で居室が出ず、五十音の並びが変わります</li>'+ '<li><b>体重の最新値</b>が古い値に戻ります（体重管理アプリ側が利用者Noで紐づいていない方だけ）</li>'+ '</ol>'+ '<p class=\"muted\">週間計画・ワークスケジュールの表示は自動では変わりません（旧表記のまま残ります）。'+ '週間計画側に利用者Noで紐づいていない行があると、予定ゼロの行が新しく作られることがあります。</p>'"]
+    [E, "$('nameWarnBody').innerHTML= '<p>次の <b>'+nmv.keyChanged.length+'名</b> の氏名を、スペースではなく<b>文字そのもの</b>を変えます。</p>'+ '<div class=\"nw-names\">'+names+'</div>'+ (nmv.dup.length?('<p class=\"nw-danger\"><b>⚠️ 直した後に同姓同名になります: '+esc(nmv.dup.join('・'))+'</b><br>'+ '同姓同名の方は、家族構成図や体重の最新値が同じ方のものとして扱われます。</p>'):'')+ '<p class=\"nw-danger\"><b>1. デイ利用日が、紙の上で誤って読まれることがあります（いちばん重い）</b><br>'+ 'A4様式・詳細画面の印刷・フェイスシートで「▲ 未確認」になります。'+ '<b>週間計画側の記録が利用者Noで紐づいていない方は「未確認」ではなく【空欄】</b>になり、'+ '紙の上で「デイ利用なし」と読まれます。この様式は救急搬送先や処方と同じ紙で'+ '<b>外部（居宅・病院）へ渡ります</b>。<br>'+ '→ <b>印刷の前に、週間計画アプリでも同じ氏名に直してください。</b></p>'+ '<p>スペースの調整と違い、文字が変わると次のことも起きます（<b>エラーは出ません。「無い」ように見えるだけです</b>）。</p>'+ '<ol>'+ '<li><b>排泄ケア記録のマスタ連携が止まります。</b>以後この方をマスタで入院・退去にしても届かず、'+ '居室・ふりがな・介護度も更新されません。<b>自然には戻りません</b>'+ '（排泄ケア記録で氏名を揃えるか「表記ゆれ確認済み」にすると戻ります）</li>'+ '<li><b>家族構成図</b>が「未作成」になります（図そのものは消えていません。'+ 'ジェノグラムで新しい氏名で保存し直すと戻ります）</li>'+ '<li><b>支援経過の取込</b>が見送られます（元のスプレッドシートの氏名も直してください）</li>'+ '<li><b>申送ビューア</b>で居室が出ず、五十音の並びが変わります</li>'+ '<li><b>体重の最新値</b>が古い値に戻ります（体重管理アプリ側が利用者Noで紐づいていない方だけ）</li>'+ '</ol>'+ '<p class=\"muted\">週間計画・ワークスケジュールの表示は自動では変わりません（旧表記のまま残ります）。'+ '週間計画側に利用者Noで紐づいていない行があると、予定ゼロの行が新しく作られることがあります。</p>'"],
   ],
   "shadow-check.html": [],
   "shadow-check.js": [],
@@ -665,8 +904,10 @@ const CENSUS = {
     [E, "dlg.innerHTML = h"],
     [E, "wrap.innerHTML = h"],
     [E, "dr.innerHTML = h"],
+    [E, "box.innerHTML = h"],
     [E, "document.body.insertAdjacentHTML('afterbegin', '<div style=\"background:#c0392b;color:#fff;padding:10px\">初期化エラー: ' + escText(String(e.message || e)) + '</div>')"]
   ],
+  "staff-actual-calc.js": [],   /* 2026-12-08: 職員マスタの勤怠の実績の純関数（DOM に触れない） */
   "staff-master-calc.js": [],
   "staff-master.html": [],
   "staff-master.js": [],
@@ -687,6 +928,7 @@ const CENSUS = {
   "su-intro.js": [],
   "su-net.js": [],   /* 帯の文は固定の文を textContent で入れる（2026-11-12） */
   "su-office-look.js": [],   /* パンくず・丸い月の並びの文は textContent で入れる（2026-11-27） */
+  "su-mfa-self.js": [],   /* 自分の2段階認証の手段（2026-12-08）: 代入なし（textContent と replaceChildren だけ・QR は img.src） */
   "su-dialog.js": [],   /* 窓の文は呼ぶ側の文を textContent で入れる・innerHTML は使わない（2026-11-12） */
   "su-shell.js": [],   /* 役割の札の文は固定の3つの文を textContent で入れる（2026-11-12） */
   "su-resident-hop.js": [],
@@ -713,6 +955,13 @@ const CENSUS = {
   "su-sync-stale.js": [],
   "su-health-calc.js": [],   /* 判定の純関数・画面に入れない（2026-11-14） */
   "su-health.js": [],        /* 保存の失敗を数えて送るだけ・画面に入れない（2026-11-14） */
+  "su-help-send.js": [],     /* 使い方で探した回数を送るだけ・画面に入れない（2026-12-06） */
+  "su-voice-calc.js": [],   /* 話して残すの純関数（2026-12-23） */
+  "su-voice.js": [],        /* 話して残すの下書きの帯と一覧（文字は textContent・value で入れる・2026-12-23） */
+  "voice-note.html": [],
+  "voice-note.js": [],      /* 話して残すの画面（文字は textContent で入れる・2026-12-23） */
+  "su-sb-link.js": [],      /* 仕上げ番から届いた件数の帯（文字は textContent で入れる・2026-12-12） */
+  "su-silent.js": [],        /* 空だった catch の回数を数えて送るだけ・画面に入れない（2026-12-05） */
   "su-health-badge.js": [],  /* 札の文は数と時間を textContent で入れる（2026-11-14） */
   "su-weight-shadow.js": [],
   "su-weight-live.js": [],
@@ -721,6 +970,8 @@ const CENSUS = {
   "su-adm-full.js": [],
   "su-res-read.js": [],
   "su-ho-read.js": [],
+  "ho-sum-calc.js": [],
+  "ho-sum.js": [],
   "su-stf.js": [],
   "su-stf-full.js": [],
   "su-sup.js": [],
@@ -734,6 +985,10 @@ const CENSUS = {
   "su-doc-live.js": [],
   "su-devcfg.js": [],   // 統合 0080（2026-11-08）: 配った接続先と合言葉を返すだけで、画面に何も書かない
   "supplies-calc.js": [],
+  "sup-acl.js": [],
+  "sup-invoice-calc.js": [],   // 2026-12-12: 請求書の割り付けを数えるだけで、画面に何も書かない（描くのは canvas）
+  "sup-dun-calc.js": [],   // 2026-12-15: 下書きの文（文字列）と割合を数えるだけで、画面に何も書かない（画面は textarea の value と textContent で入れる）
+  "sup-pay-calc.js": [],   // 2026-12-13: 入金の状態・月ごとの集計・CSV の読み取りと候補を数えるだけで、画面に何も書かない
   "supplies.html": [],
   "support-overview.html": [],
   "training-plan-form.js": [],
@@ -751,6 +1006,8 @@ const CENSUS = {
   "universe-sandbox/js/physics.js": [],
   "universe-sandbox/sw.js": [],
   "visit-overview.html": [],
+  "visit-overview.js": [],
+  "visit-overview-go.js": [],
   "weight-record.html": [
     [F, "b.innerHTML = '✅ 同期中'"],
     [F, "b.innerHTML = '⚠️ 接続エラー'"],
@@ -758,7 +1015,7 @@ const CENSUS = {
     [E, "sel.innerHTML = '<option value=\"\">選択してください</option>' + list.map(r=>{ const tag = isDischarged(r) ? '[退去] ' : ''; const cls = isDischarged(r) ? ' class=\"is-discharged\"' : ''; return `<option value=\"${escapeHtml(r.id)}\"${cls}>${tag}${r.room?`[${escapeHtml(r.room)}] `:''}${escapeHtml(r.name||'')}</option>`; }).join('')"],
     [E, "ov.innerHTML = sheetHtml"],
     [F, "body.innerHTML = ''"],
-    [E, "tr.innerHTML = ` <td class=\"nm c-nm\"><span class=\"nm-link\" data-go-input-rid=\"${escapeHtml(r.id)}\" title=\"${escapeHtml(r.name)}さんの入力画面を開く\">${escapeHtml(r.name)}</span><div class=\"ls-sub\"><span class=\"rm\">${r.room?`室 ${escapeHtml(r.room)}`:''}</span>${hasMf ? `${r.room ? ' · ' : ''}${mfHtml}` : ''}</div></td> <td class=\"c-sp\">${wrSparkSvg(r.id, listMonth)}</td> <td class=\"c-wt\">${wtHtml}</td> <td class=\"c-d1\" data-l=\"前月比\">${a ? diffHtml(a.diff1, a.pct1) + ((a.diff1==null && a.prev3 !== undefined && (a.prev3 || a.prev6)) ? '<div class=\"ls-sub\">前月の記録なし</div>' : '') : '—'}</td> <td class=\"c-d6\" data-l=\"6ヶ月比\">${a ? diffHtml(a.diff6, a.pct6) + (a.diff6!=null && wrCmpNote(a.prev6, 6, listMonth) ? `<div class=\"ls-sub\">${escapeHtml(wrCmpNote(a.prev6, 6, listMonth))}</div>` : '') : '—'}</td> <td class=\"c-st\">${stateHtml}</td> `"],
+    [E, "tr.innerHTML = ` <td class=\"nm c-nm\"><span class=\"nm-link\" tabindex=\"0\" role=\"button\" data-go-input-rid=\"${escapeHtml(r.id)}\" title=\"${escapeHtml(r.name)}さんの入力画面を開く\">${escapeHtml(r.name)}</span><div class=\"ls-sub\"><span class=\"rm\">${r.room?`室 ${escapeHtml(r.room)}`:''}</span>${hasMf ? `${r.room ? ' · ' : ''}${mfHtml}` : ''}</div></td> <td class=\"c-sp\">${wrSparkSvg(r.id, listMonth)}</td> <td class=\"c-wt\">${wtHtml}</td> <td class=\"c-d1\" data-l=\"前月比\">${a ? diffHtml(a.diff1, a.pct1) + ((a.diff1==null && a.prev3 !== undefined && (a.prev3 || a.prev6)) ? '<div class=\"ls-sub\">前月の記録なし</div>' : '') : '—'}</td> <td class=\"c-d6\" data-l=\"6ヶ月比\">${a ? diffHtml(a.diff6, a.pct6) + (a.diff6!=null && wrCmpNote(a.prev6, 6, listMonth) ? `<div class=\"ls-sub\">${escapeHtml(wrCmpNote(a.prev6, 6, listMonth))}</div>` : '') : '—'}</td> <td class=\"c-st\">${stateHtml}</td> `"],
     [F, "body.innerHTML = `<tr><td colspan=\"6\" class=\"empty\">該当する入居者がいません</td></tr>`"],
     [E, "tbl.innerHTML = head + '<tbody>' + rows + '</tbody>'"],
     [E, "m.innerHTML = `<div class=\"gr-menu-h\">${escapeHtml(r ? r.name : '')}</div>` + `<button type=\"button\" role=\"menuitem\" data-gm=\"input\">${escapeHtml(ymGridLabel(gridMonth))}の体重を入力</button>` + `<button type=\"button\" role=\"menuitem\" data-gm=\"indiv\">個別のグラフを見る</button>` + `<button type=\"button\" role=\"menuitem\" data-gm=\"3y\">3年分の表を見る</button>`"],
@@ -795,6 +1052,9 @@ const CENSUS = {
     [N, "b.innerHTML = `${t.n}<small>${t.short}</small>`"],
     [F, "tbl.innerHTML = ` <dt>主食</dt><dd class=\"empty\">—</dd> <dt>副食</dt><dd class=\"empty\">—</dd> <dt>オプション</dt><dd class=\"empty\">—</dd>`"],
     [E, "tbl.innerHTML = ` <dt>主食</dt><dd>${stapleStr}</dd> <dt>副食</dt><dd>${sideStr}</dd> <dt>オプション</dt><dd>${togStr}</dd>`"],
+    [F, "box.innerHTML = ''"],   /* 取り消した記録の窓（2026-12-17）: 読み込みの前に空にする */
+    [E, "box.innerHTML = r.rows.map(cxRowHtml_).join('')"],   /* 氏名・日付・体重・取り消した人・時刻・理由・番号は全部 escapeHtml（xss_weight_record_test の W14） */
+    [F, "$('#cxList').innerHTML = ''"],
     [F, "box.innerHTML = '<div class=\"dup-none\">重複している入居者・氏名の無い行・持ち主のいない記録・登録を見送った人はいません。</div>'"],
     [E, "box.innerHTML = html"],
     [F, "list.innerHTML = ''"],
@@ -805,7 +1065,10 @@ const CENSUS = {
     [F, "box.innerHTML = '<div class=\"wc-log-empty\">履歴はありません。車椅子重量を入れると、今日の日付で1行足されます。</div>'"],
     [E, "box.innerHTML = order.map(i=>{ const e = mdChairLog[i]; const latest = (i === latestIdx); return ` <div class=\"wc-log-item${latest ? ' latest' : ''}\"> ${latest ? '<span class=\"wc-log-tag\">最新</span>' : ''} <div class=\"wc-log-row\"> <input type=\"date\" data-wcl-on=\"${i}\" value=\"${escapeHtml(e.on || '')}\" aria-label=\"${latest ? '最新の' : ''}変更日\"> <input type=\"number\" data-wcl-kg=\"${i}\" step=\"0.1\" min=\"1\" max=\"50\" inputmode=\"decimal\" value=\"${e.kg > 0 ? Number(e.kg).toFixed(1) : ''}\" aria-label=\"車椅子の重さ（kg）\"> <span class=\"wc-log-u\">kg</span> <button type=\"button\" class=\"wc-log-del\" data-wcl-del=\"${i}\" aria-label=\"この行を消す\">削除</button> </div> </div>`; }).join('')"],
     [F, "bar.innerHTML=''"],
-    [E, "bar.innerHTML=`<span>${msg}</span><button type=\"button\" id=\"fromMasterClose\">${state==='ok'?'解除':'閉じる'}</button>${hop}`"]
+    [E, "bar.innerHTML=`<span>${msg}</span><button type=\"button\" id=\"fromMasterClose\">${state==='ok'?'解除':'閉じる'}</button>${hop}`"],
+    /* 2026-12-18: 体重の見張りの箱（氏名・居室・番号・月・読めなかった理由は escapeHtml を通る・数は数にしてから出す＝xss_weight_record_test の W15） */
+    [F, "if(b) b.innerHTML = ''"],
+    [E, "box.innerHTML = h"]
   ],
   "work-schedule.html": [
     [F, "if (html !== undefined) e.innerHTML = html"],   /* 盤面の部品 el(tag, cls, html) の第3引数。今は3引数で呼ぶ所が無い（xss_work_schedule_test の W10 が確かめる） */
@@ -883,9 +1146,15 @@ t('公開中の .html・.js を数えられた（0件で空振りにしない）
 const exclUsed = { file: new Set(), block: new Set(), stmt: new Set() };
 const excludedFiles = [];
 const targets = [];
+/* シフト作成は 2026-12-07 から画面のスクリプトを部品 shift-app-*.js に出した。点検表は今までどおり shift-app.html の1件で持ち、
+   画面が読む部品を元の位置へ戻した形で数える（部品だけを別に数えない・画面が読まない shift-app-*.js は別のファイルとして数える） */
+const SHIFT_VIEW = require('./shift-app-view.js');
+const SHIFT_APP_PARTS = files.includes('shift-app.html') ? SHIFT_VIEW.shiftAppParts(fs.readFileSync(path.join(ROOT, 'shift-app.html'), 'utf8')) : [];
 for (const f of files) {
   if (EXCLUDE_DIRS.some((d) => f.startsWith(d.dir))) continue;
-  const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+  if (SHIFT_APP_PARTS.includes(f)) continue;
+  let src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+  if (f === 'shift-app.html') src = SHIFT_VIEW.shiftAppView(ROOT, src);
   const ex = EXCLUDE_FILES.find((x) => x.re.test(f) && src.slice(0, 2000).includes(x.head));
   if (ex) { exclUsed.file.add(ex); excludedFiles.push(f); continue; }
   targets.push({ f, src });
@@ -923,12 +1192,38 @@ for (const { f, src } of targets) {
   total += out.length;
 }
 
+/* 配信で作る2画面（シフト作成・シフト分析）の次の形（2026-12-05 本人指示「英語の例外文は職員向けの1文に」）。
+ * 部品 shift-parse.js と2画面は同じ PR で配られる（deploy.sh）。部品が公開中に無い間は今の形だけ、部品がある時は次の形だけを正とする
+ * （どちらでも通す形にはしない＝配った後に古い形へ戻ったら落ちる）。置き換えた4か所はどれも固定の文か esc を通る（例外の文は画面に出さない）。
+ * 配信が済んだら、点検表の本体を次の形に直し、ここを消してよい。 */
+const CENSUS_NEXT_SWAP = {
+  "shift-analyzer.html": [
+    ["out.innerHTML = '<p class=\"err\">読み取りに失敗しました: ' + esc(e.message) + '</p>'",
+     "out.innerHTML = '<p class=\"err\">' + esc(staffErr_(e, '勤務表を読み取れませんでした。日付の行・氏名・区分を含めて選び直して、もう一度貼り付けてください。', '勤務表の読み取り')) + '</p>'"],
+    ["out.innerHTML = '<p class=\"err\">集計中にエラーが発生しました: ' + esc(e2.message) + '</p>'",
+     "out.innerHTML = '<p class=\"err\">' + esc(staffErr_(e2, '集計できませんでした。ページを読み込み直してから、もう一度「集計」を押してください。', '集計')) + '</p>'"],
+  ],
+  "shift-app.html": [
+    ["out.innerHTML = '<div class=\"panel\"><p class=\"muted\">数えられませんでした（' + esc(String(e && e.message || e)) + '）。</p></div>'",
+     "out.innerHTML = '<div class=\"panel\"><p class=\"muted\">数えられませんでした。ページを読み込み直してから、もう一度押してください。</p></div>'"],
+    ["document.body.insertAdjacentHTML('afterbegin', '<div style=\"background:#c0392b;color:#fff;padding:10px\">初期化エラー: ' + escText(String(e.message || e)) + '</div>')",
+     "document.body.insertAdjacentHTML('afterbegin', '<div style=\"background:#c0392b;color:#fff;padding:10px\">画面を起動できませんでした。ページを読み込み直してください。</div>')"],
+  ],
+};
+const PARSE_PUBLISHED = fs.existsSync(path.join(ROOT, 'shift-parse.js'));
+function censusNext_(f) {
+  const sw = CENSUS_NEXT_SWAP[f];
+  if (!sw) return null;
+  return CENSUS[f].map(([k, x]) => { const hit = sw.find((p) => p[0] === x); return [k, hit ? hit[1] : x]; });
+}
+
 /* ══════════════ (a) 全部のファイルが点検表に載っている ══════════════ */
 console.log('— (a) 点検表に載っているか —');
 const missing = targets.map((x) => x.f).filter((f) => !Object.prototype.hasOwnProperty.call(CENSUS, f));
 t('公開中の対象ファイル ' + targets.length + ' 本が全部、点検表に載っている（新しいファイルは点検して足す）', missing.length === 0,
   '点検表に無いファイル: ' + missing.map((f) => f + '（代入 ' + actual[f].length + 'か所）').join('、'));
-const stale = Object.keys(CENSUS).filter((f) => !actual[f]);
+/* shift-parse.js は配信の PR で初めて置かれる（それまでは公開中に無くてよい・2026-12-05） */
+const stale = Object.keys(CENSUS).filter((f) => !actual[f] && !(f === 'shift-parse.js' && !PARSE_PUBLISHED));
 t('点検表に、公開中に無いファイルが残っていない', stale.length === 0, '公開中に無い: ' + stale.join('、'));
 
 /* ══════════════ (b) ファイルごとに一致する ══════════════ */
@@ -936,15 +1231,21 @@ console.log('— (b) ファイルごとの代入の一覧が点検表と一致�
 let nOk = 0;
 for (const f of Object.keys(actual).sort()) {
   if (!Object.prototype.hasOwnProperty.call(CENSUS, f)) continue;
-  const want = new Map();
-  for (const [, s] of CENSUS[f]) want.set(s, (want.get(s) || 0) + 1);
-  const got = new Map();
-  for (const s of actual[f]) got.set(s, (got.get(s) || 0) + 1);
-  const plus = [], minus = [];
-  for (const [s, n] of got) for (let i = (want.get(s) || 0); i < n; i++) plus.push(s);
-  for (const [s, n] of want) for (let i = (got.get(s) || 0); i < n; i++) minus.push(s);
+  const diffOf = (rows) => {
+    const want = new Map();
+    for (const [, s] of rows) want.set(s, (want.get(s) || 0) + 1);
+    const got = new Map();
+    for (const s of actual[f]) got.set(s, (got.get(s) || 0) + 1);
+    const plus = [], minus = [];
+    for (const [s, n] of got) for (let i = (want.get(s) || 0); i < n; i++) plus.push(s);
+    for (const [s, n] of want) for (let i = (got.get(s) || 0); i < n; i++) minus.push(s);
+    return { plus, minus };
+  };
+  const nx = PARSE_PUBLISHED ? censusNext_(f) : null;
+  const rows = nx || CENSUS[f];
+  const { plus, minus } = diffOf(rows);
   if (!plus.length && !minus.length) { nOk++; continue; }
-  t(f + '：代入 ' + actual[f].length + 'か所が点検表（' + CENSUS[f].length + 'か所）と一致する', false,
+  t(f + '：代入 ' + actual[f].length + 'か所が点検表（' + rows.length + 'か所）と一致する' + (nx ? '（部品を読む次の形）' : ''), false,
     '\n      点検表に無い（増えた・文が変わった）:\n' + plus.map((s) => '        + ' + s).join('\n') +
     '\n      実物に無い（減った・文が変わった）:\n' + minus.map((s) => '        - ' + s).join('\n'));
 }

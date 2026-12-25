@@ -4,6 +4,27 @@
   <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
+<link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
+<link rel="preload" as="script" href="su-stf.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-doc-live.js?v=2026-12-20">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
+<link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="staff-actual-calc.js?v=2026-12-08">
+<link rel="preload" as="script" href="su-staff-names.js?v=2026-11-16">
+<link rel="preload" as="script" href="staff-roster.js?v=2026-12-25">
+<link rel="preload" as="script" href="cmt-meet-calc.js?v=2026-12-26">
+<link rel="preload" as="script" href="cmt-meet.js?v=2026-12-26">
+<link rel="preload" as="script" href="staff-master.js?v=2026-12-26">
+<link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-health.js?v=2026-11-14">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta name="stfm-build" content="2026-11-06.2">
@@ -443,7 +464,18 @@ h3.sub{font-size:var(--fs-lg);font-weight:var(--fw-bold);margin-bottom:var(--sp-
 .chkwrap input{width:auto;min-width:var(--tap-min)}
 /* 法人設定と初回の案内（2026-10-11）。設定タブの中だけ＝ほかの画面と紙は変わらない */
 .corp-fs{border:0;margin:var(--sp-3) 0 0;padding:0;min-width:0}
+.hist{margin-top:var(--sp-3)}
+.hist>summary{min-height:var(--tap-min);display:flex;align-items:center;cursor:pointer;font-weight:600}
+.hist-list{list-style:none;margin:var(--sp-1) 0 0;padding:0}
+.hist-list li{padding:var(--sp-1) 0;border-top:1px solid var(--c-border)}
+.hist-list .hist-when{font-variant-numeric:tabular-nums}
+.hist-list .hist-what{display:block;color:var(--c-ink2);font-size:var(--fs-sm)}
 .corp-fs legend{font-size:var(--fs-sm);font-weight:600;padding:0;margin-bottom:var(--sp-1)}
+#corpList .corp-site{gap:var(--sp-2);margin-bottom:var(--sp-1);flex-wrap:nowrap}
+#corpList .corp-site input[type="text"]{max-width:14em;flex:1 1 auto;min-height:var(--tap-min);padding:var(--sp-1) var(--sp-3);
+     font-size:var(--fs-base);border:1px solid var(--c-border);border-radius:var(--r-md);background:var(--c-surface);color:var(--c-ink)}
+#corpList .corp-site .btn{min-height:var(--tap-min)}
+#corpSiteAdd{min-height:var(--tap-min);margin-top:var(--sp-1)}
 .wiz-steps{margin:var(--sp-2) 0 0;padding-left:1.5em;display:flex;flex-direction:column;gap:var(--sp-1)}
 .wiz-steps li{font-size:var(--fs-sm);line-height:var(--lh-base)}
 .wiz-mk{display:inline-block;min-width:3.5em;font-weight:700;color:var(--c-ink2)}
@@ -463,6 +495,20 @@ h3.sub{font-size:var(--fs-lg);font-weight:var(--fw-bold);margin-bottom:var(--sp-
      padding:var(--sp-1) var(--sp-1)}
 .sites input.ratio:disabled{background:var(--c-surface2);color:var(--c-ink3)}
 .sites .unit{font-size:var(--fs-2xs);color:var(--c-ink2)}
+
+/* 勤怠の実績（2026-12-08）。画面だけ・紙には出さない */
+.act{margin-top:var(--sp-1);padding:var(--sp-1) var(--sp-2);border-left:3px solid var(--c-border);font-size:var(--fs-2xs);line-height:var(--lh-tight)}
+.act[hidden]{display:none}
+.act p{margin:0}
+.act .act-line{color:var(--c-ink)}
+.act .act-sub{color:var(--c-ink2);margin-top:2px}
+.act .act-sub:empty{display:none}
+.act.gap{border-left-color:var(--c-warn);background:var(--c-warn-bg)}
+.act.gap .act-sub{color:var(--c-warn)}
+.act #actFill{margin-top:var(--sp-1)}
+.act #actFill[hidden]{display:none}
+.grid .act-gap{display:inline-block;margin-left:var(--sp-1);padding:0 4px;border-radius:4px;font-size:var(--fs-2xs);color:var(--c-warn);background:var(--c-warn-bg);white-space:nowrap}
+@media print{#actBox,.act-gap{display:none !important}}
 
 /* 資格チップ */
 .chips{display:flex;flex-wrap:wrap;gap:var(--sp-2);row-gap:var(--sp-1)}
@@ -763,6 +809,15 @@ dialog.fdlg::backdrop{background:var(--c-ink);opacity:.45}
 @media (max-width:767px){
   #bulkBtn{display:none}
 }
+/* iPhone（2026-12-23）: 見出しのタブの列が 23px・検索の欄が 37px まで縮み、委員会などのタブに気づけず検索も打てなかった。
+   タブを2段目に下ろし、検索の欄は1行使う。固定バーの位置は見出しの高さ（--hdr-h）に合わせる */
+@media screen and (max-width:600px){
+  :root{--hdr-h:104px}
+  .hdr{flex-wrap:wrap;align-content:center;gap:var(--sp-1) var(--sp-3)}
+  .hdr .tabs{order:9;flex:0 0 100%}
+  .hdr h1{flex:1 1 auto}
+  .row>.fld.grow:has(#q){flex:1 0 100%}
+}
 @media (max-width:600px){
   .form{grid-template-columns:1fr}
   .form>*{grid-column:1 / -1}
@@ -779,6 +834,77 @@ dialog.fdlg::backdrop{background:var(--c-ink);opacity:.45}
 /* A4横（2026-09-22.2 の裁定）。縦だと「対象事業所」「人数」が1〜2文字ずつ折り返して
    全行の高さを決めてしまうため、横幅を 718px → 約1047px に広げる。余白は据え置き */
 @page cmt{size:A4 landscape;margin:10mm}
+/* 労働者名簿（freee 人事労務の紙と同じ枠・A4 縦・1人1枚・2026-12-25） */
+/* ══ 委員会の会議と議事録（2026-12-25・cmt-meet.js）══ 名前は cmtm- で始める。状態は色だけで伝えない（文字でも書く） */
+.cmt-card .sw{min-height:var(--tap-min);padding:0 var(--sp-2);border:1px solid var(--c-border);border-radius:var(--r-md);
+  background:var(--c-surface);color:var(--c-ink);font-size:var(--fs-2xs);cursor:pointer}
+.cmt-card .sw:disabled{color:var(--c-ink3);cursor:not-allowed}
+.cmtm{margin-top:var(--sp-4);padding-top:var(--sp-3);border-top:1px solid var(--c-border)}
+.cmtm-h{font-size:var(--fs-md);font-weight:var(--fw-bold);margin-bottom:var(--sp-2)}
+.cmtm-cfg label{font-size:var(--fs-sm);color:var(--c-ink2)}
+.cmtm-cfg select,.cmtm-cfg input{min-height:var(--tap-min);font-size:var(--fs-sm);border:1px solid var(--c-border);border-radius:var(--r-md);
+  padding:0 var(--sp-2);background:var(--c-surface);color:var(--c-ink)}
+.cmtm-due{margin:var(--sp-2) 0;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-md);border:1px solid var(--c-border);font-size:var(--fs-sm)}
+.cmtm-due.cmtm-over,.cmtm-tbl tr.cmtm-over td{background:var(--c-danger-bg)}
+.cmtm-due.cmtm-soon,.cmtm-tbl tr.cmtm-soon td{background:var(--c-warn-bg)}
+.cmtm-tbl tr.cmtm-none td{background:var(--c-warn-bg)}
+.cmtm-tbl tr.cmtm-plan td{background:var(--c-info-bg)}
+.cmtm-acts{margin:var(--sp-2) 0}
+.cmtm-wrap{max-height:none}
+.cmtm-tbl td.act{white-space:nowrap}
+.cmtm-tbl td.act .btn{margin-right:var(--sp-1)}
+.cmtm-tbl td.cmtm-head{min-width:12em}
+.cmtm-link{border:0;background:transparent;color:var(--c-link);font-size:inherit;text-align:left;cursor:pointer;
+  min-height:var(--tap-min);text-decoration:underline;padding:0}
+.cmtm-warn{padding:var(--sp-2) var(--sp-3);border:1px solid var(--c-warn);background:var(--c-warn-bg);border-radius:var(--r-md);font-size:var(--fs-sm)}
+dialog.cmtm-dlg{width:min(880px,96vw)}
+.cmtm-dlg textarea{width:100%;font-size:var(--fs-sm);line-height:var(--lh-base,1.6);border:1px solid var(--c-border);border-radius:var(--r-md);
+  padding:var(--sp-2);background:var(--c-surface);color:var(--c-ink);resize:vertical}
+.cmtm-dlg [hidden]{display:none !important}
+.cmtm-att{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-4)}
+.cmtm-del{color:var(--c-danger)}
+@page cmtmeet{size:A4 portrait;margin:14mm 15mm}
+#cmtmeet-print{display:none}
+@media print{
+  body.cmtmeet-print > *:not(#cmtmeet-print){display:none !important}
+  body.cmtmeet-print{background:#fff !important;padding:0;margin:0}
+  body.cmtmeet-print #cmtmeet-print{display:block;page:cmtmeet;color:#000;font-size:10.5pt;line-height:1.5}
+  #cmtmeet-print .cms{break-after:page;page-break-after:always}
+  #cmtmeet-print .cms:last-child{break-after:auto;page-break-after:auto}
+  #cmtmeet-print .cms-top{text-align:right;font-size:9pt;margin:0 0 2mm}
+  #cmtmeet-print h1{font-size:16pt;font-weight:700;text-align:center;letter-spacing:.2em;margin:0 0 4mm;color:#000}
+  #cmtmeet-print .cms-sub{margin:0 0 3mm}
+  #cmtmeet-print table{width:100%;border-collapse:collapse;table-layout:fixed}
+  #cmtmeet-print th,#cmtmeet-print td{border:1px solid #000;padding:1.5mm 2.5mm;vertical-align:top;text-align:left;word-break:break-word;overflow-wrap:anywhere}
+  #cmtmeet-print th{width:32mm;font-weight:700;background:#fff}
+  #cmtmeet-print tr.mid td{height:28mm}
+  #cmtmeet-print tr.tall td{height:60mm}
+  #cmtmeet-print .cms-list th{width:auto;text-align:center}
+}
+@page roster{size:A4 portrait;margin:0}
+#roster-print{display:none}
+@media print{
+  body.roster-print > *:not(#roster-print){display:none !important}
+  body.roster-print{background:#fff !important;padding:0;margin:0}
+  body.roster-print #roster-print{display:block;page:roster;color:#000}
+  #roster-print .rst{height:296mm;overflow:hidden;padding:18mm 23.5mm 0;box-sizing:border-box;break-after:page;page-break-after:always;font-size:10pt;line-height:1.3}
+  #roster-print .rst:last-child{break-after:auto;page-break-after:auto}
+  #roster-print h1{font-size:20pt;font-weight:400;letter-spacing:.35em;text-indent:.35em;text-align:center;margin:0 0 12mm;line-height:1.2;color:#000}
+  #roster-print .rst-b{border:1px solid #000;border-bottom:0}
+  #roster-print .r{display:flex;height:9.8mm;border-bottom:1px solid #000;box-sizing:border-box}
+  #roster-print .r > b{flex:0 0 33mm;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:400;border-right:1px solid #000;box-sizing:border-box}
+  #roster-print .r > b small{font-size:7pt;line-height:1.7;margin-top:1.5mm;padding:0 1.5mm}
+  #roster-print .r > span{flex:1 1 0;min-width:0;display:flex;align-items:center;padding:0 2mm;box-sizing:border-box;overflow:hidden}
+  #roster-print .r > span.c{justify-content:center;white-space:pre}
+  #roster-print .r > span.g{flex:0 0 16.5mm;border-right:1px solid #000}#roster-print .r > span.k{flex:0 0 43.5mm;border-right:1px solid #000}
+  #roster-print .r > span.d{flex:0 0 49mm;border-right:1px solid #000}#roster-print .r > span.h{flex:0 0 32.5mm;border-right:1px solid #000}
+  #roster-print .r > span.s{flex:0 0 21.5mm;border-right:1px solid #000}
+  #roster-print .r-n{height:19mm}#roster-print .r-n > span{flex-wrap:wrap;align-content:center;align-items:baseline;column-gap:2mm}
+  #roster-print .r-n small{flex:0 0 100%;font-size:10pt;line-height:1.1}#roster-print .r-n em{font-style:normal;font-size:20pt;line-height:1.15}#roster-print .r-n i{font-style:normal}
+  #roster-print .r-e{height:37mm}#roster-print .r-e > div{flex:1 1 0}#roster-print .r-e > div > .r-j{height:27.2mm;border-bottom:0}
+  #roster-print .r-h{height:76.5mm}#roster-print .r-h > span{align-items:flex-start;padding-top:2.5mm}
+  #roster-print .r-m{height:57mm}
+}
 body.cmt-print{page:cmt}
 @media print{
   body.cmt-print .hdr,
@@ -901,7 +1027,7 @@ body.cmt-print{page:cmt}
 @media print{.su-help-link{display:none !important}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-11-27">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
 </head>
 <body>
 
@@ -1049,6 +1175,12 @@ body.cmt-print{page:cmt}
         </span>
       </div>
       <p class="fwarn" id="w_sites" hidden></p>
+      <!-- 勤怠の実績（2026-12-08 本人指示）。締めた月の実績から数えた兼務比率・常勤換算を並べる。画面だけ（印刷には出さない）。書き換えは「実績の比率を入れる」を押した時に欄へ入れるだけ -->
+      <div class="act" id="actBox" hidden role="status" aria-live="polite">
+        <p class="act-line" id="actLine"></p>
+        <p class="act-sub" id="actSub"></p>
+        <button type="button" class="btn sm" id="actFill" hidden>実績の比率を入れる</button>
+      </div>
     </div>
     <div class="fld s2"><label for="f_jobTitle">職種</label><input type="text" id="f_jobTitle" autocomplete="off" placeholder="複数は「・」で区切る"></div>
     <div class="fld s2"><label for="f_position">役職</label><input type="text" id="f_position" autocomplete="off"></div>
@@ -1089,6 +1221,14 @@ body.cmt-print{page:cmt}
     <div class="fld s1"><label for="f_cwYears" title="取得日から自動計算">取得後</label><input type="text" id="f_cwYears" readonly aria-readonly="true" tabindex="-1"></div>
     <div class="fld s9"><label for="f_note">備考</label><textarea id="f_note" rows="2"></textarea></div>
   </div>
+
+  <!-- 変更の記録（2026-12-06 本人指示）。開いた時だけ読む。値は出さず、いつ・誰が・どの項目だけ -->
+  <details class="hist" id="histBox" hidden>
+    <summary>変更の記録（いつ・誰が・どの項目）</summary>
+    <p class="muted" id="histNote">新しい保存先に切り替えた後の保存だけが載ります。値（雇用保険番号・連絡先など）は出しません。</p>
+    <div id="histState" class="state" role="status" hidden></div>
+    <ol class="hist-list" id="histList"></ol>
+  </details>
 </section>
 
 <!-- ══ ダッシュボード ══ -->
@@ -1163,6 +1303,18 @@ body.cmt-print{page:cmt}
     </div>
     <div id="expState" class="state" role="status" hidden></div>
   </div>
+
+  <div class="cd">
+    <h3 class="sub">労働者名簿を印刷する（freee と同じ形）</h3>
+    <p class="muted">A4 縦・1人1枚です。印刷の窓で「PDF に保存」を選ぶと PDF になります。退職の事由・途中の異動の履歴はこの画面に記録が無いため、空欄で出ます。</p>
+    <div class="row">
+      <label for="rstWho">出す職員</label>
+      <select id="rstWho"><option value="in">在職中の全員</option><option value="all">退職した方も含む全員</option></select>
+      <button type="button" class="btn pri" id="rstBtn">労働者名簿を印刷・PDF</button>
+    </div>
+    <div class="chkwrap"><input type="checkbox" id="rstSame" checked><label for="rstSame">住民票住所の欄に、登録の住所（現住所）と同じ住所を入れる</label></div>
+    <div id="rstState" class="state" role="status" hidden></div>
+  </div>
 </section>
 
 <!-- ══ 委員会 ══ -->
@@ -1203,6 +1355,12 @@ body.cmt-print{page:cmt}
   <div class="cd cmt-noprint" id="cmtSumCard" hidden>
     <h3 class="sub">いま埋まっていない所</h3>
     <div class="cmt-sum" id="cmtSum"></div>
+  </div>
+
+  <!-- 会議の期限と議事録（2026-12-25）。中身は cmt-meet.js が組む。部品が無い・読めない時は出さない。紙には出さない -->
+  <div class="cd cmt-noprint" id="cmtMeetCard" hidden>
+    <h3 class="sub">会議の期限と議事録</h3>
+    <div id="cmtMeetSum"></div>
   </div>
 
   <div class="tbl-wrap" id="cmtWrap" hidden>
@@ -1296,6 +1454,8 @@ body.cmt-print{page:cmt}
         <button type="button" class="btn" id="cmtExtBtn" aria-haspopup="dialog" hidden>＋ 外部の方を追加</button>
         <span class="muted grow" id="cmtEditWhy" hidden></span>
       </div>
+      <!-- 会議と議事録（2026-12-25）。開いている委員会の予定・議事録・開催していない期間。中身は cmt-meet.js が組む -->
+      <div class="cmtm cmt-noprint" id="cmtMeet"></div>
     </div>
   </div>
 
@@ -1342,9 +1502,14 @@ body.cmt-print{page:cmt}
     <h3 class="sub">法人設定</h3>
     <p class="muted">全端末で共通です（サーバーに保存します）。事業所の種類と、職員の所属・兼務比率の保存値は変えません。</p>
     <fieldset class="corp-fs">
-      <legend>使う事業所</legend>
-      <p class="muted">職員の詳細で、所属の欄を出す事業所です。外しても、その事業所に所属が付いている方には欄が出ます（外せるように）。</p>
+      <legend id="corpSitesLegend">使う事業所</legend>
+      <p class="muted" id="corpSitesNote">職員の詳細で、所属の欄を出す事業所です。外しても、その事業所に所属が付いている方には欄が出ます（外せるように）。</p>
       <div class="row" id="corpSites"></div>
+      <div id="corpListBox" hidden>
+        <p class="sr-only" id="corpListNote">区分の名前は8字まで。空白や記号は使えません</p>
+        <div id="corpList"></div>
+        <button type="button" class="btn" id="corpSiteAdd">＋ 区分を足す</button>
+      </div>
     </fieldset>
     <fieldset class="corp-fs">
       <legend>厨房の方の兼務先と比率（%）</legend>
@@ -1519,31 +1684,40 @@ body.cmt-print{page:cmt}
 </dialog>
 
 <div id="toast" role="status"></div>
+<!-- 労働者名簿の紙（押した時だけ中身を作り、印刷の後に空にする・2026-12-25） -->
+<div id="roster-print" aria-hidden="true"></div>
+<!-- 会議の予定・議事録・開催の記録の一覧の紙（押した時だけ中身を作り、印刷の後に空にする・2026-12-25） -->
+<div id="cmtmeet-print" aria-hidden="true"></div>
 
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
-<script src="su-errors.js?v=2026-11-21"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
 <!-- 止めて知らせる窓（alert・confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
-<script src="su-dialog.js?v=2026-11-14.2"></script>
+<script src="su-dialog.js?v=2026-12-17"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
-<script src="su-stf.js?v=2026-11-16"></script>
-<script src="su-doc-live.js?v=2026-11-16"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
-<script src="su-app-gate.js?v=2026-11-28.2"></script>
+<script src="su-stf.js?v=2026-12-06"></script>
+<script src="su-doc-live.js?v=2026-12-20"></script>
+<script src="su-perf.js?v=2026-12-06.2"></script>
+<script src="su-app-gate.js?v=2026-12-23"></script>
 <!-- ?v= は staff-master-calc.js の VERSION と必ず一緒に動かす。ここが古いままだと、
      端末が古い算出モジュールを掴んだまま新しい画面を開く（2026-09-22.3 で同期）。 -->
 <!-- 施設情報（facility-profile.json）の読み口。委員会の熊本市基準を所在自治体と法人設定から決めるため（2026-10-11・#10） -->
-<script src="su-facility.js?v=2026-11-28"></script>
-<script src="staff-master-calc.js?v=2026-11-14"></script>
+<script src="su-facility.js?v=2026-12-23"></script>
+<script src="staff-master-calc.js?v=2026-12-06"></script>
+<script src="staff-actual-calc.js?v=2026-12-08"></script>
 <!-- 職員の氏名の写し（不具合報告の伏せ字の名簿・2026-10-14）。事務所・管理者でログインしている時だけ書く。失敗しても画面は変わらない -->
 <script src="su-staff-names.js?v=2026-11-16"></script>
-<script src="staff-master.js?v=2026-11-16"></script>
+<script src="staff-roster.js?v=2026-12-25"></script>
+<!-- 委員会の会議と議事録（2026-12-25）。読み込めなくても今までの画面は動く -->
+<script src="cmt-meet-calc.js?v=2026-12-26"></script>
+<script src="cmt-meet.js?v=2026-12-26"></script>
+<script src="staff-master.js?v=2026-12-26"></script>
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-net.js?v=2026-11-12.2"></script>
-<script src="su-intro.js?v=2026-11-18"></script>
+<script src="su-intro.js?v=2026-12-06"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
-<script src="su-report.js?v=2026-11-23.2" data-tool="職員マスタ"></script>
+<script src="su-report.js?v=2026-12-06.2" data-tool="職員マスタ"></script>
 </body>
 </html>

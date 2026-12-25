@@ -98,6 +98,8 @@ function selfFake(mode) {
   };
   return st;
 }
+/* 2026-12-09（freee勤怠管理Plus の型・本人指示）: 上のタブはメニューに変えた。今の画面の「メニューへ」を押してから、メニューのボタンを押す */
+const goTab = async (page, x) => { if (!(await page.isVisible('#p-menu').catch(() => false))) await page.locator('.b-menu:visible').first().click(); await page.click('#t-' + x); };
 async function openSelf(browser, base, st) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await context.addInitScript((k) => { try { localStorage.setItem('kintai_self_key', k); localStorage.setItem('kintai_self_tab', 'days'); } catch (e) { /* 既定 */ } }, KEY);
@@ -217,7 +219,10 @@ try {
     await page.waitForSelector('#an-box:not([hidden])', { timeout: 8000 });
     t('上に青の帯でお知らせ（改行のまま）', /事務所からのお知らせ/.test(await page.textContent('#an-box')) && (await page.$eval('#an-box .an', (e) => e.textContent)) === '年末の打刻は\n忘れずに'
       && (await page.$eval('#an-box', (e) => getComputedStyle(e).whiteSpace + '|' + getComputedStyle(e.querySelector('.an')).whiteSpace)).endsWith('pre-wrap'));
-    await page.click('#t-req');
+    await goTab(page, 'req');
+    await page.waitForSelector('#rk-xr:not([hidden])', { timeout: 8000 });
+    t('申請種別選択に「補助項目申請」のボタンが出る（部品が中身を出した時だけ）', await page.isVisible('#rk-xr'));
+    await page.click('#rk-xr');
     await page.waitForSelector('#xr-sec:not([hidden]) #f-xr', { timeout: 8000 });
     t('申請のタブの下に補助項目の申請の欄（項目は3つ）', (await page.$$eval('#xr-code option', (o) => o.map((x) => x.value))).join(',') === 'dist,checkup,meeting');
     await page.selectOption('#xr-code', 'dist'); await page.fill('#xr-date', TODAY); await page.fill('#xr-val', '12.34');
@@ -251,8 +256,10 @@ try {
   for (const mode of ['off', 'old']) {
     const st = selfFake(mode);
     const { context, page, errors } = await openSelf(browser, server.url, st);
-    await page.click('#t-req');
+    await goTab(page, 'req');
     await page.waitForTimeout(800);
+    t(mode + ': 申請種別選択に補助項目のボタンを出さない', !(await page.isVisible('#rk-xr')));
+    await page.click('#rk-punch');
     t(mode + ': 帯も欄も出さない（今の画面のまま）', (await page.$eval('#an-box', (e) => e.hidden)) && (await page.$eval('#xr-sec', (e) => e.hidden)) && (await page.isVisible('#f-req')));
     t(mode + ': 断りの文を出さない', !(await page.isVisible('#app-msg')));
     t(mode + ': 画面の例外 0', errors.length === 0, errors);

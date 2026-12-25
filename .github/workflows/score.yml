@@ -22,23 +22,20 @@ concurrency:
 jobs:
   score:
     name: 画面ごとの商用の点を出す
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - name: リポジトリを取り出す
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Node を用意する
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
       - name: ブラウザの道具を入れる
         continue-on-error: true
-        working-directory: check
-        run: |
-          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.56.1
-          npx playwright install --with-deps chromium
+        run: bash check/ci-install.sh browser
 
       - name: 採点する（check/score.mjs --dynamic）
         continue-on-error: true
@@ -55,7 +52,7 @@ jobs:
 
       - name: 点を成果物として残す
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: score
           path: |

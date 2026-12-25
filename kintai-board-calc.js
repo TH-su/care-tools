@@ -69,6 +69,8 @@
     (Array.isArray(raw) ? raw : []).forEach(function (x) {
       if (!x || typeof x !== 'object' || typeof x.code !== 'string' || !/^[A-Za-z0-9_-]{1,20}$/.test(x.code) || seen[x.code]) return;
       if (['count', 'number', 'time'].indexOf(x.kind) < 0) return;
+      if (x.code === 'hayaoso_off') return;   /* 早遅手当なしの印は事務所が個人の月の✔︎で付け外しする（本人の申請の選びに出さない・2026-12-08） */
+      if (x.code === 'oncall') return;       /* オンコールの回数は事務所が手当のタブで入れる（1日の上限と二重の確かめがある所・2026-12-23・仮置き） */
       seen[x.code] = 1;
       var dec = x.kind === 'number' && (x.decimals === 1 || x.decimals === 2) ? x.decimals : 0;
       out.push({ code: x.code, name: typeof x.name === 'string' && x.name ? x.name.slice(0, 20) : x.code, kind: x.kind,
@@ -111,8 +113,14 @@
     var it = itemOf(items, r && r.code);
     var v = { qty: r && r.qty != null ? +r.qty : null, minutes: r && r.minutes != null ? +r.minutes : null };
     if (it) return X.label(it, it.kind === 'time' ? v.minutes : v.qty);
+    if (r && r.code === 'dist' && v.qty != null) return '移動距離 ' + v.qty + ' km';   /* 許可の無い人には選択肢に移動距離が無い（0192）ので、出した申請の行は名前で書く（コードを出さない） */
     return String((r && r.code) || '') + ' ' + (v.minutes != null ? v.minutes + '分' : v.qty != null ? String(v.qty) : '');
   }
+  /* 項目ごとの添え書き（移動距離は施設の外の訪問の燃料代に使う・月の合計をまとめて出せる・本人指示 2026-12-09・文は仮置き） */
+  var XR_HINT = {
+    dist: '施設の外の利用者（在宅・ほかの施設）へ訪問した時の移動距離です。1日ずつでも、月の合計をまとめてでも出せます。まとめる時は、その月分の最後に働いた日を選んで合計の km を入れてください（同じ距離を日ごとにも出すと二重になります）。'
+  };
+  function hintOf(code) { return Object.prototype.hasOwnProperty.call(XR_HINT, code) ? XR_HINT[code] : ''; }
   var XR_ST = { pending: '承認待ち', approved: '承認済み', rejected: '差し戻し', withdrawn: '取り下げ' };
   /* 本人の画面の断りの文（DB と受け口の語） */
   var XR_ERR = {
@@ -124,14 +132,15 @@
     toomany: '承認待ちの補助項目の申請が多すぎます（20件まで）。承認されるのを待ってから出してください。',
     exists: '同じ日・同じ項目の承認待ちの申請がもうあります。直す時は、前の申請を取り下げてから出してください。',
     reason: '理由は194字までです。', conflict: 'この申請は、もう承認・差し戻しされたか取り下げてあります。一覧を読み直しました。',
-    notfound: '申請が見つかりませんでした。一覧を読み直しました。'
+    notfound: '申請が見つかりませんでした。一覧を読み直しました。',
+    noperm: '移動距離は、事務所が許可した人だけが申請できます。事務所に伝えてください。'
   };
   function xrErr(code) { return XR_ERR[code] || null; }
 
   var api = {
     KEY_ANN: KEY_ANN, KEY_XR: KEY_XR, OFFICES: OFFICES, BODY_MAX: BODY_MAX, SPAN_MAX: SPAN_MAX, NOTE_MAX: NOTE_MAX, ANN_ST: ANN_ST, XR_ST: XR_ST,
     isDate: isDate, addDays: addDays, md: md, on: on, cleanBody: cleanBody, checkAnnounce: checkAnnounce, officesText: officesText, periodText: periodText,
-    announceState: announceState, announceRows: announceRows, itemsOf: itemsOf, itemOf: itemOf, buildExtra: buildExtra, valueText: valueText, xrErr: xrErr, own: own
+    announceState: announceState, announceRows: announceRows, itemsOf: itemsOf, itemOf: itemOf, buildExtra: buildExtra, valueText: valueText, xrErr: xrErr, hintOf: hintOf, own: own
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KintaiBoardCalc = api;

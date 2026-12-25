@@ -8,7 +8,7 @@
  *   3. 保存の時に stale と言われると、読み直して計算し直す（自動で確定しない）
  *   4. 給与明細の全員分の印刷（1人1ページ・PDF のページ数＝人数）
  *   5. 振込と書き出し（全銀のスイッチの入・切・総額の照合・ダウンロード）
- *   6. 覆い（42501・aal1）・端末に残すのはタブだけ・10分で金額を消す
+ *   6. 覆い（42501・aal1）・端末に残すのはタブだけ・15分で金額を消す
  *   7. 画面のエラー（pageerror・console.error）0
  * を確かめる。--shots を付けると PC・iPhone 幅・暗い表示・印刷の絵を残す。外へは通信しない（Supabase は全部横取り）。
  * ★架空データだけ。本物の給与・口座は使わない。
@@ -69,7 +69,9 @@ async function open(opt = {}) {
   ctx.on('page', trackDb);   /* この画面の後から開くタブ（ctx.newPage）も数える */
   const page = await ctx.newPage();
   /* 時計は固定の日（月分は 2026-11＝材料の月分）。タイマーは動かす */
-  await page.clock.setFixedTime(CLOCK);
+  /* opt.fakeTimers: タイマーも試験の時計に載せる（画面の「10秒で解く」を、本物の10秒を待たずに時計を送って確かめる場面） */
+  if (opt.fakeTimers) { await page.clock.install({ time: CLOCK }); await page.clock.resume(); }
+  else await page.clock.setFixedTime(CLOCK);
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   /* 暗証番号の状態（payroll_pin_status）は、偽の DB がわざと置いていない（統合 0110 より前の DB の真似＝鍵の画面を出さずに開く）。
@@ -219,9 +221,9 @@ await scene_('1. 計算 → 下書き保存 → 確定', async () => {
   t('確定すると確定済みになり、計算するのボタンが消える', run(o).status === 'confirmed' && (await p.locator('[data-act="compute"]').count()) === 0);
   const sv = o.routes.calls.filter((c) => c.name === 'payroll_run_save').pop();
   /* ★2026-11-21（反証レビュー 5）: 計算の版の印を payroll-calc-2・率表の版を rates-2026-11-21 に上げたので期待を改めた
-     ★2026-11-23: 令和9年分の電算機特例と熊本の最低賃金を足して payroll-calc-3・rates-2026-11-23 に上げたので期待を改めた。★2026-11-28: 手当の月の上限で payroll-calc-4 に上げた */
+     ★2026-11-23: 令和9年分の電算機特例と熊本の最低賃金を足して payroll-calc-3・rates-2026-11-23 に上げたので期待を改めた。★2026-11-28: 手当の月の上限で payroll-calc-4 に上げた。★2026-12-05: 控除の wage_out で payroll-calc-5 に上げた。★2026-12-08: 勤怠の手当で payroll-calc-6 に上げた。★2026-12-09: 勤怠の手当の反証レビューの直しで payroll-calc-7 に上げた。★2026-12-21: 日割りと期間の途中の改定で payroll-calc-10、2026-12-22 に payroll-calc-11、2026-12-23 に payroll-calc-12 に上げた */
   t('下書き保存は {staff_id, item, adjustments} の形（item に氏名・口座を入れない）・指紋は bootstrap の値＋率と計算の版', !!sv && sv.args.p_items.every((x) => Object.keys(x).sort().join() === 'adjustments,item,staff_id' && !('name' in x.item) && !('bank_last4' in x.item) && /^\d{4}-\d{2}-\d{2}$/.test(x.item.pay_date))
-    && sv.args.p_fingerprint.rates_ver === 'rates-2026-11-23' && sv.args.p_fingerprint.calc_ver === 'payroll-calc-4' && 'kintai_locked_at' in sv.args.p_fingerprint && 'allowances' in sv.args.p_fingerprint, sv && Object.keys(sv.args.p_fingerprint));
+    && sv.args.p_fingerprint.rates_ver === 'rates-2026-11-23' && sv.args.p_fingerprint.calc_ver === 'payroll-calc-12' && 'kintai_locked_at' in sv.args.p_fingerprint && 'allowances' in sv.args.p_fingerprint, sv && Object.keys(sv.args.p_fingerprint));
   t('支給日は 2026-11-27（金曜・手で確かめた値）を明細に写し、指紋にも入れた', !!sv && sv.args.p_items.every((x) => x.item.pay_date === '2026-11-27') && sv.args.p_fingerprint.pay_date === '2026-11-27');
   t('確定を押した時にもう一度読み直し、締めた勤怠も数え直した（bootstrap → kintai_month_get → 確定）', (() => { const n = o.routes.calls.map((c) => c.name); const i = n.lastIndexOf('payroll_run_confirm'); return i > 1 && n[i - 1] === 'kintai_month_get' && n[i - 2] === 'payroll_bootstrap'; })());
   t('端末に残したのは payroll_tab だけ（月分・金額・氏名なし・施設情報の共通の控えは除いて数える）', await p.evaluate(() => { const ks = []; for (let i = 0; i < localStorage.length; i++) ks.push(localStorage.key(i)); return ks.filter((k) => /payroll/.test(k)).join() === 'payroll_tab' && !ks.filter((k) => k !== 'su_facility_json_v1').some((k) => /見本 [一二三四五六七八九十]|見本銀行|\d{1,3},\d{3}/.test(localStorage.getItem(k) || '')); }));
@@ -257,6 +259,74 @@ await scene_('2. 確定の窓の後に入力が変わる', async () => {
   await p.click('[data-act="save"]');
   await p.waitForFunction(() => { const b = document.querySelector('[data-act="confirm"]'); return b && !b.disabled; }, null, { timeout: 10000 });
   t('計算し直した後の保存は通る', run(o).rev >= 2);
+  t('画面のエラー 0', o.errors.length === 0, o.errors);
+  await o.ctx.close();
+});
+
+/* ── 通勤手当の手段が空の人がいる月は確定させない（画面だけの止め commute_input_missing・代表者の決定 2026-12-04・反証レビューの直し） ──
+   材料（check/fixtures/payroll.mjs）は画素の見比べに使うので変えず、場面の中で s-01 の通勤の手段を空にし、氏名を記号的な架空の名前にする */
+const BLOCK_CM = '通勤手当の手段か片道の距離が空の人は、職員の給与設定で入れてから計算し直してください。';
+const cmSeed = (db) => {
+  const pr = db.profiles.find((q) => q.staff_id === 's-01'); pr.data = Object.assign({}, pr.data, { commute: { monthly: 8000, means: '', distance_km: 6 } });
+  const st = db.staff.find((q) => q.staff_id === 's-01'); st.name = '甲山 一';
+};
+const dlgState = (p) => p.evaluate(() => { const d = document.getElementById('p-dlg'), b = d && d.querySelector('[data-act="confirm-go"]');
+  return { open: !!(d && d.open), go: !!b, disabled: !!(b && b.disabled), ack: !!document.getElementById('c-ack'), band: !!(d && d.querySelector('.band.ng')), text: d ? d.textContent : '',
+    warnN: (() => { const m = /残っている警告（(\d+) 件）/.exec(d ? d.textContent : ''); return m ? Number(m[1]) : -1; })() }; });
+console.log('\n— 通勤手当の手段が空の人がいる月の確定 —');
+await scene_('通勤手当の手段が空の人がいる月は確定の窓で押せない', async () => {
+  const o = await open({ tab: 'run', start: 'none', seed: cmSeed });
+  const p = o.page;
+  await waitApp(p);
+  await p.click('[data-act="compute"]');
+  await p.click('[data-act="save"]');
+  await p.waitForFunction(() => { const b = document.querySelector('[data-act="confirm"]'); return b && !b.disabled; }, null, { timeout: 10000 });
+  const sv = o.routes.calls.filter((c) => c.name === 'payroll_run_save').pop();
+  t('保存した明細の警告は commute_input_missing（下書きは保存できる）', !!sv && sv.args.p_items.some((x) => x.staff_id === 's-01' && x.item.warnings.some((w) => w.code === 'commute_input_missing')));
+  await p.click('[data-act="confirm"]');
+  const d = await dlgState(p);
+  t('確定の窓は開き、止めの帯と止めの文が出る', d.open && d.band && d.text.includes(BLOCK_CM) && /甲山 一：通勤の手段が空/.test(d.text), d.text.slice(0, 400));
+  t('止めでない警告も残っている（チェック欄が出ないのは止めのせい）', d.warnN > 0, d.warnN);
+  t('「確定する」は押せない（disabled）・「警告を確かめました」の欄は出ない', d.go && d.disabled && !d.ack, d);
+  await p.click('[data-act="confirm-go"]', { force: true }).catch(() => {});
+  await p.waitForTimeout(500);
+  t('payroll_run_confirm を呼んでいない（下書きのまま）', !o.routes.calls.some((c) => c.name === 'payroll_run_confirm') && run(o).status === 'draft');
+  t('画面のエラー 0', o.errors.length === 0, o.errors);
+  await o.ctx.close();
+});
+await scene_('通勤の止めの前に保存した下書き（警告が古いコード）で確定を押す', async () => {
+  const o = await open({ tab: 'run', start: 'none', seed: cmSeed });
+  const p = o.page;
+  await waitApp(p);
+  await p.click('[data-act="compute"]');
+  await p.click('[data-act="save"]');
+  await p.waitForFunction(() => { const b = document.querySelector('[data-act="confirm"]'); return b && !b.disabled; }, null, { timeout: 10000 });
+  /* この変更より前に保存した下書きの写し: 保存済みの明細の警告のコードだけを古い commute_limit_unknown に戻す（金額・指紋は保存したまま＝数字は変わっていない） */
+  let n0 = 0;
+  for (const i of o.routes.db.items[YM]) i.item.warnings = (i.item.warnings || []).map((w) => (w && w.code === 'commute_input_missing' ? (n0++, Object.assign({}, w, { code: 'commute_limit_unknown' })) : w));
+  t('古い下書きの材料を作った（s-01 の警告を古いコードにした）', n0 === 1, n0);
+  await p.reload();
+  await waitApp(p); await settle(p);
+  await p.click('[data-act="confirm"]');
+  const d0 = await dlgState(p);
+  t('古い下書きでは窓に止めの帯が出ず、「確定する」は押せる（古いコードは止めでない警告）', d0.open && !d0.band && !d0.disabled && d0.ack, d0);
+  await p.check('#c-ack');
+  await p.click('[data-act="confirm-go"]');
+  await p.waitForFunction(() => /確定していません。確定できない警告（通勤手当の手段か片道の距離が空）/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => {});
+  const main = await p.textContent('#p-main');
+  t('押すと読み直して数え直し、止めの知らせ（通勤の文）を出す・「数字が変わっていました」ではない', /確定していません。確定できない警告（通勤手当の手段か片道の距離が空）/.test(main) && main.includes(BLOCK_CM) && !/読み直したら数字が変わっていました/.test(main), main.slice(0, 500));
+  t('payroll_run_confirm を呼んでいない（下書きのまま）', !o.routes.calls.some((c) => c.name === 'payroll_run_confirm') && run(o).status === 'draft');
+  /* 数え直した結果を今の計算にした（未保存）ので、一覧の「確定する」は下書き保存まで押せず、同じ窓は開かない（「数字が変わっていました」の道と同じ） */
+  t('知らせの後は一覧の「確定する」が押せず、「下書き保存」が押せる（押せる窓→断る→同じ窓の繰り返しにしない）', await p.isDisabled('[data-act="confirm"]') && !(await p.isDisabled('[data-act="save"]')));
+  /* 下書き保存し直すと保存済みの明細も新しいコードになり、窓は止めの帯で押せない */
+  await p.click('[data-act="save"]');
+  await p.waitForFunction(() => { const b = document.querySelector('[data-act="confirm"]'); return b && !b.disabled; }, null, { timeout: 10000 });
+  const sv2 = o.routes.calls.filter((c) => c.name === 'payroll_run_save').pop();
+  t('下書き保存し直すと保存済みの明細の警告が commute_input_missing になる', o.routes.calls.filter((c) => c.name === 'payroll_run_save').length === 2 && !!sv2 && sv2.args.p_items.some((x) => x.staff_id === 's-01' && x.item.warnings.some((w) => w.code === 'commute_input_missing')));
+  await p.click('[data-act="confirm"]');
+  const d2 = await dlgState(p);
+  t('下書き保存の後に窓を開くと、止めの帯と止めの文が出て「確定する」は押せない・チェック欄なし', d2.open && d2.band && d2.text.includes(BLOCK_CM) && d2.disabled && !d2.ack, d2);
+  t('通しで payroll_run_confirm は0回', o.routes.calls.filter((c) => c.name === 'payroll_run_confirm').length === 0);
   t('画面のエラー 0', o.errors.length === 0, o.errors);
   await o.ctx.close();
 });
@@ -407,7 +477,7 @@ await scene_('5. 振込と書き出し', async () => {
   await o2.ctx.close();
 });
 
-/* ── 6. 覆い・設定・iPhone・暗い表示・10分 ── */
+/* ── 6. 覆い・設定・iPhone・暗い表示・15分 ── */
 console.log('\n— 6. 覆い・その他 —');
 await scene_('6. 覆い・その他', async () => {
   const o = await open({ tab: 'run', deny: true });
@@ -436,6 +506,7 @@ await scene_('6. 覆い・その他', async () => {
   o4.routes.db.profiles.find((q) => q.staff_id === 's-02').data.resident_tax['2025-06'] = 6000;
   await o4.page.click('#p-reload'); await waitApp(o4.page);
   await o4.page.click('[data-act="prof"][data-sid="s-02"]');
+  await o4.page.waitForSelector('#p-dlg[open] #f-reason'); /* 2026-12-21: 窓は改定の履歴を読んでから開く */
   await o4.page.fill('#f-base', '1150');
   await o4.page.fill('#f-reason', '見本の昇給');
   await o4.page.click('[data-act="prof-go"]');
@@ -447,8 +518,28 @@ await scene_('6. 覆い・その他', async () => {
   t('住民税: 前の年度より古い月（2024-06）は外し、前の年度（2025-06）と今の年度（2026-11）は残す', !!pc && !('2024-06' in pc.args.p_data.resident_tax) && pc.args.p_data.resident_tax['2025-06'] === 6000 && pc.args.p_data.resident_tax['2026-11'] === 9000, pc && pc.args.p_data.resident_tax);
   t('給与設定の保存は DB の形の確かめを通った（新しい版が足された）', o4.routes.db.profiles.some((q) => q.staff_id === 's-02' && q.effective_from === '2026-10-16' && q.data.base === 1150));
   t('従業員番号を空のまま保存しても、鍵を足さない', !!pc && !('freee_emp_num' in pc.args.p_data));
+  t('遅刻・早退の控除を「全体の設定に従う」のまま保存しても、鍵を足さない（統合 0235）', !!pc && !('late_deduct' in pc.args.p_data));
+  /* 遅刻・早退の控除を人ごとに「する」にして保存し、「全体の設定に従う」に戻すと鍵を外す（統合 0235・代表者の決定 2026-12-19） */
+  const ldTag = async (sid) => o4.page.evaluate((id) => { const b = document.querySelector('[data-act="prof"][data-sid="' + id + '"]'); const tr = b && b.closest('tr'); return tr ? tr.textContent : null; }, sid);
+  for (const [sid, val, want] of [['s-02', 'on', 'on'], ['s-02', '', undefined], ['s-06', 'on', 'on'], ['s-06', '', undefined]]) {
+    await o4.page.click('[data-act="prof"][data-sid="' + sid + '"]');
+    await o4.page.selectOption('#f-late', val);
+    await o4.page.fill('#f-reason', '見本の遅刻早退の控除');
+    await o4.page.click('[data-act="prof-go"]');
+    await o4.page.waitForFunction(() => !document.getElementById('p-dlg').open, null, { timeout: 10000 });
+    await waitApp(o4.page);
+    const pl = o4.routes.calls.filter((c) => c.name === 'payroll_profile_put').pop();
+    t('遅刻・早退の控除「' + (val || '全体の設定に従う') + '」の保存（' + sid + '）は DB の形の確かめを通り、鍵は ' + (want || 'なし'), !!pl && pl.args.p_staff_id === sid && pl.args.p_data.late_deduct === want && ('late_deduct' in pl.args.p_data) === (want !== undefined)
+      && o4.routes.db.profiles.some((q) => q.staff_id === sid && q.data.late_deduct === want), pl && pl.args.p_data);
+    const row = await ldTag(sid);
+    /* 札は月給の人だけ（s-06 は月給・s-02 は時給・反証レビュー 2026-12-19） */
+    if (sid === 's-06' && want === 'on') t('月給の人を「する」で保存すると、一覧の氏名に札「遅刻早退の控除：する」が出る', /遅刻早退の控除：する/.test(row || ''), row);
+    else if (want === 'on') t('時給の人は「する」で保存しても、一覧に札を出さない', row != null && !/遅刻早退の控除：/.test(row), row);
+  }
+  t('一覧の氏名に人ごとの印は、戻した後は出ない', !/遅刻早退の控除：/.test(await o4.page.textContent('#p-main')));
   /* freee に登録の無い人（契約社員）の従業員番号を「直す」で手で入れる（2026-11-23 検収の直し） */
   await o4.page.click('[data-act="prof"][data-sid="s-02"]');
+  await o4.page.waitForSelector('#p-dlg[open] #f-reason'); /* 2026-12-21: 窓は改定の履歴を読んでから開く */
   t('「直す」に従業員番号（freee の番号）の欄と、A9 で始まる番号は比べる対象から外す説明', (await o4.page.locator('#f-emp').count()) === 1 && /A9 で始まる番号（例 A901）/.test(await o4.page.textContent('#p-dlg')));
   await o4.page.fill('#f-emp', 'A901');
   await o4.page.fill('#f-reason', '見本の契約社員の番号');
@@ -462,6 +553,7 @@ await scene_('6. 覆い・その他', async () => {
   await o4.page.click('#p-reload'); await waitApp(o4.page);
   /* 固定残業代の欄（手当・含む時間（分）・確かめた）: s-09 の夜勤手当を固定残業代として 600分・確かめた */
   await o4.page.click('[data-act="prof"][data-sid="s-09"]');
+  await o4.page.waitForSelector('#p-dlg[open] #f-reason'); /* 2026-12-21: 窓は改定の履歴を読んでから開く */
   await o4.page.selectOption('#f-fot', 'night'); await o4.page.fill('#f-fotmin', '600'); await o4.page.check('#f-fotok');
   await o4.page.fill('#f-reason', '見本の固定残業');
   await o4.page.click('[data-act="prof-go"]');
@@ -471,6 +563,7 @@ await scene_('6. 覆い・その他', async () => {
     && o4.routes.db.profiles.some((q) => q.staff_id === 's-09' && q.effective_from === '2026-10-16' && q.data.fixed_ot && q.data.fixed_ot.checked === true), pf && pf.args.p_data.fixed_ot);
   /* 統合 0143: 住民税の納め先（市町村の名前・団体コード6桁は任意・全角の数字も受ける）。s-09 に入れて送り、DB の確かめを通る */
   await o4.page.click('[data-act="prof"][data-sid="s-09"]');
+  await o4.page.waitForSelector('#p-dlg[open] #f-reason'); /* 2026-12-21: 窓は改定の履歴を読んでから開く */
   t('住民税の納め先の欄（名前・団体コード）が税の欄にある', (await o4.page.locator('#f-rc-name').count()) === 1 && (await o4.page.locator('#f-rc-code').count()) === 1);
   await o4.page.fill('#f-rc-name', '見本市'); await o4.page.fill('#f-rc-code', '９９９９９９');
   await o4.page.fill('#f-reason', '見本の納め先');
@@ -480,6 +573,7 @@ await scene_('6. 覆い・その他', async () => {
   t('住民税の納め先: resident_city {name, code（半角に直す）} で送り、DB の確かめを通る', !!prc && JSON.stringify(prc.args.p_data.resident_city) === JSON.stringify({ name: '見本市', code: '999999' })
     && o4.routes.db.profiles.some((q) => q.staff_id === 's-09' && q.data.resident_city && q.data.resident_city.name === '見本市'), prc && prc.args.p_data.resident_city);
   await o4.page.click('[data-act="prof"][data-sid="s-09"]');
+  await o4.page.waitForSelector('#p-dlg[open] #f-reason'); /* 2026-12-21: 窓は改定の履歴を読んでから開く */
   await o4.page.fill('#f-rc-name', ''); await o4.page.fill('#f-rc-code', '12');
   await o4.page.fill('#f-reason', '見本の納め先の誤り');
   const callsRc = o4.routes.calls.length;
@@ -494,6 +588,7 @@ await scene_('6. 覆い・その他', async () => {
   t('住民税の納め先: 両方空にすると、前に値があった人は null で送る', !!prx && prx.args.p_data.resident_city === null, prx && prx.args.p_data.resident_city);
   /* 統合 0118: 通勤手当の駐車場の料金（本人が負担・月）の欄。s-01（車・片道6km）に 3000円 */
   await o4.page.click('[data-act="prof"][data-sid="s-01"]');
+  await o4.page.waitForSelector('#p-dlg[open] #f-reason'); /* 2026-12-21: 窓は改定の履歴を読んでから開く */
   await o4.page.fill('#f-cmp', '3000');
   await o4.page.fill('#f-reason', '見本の駐車場');
   await o4.page.click('[data-act="prof-go"]');
@@ -573,6 +668,7 @@ await scene_('6. 覆い・その他', async () => {
   await o4.page.waitForFunction(() => /手当・控除の定義を保存しました/.test(document.getElementById('p-toast').textContent), null, { timeout: 10000 });
   const ap = o4.routes.calls.filter((c) => c.name === 'payroll_allowance_put').pop();
   t('手当の定義の保存: 今の版で送り、DB の確かめを通る（名前が変わり版が上がる）', !!ap && ap.args.p_rev === 1 && o4.routes.db.allowances.find((a) => a.code === 'qual').rev === 2 && o4.routes.db.allowances.find((a) => a.code === 'qual').def.name === '資格手当（見本）', ap && ap.args);
+  t('手当の定義の保存: 印を付けていない定義には wage_out を送らない（統合 0157 より前の DB が断るため・2026-12-05）', !!ap && !('wage_out' in (ap.args.p_def.attrs || {})), ap && ap.args.p_def.attrs);
   await o4.page.click('[data-act="mem-load"]');
   await o4.page.waitForSelector('#m-add');
   await o4.page.fill('#m-add', 'check-new@example.invalid');
@@ -584,17 +680,17 @@ await scene_('6. 覆い・その他', async () => {
   await o4.page.waitForFunction(() => /手当・控除の定義/.test((document.querySelector('#p-main .cd:last-child') || {}).textContent || ''), null, { timeout: 10000 });
   t('操作の記録を設定のタブの下の節に出す（何を・いつ・だれが）', /操作の記録/.test(await o4.page.textContent('#p-main')) && /給与の設定/.test(await o4.page.textContent('#p-main .cd:last-child')));
   await shot(o4.page, 'payroll.settings-full.pc');
-  /* 口座を全部消す（統合 0102 は accounts=[] と理由で消す）: 確かめの窓が出ている間に10分たったら金額を隠し、後から OK を押しても消さない */
+  /* 口座を全部消す（統合 0102 は accounts=[] と理由で消す）: 確かめの窓が出ている間に15分たったら金額を隠し、後から OK を押しても消さない */
   await o4.page.click('[data-tab="profile"]');
   await o4.page.click('[data-act="bank"][data-sid="s-02"]');
   await o4.page.fill('#b-reason', '見本の退職');
   await o4.page.click('[data-act="bank-go"]');
   await o4.page.waitForSelector('dialog.sud-dlg[open]');
   t('口座を全部消す時は画面の中の窓で確かめる', /口座を全部消して「口座なし（振込しない）」にしますか/.test(await o4.page.textContent('dialog.sud-dlg[open] .sud-msg')));
-  /* 10分操作が無い（時計を進める代わりに最後の操作の時刻を戻す）。窓が出ていても隠す処理が動く */
-  await o4.page.evaluate(() => { const ev = new Event('visibilitychange'); Date.now = ((n) => () => n + 11 * 60 * 1000)(Date.now()); document.dispatchEvent(ev); });
+  /* 15分操作が無い（時計を進める代わりに最後の操作の時刻を戻す）。窓が出ていても隠す処理が動く */
+  await o4.page.evaluate(() => { const ev = new Event('visibilitychange'); Date.now = ((n) => () => n + 16 * 60 * 1000)(Date.now()); document.dispatchEvent(ev); });
   await o4.page.waitForSelector('text=金額を隠しました');
-  t('10分操作が無ければ金額を画面から消す（確かめの窓が出ていても・数字が残らない）', !/\d{2,3},\d{3}/.test(await o4.page.textContent('#p-main')) && !/\d,\d{3}/.test(await o4.page.textContent('#p-print')));
+  t('15分操作が無ければ金額を画面から消す（確かめの窓が出ていても・数字が残らない）', !/\d{2,3},\d{3}/.test(await o4.page.textContent('#p-main')) && !/\d,\d{3}/.test(await o4.page.textContent('#p-print')));
   await sud(o4.page);
   t('隠した後に確かめの窓の OK を押しても口座は消さない', !o4.routes.calls.some((c) => c.name === 'payroll_bank_put' && c.args.p_staff_id === 's-02') && !!o4.routes.db.bank['s-02']);
   await shot(o4.page, 'payroll.masked.pc', false);
@@ -697,6 +793,76 @@ await scene_('年末調整のタブ', async () => {
   await shot(p, 'payroll.yearend.pc');
   t('年末調整のタブ: 画面のエラー 0', o.errors.length === 0, o.errors);
   t('年末調整のタブ: 外へ通信しない', o.outside.length === 0, o.outside);
+  await o.ctx.close();
+});
+
+/* ── freee と比べる: 横持ちの賃金台帳（freee の実物の形）と説明のつく差（2026-12-05・代表者の決定「推奨どおり」）──
+   今月の給与で計算した後、年末調整のタブで横持ちの CSV を読む。1回目で自社の値を表から読み、2回目は
+   所得税だけ 10円ずらし・早遅手当の行を足した CSV で、画面の数え直し（whatIf）が動いたこと（「回数の手当を足した後」）を見る */
+await scene_('freee と比べる（横持ちの賃金台帳・説明のつく差）', async () => {
+  const o = await open({ tab: 'run', start: 'none' });
+  const p = o.page;
+  await waitApp(p);
+  await p.click('[data-act="compute"]');
+  await p.waitForSelector('details.it[data-sid="s-01"]');
+  await p.click('[data-tab="yearend"]');
+  await p.waitForFunction(() => /freee と比べる/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 });
+  await settle(p);
+  const ITEM_ROWS = ['総支給額', '課税支給額合計', '健康保険料', '介護保険料', '子ども・子育て支援金', '厚生年金保険料', '雇用保険料', '社会保険料控除合計', '所得税', '住民税', '控除合計', '差引支給金額'];
+  const wide = (vals, extra) => '﻿,2026年11月 給与,2026年11月 賞与,総合計\r\n従業員名,見本 一郎,見本 一郎,\r\n支給月日,2026/11/27,,\r\n'
+    + (extra || '') + ITEM_ROWS.map((k) => k + ',' + (vals[k] == null ? 1 : vals[k]) + ',0,').join('\r\n') + '\r\n';
+  await p.setInputFiles('#ye-cmpfile', { name: 'wage-ledger.csv', mimeType: 'text/csv', buffer: Buffer.from(wide({}), 'utf8') });
+  await p.waitForFunction(() => /差あり|差の内訳/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 });
+  t('横持ちの賃金台帳を読む（見出しが読めないと断らない）', !/読めなかった見出し/.test(await p.textContent('#p-main')));
+  const LBL = { '総支給': '総支給額', '課税の総支給': '課税支給額合計', '健康保険': '健康保険料', '介護保険': '介護保険料', '子ども子育て支援金': '子ども・子育て支援金', '厚生年金': '厚生年金保険料', '雇用保険': '雇用保険料', '社保等の合計': '社会保険料控除合計', '所得税': '所得税', '住民税': '住民税', '控除の合計': '控除合計', '差引の支給額': '差引支給金額' };
+  if (!(await p.isChecked('#ye-cmpall'))) { await p.check('#ye-cmpall'); await settle(p); }
+  const ours = await p.evaluate((LBL) => { const o = {}; document.querySelectorAll('#p-main table tr').forEach((tr) => { const td = tr.querySelectorAll('td'); if (td.length >= 5 && /見本 一郎/.test(td[0].textContent) && LBL[td[1].textContent.trim()]) o[LBL[td[1].textContent.trim()]] = Number(td[2].textContent.replace(/[^\d-]/g, '')); }); return o; }, LBL);
+  t('自社の12項目の値を表から読めた', Object.keys(ours).length === 12, ours);
+  const v2 = Object.assign({}, ours, { '所得税': ours['所得税'] + 10, '控除合計': ours['控除合計'] + 10, '差引支給金額': ours['差引支給金額'] - 10 });
+  await p.setInputFiles('#ye-cmpfile', { name: 'wage-ledger.csv', mimeType: 'text/csv', buffer: Buffer.from(wide(v2, '早遅手当,"3,000",,"3,000"\r\n'), 'utf8') });
+  await p.waitForFunction(() => /回数の手当を足した後|数え直せませんでした/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => null);
+  const main = await p.textContent('#p-main');
+  const at = main.indexOf('差の内訳');
+  t('差の内訳の節が出る・説明のつかない差 1 人', /差の内訳（説明のつく差を分けた後）/.test(main) && /説明のつかない差 1 人/.test(main), main.slice(at, at + 400));
+  t('画面の数え直し（whatIf）が動いた（「回数の手当を足した後」・「数え直せませんでした」ではない）', /回数の手当を足した後/.test(main) && !/数え直せませんでした/.test(main), main.slice(at, at + 1200));
+  /* 反証レビュー 2026-12-05: 日数で払う通勤手当の無い人（見本の s-01）の非課税の差は「確かめる人」（黄の帯）に出す。
+     1回目は非課税の差 2,000 だけを入れた CSV で、つられた雇用保険などを数え直した後の自社の値を表から読み、
+     2回目はその値にそろえた CSV で、説明のつかない差が無く非課税の差だけが残る時の帯と表を見る */
+  const v3 = Object.assign({}, ours, { '総支給額': ours['総支給額'] + 2000, '差引支給金額': ours['差引支給金額'] + 2000 });
+  const ntRow = (n) => '非課税支給額合計,"' + n.toLocaleString('en-US') + '",0,\r\n';
+  await p.setInputFiles('#ye-cmpfile', { name: 'wage-ledger.csv', mimeType: 'text/csv', buffer: Buffer.from(wide(v3, ntRow(2000)), 'utf8') });
+  await p.waitForFunction(() => /差の内訳/.test(document.getElementById('p-main').textContent) && /2,000|説明のつかない差/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => null);
+  await settle(p);
+  const re = await p.evaluate((LBL) => { const o = {}; const cap = [...document.querySelectorAll('#p-main caption')].find((c) => c.textContent === '説明のつかない差'); if (!cap) return o; cap.closest('table').querySelectorAll('tbody tr').forEach((tr) => { const td = tr.querySelectorAll('td'); const k = LBL[td[1].textContent.trim()]; if (k) o[k] = Number(td[2].textContent.replace(/[^\d-]/g, '')); }); return o; }, LBL);
+  const v4 = Object.assign({}, v3, re);
+  await p.setInputFiles('#ye-cmpfile', { name: 'wage-ledger.csv', mimeType: 'text/csv', buffer: Buffer.from(wide(v4, ntRow(2000)), 'utf8') });
+  await p.waitForFunction(() => /非課税の支給の差を確かめる人（/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => null);
+  const m4 = await p.textContent('#p-main');
+  const a4 = m4.indexOf('差の内訳');
+  t('日数払いの通勤手当の無い人の非課税の差は「確かめる人」の表に出る・勤怠管理Plus 由来に入れない', /非課税の支給の差を確かめる人（/.test(m4) && /非課税の支給の差を確かめる 1 人・説明のつかない差 0 人/.test(m4) && /勤怠管理Plus 由来 0 人/.test(m4), m4.slice(a4, a4 + 600));
+  t('説明のつかない差が無くても非課税の差がある時は黄の帯（緑の「説明のつかない差はありません」は出さない）', await p.evaluate(() => !!document.querySelector('#p-main .band.warn') && !/✓ 説明のつかない差はありません/.test(document.getElementById('p-main').textContent)));
+  /* 説明のつかない差もある時は赤の帯のまま、非課税の差の表も下に出る（12/22 の見え方） */
+  const v5 = Object.assign({}, v4, { '所得税': v4['所得税'] + 10, '控除合計': v4['控除合計'] + 10, '差引支給金額': v4['差引支給金額'] - 10 });
+  const o2 = Object.assign({}, v5);
+  await p.setInputFiles('#ye-cmpfile', { name: 'wage-ledger.csv', mimeType: 'text/csv', buffer: Buffer.from(wide(o2, ntRow(2000)), 'utf8') });
+  await p.waitForFunction(() => /説明のつかない差 1 人/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => null);
+  const m5 = await p.textContent('#p-main');
+  t('同じ人に説明のつかない差もある時は「説明のつかない差」に入る（非課税の表で隠さない）', /説明のつかない差 1 人/.test(m5) && !/非課税の支給の差を確かめる人（/.test(m5), m5.slice(m5.indexOf('差の内訳'), m5.indexOf('差の内訳') + 600));
+  /* 累計の取り込み: 種類を「給与」にして給与と賞与の列がある横持ちを読むと、賞与の列を読まなかったことを知らせる。種類を選ばなければ「給与と賞与」 */
+  const mix = '﻿,2026年11月 給与,2026年12月 賞与,総合計\r\n従業員名,見本 一郎,見本 一郎,\r\n支給月日,2026/11/27,2026/12/10,\r\n総支給額,"200,000","100,000","300,000"\r\n課税支給額合計,"200,000","100,000","300,000"\r\n所得税,"4,000","2,000","6,000"\r\n控除合計,"4,000","2,000","6,000"\r\n差引支給金額,"196,000","98,000","294,000"\r\n';
+  const filesTxt = async () => { const m = (await p.textContent('#p-main')).match(/読んだファイル:[^\n]*/); return m ? m[0].slice(0, 200) : ''; };
+  await p.selectOption('#ye-kind', 'salary');
+  await p.setInputFiles('#ye-files', { name: 'ledger-mix.csv', mimeType: 'text/csv', buffer: Buffer.from(mix, 'utf8') });
+  await p.waitForFunction(() => /ledger-mix\.csv（/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => null);
+  t('取り込み: 種類を「給与」にすると、賞与の列を読まなかったことを数で知らせる', /ledger-mix\.csv（給与・1回・選んだ種類でない列 1 列は読んでいません/.test(await p.textContent('#p-main')), await filesTxt());
+  await p.selectOption('#ye-kind', '');
+  await p.setInputFiles('#ye-files', { name: 'ledger-mix2.csv', mimeType: 'text/csv', buffer: Buffer.from(mix, 'utf8') });
+  await p.waitForFunction(() => /ledger-mix2\.csv（/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }).catch(() => null);
+  t('取り込み: 種類を選ばなければ給与と賞与の両方を読み「給与と賞与・2回」と出す', /ledger-mix2\.csv（給与と賞与・2回）/.test(await p.textContent('#p-main')), await filesTxt());
+  t('数え直しは保存しない（下書き保存・確定の口を呼ばない）', !o.routes.calls.some((c) => /payroll_run_save|payroll_run_confirm/.test(c.name)));
+  t('比べた CSV・金額を端末に残さない', await p.evaluate(() => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k === 'su_facility_json_v1' || /auth-token/.test(k)) continue; if (/見本 一郎|早遅手当/.test(localStorage.getItem(k) || '')) return false; } return true; }));
+  t('freee と比べる（横持ち）: 画面のエラー 0', o.errors.length === 0, o.errors);
+  t('freee と比べる（横持ち）: 外へ通信しない', o.outside.length === 0, o.outside);
   await o.ctx.close();
 });
 
@@ -1122,10 +1288,10 @@ await scene_('7. 賞与のタブ', async () => {
   t('取り消した下書きの明細の見本は「下書き（確定前）」・今の口座（＊＊＊9999）で出す', /下書き（確定前）/.test(slipD) && /＊＊＊9999/.test(slipD) && !/＊＊＊2222/.test(slipD), slipD.slice(0, 200));
   t('賞与: 画面のエラー 0', o.errors.length === 0, o.errors);
   t('賞与: console.log に何も出さない・外への通信 0', o.logs.length === 0 && o.outside.length === 0, [o.logs, o.outside]);
-  /* 10分で金額を隠す */
-  await p.evaluate(() => { const ev = new Event('visibilitychange'); Date.now = ((n) => () => n + 11 * 60 * 1000)(Date.now()); document.dispatchEvent(ev); });
+  /* 15分で金額を隠す */
+  await p.evaluate(() => { const ev = new Event('visibilitychange'); Date.now = ((n) => () => n + 16 * 60 * 1000)(Date.now()); document.dispatchEvent(ev); });
   await p.waitForSelector('text=金額を隠しました', { timeout: 20000 });
-  t('10分操作が無ければ賞与の金額も画面から消す', !/300,000/.test(await p.textContent('#p-main')));
+  t('15分操作が無ければ賞与の金額も画面から消す', !/300,000/.test(await p.textContent('#p-main')));
   await o.ctx.close();
 
   /* 前月の給与が無い DB（11月分の給与がまだ無い）: 止めの警告で確定できず、「前月の給与なし」を選ぶと確定できる。年末調整の記録が無い DB では黙って飛ばす */
@@ -1182,16 +1348,22 @@ await scene_('7. 賞与のタブ', async () => {
   /* iPhone の幅で横にはみ出さない */
   /* 年末調整の記録の答えが来ない: 10秒で読めなかった扱いにして解き、手入力で進められる（後から届いた答えは使わない） */
   {
-    const o5 = await open({ tab: 'bonus', start: 'none', bonus: true, ytd: [{ staff_id: 's-01', pay_date: '2026-11-25', kind: 'salary', source: 'freee', data: { taxable: 250000 } }], ytdDelay: 14000 });
+    const o5 = await open({ tab: 'bonus', start: 'none', bonus: true, ytd: [{ staff_id: 's-01', pay_date: '2026-11-25', kind: 'salary', source: 'freee', data: { taxable: 250000 } }], ytdDelay: 3000, fakeTimers: true });
     const p5 = o5.page;
     await p5.waitForSelector('[data-act="b-new"]', { timeout: 15000 });
-    await p5.click('[data-act="b-new"]'); await p5.fill('#bn-date', '2026-12-24'); await p5.click('[data-act="b-new-go"]');
+    await p5.click('[data-act="b-new"]'); await p5.fill('#bn-date', '2026-12-24');
+    const late = p5.waitForResponse((r) => /\/rpc\/payroll_ytd_get/.test(r.url()), { timeout: 15000 }).then(() => true, () => false);   /* 遅らせた答え（本物の3秒後）が届く時 */
+    await p5.click('[data-act="b-new-go"]');
     await p5.waitForSelector('[data-act="b-compute"]', { timeout: 10000 });
-    const t0 = Date.now();
-    await p5.waitForFunction(() => { const b = document.querySelector('[data-act="b-save"]'); return b && !b.disabled; }, null, { timeout: 13000 });
-    const waited = Date.now() - t0;
-    t('記録の答えが来ない時は約10秒で待ちを解き、手入力の欄を出す', waited >= 8000 && waited < 13000 && (await p5.locator('[data-bk="pm"][data-bsid="s-01"]').count()) === 1, waited);
-    await p5.waitForTimeout(5000);
+    const saveOff = () => p5.evaluate(() => { const b = document.querySelector('[data-act="b-save"]'); return !b || b.disabled; });
+    /* 本物の10秒は待たない。画面の時計を9秒送ってもまだ待っていて、さらに 1.5秒送ると解けることを見る */
+    await p5.clock.fastForward(9000); await p5.waitForTimeout(200);
+    const still = await saveOff();
+    await p5.clock.fastForward(1500);
+    const freed = await p5.waitForFunction(() => { const b = document.querySelector('[data-act="b-save"]'); return b && !b.disabled; }, null, { timeout: 2500 }).then(() => true, () => false);
+    t('記録の答えが来ない時は約10秒で待ちを解き、手入力の欄を出す', still && freed && (await p5.locator('[data-bk="pm"][data-bsid="s-01"]').count()) === 1, [still, freed]);
+    const came = await late; await p5.waitForTimeout(500);
+    t('時間切れの後に、遅れた記録の答えが届いている（次の確かめの前提）', came);
     t('時間切れの後に届いた記録の答えは使わない（札に変えない）', (await p5.locator('[data-bk="pm"][data-bsid="s-01"]').count()) === 1 && !/年末調整の記録 /.test(await p5.textContent('#p-main')));
     /* 「もう一度読む」の確かめ（保存していない入力がある時）: 読み直すのボタンと同じ窓 */
     await p5.fill('#' + await p5.evaluate(() => document.querySelector('[data-bk="amt"][data-bsid="s-01"]').id), '1000');
@@ -1500,8 +1672,8 @@ await scene_('勤怠管理から締めた勤怠を受け取る（?from=kintai）
     await sl.page.click('.tabs [data-tab="slip"]'); await sl.page.click('.tabs [data-tab="run"]');
     t('(g) もう一度切り替えても計算し直さない（帯は1回目のまま・トーストなし）', PLAIN.test((await band(sl.page)).text) && !/人分を計算しました/.test(await toastTxt(sl.page)));
     await sl.ctx.close();
-    /* (j) 10分の覆い: 自動で計算した後に覆い→表示し直しても計算し直さない／明細のタブで覆い→表示し直し→今月の給与へで1回 */
-    const mk = async (pg) => { await pg.evaluate(() => { const ev = new Event('visibilitychange'); Date.now = ((n) => () => n + 11 * 60 * 1000)(Date.now()); document.dispatchEvent(ev); }); await pg.waitForSelector('text=金額を隠しました'); };
+    /* (j) 15分の覆い: 自動で計算した後に覆い→表示し直しても計算し直さない／明細のタブで覆い→表示し直し→今月の給与へで1回 */
+    const mk = async (pg) => { await pg.evaluate(() => { const ev = new Event('visibilitychange'); Date.now = ((n) => () => n + 16 * 60 * 1000)(Date.now()); document.dispatchEvent(ev); }); await pg.waitForSelector('text=金額を隠しました'); };
     const um = async (pg) => { await pg.evaluate(() => { Date.now = (() => { const f = Date.now; return () => f(); })(); }); await pg.click('[data-act="unmask"]'); await pg.waitForFunction(() => !/金額を隠しました/.test(document.getElementById('p-main').textContent), null, { timeout: 10000 }); await waitRun(pg); await pg.waitForTimeout(400); };
     const j1 = await open({ tab: 'run', start: 'none' });
     await waitRun(j1.page); await j1.page.waitForSelector('#p-main .kin-band', { timeout: 10000 });
@@ -1539,7 +1711,7 @@ await scene_('勤怠管理から締めた勤怠を受け取る（?from=kintai）
     const r3 = await open({ tab: 'run', start: 'none' });
     await waitRun(r3.page); await r3.page.waitForSelector('#p-main .kin-band', { timeout: 10000 });
     await r3.page.click('[data-act="compute"]'); await r3.page.waitForTimeout(300);
-    await r3.page.click('details.it[data-sid="s-01"] [data-act="adj"]').catch(async () => { await r3.page.click('details.it[data-sid="s-01"] > summary'); await r3.page.click('details.it[data-sid="s-01"] [data-act="adj"]'); });
+    await r3.page.click('details.it[data-sid="s-01"] [data-act="adj"]', { timeout: 1500 }).catch(async () => {   /* 閉じている時は開いてから押す。待ちを付けないと、出ないボタンを30秒待つ */ await r3.page.click('details.it[data-sid="s-01"] > summary'); await r3.page.click('details.it[data-sid="s-01"] [data-act="adj"]'); });
     await r3.page.fill('#a-name', '見本の立替C'); await r3.page.fill('#a-amt', '2000'); await r3.page.fill('#a-reason', '見本の理由C');
     await r3.page.click('[data-act="adj-go"]'); await r3.page.waitForTimeout(300);
     await mk(r3.page); await um(r3.page);
@@ -1739,6 +1911,172 @@ await scene_('所得税徴収高計算書（納付書の欄・賞与の行）', 
   const r3 = await g.page.evaluate((sel) => document.querySelector(sel).textContent.replace(/\s+/g, ' '), card);
   t('賞与の関数の無い DB: 賞与の行に「読めませんでした（賞与はまだ使えません）」・俸給の行と本税（賞与を除いた額）は出す・画面のエラー 0', /賞与を読めませんでした（賞与はまだ使えません）/.test(r3) && /俸給、給料等2026年11月27日/.test(r3) && /賞与を除いた額/.test(r3) && g.errors.length === 0, { r3: r3.slice(0, 400), e: g.errors });
   await g.ctx.close();
+});
+
+/* 月途中の入退職の日割りと、期間の途中の改定（2026-12-21 事務職員の要望・推奨案で仮置き・統合 0242・0243）。
+   s-02（時給 1,100）に 11/1 からの版（時給 1,300）を足す。s-04（月給）は 10/20 入職・s-05（月給）は 11/10 退職 */
+await scene_('月途中の入退職の日割りと期間の途中の改定（設定が入の時）', async () => {
+  const o = await open({ tab: 'run', start: 'none', seed: (db) => {
+    Object.assign(db.settings.config, { mid_change: true, prorate_mode: 'hourly8' });
+    const s2 = db.profiles.find((q) => q.staff_id === 's-02');
+    db.profiles.push({ staff_id: 's-02', effective_from: '2026-11-01', rev: 1, data: Object.assign(JSON.parse(JSON.stringify(s2.data)), { base: 1300 }) });
+    db.profiles.push({ staff_id: 's-02', effective_from: '2026-12-01', rev: 1, data: Object.assign(JSON.parse(JSON.stringify(s2.data)), { base: 1350 }) });
+  } });
+  const p = o.page;
+  await waitApp(p);
+  await p.waitForFunction(() => !/確かめています/.test(document.getElementById('p-main').textContent), null, { timeout: 15000 }).catch(() => {});
+  await settle(p);
+  t('途中の版を読む口（payroll_profile_mid）を月分で読んだ', o.routes.calls.some((c) => c.name === 'payroll_profile_mid' && c.args.p_ym === YM));
+  await p.click('[data-act="compute"]');
+  await p.waitForSelector('details.it[data-sid="s-02"]');
+  await p.click('details.it[data-sid="s-02"] > summary');
+  await p.waitForSelector('details.it[data-sid="s-02"] [data-act="adj"]');
+  const b2 = (await p.textContent('details.it[data-sid="s-02"]')).replace(/\s+/g, '');
+  t('時給が期間の途中で変わる月: 基本給の説明に 10/16〜10/31 と 11/1〜11/15 の区切りと、それぞれの時給（1,100・1,300）が出る',
+    /10\/16〜10\/31：/.test(b2) && /11\/1〜11\/15：/.test(b2) && /1100/.test(b2.replace(/,/g, '')) && /1300/.test(b2.replace(/,/g, '')), b2.slice(0, 400));
+  t('先の日付の版（12/1〜）はこの月の計算に入らない', !/1350/.test(b2.replace(/,/g, '')));
+  await shot(p, 'payroll.mid.s02');
+  await p.click('details.it[data-sid="s-04"] > summary');
+  await p.waitForSelector('details.it[data-sid="s-04"] [data-act="adj"]');
+  const b4 = (await p.textContent('details.it[data-sid="s-04"]')).replace(/\s+/g, '');
+  t('入職が期間の途中の月給の人: 基本給は「入職・退職の月 時給…×働いた時間」の説明で出る', /入職・退職の月時給/.test(b4) && /働いた時間/.test(b4), b4.slice(0, 400));
+  await p.click('details.it[data-sid="s-05"] > summary');
+  await p.waitForSelector('details.it[data-sid="s-05"] [data-act="adj"]');
+  const b5 = (await p.textContent('details.it[data-sid="s-05"]')).replace(/\s+/g, '');
+  t('退職が期間の途中の月給の人: 基本給は「入職・退職の月 時給…×働いた時間」の説明で出る', /入職・退職の月時給/.test(b5) && /働いた時間/.test(b5), b5.slice(0, 400));
+  await shot(p, 'payroll.mid.run');
+  /* 「直す」の窓: 改定の履歴（新しい順）と、期間の途中の日の欄 */
+  await p.click('[data-tab="profile"]');
+  await p.click('[data-act="prof"][data-sid="s-02"]');
+  await p.waitForSelector('#p-dlg[open] #f-reason');
+  const dl = (await p.textContent('#p-dlg')).replace(/\s+/g, ' ');
+  t('「直す」の窓に改定の履歴が新しい順（12月1日〜 時給1,350円（これから）→ 11月1日〜 時給1,300円 → …）で出る',
+    /改定の履歴（新しい順）/.test(dl) && dl.indexOf('12月1日〜 時給 1,350円（これから）') >= 0 && dl.indexOf('12月1日〜') < dl.indexOf('11月1日〜 時給 1,300円') && o.routes.calls.some((c) => c.name === 'payroll_profile_hist' && c.args.p_staff_id === 's-02'), dl.slice(0, 600));
+  t('「直す」の窓に期間の途中の日から始める欄（f-fromd）がある', (await p.locator('#p-dlg #f-fromd').count()) === 1);
+  await shot(p, 'payroll.mid.dlg', false);
+  t('改定日の欄は空で開く（「設定を変える日」の選びを黙って上書きしない）', await p.inputValue('#p-dlg #f-fromd') === '');
+  /* 窓の中身は 11/1 からの版。改定日を空のまま（期間の初日 10/16）で保存すると、新しい時給を前の日へ写すので止める（反証レビュー 2026-12-21） */
+  const putsBefore = o.routes.calls.filter((c) => c.name === 'payroll_profile_put').length;
+  await p.fill('#f-reason', '見本の直し');
+  await p.click('[data-act="prof-go"]');
+  const gm = await sud(p);
+  t('窓に出ている版より前の日には保存しない（知らせて送らない）', /それより前の日/.test(gm) && o.routes.calls.filter((c) => c.name === 'payroll_profile_put').length === putsBefore, gm);
+  await p.fill('#f-fromd', '2026-12-01');
+  await p.click('[data-act="prof-go"]');
+  const gm2 = await sud(p);
+  t('窓に出ていない先の版（12/1〜）の日には保存しない', /すでにあり、この窓には出ていません/.test(gm2) && o.routes.calls.filter((c) => c.name === 'payroll_profile_put').length === putsBefore, gm2);
+  await p.keyboard.press('Escape');
+  await sud(p, 'ok', 3000);   /* 入れた理由があるので「閉じますか」の確かめに答える */
+  await p.waitForFunction(() => !document.getElementById('p-dlg').open, null, { timeout: 5000 });
+  await p.click('[data-tab="settings"]');
+  await p.waitForSelector('#s-pro');
+  t('設定のタブに「日割りと期間の途中の改定」の区画（日割りの数え方・期間の途中の改定）があり、入の値が出る',
+    /日割りと期間の途中の改定/.test(await p.textContent('#p-main')) && await p.inputValue('#s-pro') === 'hourly8' && await p.isChecked('#s-mid'));
+  await shot(p, 'payroll.mid.settings');
+  /* 月額の分け方を「半分ずつ」にして保存できる（2026-12-23・統合 0254） */
+  t('設定に「改定の月の、月給・月額の手当の分け方」があり、鍵の無い設定は「所定労働日数の比」で開く', await p.inputValue('#s-midf') === 'days');
+  await p.selectOption('#s-midf', 'half');
+  await p.click('[data-act="set-go"]');
+  await p.waitForFunction(() => { const e = document.querySelector('#s-midf'); return e && e.value === 'half'; }, null, { timeout: 10000 });
+  await settle(p);
+  const sp = o.routes.calls.filter((c) => c.name === 'payroll_settings_put').pop();
+  t('「半分ずつ」は設定の鍵 mid_fixed＝half で保存し、日割りと改定の2つの鍵は今までどおり', !!sp && sp.args.p_config.mid_fixed === 'half' && sp.args.p_config.mid_change === true && sp.args.p_config.prorate_mode === 'hourly8' && o.routes.db.settings.config.mid_fixed === 'half', sp && sp.args.p_config);
+  t('画面のエラー 0', o.errors.length === 0, o.errors);
+  await o.ctx.close();
+  /* 設定が切（既定）の時は途中の版を読まず、窓に日付の欄を出さない */
+  const g = await open({ tab: 'run', start: 'none' });
+  await waitApp(g.page); await settle(g.page);
+  t('設定が切の時は途中の版を読まない', !g.routes.calls.some((c) => c.name === 'payroll_profile_mid'));
+  await g.page.click('[data-tab="profile"]');
+  await g.page.click('[data-act="prof"][data-sid="s-02"]');
+  await g.page.waitForSelector('#p-dlg[open] #f-reason');
+  t('設定が切の時は窓に期間の途中の日の欄を出さない', (await g.page.locator('#p-dlg #f-fromd').count()) === 0);
+  t('設定が切でも画面のエラー 0', g.errors.length === 0, g.errors);
+  await g.ctx.close();
+  /* 設定を切に戻した後も途中の版が残っている月分は、その人を黙って初日の版で払わず、知らせて確定を止める（反証レビュー 2026-12-21） */
+  const q = await open({ tab: 'run', start: 'none', seed: (db) => {
+    const s2 = db.profiles.find((x) => x.staff_id === 's-02');
+    db.profiles.push({ staff_id: 's-02', effective_from: '2026-11-01', rev: 1, data: Object.assign(JSON.parse(JSON.stringify(s2.data)), { base: 1300 }) });
+  } });
+  await waitApp(q.page);
+  await q.page.waitForFunction(() => !/確かめています/.test(document.getElementById('p-main').textContent), null, { timeout: 15000 }).catch(() => {});
+  await settle(q.page);
+  await q.page.click('[data-act="compute"]');
+  await q.page.waitForSelector('details.it[data-sid="s-02"]');
+  await q.page.click('details.it[data-sid="s-02"] > summary');
+  await q.page.waitForSelector('details.it[data-sid="s-02"] [data-act="adj"]');
+  t('設定が切でも途中の版がある人には「期間の途中の改定を使う」が切の知らせが出る', /期間の途中の改定を使う」が切/.test(await q.page.textContent('details.it[data-sid="s-02"]')));
+  t('設定が切でも途中の版がある月分は、途中の版を読んだ（その人を見分けるため）', q.routes.calls.some((c) => c.name === 'payroll_profile_mid'));
+  t('設定が切で途中の版がある時も画面のエラー 0', q.errors.length === 0, q.errors);
+  await q.ctx.close();
+});
+
+/* 残業の分け方（1.0倍で数える時間・改定日の後の時間）と、雇用保険に数える交通費の調整（本人指示 2026-12-23・統合 0254） */
+await scene_('残業の分け方と、雇用保険に数える交通費の調整', async () => {
+  const o = await open({ tab: 'run', start: 'none', seed: (db) => {
+    Object.assign(db.settings.config, { mid_change: true, mid_fixed: 'half' });
+    const s2 = db.profiles.find((q) => q.staff_id === 's-02');
+    db.profiles.push({ staff_id: 's-02', effective_from: '2026-11-01', rev: 1, data: Object.assign(JSON.parse(JSON.stringify(s2.data)), { base: 1300 }) });
+  } });
+  const p = o.page, card = (s) => 'details.it[data-sid="' + s + '"]';
+  await waitApp(p);
+  await p.waitForFunction(() => !/確かめています/.test(document.getElementById('p-main').textContent), null, { timeout: 15000 }).catch(() => {});
+  await settle(p);
+  await p.click('[data-act="compute"]');
+  await p.waitForSelector(card('s-01'));
+  await p.click(card('s-01') + ' > summary');
+  await p.waitForSelector(card('s-01') + ' [data-act="split"]');
+  await p.click(card('s-10') + ' > summary', { timeout: 1500 }).catch(() => {});   /* 無い時は待たずに進む（待ちを付けないと30秒待つ） */
+  t('役員には「残業の分け方」のボタンを出さない', await p.evaluate(() => { const b = [...document.querySelectorAll('details.it')].filter((d) => /役員/.test(d.querySelector('summary').textContent)); return b.length > 0 && b.every((d) => !d.querySelector('[data-act="split"]')); }));
+  t('調整の隣に「残業の分け方を入れる」のボタンが出る', (await p.textContent(card('s-01') + ' [data-act="split"]')).trim() === '残業の分け方を入れる');
+  await p.click(card('s-01') + ' [data-act="split"]');
+  await p.waitForSelector('#p-dlg[open] #os-flat');
+  t('改定の無い人の窓は、1.0倍で数える残業と理由の2つの欄だけ', (await p.locator('#p-dlg #os-after').count()) === 0 && (await p.locator('#p-dlg #os-reason').count()) === 1);
+  await shot(p, 'payroll.split.dlg', false);
+  await p.click('[data-act="split-go"]');
+  t('時間が空だと入れない', /時間を1つ以上入れてください/.test(await sud(p)) && await p.evaluate(() => document.getElementById('p-dlg').open));
+  await p.fill('#os-flat', 'abc'); await p.click('[data-act="split-go"]');
+  t('読めない時間は知らせて止め、その欄に印を付ける', /16・1\.5・1:30/.test(await sud(p)) && await p.getAttribute('#os-flat', 'aria-invalid') === 'true');
+  await p.fill('#os-flat', '1:30'); await p.click('[data-act="split-go"]');
+  t('理由が無いと入れない', /理由を書いてください/.test(await sud(p)));
+  await p.fill('#os-reason', '見本の理由'); await p.click('[data-act="split-go"]');
+  await p.waitForFunction((s) => /残業の分け方：1\.0倍で数える残業 1時間30分/.test((document.querySelector(s) || {}).textContent || ''), card('s-01'), { timeout: 10000 });
+  t('入れると計算し直し、時間で一覧に出る（金額の 0 円は出さない）・ボタンは「直す」に変わる', !/残業の分け方[^（]*0 円/.test(await p.textContent(card('s-01'))) && (await p.textContent(card('s-01') + ' [data-act="split"]')).trim() === '残業の分け方を直す');
+  await p.click(card('s-01') + ' [data-act="split"]');
+  await p.waitForSelector('#p-dlg[open] #os-flat');
+  t('直す時は前に入れた時間と理由が入って開く', await p.inputValue('#os-flat') === '1:30' && await p.inputValue('#os-reason') === '見本の理由');
+  await p.fill('#os-flat', '0'); await p.click('[data-act="split-go"]');
+  await p.waitForFunction((s) => /1\.0倍で数える残業 0時間/.test((document.querySelector(s) || {}).textContent || ''), card('s-01'), { timeout: 10000 });
+  t('直しは置き換えで、2件にならない', (await p.locator(card('s-01') + ' [data-act="adj-del"]').count()) === 1);
+  /* 交通費の調整: 雇用保険料が増え、課税対象は変わらない */
+  const yen_ = async (nm) => p.evaluate(([s, n]) => { const r = [...document.querySelectorAll(s + ' tbody tr')].find((tr) => (tr.children[0] || {}).textContent.trim() === n); return r ? Number(r.children[2].textContent.replace(/[^\d-]/g, '')) : null; }, [card('s-01'), nm]);
+  const e0 = await yen_('雇用保険料');
+  await p.click(card('s-01') + ' [data-act="adj"]');
+  await p.selectOption('#a-kind', 'pay_commute'); await p.fill('#a-name', '交通費'); await p.fill('#a-amt', '10000'); await p.fill('#a-reason', '見本の理由');
+  await p.click('[data-act="adj-go"]');
+  await p.waitForFunction((s) => /：交通費 10,000 円/.test((document.querySelector(s) || {}).textContent || ''), card('s-01'), { timeout: 10000 });
+  const e1 = await yen_('雇用保険料');
+  t('交通費の調整 10,000円で雇用保険料が 50円増える（率 5/1000）', e0 !== null && e1 - e0 === 50, { e0, e1 });
+  /* 期間の途中の改定がある人 */
+  await p.click(card('s-02') + ' > summary');
+  await p.waitForSelector(card('s-02') + ' [data-act="split"]');
+  await p.click(card('s-02') + ' [data-act="split"]');
+  await p.waitForSelector('#p-dlg[open] #os-after');
+  t('改定のある時給の人の窓には、改定日（11/1）からの残業・そのうち1.0倍・所定内の欄も出る', /改定日 11\/1 からの残業/.test(await p.textContent('#p-dlg')) && (await p.locator('#p-dlg #os-fafter').count()) === 1 && (await p.locator('#p-dlg #os-wafter').count()) === 1);
+  await shot(p, 'payroll.split.dlg-mid', false);
+  await p.fill('#os-after', '1'); await p.fill('#os-fafter', '2'); await p.fill('#os-reason', '見本の理由'); await p.click('[data-act="split-go"]');
+  t('1.0倍の時間が改定日からの残業より長い時は入れない', /より長くできません/.test(await sud(p)));
+  await p.fill('#os-fafter', ''); await p.click('[data-act="split-go"]');
+  await p.waitForFunction((s) => /改定日の後の残業 1時間/.test((document.querySelector(s) || {}).textContent || ''), card('s-02'), { timeout: 10000 });
+  await shot(p, 'payroll.split.run');
+  await p.click('[data-act="save"]');
+  await p.waitForFunction(() => { const b = document.querySelector('[data-act="confirm"]'); return b && !b.disabled; }, null, { timeout: 10000 });
+  const sv = o.routes.calls.filter((c) => c.name === 'payroll_run_save').pop(), a1 = sv.args.p_items.find((x) => x.staff_id === 's-01').adjustments, a2 = sv.args.p_items.find((x) => x.staff_id === 's-02').adjustments;
+  t('下書き保存に、分け方は金額 0・分の整数で、交通費は種類 pay_commute で入る', a1.length === 2 && a1[0].kind === 'ot_split' && a1[0].amount === 0 && a1[0].flat === 0 && a1[1].kind === 'pay_commute' && a1[1].amount === 10000 && a2[0].after === 60 && !('flat' in a2[0]) && a2[0].name === '残業の分け方（改定日 11/1）' && a1[0].name === '残業の分け方', { a1, a2 });
+  await p.click('[data-act="confirm"]');
+  t('確定の窓の「今月変わった設定と調整」にも時間で出る', /残業の分け方 改定日の後の残業 1時間/.test(await p.textContent('#p-dlg')));
+  t('画面のエラー 0', o.errors.length === 0, o.errors);
+  await o.ctx.close();
 });
 
 await browser.close();

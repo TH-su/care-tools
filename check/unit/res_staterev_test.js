@@ -202,7 +202,8 @@ async function run(R, a, opts, gas) {
   }
 
   console.log('H 画面のつなぎ');
-  const read = f => f === 'staff-master.html' ? stfmPage_(fs.readFileSync(path.join(ROOT, f), 'utf8')) : readMaster(path.join(ROOT, f));
+  const { ovFile } = require('./ov-view');   // 訪問 週間俯瞰は全支援俯瞰の「訪問だけ」へ統合した（2026-12-05）。盤面ごとに組み直して読む
+  const read = f => f === 'staff-master.html' ? stfmPage_(fs.readFileSync(path.join(ROOT, f), 'utf8')) : /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : readMaster(path.join(ROOT, f));
   const SCREENS = [
     ['resident-master.html', /var gasRev=function\(\)\{if\(!mu\)return Promise\.reject\(new Error\('NO_URL'\)\);return fetchWithTimeout\(url,\{method:'GET',cache:'no-store',redirect:'follow'\},10000\)\};[\s\S]{0,200}SUResRead\.stateRev\(gasRev,\{key:'srev'\}\)/],
     ['care-schedule.html', /var csRevGas_ = function\(\)\{ return csFetchTimeout_\(cfg\.url \+ sep \+ 'action=stateRev', \{ method: 'GET', redirect: 'follow' \}, CS_STATEREV_PROBE_TIMEOUT_MS\); \};[\s\S]{0,200}SUResRead\.stateRev\(csRevGas_, \{ key: 'care' \}\)/],
@@ -222,7 +223,7 @@ async function run(R, a, opts, gas) {
   for (const [f, re] of SCREENS) {
     const H = read(f);
     t(f + ': 見張りは SUResRead.stateRev を通し、Google への照会は今の形のまま中の関数に残る', re.test(H));
-    t(f + ': su-res-read.js を読み込む（版は 2026-11-21）', /<script src="su-res-read\.js\?v=2026-11-21"><\/script>/.test(H));
+    t(f + ': su-res-read.js を読み込む（版は 2026-12-17）', /<script src="su-res-read\.js\?v=2026-12-17"><\/script>/.test(H));
     t(f + ': 入口を通らない見張りの照会（照会のすぐ後に応答を読む今までの形）が残っていない', !OLD.some(o => o.test(H)));
   }
   {

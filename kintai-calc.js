@@ -42,6 +42,10 @@
   var NUM_KEYS = { breakThresholdH: [0, 24], breakH: [0, 8], nightBreakH: [0, 8], earlyAlertMin: [0, 600],
     overtimeAlertMin: [0, 600], overtimeMonthWarnH: [0, 200], weekStartDow: [0, 6], dayHours: [1, 24] };
   var ROUND_UNITS = [1, 5, 10, 15, 30];
+  /* 認めた残業の日ごとの切り捨ての単位（設定の鍵 otFloorMin・0＝切り捨てない＝既定。代表者の決定 2026-12-18「freee に合わせる」）。
+     予定の終わりの後に認めた残業（打刻どおり・この時刻まで）を、1日ごとにこの単位で切り捨てる（freee 勤怠管理Plus と同じ）。
+     切り捨てた分は払わない数え方になる（基発150号の「日ごとに切り捨てない」と違う・代表者が決めた）。鍵の無い時は今と1バイトも変えない */
+  var OT_FLOOR_UNITS = [0, 15, 30];
   /* v5 段4: 休暇の種類（DB の kintai_absences.kind）と、特別休暇の種類の初めの一覧（設定の leaveTypes が無い時・仮置き） */
   var ABS_KINDS = ['hourly_paid', 'special', 'comp', 'swap'];
   var LEAVE_TYPES_DEFAULT = [{ code: 'keicho', name: '慶弔', paid: true }, { code: 'summer', name: '夏季', paid: true }, { code: 'other', name: 'その他', paid: false }];
@@ -75,6 +79,7 @@
     out.weekStartDow = Math.round(out.weekStartDow);
     if (typeof c.variableMonth === 'boolean') out.variableMonth = c.variableMonth;
     if (typeof c.monthRound30 === 'boolean') out.monthRound30 = c.monthRound30;
+    if (c.frameSched === true) out.frameSched = true;   /* 2026-12-19: 変形の総枠を、予定の実働の合計と法定の総枠の多い方にする（真偽の true の時だけ鍵を作る） */
     if (c.csvTime === 'hmm' || c.csvTime === 'dec') out.csvTime = c.csvTime;
     var lh = checkLegalHoliday(c.legal_holiday);
     if (lh.ok) out.legal_holiday = lh.value;
@@ -83,11 +88,57 @@
     if (c.agreement36 && typeof c.agreement36 === 'object' && !Array.isArray(c.agreement36)) { var a36 = {}; for (k in c.agreement36) a36[k] = c.agreement36[k]; out.agreement36 = a36; }
     /* v5 段4: 丸めの単位・時間単位の有休・1日の所定の時間（整数の時間に切り上げる）。特別休暇の種類の一覧は、配列の時だけ確かめた行を写す（無い時は鍵を作らない） */
     if (ROUND_UNITS.indexOf(c.roundUnitMin) >= 0) out.roundUnitMin = c.roundUnitMin;
+    if (c.otFloorMin === 15 || c.otFloorMin === 30) out.otFloorMin = c.otFloorMin;   /* 切り捨てる時だけ鍵を作る（0・無い時は作らない） */
+    var ofs = cleanOtFloorStaff(c.otFloorStaff);   /* 人ごとの切り捨て（全体の設定より先・0＝その人は切り捨てない） */
+    if (ofs) out.otFloorStaff = ofs;
     if (typeof c.hourlyPaidLeave === 'boolean') out.hourlyPaidLeave = c.hourlyPaidLeave;
     out.dayHours = Math.ceil(out.dayHours);
     var lt = cleanLeaveTypes(c.leaveTypes);
     if (lt) out.leaveTypes = lt;
+    /* 人ごとの休憩（2026-12-09 本人指示「休憩が2時間の場合は本人希望のため7時間」・仮置き）: 本人の希望で休憩を長く取る職員の、
+       夜勤でない勤務の休憩の分（{ 職員ID: 0〜480 の整数 }）。予定の休憩・シフトの休憩の決まりの代わりに使い、6時間を超える時だけ引くのは同じ。
+       無い時は鍵を作らない（今の出力と1バイトも変えない） */
+    var sb = cleanStaffBreak(c.staffBreak);
+    if (sb) out.staffBreak = sb;
+    /* 予定を使わず打刻どおりに数える人（2026-12-20・訪問ごとに打刻する時給の人・仮置き）: { 職員ID: true }。無い時は鍵を作らない（今の出力と1バイトも変えない） */
+    var fs0 = cleanFreeStaff(c.freeStaff);
+    if (fs0) out.freeStaff = fs0;
     return out;
+  }
+  /* 予定を使わず打刻どおりに数える人の確かめ: 職員ID（人ごとの休憩と同じ形）で値が true の鍵だけを残す（最大100人）。1人もいなければ null */
+  function cleanFreeStaff(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    var out = {}, n = 0;
+    for (var k in v) {
+      if (!Object.prototype.hasOwnProperty.call(v, k) || n >= STAFF_BREAK_N) continue;
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(k) || v[k] !== true) continue;
+      out[k] = true; n++;
+    }
+    return n ? out : null;
+  }
+  var STAFF_BREAK_MAX = 480, STAFF_BREAK_N = 100;
+  /* 人ごとの休憩の確かめ: 職員ID（英数字・_・- の1〜40字）と 0〜480 の整数の分だけを残す（最大100人）。1人もいなければ null */
+  /* 人ごとの認めた残業の切り捨て { 職員ID: 0|15|30 }（freee では雇用区分ごとに違うため・代表者の決定 2026-12-18）。形の違う値は捨てる */
+  function cleanOtFloorStaff(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    var out = {}, n = 0;
+    for (var k in v) {
+      if (!Object.prototype.hasOwnProperty.call(v, k) || n >= STAFF_BREAK_N) continue;
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(k) || OT_FLOOR_UNITS.indexOf(v[k]) < 0) continue;
+      out[k] = v[k]; n++;
+    }
+    return n ? out : null;
+  }
+  function cleanStaffBreak(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    var out = {}, n = 0;
+    for (var k in v) {
+      if (!Object.prototype.hasOwnProperty.call(v, k) || n >= STAFF_BREAK_N) continue;
+      var m = v[k];
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(k) || typeof m !== 'number' || !isFinite(m) || Math.floor(m) !== m || m < 0 || m > STAFF_BREAK_MAX) continue;
+      out[k] = m; n++;
+    }
+    return n ? out : null;
   }
   /* 法定休日の設定の確かめ（v2）: null・undefined・'' は「決めない」、0〜6 の整数（または '0'〜'6'）は曜日。
    * 返す: { ok, value:null|0〜6 } （ok=false の時 value は null＝決めないに戻す） */
@@ -180,11 +231,27 @@
       var subs = (plan.subCells || {})[st.id] || {}, nsubs = (next.subCells || {})[st.id] || {};
       for (var dv in subs) if (DIV_OFFICE[dv]) sources.push({ div: dv, cells: subs[dv], nextCells: nsubs[dv] });
       var seqOf = {};
+      /* 夜勤の有給「(」「有)」の前後の日の確かめ（シフトアプリと同じ文・区分の行をまとめて日ごとに見る。月の1日の前日・末日の翌日は分からないので確かめない・2026-12-01） */
+      if (Sym.paidNightCheck && Sym.mergeParsed) {
+        var mgd = {};
+        for (var md = 1; md <= nd; md++) {
+          var ml = [];
+          for (var ms = 0; ms < sources.length; ms++) { var mr = cellOf(sources[ms].cells, md); ml.push(mr ? Sym.parseCell(mr, symbols) : null); }
+          mgd[md] = Sym.mergeParsed(ml);
+        }
+        for (var cd = 1; cd <= nd; cd++) {
+          var pnw = Sym.paidNightCheck(cd > 1 ? mgd[cd - 1] : undefined, mgd[cd], cd < nd ? mgd[cd + 1] : undefined);
+          for (var pw = 0; pw < pnw.length; pw++) warnings.push({ staff_id: st.id, date: dateOf(ym, cd), msg: pnw[pw] });
+        }
+      }
       for (var d = 1; d <= nd; d++) {
         var date = dateOf(ym, d);
         for (var si = 0; si < sources.length; si++) {
           var src = sources[si], raw = cellOf(src.cells, d);
           if (!raw) continue;
+          /* シフトのタイミー枠（氏名に「タイミー」を含む行）のマスの数字だけの値はデイの人数で、勤務の記号ではない。予定を作らず、記号の警告にも出さない（シフト作成 2026-12-04 本人指示） */
+          /* 数えるのは通所の行だけ（シフト作成の timeeCountsRow と同じ）。ほかの行の数字は今までどおり警告 */
+          if (src.div === '通所' && /タイミー/.test(String(st.name || '')) && /^[\s　]*[0-9０-９]+[\s　]*$/.test(raw)) continue;
           var p = Sym.parseCell(raw, symbols);
           if (p.error) warnings.push({ staff_id: st.id, date: date, msg: p.error });
           for (var k = 0; k < p.parts.length; k++) {
@@ -192,7 +259,7 @@
             if (part.kind === 'work' && part.startMin != null && part.endMin != null && part.endMin > part.startMin) {
               var bound = part.endMin - part.startMin;
               row = { kind: 'work', start_at: iso(jstMs(date, part.startMin)), end_at: iso(jstMs(date, part.endMin)),
-                break_min: bound >= th * 60 ? Math.round(bh * 60) : 0, paid_min: 0 };
+                break_min: bound > th * 60 ? Math.round(bh * 60) : 0, paid_min: 0 };   /* 休憩は拘束が6時間を「超える」時だけ（実績の数え方と同じ・ちょうど6時間は引かない・本人指示 2026-12-10） */
             } else if (part.kind === 'nightIn' && part.startMin != null) {
               var nraw = d < nd ? cellOf(src.cells, d + 1) : cellOf(src.nextCells, 1);
               var endMin = null;
@@ -205,6 +272,11 @@
                 warnings.push({ staff_id: st.id, date: date, msg: '翌日の夜勤上がりが見つからないため定時の上がりで仮に置きました' });
               }
               if (endMin == null) { warnings.push({ staff_id: st.id, date: date, msg: '夜勤の上がりの時刻が分かりません' }); continue; }
+              /* 夜勤の所定は定時の上がりまで（休憩2時間で実質8時間・本人指示 2026-12-10）。定時より遅い上がりの分は予定に入れず、打刻の「数えなかった時間」として残業の確認に回す */
+              if (part.pairEndMin != null && endMin > part.pairEndMin) {
+                warnings.push({ staff_id: st.id, date: date, msg: '夜勤の上がりが定時より遅いため、予定は定時の上がりまでにしました（遅い分は残業として「直す」で認めてください）' });
+                endMin = part.pairEndMin;
+              }
               row = { kind: 'night', start_at: iso(jstMs(date, part.startMin)), end_at: iso(jstMs(date, 1440 + endMin)),
                 break_min: Math.round(nbh * 60), paid_min: 0 };
             } else if (part.kind === 'paidOff') {
@@ -223,7 +295,8 @@
   }
 
   /* ── 2. 予定の行 → 勤務の塊（同じ人・同じ日で重なる・接する勤務を1つに） ── */
-  function blocksOf(schedRows, cfg) {
+  /* edited（省略可）: 予定の手直しで休憩を入れた日 { '職員ID|日付': true }（computeMonth の opts.schedEdits から作る） */
+  function blocksOf(schedRows, cfg, edited) {
     cfg = cfg || DEFAULTS;
     var by = {}, out = [], i, k;
     for (i = 0; i < schedRows.length; i++) {
@@ -257,6 +330,9 @@
       }
       /* 2つ以上の行をまとめた塊は、まとめた拘束で休憩を決め直す（5h＋5h が休憩0のまま・6h＋6h が120分になるのを防ぐ・指摘8） */
       if (b.members.length > 1 && !b.night && (b.end - b.start) / MIN > cfg.breakThresholdH * 60) b.breakMin = Math.max(b.breakMin, Math.round(cfg.breakH * 60));
+      /* 本人の希望で休憩を長く取る人（2026-12-09 本人指示）: 予定のある夜勤でない勤務の休憩をその分にする（所定もそれに合わせて短くなる・予定の無い勤務と夜勤は変えない） */
+      /* 予定の手直しで休憩を入れた日（2026-12-20）は、手直しの休憩（予定の行の break_min）を先にし、人ごとの休憩に置き換えない */
+      if (!b.night && cfg.staffBreak && Object.prototype.hasOwnProperty.call(cfg.staffBreak, b.staff_id) && !(edited && edited[b.staff_id + '|' + b.work_date])) b.breakMin = (b.end - b.start) / MIN > cfg.breakThresholdH * 60 ? cfg.staffBreak[b.staff_id] : 0;
       b.schedWork = Math.max(0, Math.round((b.end - b.start) / MIN) - b.breakMin);
       b.office = b.members[0].office;
       b.officeShare = {};
@@ -284,6 +360,12 @@
     list.sort(function (a, b) { return a.at - b.at; });
     var pairs = [], open = null;
     for (i = 0; i < list.length; i++) {
+      /* 出勤が開いている時に同じ分の出勤と退勤が並んだら、退勤を先にする（訪問の続けての支援で「10:30 退勤・10:30 出勤」を出勤から並べると、前の組が閉じずに2つの組が消えていた・開いていない時は今までの順のまま・2026-12-15） */
+      if (open && list[i].kind === 'in') {
+        for (var j = i + 1; j < list.length && list[j].at === list[i].at; j++) {
+          if (list[j].kind === 'out') { var sw = list[j]; list.splice(j, 1); list.splice(i, 0, sw); break; }
+        }
+      }
       var q = list[i];
       var lastP = pairs.length ? pairs[pairs.length - 1] : null;
       if (q.kind === 'in') {
@@ -365,6 +447,7 @@
    * v2 で足した印（flags）: working・not_in_yet・checked・absent（どれも要確認ではない）
    * hov（v5 段4・省略可）: 振替休日で法定休日を動かした日 { 'YYYY-MM-DD': true（法定休日にする）| false（法定休日にしない） } */
   function countBlock(b, day, cfg, nowMs, hov) {
+    var ofCut = 0;   /* 認めた残業の切り捨てで外した分（休憩の判定だけに使う） */
     var r = { staff_id: b.staff_id, work_date: b.work_date, sched: b.start != null,
       schedStart: b.start, schedEnd: b.end, schedBreak: b.breakMin || 0, schedWork: b.schedWork || 0,
       symbol: b.symbol || '', office: b.office || null, officeShare: b.officeShare || {}, night: !!b.night,
@@ -429,6 +512,11 @@
           if ((ce - b.end) / MIN >= cfg.overtimeAlertMin) r.flags.push('overtime');
           ce = b.end;
         }
+        /* 認めた残業の日ごとの切り捨て（人ごとの otFloorStaff が先・無ければ otFloorMin・既定は切り捨てない）: 予定の終わりからの長さを単位で切り捨てる。
+           切り捨てた分は休憩を引くかの判定（拘束の長さ）には入れる（切り捨てで休憩が引かれなくなり実働が増えないように・反証レビュー 2026-12-18） */
+        var ofm = cfg.otFloorStaff && Object.prototype.hasOwnProperty.call(cfg.otFloorStaff, b.staff_id) ? cfg.otFloorStaff[b.staff_id] : cfg.otFloorMin;
+        var OF = ofm > 0 ? ofm * MIN : 0;
+        if (OF && ce > b.end) { var ceOf = ce; ce = b.end + Math.floor((ce - b.end) / OF) * OF; ofCut = (ceOf - ce) / MIN; }
       } else if (ce < b.end && !r.working) {   /* 勤務中の途中の退勤は早退にしない */
         if (U) ce = Math.min(b.end, Math.ceil(ce / U) * U);
         if (ce < b.end) { r.earlyLeaveMin = Math.round((b.end - ce) / MIN); r.flags.push('early_leave'); }
@@ -436,11 +524,23 @@
     } else {
       r.flags.push('no_schedule');
     }
-    /* 数えた区間（最初の組の頭と最後の組の尻だけを丸める・間の組は打刻どおり） */
+    /* 認めた範囲（2026-12-20 代表者「残業・早出は指示がある時だけ」）: 打刻が2組以上の日も、どの組も [下限, 上限] の外を数えない。
+       下限＝早出を全部認めた日は無し／この時刻から認める時はその時刻と予定の開始の早い方／ほかは予定の開始。
+       上限＝最後の組の退勤が予定の終わりより後の時は、上で決めた数えた終わり（認めた残業・丸め・切り捨ての後）。ほかは
+       残業を全部認めた日は無し／この時刻まで認める時はその時刻と予定の終わりの遅い方／ほかは予定の終わり。
+       1組の日・全部の組が予定の中にある日は、今までと同じ区間になる */
+    var lo = -Infinity, hi = Infinity;
+    if (r.sched) {
+      lo = day && day.early_ok ? -Infinity : earlyFrom != null ? Math.min(earlyFrom, b.start) : b.start;
+      hi = last[1] > b.end ? ce : day && day.overtime_ok ? Infinity : otUntil != null ? Math.max(b.end, otUntil) : b.end;
+    }
+    /* 数えた区間（最初の組の頭と最後の組の尻だけを丸める・間の組は打刻どおり・認めた範囲の外は切る） */
     var segs = [];
     for (i = 0; i < full.length; i++) {
       var s = i === 0 ? cs : full[i][0], e = i === full.length - 1 ? ce : full[i][1];
       if (full.length === 1) { s = cs; e = ce; }
+      if (s < lo) s = lo;
+      if (e > hi) e = hi;
       if (e > s) segs.push([s, e]);
     }
     var bound = 0, night = 0, gap = 0, raw = 0, hol = 0;
@@ -451,7 +551,17 @@
       if (cfg.legal_holiday != null) hol += holidayMinutes(segs[i][0], segs[i][1], cfg.legal_holiday, hov);
     }
     bound = Math.round(bound); gap = Math.round(gap);
-    var span = bound + gap, br;   /* span＝最初の出勤から最後の退勤まで（打刻した昼休みを含む） */
+    /* 予定の時刻の外（開始より前・終わりより後）で数えた区間の長さ（中抜けは入れない）。半日有休の日の残業の上限にだけ使う（2026-12-14）。
+       結果の形（JSON）を変えないよう、数えない印（列挙しない）で持つ */
+    if (r.sched && b.start != null && b.end != null) {
+      var outM = 0;
+      for (i = 0; i < segs.length; i++) {
+        if (segs[i][0] < b.start) outM += (Math.min(segs[i][1], b.start) - segs[i][0]) / MIN;
+        if (segs[i][1] > b.end) outM += (segs[i][1] - Math.max(segs[i][0], b.end)) / MIN;
+      }
+      Object.defineProperty(r, 'outMin', { value: Math.round(outM), enumerable: false, writable: true, configurable: true });
+    }
+    var span = bound + gap + ofCut, br;   /* span＝最初の出勤から最後の退勤まで（打刻した昼休みを含む） */
     /* 休憩は「6時間を超える時」だけ（労基法34条・ちょうど6時間は引かない・夜勤を途中で帰った日も同じ・指摘2・14）。
        昼休みを打刻した日は、打刻の間の時間がもう休憩なので、予定の休憩からその分を引く（二重に引かない・指摘1） */
     if (day && typeof day.break_min === 'number') br = Math.max(0, day.break_min - gap);
@@ -511,7 +621,8 @@
         var ot = Math.max(0, c.overtimeMin || 0), ea = 0;
         if (c.countStart != null && c.schedStart != null && c.countStart < c.schedStart) ea = Math.min(ot, Math.round((c.schedStart - c.countStart) / MIN));
         seq.push(['li', ea], ['si', c.workMin - ot], ['li', ot - ea]);
-      } else seq.push(['li', c.workMin]);
+      } else if (c.freeCount) seq.push(['si', c.workMin]);   /* 予定を使わず打刻どおりに数える人の、予定を無視した日の勤務（法定内残業の候補にしない・2026-12-20） */
+      else seq.push(['li', c.workMin]);
     }
     var cut = function (n, kind) {
       for (var k = seq.length - 1; k >= 0 && n > 0; k--) {
@@ -521,7 +632,11 @@
       return n;
     };
     cut(cut(dhol || 0, 'li'), 'si');
-    cut(legal || 0, null);
+    /* 日の法定外は、予定の外の時間（早出・残業＝li）から先に引き、足りない分だけ予定の中（si）から引く（2026-12-17 本人指示の突き合わせで判明）。
+       後ろから種類を問わず引いていた時は、早出の日に早出の分が法定内残業に残り、予定の中の終わりの分が法定外になって、
+       月給の人は1時間の早出に法定内残業と時間外労働の両方が付いた。時給の人は予定の中の時間が所定内に戻り、その分は時給で払う
+       （法定内残業の単価に足していた割増の基礎の手当の分だけ、直す前より少なくなる） */
+    cut(cut(legal || 0, 'li'), 'si');
     return seq;
   }
   function seqLi(seq) { var n = 0; for (var i = 0; i < seq.length; i++) if (seq[i][0] === 'li') n += seq[i][1]; return n; }
@@ -580,6 +695,7 @@
    * 返す: null（取り込みが無い・別の月分）／{ ok:true, mi }／{ ok:false }（形が違う） */
   var IMPORT_KEYS = ['workDays', 'workMin', 'schedInMin', 'legalInOverMin', 'legalOverMin', 'holidayMin', 'nightMin', 'over60Min', 'absentDays', 'lateMin', 'paidDays'];
   var IMPORT_DAY = { workDays: 1, absentDays: 1, paidDays: 1 }, IMPORT_SRC = ['freee_csv', 'freee_api', 'none'];
+  var IMPORT_OPT_KEYS = ['sepOverMin', 'hourlyPaidMin'];   /* 任意の鍵（2026-12-21・DB 統合 0241） */
   function importOf(st, ym, per) {
     var mi = st && st.month_import;
     if (mi == null) return null;
@@ -596,6 +712,16 @@
     if (v.schedInMin + v.legalInOverMin + v.legalOverMin + v.holidayMin !== v.workMin || v.over60Min !== Math.max(0, v.legalOverMin - 3600)) return { ok: false };
     if (Math.round(v.workDays) !== v.workDays) return { ok: false };   /* 勤務日数は整数だけ（給与が整数に丸めるため・DB の 0123 も同じ） */
     if (mi.source === 'none' && IMPORT_KEYS.some(function (k0) { return v[k0] !== 0; })) return { ok: false };
+    /* 任意の鍵（無い時は 0 と同じ・2026-12-21 代表者の決定・kintai-freee-import.js の valsWhy と DB の 0241 と同じ決まり）:
+       sepOverMin（裁量手当とは別に支給する残業・legalOverMin 以下）・hourlyPaidMin（時間単位の有休の分）。ある時は整数・0 以上・分の上限まで・勤怠なしは 0 だけ */
+    for (var oi = 0; oi < IMPORT_OPT_KEYS.length; oi++) {
+      var ok0 = IMPORT_OPT_KEYS[oi];
+      if (!(ok0 in v)) continue;
+      var on0 = v[ok0];
+      if (typeof on0 !== 'number' || !isFinite(on0) || on0 < 0 || on0 > 31 * 1440 || Math.round(on0) !== on0) return { ok: false };
+      if (mi.source === 'none' && on0 !== 0) return { ok: false };
+    }
+    if ((v.sepOverMin || 0) > v.legalOverMin) return { ok: false };
     return { ok: true, mi: mi };
   }
   /* 取り込んだ人の合計: 数え直した合計と同じ鍵のゼロのひな形から作る（打刻・休暇の記録・手入力の有休から数えた分を残さない＝freee の値に上乗せしない）。
@@ -611,6 +737,10 @@
     }
     for (var i = 0; i < IMPORT_KEYS.length; i++) z[IMPORT_KEYS[i]] = v[IMPORT_KEYS[i]];
     z.earlyLeaveMin = 0; z.reviewCount = 0;
+    /* 2026-12-21: 取り込みの任意の鍵。sepOverMin は取り込みの値だけ（日の印 ot_sep から数えた分は足さない）。
+       hourlyPaidMin は見せる・給与へ渡すだけで、paidMin など払いに効く鍵へは足さない（hourlyPaidEffMin・hourlyPaidOffMin は 0 のまま） */
+    z.sepOverMin = v.sepOverMin || 0;
+    z.hourlyPaidMin = v.hourlyPaidMin || 0;
     z.overtimeMin = v.legalInOverMin + v.legalOverMin;
     z.legalOverRawMin = v.legalOverMin; z.holidayRawMin = v.holidayMin;
     z.schedDays = sum0.schedDays;
@@ -680,6 +810,11 @@
       }
     });
     (opts.punches || []).forEach(function (p) { (punchBy[p.staff_id] = punchBy[p.staff_id] || []).push(p); });
+    /* 予定の手直し（data.sched_edits・統合 0111）のうち、休みでなく休憩の分が数の日（2026-12-20）。無い・空なら今までどおり */
+    var editBr = {};
+    (Array.isArray(opts.schedEdits) ? opts.schedEdits : []).forEach(function (e) {
+      if (e && e.off !== true && typeof e.staff_id === 'string' && typeof e.work_date === 'string' && typeof e.break_min === 'number' && isFinite(e.break_min)) editBr[e.staff_id + '|' + e.work_date] = true;
+    });
     /* 給与段4 の反証レビュー（2026-11-20・6）: 夜勤（日をまたぐ勤務）の早退に時間単位の有休を使った時、有休の日付に勤務の予定が無く、
        前の日に始まりその日に終わる予定がある時は、その前の日の勤務の日として数える（効く分・遅刻早退の差し引き）。前の日が期間の外なら動かさない */
     Object.keys(absBy).forEach(function (k0) {
@@ -703,6 +838,23 @@
       var lk0 = u.staff_id + '|' + u.use_date;
       if (!leaveBy[lk0]) { leaveBy[lk0] = u; leaveStaff[u.staff_id] = 1; }
     });
+    /* 予定を使わず打刻どおりに数える人（cfg.freeStaff・2026-12-20 案C）: 有休・休暇の無い日の勤務の予定（work・night の行）を数えない（期間の前の6日分も同じ）。
+       その人のその日に有休（シフトの有休の行・手入力の有休・時間単位の有休）か休暇（absences の date の日）がある日と、夜勤の予定（night の行）のある日は、
+       予定を今までどおり使う（有休の分数・夜勤の休憩・深夜・夜勤の回数と夜勤手当を変えない・反証レビュー 2026-12-20）。
+       時間単位の有休を前の日の夜勤へ動かした後の日で決める。振替の働く日（link_date）は休暇の日に入れない（仮置き）。働いた日の記号ごとの回数にも、数えない予定の記号を入れない */
+    var freeKeep = null;
+    if (cfg.freeStaff) {
+      freeKeep = {};
+      (opts.schedule || []).forEach(function (r) { if (r && (r.kind === 'paid' || r.kind === 'night') && cfg.freeStaff[r.staff_id] === true) freeKeep[r.staff_id + '|' + r.work_date] = 1; });
+      (Array.isArray(opts.leave_uses) ? opts.leave_uses : []).forEach(function (u) { if (u && !u.voided_at && typeof u.staff_id === 'string' && isDate(u.use_date) && (+u.days === 0.5 || +u.days === 1)) freeKeep[u.staff_id + '|' + u.use_date] = 1; });
+      (Array.isArray(opts.absences) ? opts.absences : []).forEach(function (a) { if (a && !a.voided_at && typeof a.staff_id === 'string' && isDate(a.date) && ABS_KINDS.indexOf(a.kind) >= 0) freeKeep[a.staff_id + '|' + a.date] = 1; });
+      for (var fk in absBy) freeKeep[fk] = 1;   /* 時間単位の有休を前の日の夜勤へ動かした日も入れる（期間の中だけ） */
+      for (var fs1 in schedBy) {
+        if (cfg.freeStaff[fs1] !== true) continue;
+        schedBy[fs1] = schedBy[fs1].filter(function (r) { return !((r.kind === 'work' || r.kind === 'night') && !freeKeep[r.staff_id + '|' + r.work_date]); });
+        for (var ws1 in workSym) if (ws1.indexOf(fs1 + '|') === 0 && !freeKeep[ws1]) delete workSym[ws1];
+      }
+    }
     var people = [];
     var known = {};
     for (i = 0; i < staff.length; i++) known[staff[i].staff_id] = 1;
@@ -715,7 +867,7 @@
     var all = staff.concat(extra);
     for (i = 0; i < all.length; i++) {
       var st = all[i];
-      var blocks = blocksOf(schedBy[st.staff_id] || [], cfg);
+      var blocks = blocksOf(schedBy[st.staff_id] || [], cfg, editBr);
       /* 塊の事業所は主区分（名簿の主事業所）の行があればそれ（開始の早い副区分の行にしない・指摘9） */
       for (j = 0; j < blocks.length; j++) if (st.office && blocks[j].officeShare[st.office] != null) blocks[j].office = st.office;
       for (j = 0; j < blocks.length; j++) blocks[j].pairs = [];
@@ -765,6 +917,12 @@
           dnB = cp;
         }
         var cb = countBlock(b, dnB, cfg, nowMs, holOv[st.staff_id]);
+        /* 予定を使わず打刻どおりに数える人の、予定を無視した日の勤務: 予定の無い勤務の印を付けない・法定内残業に入れない（所定内に入る）・予定の無い勤務の実働に足さない */
+        if (freeKeep && cfg.freeStaff[st.staff_id] === true && b.start == null && !freeKeep[st.staff_id + '|' + b.work_date]) {
+          cb.flags = cb.flags.filter(function (f) { return f !== 'no_schedule'; });
+          cb.overtimeMin = 0;
+          Object.defineProperty(cb, 'freeCount', { value: true, enumerable: false, writable: true, configurable: true });
+        }
         /* v5 段4: 1日の特別休暇・代休の日は、打刻の無い予定の塊を打刻なし・まだ出勤していないにしない（休みの日として扱う） */
         if (!cb.punches.length && (absBy[st.staff_id + '|' + b.work_date] || []).some(function (x) { return (x.kind === 'special' || x.kind === 'comp') && x.minutes == null; })) {
           cb.flags = cb.flags.filter(function (f) { return f !== 'no_punch' && f !== 'not_in_yet'; });
@@ -782,6 +940,7 @@
       for (var ak in absBy) if (ak.indexOf(st.staff_id + '|') === 0) { var ad0 = ak.split('|')[1]; byDate[ad0] = byDate[ad0] || []; }
       for (var mk0 in markBy) if (mk0.indexOf(st.staff_id + '|') === 0) { var md0 = mk0.split('|')[1]; byDate[md0] = byDate[md0] || []; }
       var dates = Object.keys(byDate).sort(), days = [];
+      var sbDiff = cfg.staffBreak && Object.prototype.hasOwnProperty.call(cfg.staffBreak, st.staff_id) ? Math.max(0, cfg.staffBreak[st.staff_id] - Math.round(cfg.breakH * 60)) : 0;   /* 人ごとの休憩がシフトの休憩を超える分（有給の1日を短くする） */
       var sum = { workDays: 0, paidDays: 0, paidMin: 0, workMin: 0, schedInMin: 0, overtimeMin: 0, legalOverMin: 0, nightMin: 0,
         lateCount: 0, lateMin: 0, earlyLeaveCount: 0, earlyLeaveMin: 0, noPunchDays: 0, reviewCount: 0, byOffice: {}, warnings: [],
         absentDays: 0, uncountedMin: 0, holidayMin: 0,
@@ -789,8 +948,13 @@
         hourlyPaidMin: 0, specialPaidMin: 0, specialPaidDays: 0, specialUnpaidDays: 0, compDays: 0,   /* v5 段4: 休暇の種類（無い時は 0） */
         hourlyPaidEffMin: 0, hourlyPaidOffMin: 0, specialPaidOffDays: 0, absentPartMin: 0,
         noSchedWorkMin: 0, holidayWorkDays: 0,
+        legalFrameMin: 0, weeks: {},   /* 2026-12-02: 見せるだけ（個人の月のタイムカード）。期間の法定の総枠と、週ごとの「週40時間を当てる前の法定内／当てて法定外になった分／その週の上限／前の月分の日の分」。数える値は変えない・締めの控えには入れない */
         paidNoSchedDays: 0, paidNoSchedMin: 0, paidOffDays: 0, holidayDaysMin: [] };   /* 反証レビュー（2026-11-21）: 予定の無い日の有休の日数と分（時給の有休を1日の所定時間で払う分）・働いていない日の有休の日数（日給の有休）・全部が法定休日の日ごとの実働（日給の休日の差） */   /* 給与の額の直し（代表者の決定 2026-11-20）: 予定の無い勤務の実働の分（月給の警告に使う）・法定休日に働いた日の数（日給の基本給の日数から除く） */   /* absentPartMin: 欠勤の印の日の休暇で埋まらない残り（半日ちょうどは absentDays に 0.5 日） */   /* 給与段4 の反証レビュー: 時間単位の有休の効く分・働いていない日の効く分・働いていない日の有給の特別休暇 */
-      var leadDays = [], liDay = 0, seqOf = {};
+      var leadDays = [], liDay = 0, seqOf = {}, schedDone = 0;
+      /* 手当と別に支給する残業の印（kintai_days.ot_sep・care-backend 統合 0240・代表者の決定 2026-12-21）: 印の日の時間外（法定外）の分を sepOverMin に数える。
+         sepDay＝日の法定外のうち予定の外（早出・残業・予定の無い勤務）から出た分（法定外休日の勤務の日は日の法定外の全部）、sepWeek＝変形なしの週40時間の超過がその日の予定の外に当たった分、
+         sepLi＝印の日に法定内残業の候補として残った分（変形ありの週・総枠の超過は日に割り付けないので、この分から先に法定外になったとみなす＝払い過ぎ側・仮置き）。印の無い月は 0 */
+      var sepDates = {}, sepDay = 0, sepWeek = 0, sepLi = 0;
       /* freee の月の集計を取り込んだ人の「予定から数える鍵」（2026-11-23・下の importSum だけが使う。取り込みの無い人の数には効かない） */
       var schedCnt = {}, paidCnt = {}, schedNight = 0, schedWorkDays = 0;
       for (j = 0; j < dates.length; j++) {
@@ -800,7 +964,7 @@
         if (date < first) {
           /* 前の6日分（前の月分の日）は週40時間の積み上げにだけ使う（日の一覧・合計・要確認に入れない） */
           for (var lx = 0; lx < bl.length; lx++) { dw += bl[lx].workMin; dsw += bl[lx].schedWork; dhol += bl[lx].holidayMin; dot += bl[lx].overtimeMin; }
-          var lLegal = Math.max(0, dw - dhol - (cfg.variableMonth ? Math.max(480, dsw) : 480));
+          var lLegal = dnote && dnote.hol_out === true ? Math.max(0, dw - dhol) : Math.max(0, dw - dhol - (cfg.variableMonth ? Math.max(480, dsw) : 480));
           seqOf[date] = daySeq(bl, dhol, lLegal);
           leadDays.push({ date: date, workMin: dw, holidayMin: dhol, legalOverMin: lLegal, lead: true });
           continue;
@@ -812,17 +976,35 @@
           if (c.night && c.schedWork > 0) schedNight++;   /* 予定の夜勤の塊（取り込んだ人だけが使う） */
           if (c.flags.indexOf('no_punch') < 0) noPunchAll = false;
           sum.nightMin += c.nightMin; sum.overtimeMin += c.overtimeMin;
-          if (c.lateMin > 0) { sum.lateCount++; sum.lateMin += c.lateMin; dLate += c.lateMin; dLateN++; }
-          if (c.earlyLeaveMin > 0) { sum.earlyLeaveCount++; sum.earlyLeaveMin += c.earlyLeaveMin; dEarly += c.earlyLeaveMin; dEarlyN++; }
+          if (c.lateMin > 0 && !(dnote && dnote.hol_out === true)) { sum.lateCount++; sum.lateMin += c.lateMin; dLate += c.lateMin; dLateN++; }
+          if (c.earlyLeaveMin > 0 && !(dnote && dnote.hol_out === true)) { sum.earlyLeaveCount++; sum.earlyLeaveMin += c.earlyLeaveMin; dEarly += c.earlyLeaveMin; dEarlyN++; }
           for (var fl = 0; fl < c.flags.length; fl++) if (dflags.indexOf(c.flags[fl]) < 0) dflags.push(c.flags[fl]);
           if (needsReview(c)) sum.reviewCount++;   /* 要確認は勤務（塊）ごとに1件（印の数で数えない・指摘15）。確認済みの塊は数えない（v2-3） */
           dhol += c.holidayMin; dunc += c.uncountedMin;
           if (c.absent) dabs = true;
           if (c.sched) dIn += Math.min(c.workMin, c.schedWork);   /* 予定の中で働いた分（時間単位の有休の効く分に使う） */
-          else sum.noSchedWorkMin += c.workMin;   /* 予定の無い勤務の実働（全部が法定内残業に入る分・給与が月給の人に警告を出す） */
+          else if (!c.freeCount && !(dnote && dnote.hol_out === true)) sum.noSchedWorkMin += c.workMin;   /* 予定の無い勤務の実働（全部が法定内残業に入る分・給与が月給の人に警告を出す） */
           for (var of in c.officeShare) sum.byOffice[of] = (sum.byOffice[of] || 0) + c.workMin * c.officeShare[of];
         }
-        var paidMin = paidBy[st.staff_id + '|' + date] || 0, shiftPaid = paidMin;
+        var paidMin = paidBy[st.staff_id + '|' + date] || 0;
+        /* 本人の希望で休憩を長く取る人は、有給の1日もその分短く数える（休憩2時間の人は7時間・本人の答え 2026-12-09）。
+           シフトの有休の行の1日（6時間以上）と予定の無い日の手入力の有休の既定（480分）から、シフトの休憩を超えた分を引く */
+        if (sbDiff && paidMin >= 360) paidMin = Math.max(0, paidMin - sbDiff);
+        var shiftPaid = paidMin;
+        /* 夜勤を有給で休んだ明けの日に夜勤入りもあるマス「有)(21」（代表者の決定 2026-12-01: 夜勤1回分の有給は明けの日に1日）。
+           同じマスから出た夜勤入りの予定はその夜からの勤務で、有給の日の所定ではない。有休の日数の比の式では、同じ記号の夜勤の予定を所定に入れない（入れると 0.5日に落ちる） */
+        /* 対象は「有)」の形の記号だけ（「日1 有」「有 (21」など前からの書き方の数え方は変えない・反証レビュー2）。夜勤の塊は区分の行の記号を空白でつなぐので、語に分けて照らす */
+        /* 記号の部品（shift-symbols.js）を読まない画面（給与）でも同じに数えるため、文字の形だけで見る（有休の行の記号で、頭が「休みの記号＋)」） */
+        var pSymD = (paidSym[st.staff_id + '|' + date] || []).filter(function (sy) { return /^[^()0-9:\-（）０-９：\s]+[)）]/.test(String(sy)); });
+        var dswP = dsw, dwP = dw;
+        for (var xp = 0; xp < bl.length; xp++) {
+          if (!bl[xp].night || !bl[xp].symbol) continue;
+          var bt = String(bl[xp].symbol).split(' '), hit = false;
+          for (var bi = 0; bi < bt.length; bi++) if (pSymD.indexOf(bt[bi]) >= 0) { hit = true; break; }
+          if (hit) { dswP -= bl[xp].schedWork; dwP -= bl[xp].workMin; }
+        }
+        if (dswP < 0) dswP = 0;
+        if (dwP < 0) dwP = 0;
         /* v4（L8）: 手で入れた有休の日は、手入力の日数（0.5 か 1）で数える。有休時間＝その日の予定の実働（無ければ480分）× 日数（半日は半分）。
            v5（反証A6 2026-11-20）: シフトの有休の行もある日も、日数は手入力を正にする（有給の台帳・画面の文「手入力の方を数える」とそろえる。前はシフトの日数を数えていた）。
            シフトの行もある日の有休時間は、シフトの有休の時間のまま（下の比の式で決まるシフトの日数より手入力の日数が少ない時だけ、その割合で減らす。
@@ -831,35 +1013,70 @@
         var lu = leaveBy[st.staff_id + '|' + date], luDays = 0;
         if (lu) {
           luDays = +lu.days === 0.5 ? 0.5 : 1;
-          if (shiftPaid > 0) { var pdShift = shiftPaid / (dsw > 0 ? dsw + shiftPaid : 480) <= 0.5 ? 0.5 : 1; if (luDays < pdShift) paidMin = Math.round(shiftPaid * luDays / pdShift); }
-          else paidMin = Math.round((dsw > 0 ? dsw : 480) * luDays);
+          if (shiftPaid > 0) { var pdShift = shiftPaid / (dswP > 0 ? dswP + shiftPaid : 480) <= 0.5 ? 0.5 : 1; if (luDays < pdShift) paidMin = Math.round(shiftPaid * luDays / pdShift); }
+          else paidMin = Math.round((dsw > 0 ? dsw : 480 - sbDiff) * luDays);
+        }
+        /* 半日有休の日の予定の外の勤務（本人指示 2026-12-14「計算を直して」）: 勤務の塊の残業は「実働 − 予定の実働」で、その日の手入力の有休を入れていない。
+           午前を有休にして午後から出て予定の終わりの後まで働いた日は、予定の中の有休＋実働が予定を超えても残業 0分になり、超えた分がどこにも払われなかった
+           （遅刻の差し引きの方は有休を入れて数えるので 0分）。予定のある日の手入力の有休（シフトの有休の行の無い日）だけ、
+           予定の時刻の外（開始より前・終わりより後）で数えた時間を上限に、有休＋予定のある塊の実働が予定の実働を超えた分を、
+           残業に足りない分だけ後ろの予定のある塊から残業に足す（時刻の後ろ＝法定内残業の候補・日の法定外は実働だけで数えるので変えない）。
+           予定の時刻の中だけで働いた日（午前を有休にして 13〜18時の予定どおり）は、有休の時間と休憩の置き場の差で超えて見えても足さない。
+           時間単位の有休・半日の特別休暇・代休の日はまだ足さない（仮置き） */
+        if (luDays && !shiftPaid && dsw > 0 && paidMin > 0) {
+          /* 上限は塊ごとの「予定の時刻の外で数えた区間の長さ（中抜けを入れない・outMin）」。足す先も、その外の時間がある塊（足りない分だけ・後ろから）にする
+             （分割勤務で前の塊の早出を、予定の中だけで働いた後ろの塊に付けない・反証レビュー 2026-12-14） */
+          var luSw = 0, luOt = 0, luOut = 0, lxb, lb;
+          for (lxb = 0; lxb < bl.length; lxb++) {
+            lb = bl[lxb];
+            if (!lb.sched) continue;
+            luSw += lb.workMin; luOt += Math.max(0, lb.overtimeMin || 0);
+            luOut += Math.max(0, (lb.outMin || 0) - Math.max(0, lb.overtimeMin || 0));
+          }
+          var luAdd = Math.min(luOut, Math.max(0, Math.max(0, luSw + paidMin - dsw) - luOt));
+          for (lxb = bl.length - 1; lxb >= 0 && luAdd > 0; lxb--) {
+            var lc = bl[lxb];
+            if (!lc.sched) continue;
+            var lroom = Math.min(Math.max(0, (lc.outMin || 0) - Math.max(0, lc.overtimeMin || 0)), Math.max(0, lc.workMin - Math.max(0, lc.overtimeMin || 0))), lm = Math.min(luAdd, lroom);
+            if (lm > 0) { lc.overtimeMin = Math.max(0, lc.overtimeMin || 0) + lm; sum.overtimeMin += lm; luAdd -= lm; }
+          }
         }
         (paidSym[st.staff_id + '|' + date] || []).forEach(function (sy) { sum.counts[sy] = (sum.counts[sy] || 0) + 1; });
-        if (dsw > 0 || paidMin > 0) sum.schedDays++;   /* 所定日数＝働く予定か有休のある日（仮置き） */
-        if (dw > 0) (workSym[st.staff_id + '|' + date] || []).forEach(function (sy) { sum.counts[sy] = (sum.counts[sy] || 0) + 1; });   /* 働いた日の予定の記号ごと */
+        /* 法定外休日の勤務の印（kintai_days.hol_out・代表者の決定 2026-12-15「印を作って freee と同じに」）: 事務所が付けた日は、
+           その日に数えた実働を全部日の法定外（時間外）にし、週40時間・変形の総枠・所定日数に入れない（勤怠管理Plus の「法定外休日」と同じ払い方・仮置き）。
+           法定休日に当たる分は法定休日が先。所定の日でないので遅刻・早退・欠勤・予定の無い勤務の警告にも数えない（反証レビュー 2026-12-15）。印の無い日の数え方は変えない */
+        var holOut = !!(dnote && dnote.hol_out === true);
+        if ((dsw > 0 && !holOut) || paidMin > 0) sum.schedDays++;   /* 所定日数＝働く予定か有休のある日（仮置き）。法定外休日の勤務の日は数えない */
+        if (dw > 0) (workSym[st.staff_id + '|' + date] || []).forEach(function (sy) { if (pSymD.indexOf(sy) < 0) sum.counts[sy] = (sum.counts[sy] || 0) + 1; });   /* 「有)(21」は有休の側で1回数えた（同じマスを2回にしない・2026-12-01） */   /* 働いた日の予定の記号ごと */
         /* 取り込んだ人だけが使う: 予定の働く日の記号を「予定どおり働いた」として数える（有休の記号は上と同じ） */
         (paidSym[st.staff_id + '|' + date] || []).forEach(function (sy) { paidCnt[sy] = (paidCnt[sy] || 0) + 1; schedCnt[sy] = (schedCnt[sy] || 0) + 1; });
-        if (dsw > 0) { schedWorkDays++; (workSym[st.staff_id + '|' + date] || []).forEach(function (sy) { schedCnt[sy] = (schedCnt[sy] || 0) + 1; }); }
+        if (dsw > 0) { schedWorkDays++; (workSym[st.staff_id + '|' + date] || []).forEach(function (sy) { if (pSymD.indexOf(sy) < 0) schedCnt[sy] = (schedCnt[sy] || 0) + 1; }); }
         /* 法定休日の労働は法定外残業に重ねない（v2-9）。legal_holiday が null なら dhol は 0 で従来どおり */
-        var legal = Math.max(0, dw - dhol - (cfg.variableMonth ? Math.max(480, dsw) : 480));
+        var legal = holOut ? Math.max(0, dw - dhol) : Math.max(0, dw - dhol - (cfg.variableMonth ? Math.max(480, dsw) : 480));
         sum.legalOverMin += legal; sum.workMin += dw;
         /* 日の法定内残業＝予定を超えた実働（早出・後ろの残業・予定の無い勤務。法定休日でない分）のうち、日の法定外（時刻の後ろ）に入らない分
            （週・総枠の超過は月の合計の後で引く） */
         seqOf[date] = daySeq(bl, dhol, legal);
-        liDay += seqLi(seqOf[date]);
+        var dLi = seqLi(seqOf[date]); liDay += dLi;
+        if (dnote && dnote.ot_sep === true && dw > 0) {
+          sepDates[date] = 1;
+          sepDay += holOut ? legal : Math.min(legal, seqLi(daySeq(bl, dhol, 0)));
+          sepLi += dLi;
+        }
+        if (!holOut) schedDone += Math.max(0, Math.min(dsw, dw - dhol - legal - dLi));   /* frameSched 用: 予定の中で実際に働いた分（法定休日・日の法定外・予定を超えた分を除く） */
         if (dw > 0) sum.workDays++;
         /* 有休日数は 0.5 刻み: 有休分 ÷ その日の所定（働く予定もある日は 予定の実働＋有休分・無ければ 480）が 0.5 以下なら 0.5、超えれば 1（仮置き v2-6） */
         var pdays = 0;
         if (luDays) { pdays = luDays; sum.paidDays += pdays; sum.paidMin += paidMin; }
-        else if (paidMin > 0) { pdays = paidMin / (dsw > 0 ? dsw + paidMin : 480) <= 0.5 ? 0.5 : 1; sum.paidDays += pdays; sum.paidMin += paidMin; }
-        if (pdays > 0 && dsw === 0) { sum.paidNoSchedDays += pdays; sum.paidNoSchedMin += paidMin; }   /* 予定の無い日の有休（シフトの「有」の日・手入力で予定の無い日） */
-        if (pdays > 0 && dw === 0) sum.paidOffDays += pdays;   /* 働いていない日の有休（日給は働いた日の有休を上乗せしない） */
+        else if (paidMin > 0) { pdays = paidMin / (dswP > 0 ? dswP + paidMin : 480) <= 0.5 ? 0.5 : 1; sum.paidDays += pdays; sum.paidMin += paidMin; }
+        if (pdays > 0 && dswP === 0) { sum.paidNoSchedDays += pdays; sum.paidNoSchedMin += paidMin; }   /* 「有)(21」は夜の勤務を除いて「有)」だけの日と同じに払う（2026-12-01） */   /* 予定の無い日の有休（シフトの「有」の日・手入力で予定の無い日） */
+        if (pdays > 0 && dwP === 0) sum.paidOffDays += pdays;   /* 「有)(21」の夜の実働はその夜からの勤務（日給の有休を落とさない・反証レビュー2） */   /* 働いていない日の有休（日給は働いた日の有休を上乗せしない） */
         if (noPunchAll && bl.length && paidMin === 0) sum.noPunchDays++;
         /* 給与段4 の反証レビュー（2026-11-20・1）: 欠勤の印がある日でも、その日に休暇（特別休暇・代休・時間単位の有休）があれば欠勤に数えず、休暇として1回だけ数える */
         var ablA = absBy[st.staff_id + '|' + date];
-        var absentDay = dabs && dw === 0 && paidMin === 0 && !(ablA && ablA.length), absPart = 0;
+        var absentDay = dabs && !holOut && dw === 0 && paidMin === 0 && !(ablA && ablA.length), absPart = 0;
         if (absentDay) sum.absentDays++;
-        else if (dabs && dw === 0 && paidMin === 0) {
+        else if (dabs && !holOut && dw === 0 && paidMin === 0) {
           /* 再確認の反証（2026-11-20）: 欠勤の印の日に休暇が半日・数時間分だけの時は、休暇で埋まらない残り（1日の時間−休暇の分）を欠勤に数える。
              1日の時間はその日の予定の実働（無ければ設定の1日の所定の時間）。残りが半日ちょうどなら欠勤 0.5日、それ以外は分（absentPartMin）で持つ（仮置き） */
           var dRef = dsw > 0 ? dsw : dayMinCfg, lvA = 0;
@@ -877,6 +1094,8 @@
         if (dw > 0 && dhol === dw) { sum.holidayWorkDays++; sum.holidayDaysMin.push(dhol); }
         var dayRow = { date: date, blocks: bl, paidMin: paidMin, workMin: dw, schedWorkMin: dsw, legalOverMin: legal, flags: dflags, note: dnote || null,
           paidDays: pdays, holidayMin: dhol, uncountedMin: dunc, absent: absentDay, mark: (dnote && dnote.day_mark) || null };
+        if (holOut) dayRow.holOut = true;   /* 法定外休日の勤務の印のある日だけ（無い日の形は今までどおり） */
+        if (sepDates[date]) dayRow.otSep = true;   /* 手当と別に支給する残業の印のある日だけ（0240・無い日の形は今までどおり） */
         if (absPart > 0) dayRow.absentPartMin = absPart;   /* 欠勤の印の日の、休暇で埋まらない残り（分・ある日だけ） */
         if (luDays && !shiftPaid) dayRow.leaveUse = { id: lu.id || null, days: luDays };   /* 手入力の有休を数えた日だけの印（無い日の形は今までどおり） */
         /* v5 段4: 休暇の種類。時間単位の有休は月の paidMin に足す（日の paidMin・paidDays・所定日数・打刻なしの日の判定は今のまま＝上で決めた値）。
@@ -931,6 +1150,7 @@
                期間の端の7日に満たない週の40時間は 40時間×その週の期間の日数÷7（切り捨て・仮置き。40時間のままより法定外が多くなる＝多く払う側。
                端の週の扱いは社労士に確かめる・2026-11-19 反証レビューの指摘5）
            総枠: 期間の（実働−日−週の法定外−法定休日）が 40時間×期間の日数÷7（切り捨て）を超えた分 */
+      var frameCut = 0;
       var dailyLegal = sum.legalOverMin, weekLegal = 0, weekFromLi = 0, wi, wk, dd, dow, wkey;
       var weekOf = function (date) { var dw0 = new Date(jstMs(date, 12 * 60)).getUTCDay(); return addDays(date, -((dw0 - cfg.weekStartDow + 7) % 7)); };
       if (!cfg.variableMonth) {
@@ -942,31 +1162,43 @@
           /* その日に40時間を超えた分は、その日の時刻の後ろから当たる（後ろの残業 → 予定の中 → 早出の順。分割勤務は後ろの塊から）。
              当たった所が法定内残業の候補なら法定内残業から、予定の中なら所定内から減る（週の予定が40時間を超える週・反証レビューの指摘2） */
           var inc = Math.max(0, after - 2400) - Math.max(0, before - 2400);
-          if (!dd.lead) { weekLegal += inc; weekFromLi += tailLi(seqOf[dd.date] || [], inc); }
+          var wr = sum.weeks[wkey] || (sum.weeks[wkey] = { inMin: 0, overMin: 0, capMin: 2400, leadMin: 0 });
+          if (!dd.lead && sepDates[dd.date] && inc > 0) sepWeek += tailLi(seqOf[dd.date] || [], inc);   /* 0240: 印の日に当たった週の超過のうち予定の外の分 */
+          if (!dd.lead) { weekLegal += inc; weekFromLi += tailLi(seqOf[dd.date] || [], inc); wr.inMin += dd.workMin - dd.legalOverMin - dd.holidayMin; wr.overMin += inc; }
+          else wr.leadMin += dd.workMin - dd.legalOverMin - dd.holidayMin;   /* 見せるだけ: 期間の初日をまたぐ週の、前の月分の日の法定内（週40時間の積み上げに入る） */
         }
       } else {
         var wsum = {}, wsch = {};
         for (wi = 0; wi < days.length; wi++) {
           dd = days[wi]; wkey = weekOf(dd.date);
           wsum[wkey] = (wsum[wkey] || 0) + dd.workMin - dd.legalOverMin - dd.holidayMin;
-          wsch[wkey] = (wsch[wkey] || 0) + (dd.schedWorkMin || 0);
+          wsch[wkey] = (wsch[wkey] || 0) + (dd.holOut ? 0 : (dd.schedWorkMin || 0));   /* 法定外休日の勤務の日の予定は週の上限に入れない */
         }
         for (wk in wsum) {
           var ws = wk < first ? first : wk, we = addDays(wk, 6); if (we > lastD) we = lastD;
           var nd0 = periodDays({ from: ws, to: we });
           var cap = nd0 >= 7 ? 2400 : Math.floor(2400 * nd0 / 7);
-          weekLegal += Math.max(0, wsum[wk] - Math.max(cap, wsch[wk]));
+          var wov = Math.max(0, wsum[wk] - Math.max(cap, wsch[wk]));
+          weekLegal += wov; sum.weeks[wk] = { inMin: wsum[wk], overMin: wov, capMin: Math.max(cap, wsch[wk]), leadMin: 0 };   /* 見せるだけ: 週の上限＝予定の実働と40時間（端の週は日割り）の多い方 */
         }
         weekFromLi = weekLegal;   /* 変形ありの週の超過は予定の週の実働を超えた所から出る＝法定内残業から引く */
         var frame = Math.floor(2400 * periodDays(per) / 7);
+        /* 2026-12-19 代表者の決定「freee に合わせる」: frameSched の時は、総枠を法定の総枠と「予定の中で実際に働いた分」の多い方にする
+           （予定どおりの勤務は総枠を超えても法定外にしない）。欠勤・有休の日の予定と法定休日の予定は入れない（予定を超えた勤務が漏れないように・反証レビュー 2026-12-19）。
+           36協定の判定には法定の総枠で数えた値を残す（frameCut＝この設定で法定外から外した分）。鍵の無い時は今までどおり */
+        var frameOverLaw = Math.max(0, sum.workMin - dailyLegal - weekLegal - sum.holidayMin - frame);
+        if (cfg.frameSched === true && schedDone > frame) frame = schedDone;
         sum.frameOverMin = Math.max(0, sum.workMin - dailyLegal - weekLegal - sum.holidayMin - frame);
+        frameCut = frameOverLaw - sum.frameOverMin;
       }
       sum.weekOverMin = weekLegal;
+      sum.legalFrameMin = Math.floor(2400 * periodDays(per) / 7);   /* 見せるだけ: 期間の法定の総枠（40時間×日数÷7・分の端数は切り捨て）。変形を使わない時は参考の値 */
       sum.legalOverMin += weekLegal + sum.frameOverMin;
       for (var ko in sum.byOffice) sum.byOffice[ko] = Math.round(sum.byOffice[ko]);
       /* v5 段3: 月の30分丸めの前の法定外と休日労働（36協定の判定に使う・反証レビュー 2026-11-20 の指摘4）。後ろの上限（総労働−休日労働）も同じに当てる。
          丸めない時は legalOverMin と同じ値。休日労働は今も丸めないので holidayMin と同じ値 */
-      var legalRaw = Math.min(sum.legalOverMin, Math.max(0, sum.workMin - sum.holidayMin));
+      var legalRaw = Math.min(sum.legalOverMin + frameCut, Math.max(0, sum.workMin - sum.holidayMin));
+      var legalPre = sum.legalOverMin;   /* 0240: 月の30分丸めの前の法定外（印の日の分が全部に当たる月の判定だけに使う） */
       if (cfg.monthRound30) { sum.overtimeMin = round30(sum.overtimeMin); sum.legalOverMin = round30(sum.legalOverMin); sum.nightMin = round30(sum.nightMin); }
       /* 重ならない4つに分ける（0101・給与の契約 §2）: 法定休日 → 法定外 → 法定内残業 → 所定内。和は workMin。
          法定内残業＝日ごとの（予定を超えた実働のうち日の法定外でない分）の合計から、週・総枠の超過を引いた分（週・総枠の超過が予定の中の時間から出た分は所定内から減る）。
@@ -975,6 +1207,10 @@
       sum.legalInOverMin = Math.max(0, Math.min(liDay - weekFromLi - sum.frameOverMin, sum.overtimeMin, sum.workMin - sum.holidayMin - sum.legalOverMin));
       sum.schedInMin = sum.workMin - sum.holidayMin - sum.legalOverMin - sum.legalInOverMin;
       sum.over60Min = Math.max(0, sum.legalOverMin - 3600);
+      /* 0240: 手当と別に支給する残業の分。変形ありは週・総枠の超過を印の日の法定内残業の候補から先に当てる。月の30分丸め・人ごとの切り捨ての後の法定外を超えない */
+      var sepRaw = sepDay + (cfg.variableMonth ? Math.min(sepLi, weekLegal + sum.frameOverMin) : sepWeek);
+      /* 印の日の分が丸める前の法定外の全部に当たる月は、丸めで切り上がった分も別に支給する（含む分へ吸われないように・反証レビュー 2026-12-21）。印が一部の月は丸めた後の法定外で切るだけ */
+      sum.sepOverMin = legalPre > 0 && sepRaw >= legalPre ? sum.legalOverMin : Math.max(0, Math.min(sepRaw, sum.legalOverMin));
       sum.legalOverRawMin = legalRaw; sum.holidayRawMin = sum.holidayMin;
       if (sum.legalOverMin >= cfg.overtimeMonthWarnH * 60 && cfg.overtimeMonthWarnH > 0) sum.warnings.push('法定外の時間が月' + cfg.overtimeMonthWarnH + '時間以上です（36協定の確認）');
       if (st.missingStaff) sum.warnings.push('職員の名簿に無い番号の記録です（シフトから外れた職員）');
@@ -1178,7 +1414,8 @@
         hourlyPaidMin: s.hourlyPaidMin || 0, specialPaidMin: s.specialPaidMin || 0, specialPaidDays: s.specialPaidDays || 0, specialUnpaidDays: s.specialUnpaidDays || 0, compDays: s.compDays || 0,
         hourlyPaidEffMin: s.hourlyPaidEffMin || 0, hourlyPaidOffMin: s.hourlyPaidOffMin || 0, specialPaidOffDays: s.specialPaidOffDays || 0, absentPartMin: s.absentPartMin || 0,   /* v5 段4: 休暇の種類（hourlyPaidMin は paidMin の内数） */
         noSchedWorkMin: s.noSchedWorkMin || 0, holidayWorkDays: s.holidayWorkDays || 0,
-        paidNoSchedDays: s.paidNoSchedDays || 0, paidNoSchedMin: s.paidNoSchedMin || 0, paidOffDays: s.paidOffDays || 0, holidayDaysMin: (s.holidayDaysMin || []).slice() };   /* 反証レビュー（2026-11-21）: この版より前の控えには無い＝給与は今までどおりに払う */   /* 給与の額の直し（2026-11-20）: 予定の無い勤務の実働・法定休日に働いた日の数（この版より前の控えには無い＝給与は今までどおりに扱う） */
+        paidNoSchedDays: s.paidNoSchedDays || 0, paidNoSchedMin: s.paidNoSchedMin || 0, paidOffDays: s.paidOffDays || 0, holidayDaysMin: (s.holidayDaysMin || []).slice(),
+        sepOverMin: s.sepOverMin || 0 };   /* 0240: 手当と別に支給する残業（legalOverMin の内数・この版より前の控えには無い＝給与は 0 として読む） */   /* 反証レビュー（2026-11-21）: この版より前の控えには無い＝給与は今までどおりに払う */   /* 給与の額の直し（2026-11-20）: 予定の無い勤務の実働・法定休日に働いた日の数（この版より前の控えには無い＝給与は今までどおりに扱う） */
       /* 2026-11-23: freee の月の集計を取り込んだ人だけ、取り込みの印（どこから・どの行か）を足す（給与の attSame は数の鍵だけを比べる＝この鍵は比べない） */
       if (s.imported) row.imported = { source: s.imported.source, id: s.imported.id };
       rows.push(row);
@@ -1187,7 +1424,7 @@
   }
 
   var api = {
-    DEFAULTS: DEFAULTS, ROUND_UNITS: ROUND_UNITS, ABS_KINDS: ABS_KINDS, LEAVE_TYPES_DEFAULT: LEAVE_TYPES_DEFAULT, LEAVE_TYPES_MAX: LEAVE_TYPES_MAX, cleanLeaveTypes: cleanLeaveTypes, leaveTypesOf: leaveTypesOf, FLAG_LABEL: FLAG_LABEL, REVIEW: REVIEW, DIV_OFFICE: DIV_OFFICE, OFFICE_DIV: OFFICE_DIV,
+    DEFAULTS: DEFAULTS, ROUND_UNITS: ROUND_UNITS, OT_FLOOR_UNITS: OT_FLOOR_UNITS, ABS_KINDS: ABS_KINDS, LEAVE_TYPES_DEFAULT: LEAVE_TYPES_DEFAULT, LEAVE_TYPES_MAX: LEAVE_TYPES_MAX, cleanLeaveTypes: cleanLeaveTypes, cleanStaffBreak: cleanStaffBreak, cleanOtFloorStaff: cleanOtFloorStaff, cleanFreeStaff: cleanFreeStaff, leaveTypesOf: leaveTypesOf, FLAG_LABEL: FLAG_LABEL, REVIEW: REVIEW, DIV_OFFICE: DIV_OFFICE, OFFICE_DIV: OFFICE_DIV,
     SUMMARY_HEAD: SUMMARY_HEAD, DAILY_HEAD: DAILY_HEAD, SUMMARY_EXTRA_HEAD: SUMMARY_EXTRA_HEAD, DAILY_EXTRA_HEAD: DAILY_EXTRA_HEAD,
     NOT_IN_GRACE_MIN: NOT_IN_GRACE_MIN, checkLegalHoliday: checkLegalHoliday, reviewList: reviewList, needsReview: needsReview,
     fillConfig: fillConfig, isYm: isYm, daysIn: daysIn, nextYm: nextYm, prevYm: prevYm, jstMs: jstMs, jstDate: jstDate, jstHM: jstHM,

@@ -9,13 +9,14 @@
    ★氏名は全部架空。 */
 'use strict';
 const fs = require('fs');
+const { readFacesheet } = require('../facesheet-page.cjs');
 const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
 const GENO = fs.readFileSync(process.env.GENO_HTML || path.join(ROOT, 'genogram.html'), 'utf8');
-const FACE = fs.readFileSync(path.join(ROOT, 'facesheet.html'), 'utf8');
-const RMJS = fs.readFileSync(path.join(ROOT, 'resident-master.js'), 'utf8');
+const FACE = readFacesheet(path.join(ROOT, 'facesheet.html'));
+const RMJS = require('../master-page.cjs').masterJs();   /* 部品をつないだ1本（2026-12-12 に分けた） */
 const RMHTML = fs.readFileSync(path.join(ROOT, 'resident-master.html'), 'utf8');
 
 let ok = 0, ng = 0;

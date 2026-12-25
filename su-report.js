@@ -47,6 +47,10 @@
 
   var TOOL = (document.currentScript && document.currentScript.dataset.tool) || document.title || location.pathname;
   var FILE = (location.pathname.split('/').pop() || location.pathname).split('?')[0];
+  /* 全支援俯瞰の「訪問だけ」（?view=visit・頭の印 data-ov-mode）は、統合の前の訪問 週間俯瞰の名前で報告し、自動報告の間引きも分ける（2026-12-06） */
+  try { if (FILE === 'support-overview.html' && document.documentElement.getAttribute('data-ov-mode') === 'visit') FILE = 'visit-overview.html'; } catch (e) {}
+  /* 「左右比較」（?view=compare）は統合の前の左右比較の名前で報告する（2026-12-06） */
+  try { if (FILE === 'support-overview.html' && document.documentElement.getAttribute('data-ov-mode') === 'compare') FILE = 'overview-compare.html'; } catch (e) {}
   var T0 = Date.now();
   var ERRORS = [];   // 直近のJSエラー（種類と場所だけ・最大5件）
   var NOTES = [];    // 画面に出さない記録（su-errors.js の note）の控え（種類と場所だけ・最大3件）。ERRORS と分ける＝本物のエラーを押し出さない
@@ -63,6 +67,11 @@
      以前は合計1件だけで、最初の軽い失敗が、後から別の場所で起きた本物の失敗の報告を塞いでいた。 */
   var AUTO_NOTE_MAX = 3;
   var autoNoteWhere = {};
+  /* 空だった catch を機械で記録つきにした分（種類「空のcatch」・2026-12-05・本人指示）は、速さの記録（su-perf.js）が
+     端末の中で場所ごとに数えるだけにし、ここでは自動で送らず、報告に付ける控えにも載せない。
+     数百か所あり、ふだんから起きてよい失敗（端末の保存領域・読めない控えなど）も含むため、送ると報告の Issue が溢れ、
+     本物のエラーの控え（直近5件）も押し出すため。数える場所の多い順は perf-report.html の「黙って失敗した回数」で見る。 */
+  var QUIET_KIND = '空のcatch';
 
   /* エラー文からは「種類」だけを取り出す（文の中身は送らない）。where は ファイル名:行 だけ（クエリは落とす） */
   function errType(msg) {
@@ -240,7 +249,7 @@
 
   // ── 画面の指摘（管理者だけ）──
   var annot = null;   // { marks: [{ n, note, sel, desc, el }], layout }
-  var ANNOT_SRC = 'su-annot.js?v=2026-11-23.2';
+  var ANNOT_SRC = 'su-annot.js?v=2026-12-04';
   // 管理者かどうかを聞くための部品。各画面が読む時と同じ版を書く（su-auth.js を直して ?v= を上げたら、ここも上げる）
   var AUTH_SRC = ['supabase-js-2.112.4.js', 'su-auth.js?v=2026-11-21'];
   var loading = {};
@@ -358,6 +367,7 @@
   try {
     if (window.SUErrors && typeof window.SUErrors.onReport === 'function') {
       window.SUErrors.onReport(function (kind, brief, where, from, hint) {
+        if (String(kind) === QUIET_KIND && from === 'note') return;
         try {
           var line = String(kind || 'エラー') + '：' + errType(brief) + (cleanWhere(where) ? ' @' + cleanWhere(where) : '');
           if (String(kind) === NOTE_KIND) pushErr(line, NOTES, 3); else pushErr(line);
@@ -377,7 +387,7 @@
      以前は <style> を差し込んでいたが、CSP で直書きの style を禁じる画面（メニューの設定）では止まり、
      ボタンがページの途中に素のボタンで出ていた。<link> の外部 CSS は style-src 'self' で効く。中身は差し込んでいた文字列と同じ。
      ボタンは CSS が届いてから置く（届く前に置くと一瞬ページの途中に出る）。届かない・遅い時も CSS_WAIT_MS で置く＝素のボタンでも報告はできる */
-  var CSS_HREF = 'su-report.css?v=2026-11-23.2';
+  var CSS_HREF = 'su-report.css?v=2026-12-04';
   var CSS_WAIT_MS = 3000;
   var cssReady = false, cssWaiters = [];
   function cssDone() {

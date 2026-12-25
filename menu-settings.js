@@ -8,6 +8,14 @@
  *   画面の中では柄を持っておき（toModel で読む）、保存の時は麻の葉の時だけ ball:'asanoha' を書く（藤の手毬は書かない＝無い時は藤の手毬・2026-11-10 本人指示）。
  *   菊かがりは施設の既定に選べない（データベースが受け付けるのは麻の葉だけ）。各端末で毬を押して選ぶ。
  *   麻の葉にした後でほかの設定だけ直して保存しても、柄は消えない。0025 の前でも藤の手毬のままなら今までどおり保存できる。
+ * よく使う（2026-12-08 本人指示）。役割ごとのチェックを外すと、その役割の非表示（hide）に予約の鍵 SUMenu.FREQ_OFF（'#freq'）を書く＝
+ *   その役割のメニューは「よく使う」の段を出さず固定の並びだけになる。データベースの形はそのまま（hide の鍵の形に合う）。
+ * 施設で足したタイル（2026-12-06 本人指示・移行 0167）。公開のコード（index.html）には既定の並びだけを置き、施設ごとのタイルは
+ *   ここで足して共通 DB の施設ごとの設定（add）にだけ置く。並べ替え・非表示・区分の移動は既定のタイルと同じに効く。
+ *   データベースが受け付ける印（menu_get の addOk）がある時だけ「タイルを足す」を出し、保存に add を書く（[] も書く＝消せる）。
+ *   印が無い（0167 の前の）データベースでは add を書かない（今までどおり保存できる）。
+ *   リンク先は「https:// で始まる住所」か「同じサイトの 名前.html」だけ（su-menu.js の tileHrefOk・データベースも同じ規則）。
+ *   同じサイトの画面が最初からあるボタンと同じファイルなら、そのボタンの「現場に出さない」「管理者だけ」を引き継ぐ（外せない）。
  */
 (function () {
   'use strict';
@@ -22,6 +30,12 @@
   var baseline = '';       // 読んだ時（保存した時）の設定の JSON。変更の有無を見る
   var updatedAt = null;    // 読んだ時の保存日時（menu_put に返す＝他の画面の保存を消さない）
   var busy = false;
+  var addOk = false;       // データベースが施設で足したタイル（add・0167）を受け付けるか（menu_get の addOk）
+  var custom = {};         // 足したタイルの鍵（href）→ {href, nm, ic, note, officeOnly}（管理者が付けた分だけ。引き継いだ印は持たない）
+  var tileEdit = null;     // 直している足したタイルの鍵（null は新しく足す）
+  // 「タイルを足す」の欄に入れかけた文字（メモリだけ）。一覧の操作で欄を描き直しても消さない（反証レビュー 2026-12-06）
+  var addDraft = null;
+  function clearDraft() { addDraft = null; }
 
   function msg(text, kind) {
     var m = $('msg');
@@ -55,9 +69,13 @@
     badkey: 'ボタンのリンク先に使えない文字があります。', toolarge: '設定が大きすぎます。',
     badsdef: '区分の名前・絵文字の形が正しくありません（名前は1〜20字・絵文字は8字まで）。', badgone: '消した区分の形が正しくありません。',
     badmv: 'ボタンの移し先の形が正しくありません。',
-    badball: 'メニューの毬の柄の形が正しくありません。「藤の手毬」か「麻の葉」を選び直してから、もう一度保存してください。'
+    badball: 'メニューの毬の柄の形が正しくありません。「藤の手毬」か「麻の葉」を選び直してから、もう一度保存してください。',
+    badadd: '足したタイルの形が正しくありません（名前は1〜20字・絵文字は8字まで・説明は40字まで・30個まで）。',
+    badhref: '足したタイルのリンク先が正しくありません。「https://」で始まる住所か、この介護ツールの画面（〇〇.html）を入れてください。',
+    dupadd: '同じリンク先のタイルが2つあります。どちらかを消してから保存してください。'
   };
   var NEED_0025 = 'メニューの毬の柄を「麻の葉」にして保存するには、データベースの更新（移行 0025）が必要です。毬の柄を「藤の手毬」に戻すと、ほかの変更は保存できます。';
+  var NEED_0167 = 'タイルを足すには、データベースの更新（移行 0167）が必要です。画面を読み直してから、もう一度試してください。';
   var NEED_0023 = '区分の追加・名前の変更・削除・ボタンの移動を保存するには、データベースの更新（移行 0023）が必要です。区分を変えた設定が残っている間は、並び・表示の変更も保存できません。その時は区分の変更を元に戻すか、「既定に戻す」を押してください。';
 
   // ── 定義を読む（index.html の中の JSON。定義の正本は1つ）──
@@ -79,6 +97,8 @@
   // 定義＋保存済みの設定 → 画面で動かす形（配置は su-menu.js の layout と同じ規則＝メニューと同じ。非表示は役割ごとに持つ）
   function toModel(cfg) {
     var c = SUMenu.clean(cfg) || SUMenu.clean({ ver: 1 });
+    custom = {};
+    (c.add || []).forEach(function (a) { custom[a.href] = { href: a.href, nm: a.nm, ic: a.ic || '', note: a.note || '', officeOnly: !!a.officeOnly }; });
     var hide = {};
     ROLES.forEach(function (r) {
       hide[r[0]] = {};
@@ -108,6 +128,10 @@
     ROLES.forEach(function (r) {
       var list = [];
       model.secs.forEach(function (s) { s.tiles.forEach(function (t) { if (model.hide[r[0]][t.href]) list.push(t.href); }); });
+      // よく使うを出さない役割（固定の並び）は予約の鍵を持ち回る（ボタンではないので上の一覧には出ない・2026-12-08 本人指示）
+      if (model.hide[r[0]][SUMenu.FREQ_OFF]) list.push(SUMenu.FREQ_OFF);
+      // 今日やることの押されることの少ない札を「ほか」にまとめる役割も予約の鍵を持ち回る（2026-12-12 本人指示）
+      if (model.hide[r[0]][SUMenu.TODAY_LOW]) list.push(SUMenu.TODAY_LOW);
       hide[r[0]] = list;
     });
     var cfg = { ver: 1, secs: model.secs.map(function (s) { return s.id; }), order: order, hide: hide };
@@ -115,6 +139,22 @@
     if (gone.length) cfg.gone = gone;
     if (Object.keys(mv).length) cfg.mv = mv;
     if (model.ball === 'asanoha') cfg.ball = 'asanoha';   // 藤の手毬は書かない（無い＝藤の手毬・0025 の前でも保存できる）
+    // 施設で足したタイル（0167）。受け付けるデータベースでは、無い時も [] を書く（消したことを伝える）。置き先は今いる区分
+    if (addOk) {
+      var add = [];
+      model.secs.forEach(function (s) {
+        s.tiles.forEach(function (t) {
+          var c = t && custom[t.href];
+          if (!c || !t.custom) return;
+          var o = { href: c.href, nm: c.nm, sec: s.id };
+          if (c.ic) o.ic = c.ic;
+          if (c.note) o.note = c.note;
+          if (c.officeOnly) o.officeOnly = true;
+          add.push(o);
+        });
+      });
+      cfg.add = add;
+    }
     return cfg;
   }
   function needs0023(cfg) { return !!(cfg && (cfg.sdef || cfg.gone || cfg.mv)); }
@@ -197,7 +237,9 @@
     var acts = el('div', 'acts');
     var ok = el('button', 'btn pri sm', '決める');
     ok.type = 'button';
+    ok.disabled = busy;   // 保存の返事を待つ間は決めさせない（返事の後の描き直しで黙って捨てられるため・反証レビュー 2026-12-07）
     ok.addEventListener('click', function () {
+      if (busy) return;
       var title = it.value.trim(), mk = im.value.trim();
       if (!title) { err.textContent = '名前を入れてください。'; it.focus(); return; }
       if (textLen(title) > 20 || badText(title)) { err.textContent = '名前は20字までにしてください（改行などは使えません）。'; it.focus(); return; }
@@ -227,6 +269,169 @@
     });
     f.appendChild(lt); f.appendChild(lm); f.appendChild(err); f.appendChild(acts);
     return f;
+  }
+
+  // ── 施設で足したタイル（0167）──
+  function customCount() { return Object.keys(custom).length; }
+  function allHrefs() {
+    var h = {};
+    model.secs.forEach(function (s) { s.tiles.forEach(function (t) { if (t && typeof t.href === 'string') h[t.href] = 1; }); });
+    Object.keys(homeOf).forEach(function (k) { h[k] = 1; });
+    return h;
+  }
+  /* 足したタイルを画面で動かす形にする（引き継ぐ印・別サイトの印はメニューと同じ部品で決める） */
+  function makeTile(c, secId) {
+    var tmp = SUMenu.layout(def, SUMenu.clean({ ver: 1, add: [{ href: c.href, nm: c.nm, ic: c.ic, note: c.note, sec: secId, officeOnly: c.officeOnly }] }));
+    var hit = null;
+    tmp.forEach(function (s) { if (s && Array.isArray(s.tiles)) s.tiles.forEach(function (t) { if (t && t.href === c.href && t.custom) hit = t; }); });
+    return hit;
+  }
+  function removeCustom(href) {
+    var c = custom[href];
+    if (!c) return;
+    if (!confirm('足したタイル「' + c.nm + '」を消しますか？\n\n消すと、すぐに保存して各端末のメニューから消えます。')) return;
+    var other = otherDirty([href]);
+    delete custom[href];
+    model.secs.forEach(function (s) { s.tiles = s.tiles.filter(function (t) { return !(t && t.custom && t.href === href); }); });
+    ROLES.forEach(function (r) { delete model.hide[r[0]][href]; });
+    if (tileEdit === href) { tileEdit = null; clearDraft(); }
+    render('addtile');
+    // 足す・直すと同じく、消したらすぐ保存する（「保存する」を押し忘れて各端末に届かなかった・2026-12-07 本人指示）
+    // 保存に失敗して未保存だったタイルを消した時など、保存されている設定と同じになったら送らない
+    if (!dirty()) { msg('足したタイル「' + c.nm + '」を消しました（保存されている設定と同じです）。', 'ok'); return; }
+    save(toConfig(), '足したタイル「' + c.nm + '」を消して保存しました。' + savedTail(other), { keep: true, focus: 'addtile' });
+  }
+  // このタイル（リンク先）のほかに、保存していない変更があるか（足す・直す・消すのすぐ保存の知らせに使う）
+  function stripHrefs(cfg, hrefs) {
+    var o = JSON.parse(JSON.stringify(cfg || {}));
+    var drop = function (h) { return hrefs.indexOf(h) >= 0; };
+    if (o.order) Object.keys(o.order).forEach(function (k) { if (Array.isArray(o.order[k])) o.order[k] = o.order[k].filter(function (h) { return !drop(h); }); });
+    if (o.hide) Object.keys(o.hide).forEach(function (k) { if (Array.isArray(o.hide[k])) o.hide[k] = o.hide[k].filter(function (h) { return !drop(h); }); });
+    if (Array.isArray(o.add)) o.add = o.add.filter(function (a) { return !(a && drop(a.href)); });
+    return JSON.stringify(o);
+  }
+  function otherDirty(hrefs) {
+    try { return stripHrefs(toConfig(), hrefs) !== stripHrefs(JSON.parse(baseline), hrefs); } catch (e) { return dirty(); }
+  }
+  // すぐ保存した時の知らせの後ろ（ほかに保存していない変更があった時は、一緒に保存したことを書く）
+  function savedTail(other) {
+    return (other ? 'ほかの保存していない変更も一緒に保存しました。' : '') + '各端末でメニューを開き直すと反映されます。';
+  }
+  function openTileForm(href) {
+    tileEdit = href;
+    clearDraft();
+    drawAddCard();
+    var card = $('add-card');
+    if (card) card.scrollIntoView({ block: 'nearest' });
+    var f = card && card.querySelector('input');
+    if (f) f.focus();
+  }
+  function field(lbText, value, max, focusKey, cls) {
+    var lb = el('label', 'ms-field' + (cls ? ' ' + cls : ''));
+    lb.appendChild(el('span', null, lbText));
+    var inp = document.createElement('input');
+    inp.type = 'text'; inp.value = value || ''; inp.maxLength = max; inp.autocomplete = 'off';
+    if (focusKey) inp.setAttribute('data-focus', focusKey);
+    lb.appendChild(inp);
+    return { lb: lb, inp: inp };
+  }
+  function drawAddCard() {
+    var card = $('add-card');
+    if (!card) return;
+    card.hidden = !addOk || !model;
+    if (card.hidden) return;
+    var box = $('add-form');
+    var c = tileEdit ? custom[tileEdit] : null;
+    if (tileEdit && !c) tileEdit = null;
+    var curSec = null;
+    if (c) model.secs.forEach(function (s) { s.tiles.forEach(function (t) { if (t && t.custom && t.href === c.href) curSec = s.id; }); });
+    $('add-h').textContent = c ? '足したタイルを直す' : 'タイルを足す';
+    var f = el('div', 'ms-edit ms-tile-form');
+    var nm = field('名前（20字まで）', c ? c.nm : '', 40, 'addtile');
+    var ic = field('絵文字（なくてもよい）', c ? c.ic : '', 16, null, 'mk');
+    var hr = field('リンク先（https:// で始まる住所か、〇〇.html）', c ? c.href : '', 200, null, 'href');
+    hr.inp.inputMode = 'url'; hr.inp.spellcheck = false; hr.inp.setAttribute('autocapitalize', 'off');
+    var nt = field('説明（40字まで・なくてもよい）', c ? c.note : '', 80, null, 'note');
+    var dk = tileEdit || '';
+    var dr = addDraft && addDraft.k === dk ? addDraft : null;
+    var sl = el('label', 'ms-field');
+    sl.appendChild(el('span', null, '区分'));
+    var dd = document.createElement('select');
+    model.secs.forEach(function (o) {
+      var op = el('option', null, label(o.title) || o.id);
+      op.value = o.id;
+      if ((curSec || model.secs[0].id) === o.id) op.selected = true;
+      dd.appendChild(op);
+    });
+    if (dr && dr.sec && model.secs.some(function (o) { return o.id === dr.sec; })) dd.value = dr.sec;
+    sl.appendChild(dd);
+    var oo = el('label', 'ms-chk');
+    var cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = !!(c && c.officeOnly);
+    if (dr) { nm.inp.value = dr.nm; ic.inp.value = dr.ic; hr.inp.value = dr.href; nt.inp.value = dr.note; cb.checked = dr.oo; }
+    function keep() {
+      addDraft = { k: dk, nm: nm.inp.value, ic: ic.inp.value, href: hr.inp.value, note: nt.inp.value, sec: dd.value, oo: cb.checked };
+    }
+    [nm.inp, ic.inp, hr.inp, nt.inp].forEach(function (inp) { inp.addEventListener('input', keep); });
+    dd.addEventListener('change', keep); cb.addEventListener('change', keep);
+    oo.appendChild(cb);
+    oo.appendChild(document.createTextNode('現場端末・現場のアカウントには出さない'));
+    var err = el('p', 'ms-err');
+    err.setAttribute('role', 'alert');
+    var acts = el('div', 'acts');
+    var ok = el('button', 'btn pri sm', c ? '直す' : '足す');
+    ok.type = 'button';
+    ok.disabled = busy || (!c && customCount() >= SUMenu.ADD_MAX);
+    ok.addEventListener('click', function () {
+      var v = { nm: nm.inp.value.trim(), ic: ic.inp.value.trim(), href: hr.inp.value.trim(), note: nt.inp.value.trim(), officeOnly: cb.checked };
+      if (!v.nm) { err.textContent = '名前を入れてください。'; nm.inp.focus(); return; }
+      if (textLen(v.nm) > 20 || badText(v.nm)) { err.textContent = '名前は20字までにしてください（改行などは使えません）。'; nm.inp.focus(); return; }
+      if (textLen(v.ic) > 8 || badText(v.ic)) { err.textContent = '絵文字は8字までにしてください。'; ic.inp.focus(); return; }
+      if (!SUMenu.tileHrefOk(v.href)) { err.textContent = 'リンク先は「https://」で始まる住所か、この介護ツールの画面（〇〇.html）を入れてください。'; hr.inp.focus(); return; }
+      if (textLen(v.note) > 40 || badText(v.note)) { err.textContent = '説明は40字までにしてください（改行などは使えません）。'; nt.inp.focus(); return; }
+      var used = allHrefs();
+      if (homeOf[v.href]) { err.textContent = 'このリンク先は最初からあるボタンと同じです。最初からあるボタンを使ってください。'; hr.inp.focus(); return; }
+      if (used[v.href] && (!c || v.href !== c.href)) { err.textContent = '同じリンク先のタイルがもうあります。'; hr.inp.focus(); return; }
+      var secId = dd.value;
+      var other = otherDirty(c ? [c.href, v.href] : [v.href]);
+      var t = makeTile(v, secId);
+      if (!t) { err.textContent = 'タイルを作れませんでした。入れた内容を確かめてください。'; return; }
+      if (c) {
+        // 直す: 同じ位置のまま中身を入れ替える。リンク先を変えた時は非表示の印も付け替える。区分を変えた時はその区分の最後へ
+        var at = null;
+        model.secs.forEach(function (s) { s.tiles.forEach(function (x, i) { if (x && x.custom && x.href === c.href) at = [s, i]; }); });
+        delete custom[c.href];
+        if (v.href !== c.href) ROLES.forEach(function (r) { if (model.hide[r[0]][c.href]) { delete model.hide[r[0]][c.href]; model.hide[r[0]][v.href] = 1; } });
+        if (at && at[0].id === secId) at[0].tiles[at[1]] = t;
+        else {
+          if (at) at[0].tiles.splice(at[1], 1);
+          model.secs.forEach(function (s) { if (s.id === secId) s.tiles.push(t); });
+        }
+      } else {
+        model.secs.forEach(function (s) { if (s.id === secId) s.tiles.push(t); });
+      }
+      custom[v.href] = { href: v.href, nm: v.nm, ic: v.ic, note: v.note, officeOnly: v.officeOnly };
+      tileEdit = null; clearDraft();
+      var fk = 'tile:' + secId + ':' + v.href + ':up';
+      render(fk);
+      // 足す・直すを押したらすぐ保存する（「足す」だけで止まり、各端末のメニューに出なかった・2026-12-07 本人指示）
+      save(toConfig(), (c ? '足したタイル「' + v.nm + '」を直して保存しました。' : 'タイル「' + v.nm + '」を足して保存しました。') + savedTail(other), { keep: true, focus: fk });
+    });
+    acts.appendChild(ok);
+    if (c) {
+      var ng = el('button', 'btn sm', 'やめる');
+      ng.type = 'button';
+      ng.addEventListener('click', function () { tileEdit = null; clearDraft(); drawAddCard(); });
+      acts.appendChild(ng);
+    }
+    [nm.inp, ic.inp, hr.inp, nt.inp].forEach(function (inp) {
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ok.click(); } });
+    });
+    f.appendChild(nm.lb); f.appendChild(ic.lb); f.appendChild(hr.lb); f.appendChild(nt.lb); f.appendChild(sl); f.appendChild(oo);
+    f.appendChild(err); f.appendChild(acts);
+    var note = el('p', 'muted', '足したタイルは ' + customCount() + ' / ' + SUMenu.ADD_MAX + ' 個です。' +
+      (customCount() >= SUMenu.ADD_MAX && !c ? 'これ以上は足せません。使わないタイルを消してください。' : ''));
+    box.replaceChildren(f, note);
   }
 
   function render(focusKey) {
@@ -279,6 +484,7 @@
         if (officeOnlyTile(t, s)) tags.appendChild(el('span', 'tag', '現場端末・現場のアカウントには出ません'));
         if (t.adminOnly) tags.appendChild(el('span', 'tag', '管理者にだけ出ます'));
         if (homeOf[t.href] && homeOf[t.href] !== s.id) tags.appendChild(el('span', 'tag me', '移したボタン'));
+        if (t.custom) tags.appendChild(el('span', 'tag me', '足したタイル'));
         if (SUMenu.KEEP[t.href]) tags.appendChild(el('span', 'tag me', '全員に出ます'));
         if (tags.children.length) txt.appendChild(tags);
         nmBox.appendChild(txt);
@@ -329,6 +535,21 @@
         var key = 'tile:' + s.id + ':' + t.href;
         mv.appendChild(moveBtn(label(t.nm), -1, ti === 0, function () { swap(s.tiles, ti, ti - 1); render(key + ':up'); }, key));
         mv.appendChild(moveBtn(label(t.nm), 1, ti === s.tiles.length - 1, function () { swap(s.tiles, ti, ti + 1); render(key + ':down'); }, key));
+        if (t.custom && custom[t.href]) {
+          var edb = el('button', 'btn sm', '直す');
+          edb.type = 'button';
+          edb.setAttribute('aria-label', '足したタイル「' + t.nm + '」を直す');
+          edb.setAttribute('data-focus', 'cedit:' + t.href);
+          edb.disabled = busy;
+          edb.addEventListener('click', function () { openTileForm(t.href); });
+          mv.appendChild(edb);
+          var rmb = el('button', 'btn sm ng', '消す');
+          rmb.type = 'button';
+          rmb.setAttribute('aria-label', '足したタイル「' + t.nm + '」を消す');
+          rmb.disabled = busy;
+          rmb.addEventListener('click', function () { removeCustom(t.href); });
+          mv.appendChild(rmb);
+        }
         li.appendChild(mv);
         ul.appendChild(li);
       });
@@ -350,7 +571,10 @@
     if (model.secs.length >= MAX_SECS) add.appendChild(el('p', 'muted', '区分は' + MAX_SECS + 'までです。'));
     frag.appendChild(add);
     box.replaceChildren(frag);
+    drawAddCard();
     syncBall();
+    syncFreq();
+    syncTdLow();
     refreshState();
     if (focusKey) {
       // 動かしたボタンへ手元を戻す（端まで行って押せなくなった時は、反対向きのボタンへ）
@@ -381,6 +605,126 @@
       refreshState();
     });
   })();
+  // よく使う（2026-12-08 本人指示）。チェックあり＝出す。外すと hide[役割] に予約の鍵（SUMenu.FREQ_OFF）を入れる＝固定の並び
+  function freqBoxes() { return document.querySelectorAll('#freq-card input[name="freq"]'); }
+  function syncFreq() {
+    var bs = freqBoxes();
+    for (var i = 0; i < bs.length; i++) {
+      var h = model && model.hide[bs[i].value];
+      bs[i].checked = !!model && !(h && h[SUMenu.FREQ_OFF]);
+      bs[i].disabled = busy || !model;
+    }
+  }
+  (function () {
+    var bs = freqBoxes();
+    for (var i = 0; i < bs.length; i++) bs[i].addEventListener('change', function (e) {
+      var h = model && model.hide[e.target.value];
+      if (!h) return;
+      if (e.target.checked) delete h[SUMenu.FREQ_OFF]; else h[SUMenu.FREQ_OFF] = 1;
+      refreshState();
+    });
+  })();
+  // 今日やること（2026-12-12 本人指示）。チェックあり＝押されることの少ない札を「ほか」にまとめる＝hide[役割] に予約の鍵（SUMenu.TODAY_LOW）
+  function tdBoxes() { return document.querySelectorAll('#tdlow-card input[name="tdlow"]'); }
+  function syncTdLow() {
+    var bs = tdBoxes();
+    for (var i = 0; i < bs.length; i++) {
+      var h = model && model.hide[bs[i].value];
+      bs[i].checked = !!(h && h[SUMenu.TODAY_LOW]);
+      bs[i].disabled = busy || !model;
+    }
+  }
+  (function () {
+    var bs = tdBoxes();
+    for (var i = 0; i < bs.length; i++) bs[i].addEventListener('change', function (e) {
+      var h = model && model.hide[e.target.value];
+      if (!h) return;
+      if (e.target.checked) h[SUMenu.TODAY_LOW] = 1; else delete h[SUMenu.TODAY_LOW];
+      refreshState();
+    });
+  })();
+  /* 表の「写す」（2026-12-23 本人指示）。画面に出している表の中身（役割・タイルの名前・数・割合）と数えた日の数だけをクリップボードへ写す。
+     送らない・端末に残さない。写せない端末では同じ文を欄に出して選ぶ */
+  var tdText = '';
+  function tdDays(m, today) {
+    var d = {};
+    Object.keys(m).forEach(function (k) { Object.keys(m[k]).forEach(function (x) { if (x <= today) d[x] = 1; }); });
+    return Object.keys(d).length;
+  }
+  function copyTdStats() {
+    if (!tdText) return;
+    var text = tdText, out = $('tdlow-out'), said = $('tdlow-said');
+    function hand() {
+      if (text !== tdText) return;
+      out.value = text; out.hidden = false; out.focus(); out.select();
+      said.textContent = '自動で写せませんでした。下の文字を選んで「コピー」を押してください。';
+    }
+    said.textContent = '';
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(text).then(function () {
+          if (text !== tdText) return;
+          out.hidden = true; said.textContent = '写しました。貼り付けて渡せます。';
+        }, hand);
+        return;
+      }
+    } catch (e) { /* 下の欄で選ぶ */ }
+    hand();
+  }
+  if ($('tdlow-copy')) $('tdlow-copy').addEventListener('click', copyTdStats); // 前の版の画面にはボタンが無い
+  /* この端末で数えた30日分の押された割合を、役割ごとに札（タイルの名前）で並べる。氏名・札の文は持っていないので出ない。
+     並びは割合の低い順（出た回数が少なく決めない札は後ろ）。読むだけで書かない */
+  function drawTdStats() {
+    var box = $('tdlow-stats');
+    var cp = $('tdlow-copy');
+    tdText = '';
+    if (cp) { cp.hidden = true; $('tdlow-out').hidden = true; $('tdlow-said').textContent = ''; }
+    if (!box || !window.SUMenu || typeof SUMenu.readToday !== 'function') return;
+    try {
+      var names = {};
+      if (def && Array.isArray(def.sections)) def.sections.forEach(function (s) {
+        (s && Array.isArray(s.tiles) ? s.tiles : []).forEach(function (t) { if (t && typeof t.due === 'string' && !names[t.due]) names[t.due] = String(t.nm || '').replace(/\{\{[^}]*\}\}/g, '').trim(); });
+      });
+      var today = SUMenu.dayStr(new Date()), f = SUMenu.readToday(today), frag = document.createDocumentFragment(), any = false, lines = [];
+      ROLES.forEach(function (r) {
+        var rates = SUMenu.todayRates(f.r[r[0]], today), keys = Object.keys(rates);
+        if (!keys.length) return;
+        any = true;
+        keys.sort(function (a, b) {
+          var x = rates[a], y = rates[b], xs = x.shown >= SUMenu.TODAY_MIN, ys = y.shown >= SUMenu.TODAY_MIN;
+          if (xs !== ys) return xs ? -1 : 1;
+          return ((x.rate === null ? 2 : x.rate) - (y.rate === null ? 2 : y.rate)) || (names[a] || a).localeCompare(names[b] || b, 'ja');
+        });
+        frag.appendChild(el('h3', 'ms-td-h', r[1]));
+        lines.push('', '【' + r[1] + '】数えた日 ' + tdDays(f.r[r[0]], today) + '日', ['札', '出た', '押された', '押された割合'].join('\t'));
+        var tb = el('table', 'ms-td'), hr = el('tr');
+        ['札', '出た', '押された', '押された割合'].forEach(function (h) { var th = el('th', null, h); th.setAttribute('scope', 'col'); hr.appendChild(th); });
+        var th0 = el('thead'); th0.appendChild(hr); tb.appendChild(th0);
+        var bd = el('tbody');
+        keys.forEach(function (k) {
+          var x = rates[k], tr = el('tr');
+          var pc = x.rate === null ? '—' : (Math.round(x.rate * 1000) / 10) + '%';
+          if (x.shown < SUMenu.TODAY_MIN) pc += '（' + SUMenu.TODAY_MIN + '回未満・決めない）';
+          else if (x.low) pc += '（ほかにまとめる対象）';
+          lines.push([names[k] || k, x.shown, x.click, pc].join('\t'));
+          tr.appendChild(el('td', null, names[k] || k));
+          tr.appendChild(el('td', 'num', String(x.shown)));
+          tr.appendChild(el('td', 'num', String(x.click)));
+          tr.appendChild(el('td', x.low ? 'num low' : 'num', pc));
+          bd.appendChild(tr);
+        });
+        tb.appendChild(bd); frag.appendChild(tb);
+      });
+      if (!any) frag.appendChild(el('p', 'muted', 'この端末では、まだ30日の間に今日やることの札が出ていません。'));
+      box.replaceChildren(frag);
+      if (any && cp) {
+        tdText = ['今日やることの押された割合（この端末の30日分・' + today + ' 時点）'].concat(lines).join('\n');
+        cp.hidden = false;
+      }
+    } catch (e) {
+      try { if (window.SUErrors && SUErrors.note) SUErrors.note('メニューの設定', e, 'menu-settings.js'); } catch (e2) { /* 表なしで選べる */ }
+    }
+  }
   // 見本（完成した毬・メニューの見出しと同じ小さい描き方）。部品（su-itomari.js）が無い・描けない時は見本なしで選べる
   function drawBallPreviews() {
     try {
@@ -400,8 +744,11 @@
     }
   }
 
-  async function save(cfg, label) {
-    busy = true; render(); msg('');
+  // opt.keep: 足したタイルのすぐ保存（2026-12-07）。成功しても、ほかに開いている欄（区分の名前・直しかけ・入れかけ）を畳まない
+  // opt.focus: 描き直した後に手元を戻す先
+  async function save(cfg, label, opt) {
+    opt = opt || {};
+    busy = true; render(opt.focus); msg('');
     var r;
     try {
       r = await SUAuth.client().rpc('menu_put', { p_config: cfg, p_prev: updatedAt });
@@ -412,7 +759,8 @@
     if (d.ok !== true) {
       render();
       // 0025 の前の menu_put は ball のキーを badshape で断る（0023 の区分のキーと同じ書き方）
-      msg((d.error === 'badshape' && cfg && cfg.ball) ? NEED_0025
+      msg((d.error === 'badshape' && cfg && cfg.add) ? NEED_0167
+        : (d.error === 'badshape' && cfg && cfg.ball) ? NEED_0025
         : (d.error === 'badshape' && needs0023(cfg)) ? NEED_0023 : (ERR[d.error] || ('保存できませんでした（' + (d.error || '理由不明') + '）。')));
       if (d.error === 'conflict' && confirm(ERR.conflict + '\n\n今すぐ読み直しますか？（この画面の変更は消えます）')) {
         window.removeEventListener('beforeunload', guard);
@@ -421,10 +769,10 @@
       return;
     }
     updatedAt = d.updatedAt;
-    editing = null;
+    if (!opt.keep) { editing = null; tileEdit = null; clearDraft(); }
     model = toModel(cfg);
     baseline = JSON.stringify(toConfig());
-    render();
+    render(opt.focus);
     msg(label, 'ok');
   }
 
@@ -434,16 +782,19 @@
   });
   $('b-undo').addEventListener('click', function () {
     if (!confirm('保存していない変更を取り消して、保存されている設定に戻しますか？')) return;
-    editing = null;
+    editing = null; tileEdit = null; clearDraft();
     model = toModel(JSON.parse(baseline));
     render(); msg('');
   });
   $('b-reset').addEventListener('click', function () {
-    if (!confirm('メニューを既定の並びに戻し、すべての役割に全部のボタンを出しますか？\n\n保存されている並び・非表示・区分の名前・追加した区分・ボタンの移動・毬の柄（施設の既定）の設定は消えます。')) return;
+    if (!confirm('メニューを既定の並びに戻し、すべての役割に全部のボタンを出しますか？\n\n保存されている並び・非表示・区分の名前・追加した区分・ボタンの移動・足したタイル・毬の柄（施設の既定）の設定は消えます。\n「よく使う」を出さない設定（固定の並び）も消え、すべての役割に「よく使う」を出すようになります。')) return;
     save(null, '既定に戻しました。各端末でメニューを開き直すと反映されます。');
   });
 
-  function guard(e) { if (model && dirty()) { e.preventDefault(); e.returnValue = ''; } }
+  function hasDraft() {
+    return !!addDraft && !!(addDraft.nm.trim() || addDraft.ic.trim() || addDraft.href.trim() || addDraft.note.trim());
+  }
+  function guard(e) { if (model && (dirty() || hasDraft())) { e.preventDefault(); e.returnValue = ''; } }
   window.addEventListener('beforeunload', guard);
 
   async function start() {
@@ -473,10 +824,12 @@
       if (r.error) throw r.error;
       if (!r.data || r.data.ok !== true) throw new Error('メニューの設定を読めませんでした。');
       updatedAt = r.data.updatedAt || null;
+      addOk = r.data.addOk === true;
       model = toModel(r.data.config);
       baseline = JSON.stringify(toConfig());
       render();
       drawBallPreviews();
+      drawTdStats();
       view('admin');
       // 施設情報が後から届いたら名前を差し替えて描き直す（入力中の変更は model に残っているので消えない）
       try { if (window.SUFacility && SUFacility.onReady) SUFacility.onReady(function () { if (model) render(); }); } catch (e) { /* 一般名のまま */ }

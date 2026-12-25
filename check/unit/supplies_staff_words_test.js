@@ -167,7 +167,7 @@ async function run() {
         refreshStockAfterDup() { return Promise.resolve(false); }, askRepriceAfterIn() {}, renderStock() {},
         reportMoveResults() { if (boomAt === 'report') throw new TypeError("Cannot read properties of undefined (reading 'x')"); },
         renderList() { if (boomAt === 'render') throw new TypeError('renderList is not a function'); },
-        moveFingerprint: (m) => 'fp:' + m.itemId, readPending: () => [{ id: 'P1', itemId: 'I1' }], cfgReady: () => true,
+        moveFingerprint: (m) => 'fp:' + m.itemId, moveOf_: (m) => 'of:' + m.itemId, readPending: () => [{ id: 'P1', itemId: 'I1' }], cfgReady: () => true,
         toast() {}, rejectText: () => '',
         setState: (id, kind, title, detail) => states.push({ id, kind, title, detail }),
         apiPost: apiImpl, window: { SUErrors: { note() {} } }

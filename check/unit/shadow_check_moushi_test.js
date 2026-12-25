@@ -115,7 +115,7 @@ const ST = (x, s) => Object.assign({ ok: true,
     t('H 切り替えのボタンは無い（写しの期間だけ）', !/id="b-ho-/.test(HTML));
     t('H 準備の帯の番号 0067', /ho_shadow_status: '0067'/.test(SRC));
     t('H 起動時に読む（読めない時は文を出す）', /try \{ await loadHo\(sb\); \} catch \(e\) \{ \$\('ho-verdict'\)/.test(SRC));
-    t('H 版を上げた（shadow-check.js?v=2026-11-05.2 以降）', /shadow-check\.js\?v=2026-11-(05\.([2-9]|\d{2,})|0[6-9]|[1-3]\d)/.test(HTML));
+    t('H 版を上げた（shadow-check.js?v=2026-11-05.2 以降）', ((v) => { const a = String(v || '').split('.'), b = '2026-11-05.2'.split('.'); return a[0] > b[0] || (a[0] === b[0] && Number(a[1] || 0) >= Number(b[1] || 0)); })((/shadow-check\.js\?v=([0-9]{4}-[0-9]{2}-[0-9]{2}(?:\.[0-9]+)?)"/.exec(HTML) || [])[1]));
   }
   console.log('\n' + pass + ' 件合格・' + fail + ' 件不合格');
   process.exit(fail ? 1 : 0);

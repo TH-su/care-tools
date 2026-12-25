@@ -26,12 +26,14 @@ const K = process.env.KINTAI_JS ? fs.readFileSync(process.env.KINTAI_JS, 'utf8')
 const DB_ACTIONS = ['code_reset', 'punch_add', 'punch_void', 'day_put',                                   // 0098・0099・0101・0104
   'master_import', 'master_add', 'staff_link', 'clock_visible',                                             // 0106
   'leave_profile', 'leave_grant_add', 'leave_grant_void', 'leave_use_add', 'leave_use_void',                // 0106
+  'leave_adjust_add', 'leave_adjust_void',                                                                       // 0257 残りの直し
   'display_name',                                                                                            // 0107
   'code_fixed',                                                                                              // 0108・0109
   'sched_set', 'sched_off', 'sched_clear', 'fixed_put', 'fixed_void',                                       // 0111
   'managers_add', 'managers_remove',                                                                        // 0112
   'absence_add', 'absence_void',                                                                            // 0113（v5 段4 で足した・2026-11-20）
   'month_import', 'month_import_void',                                                                      // 0123（freee の月の集計の取り込みで足した・2026-11-23）
+  'pass_reset',                                                                                              // 0256（本人が決めた打刻のパスコードを戻す・2026-12-24）
   'notice_add', 'notice_void'];                                                                             // 0125（v6 の打刻漏れの知らせで足す・契約 ROOT-v6「2」・2026-11-24）
 
 /* kintai.js から直しの履歴の言い方の部分と、それが使う補助を切り出して動かす（画面の DOM には触れない部分だけ） */
@@ -68,6 +70,8 @@ t('有給の付与を取り消した: 前の値から日数と付与日',
 t('有休の使用: 1日・半日（足す・取り消す）',
   d('leave_use_add', null, { use_date: '2026-12-03', days: 1 }) === '有休の使用 1日を足した' && d('leave_use_add', null, { days: 0.5 }) === '有休の使用 半日を足した'
   && d('leave_use_void', { days: 0.5 }, { days: 0.5 }) === '有休の使用 半日を取り消した');
+t('残りの直しは増減と付与日を言う（0257）', d('leave_adjust_add', null, { days: -1.5, grant_date: '2026-04-01' }) === '有給の残りを −1.5日 直した（付与日 2026/04/01）'
+  && d('leave_adjust_void', { days: 0.142857, grant_date: '2026-04-01' }, {}) === '有給の残りの直し ＋0.14日（付与日 2026/04/01）を取り消した');
 t('有給の設定: 変わった所だけを言う（週の所定日数と移行日）',
   d('leave_profile', { weekly_days: 3, opening_date: null }, { weekly_days: 4, opening_date: '2026-04-01' }) === '有給の設定: 週の所定日数を 4日にした・移行日を 2026/04/01 にした',
   d('leave_profile', { weekly_days: 3 }, { weekly_days: 4, opening_date: '2026-04-01' }));

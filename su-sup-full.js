@@ -37,7 +37,7 @@
     if (!r || r.error || !r.data || r.data.ok !== true) throw new Error(dbWhy(r && (r.error || r.data && r.data.error)));
     return r.data.token;
   }
-  /* 後片付けは、届かなかった時に少し待って3回まで送り直す（入居調整・計画書と同じ・2026-10-30 の学び） */
+  /* 後片付けは、届かなかった時に少し待って3回まで送り直す（入居申込・調整・計画書と同じ・2026-10-30 の学び） */
   var UNDO_WAIT = [2000, 5000, 10000];
   async function again(io, fn) {
     var waits = Array.isArray(io.undoWait) ? io.undoWait : UNDO_WAIT;

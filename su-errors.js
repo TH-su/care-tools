@@ -197,6 +197,9 @@
     /* 画像・スクリプトの読み込み失敗も同じイベントで来るが、あちらは message を持たない。
        通信の一時失敗で毎回警告を出しても現場は対処できないので、例外だけを対象にする。 */
     if (!e || (!e.message && !e.error)) return;
+    /* ブラウザの「大きさの見張りが1回で回りきらなかった」という知らせ。例外ではなく、画面の動きにも保存にも影響しない（次の描画で続きが動く）。
+       帯も報告も出さない（2026-12-23・TH-su/care-tools-reports#25）。例外の物がある時は、今までどおり知らせる */
+    if (!e.error && /^ResizeObserver loop/.test(String(e.message))) return;
     var where = '';
     try {
       if (e.filename) where = String(e.filename).split('/').pop().split('?')[0].split('#')[0] + ':' + (e.lineno || 0);   /* クエリ（?masterId=… 等）は残さない */

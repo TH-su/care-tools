@@ -127,6 +127,8 @@ export const routes = [{
     if (name === 'kintai_month_get') return json(monthOf(p.p_ym));
     if (name === 'kintai_leave_get') return json(LEAVE);
     if (name === 'kintai_master_list') return json({ ok: true, rows: MASTER });
+    /* 打刻の番号の種類（統合 0255）。誕生日の値は返らない。二美と三太は同じ誕生日のつもり */
+    if (name === 'kintai_pass_kinds_get') return json({ ok: true, staff: [{ id: 'sK01', bd: true, many: false }, { id: 'sK02', bd: true, many: true }, { id: 'sK03', bd: true, many: true }] });
     if (name === 'kintai_managers_list') return json({ ok: true, rows: [] });
     if (name === 'kintai_edits_get') return json({ ok: true, edits: [] });
     if (/^kintai_(staff_sync|schedule_put|settings_put|absence_add|absence_void)$/.test(name)) return json({ ok: true, id: '00000000-0000-4000-8000-0000000c4e99' });

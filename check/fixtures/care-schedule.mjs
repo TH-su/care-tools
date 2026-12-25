@@ -12,6 +12,8 @@
  * ★GAS との通信の形には触れない。画面が送る要求をそのまま受け、決まった応答を返すだけ。
  *   put は横取りした側のメモリにだけ残す（同じ道具の実行の間だけ・ファイルへは書かない）。
  */
+import * as CSU from './cs-units-fake.mjs';
+
 export const URL = 'https://script.google.com/macros/s/CHECK-FIXTURE-DUMMY-SYNC/exec';
 export const match = 'https://script.google.com/macros/s/CHECK-FIXTURE-DUMMY-SYNC/**';
 export const FLAGS_OFF = { supabase: { care_schedule_v2: false, ws_weekly_master_v1: false, wsday: false, shift: false, patch_push: false, master_roster_read: false } };
@@ -24,6 +26,9 @@ export const routes = [
   /* body は tap-latency.mjs が読む。handle は snap.mjs（帳票の撮影）が使う */
   { match: '**/su-backend.json*', body: FLAGS_OFF,
     handle: (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FLAGS_OFF) }) },
+  /* ★tap-latency.mjs は routes[0] を su-backend.json として読むので、この行は後ろに置く。週間計画の単位の受け口 cs-units の偽物（2026-12-12・cs-units-calc.js で数える）。この材料はスイッチが全部切（Google の道）なので
+     画面は受け口を呼ばない（単位は「—」）が、スイッチを入れて撮る時のために置く */
+  { match: CSU.MATCH, handle: (route) => CSU.handler(null)(route) },
 ];
 
 /* A3週間予定表の見本の利用者（帳票を撮る時だけページの中の名簿に足す＝画面の撮影と GAS の見本の応答は変わらない）。

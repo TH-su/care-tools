@@ -1,0 +1,6 @@
+{
+  "about": "care-backend の受け口 cs-units が写す cs-units-calc.js の sha256（vendor/MANIFEST.json の files と同じ値）",
+  "files": {
+    "cs-units-calc.js": "407c8d144d400fc284c5fd53a89b9c2fdff9f875b113df92359bba836de275a1"
+  }
+}

@@ -7,6 +7,7 @@
  *   1. 問題の無い書類（氏名の一字一致・調剤日1つ・⚠ 無し・変わる行が上限まで）の方だけが「まとめて反映できる方」に出る
  *   2. ⚠ のある書類の方は1人ずつに回り、理由が出る。変更の無い書類は「変更なし」に出る
  *   3. まとめて反映は確認の窓1回で、対象の方だけを medCand 'apply'（1人ずつと同じ形）で1回ずつ送る。書類に無い今の薬は残す
+ *   3b. 反映できた方ごとに、直した行の数（統合 0183 の yakujo_fix_note）を決まった鍵と数・符号だけで1回ずつ送る（2026-12-08 本人指示）
  *   4. チェックを外した方は送らない。食い違い（conflict）が返った方は1人ずつへ回る（何も書かない）
  * ★架空データだけ（CLAUDE.md §2-1）。通信は全部横取りし、外へは出ない。ログインの証明は架空の文字列を返す。
  */
@@ -84,6 +85,14 @@ async function run(opts) {
     route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(res) });
   });
   for (const rt of (fx.routes || [])) await ctx.route(rt.match, rt.handle);
+  /* 直した行の数の口（統合 0183）。送られた本文だけを控えて ok を返す（後から足した route が先に効く） */
+  const fixes = [];
+  await ctx.route(/\/rest\/v1\/rpc\/yakujo_fix_note/, (route) => {
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    try { fixes.push(JSON.parse(route.request().postData() || '{}')); } catch (e) { fixes.push({ bad: true }); }
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true }) });
+  });
   await ctx.addInitScript((st) => { for (const k of Object.keys(st)) localStorage.setItem(k, st[k]); }, fx.storage);
   const p = await ctx.newPage();
   const errors = [], dialogs = [];
@@ -107,7 +116,7 @@ async function run(opts) {
   await p.waitForSelector('#yjGo:not([disabled])', { timeout: 10000 });
   await p.click('#yjGo');
   await p.waitForFunction(() => window.yjSt && window.yjSt.preTotal > 0 && window.yjSt.preDone === window.yjSt.preTotal && window.yjSt.server === 'ok', null, { timeout: 20000 });
-  return { p, ctx, applied, errors, dialogs };
+  return { p, ctx, applied, errors, dialogs, fixes };
 }
 
 try {
@@ -145,6 +154,13 @@ try {
   const st2 = await r.p.evaluate(() => window.yjSt.docs.map((x) => x.status));
   t('★反映後: 書類1・4・6は反映済み・書類3は変更なしで終わり・書類2・5は残る', st2[0] === 'done' && st2[3] === 'done' && st2[5] === 'done' && st2[2] === 'none' && st2[1] === '' && st2[4] === '', st2);
   if (shots) await r.p.screenshot({ path: path.join(shots, 'yj-bulk-after.png'), fullPage: false });
+  await r.p.waitForFunction(() => true).then(() => new Promise((ok) => setTimeout(ok, 800)));
+  const KEYS = 'doc,fixed,fmt,match,name,no_days,other,qty,rows,unread,usage';
+  const fx3 = r.fixes.map((b) => b.p || {});
+  t('★3b 反映できた3人分だけ、直した行の数を1回ずつ送る（書類の番号は別々）', fx3.length === 3 && new Set(fx3.map((x) => x.doc)).size === 3, r.fixes);
+  t('★3b 送る鍵は決まった11個だけ・様式は決まった符号', fx3.every((x) => Object.keys(x).sort().join() === KEYS && /^(box|typed|(row|grp)-(day|dose|none))$/.test(x.fmt)), fx3);
+  t('★3b 送る中身に氏名・薬名・番号が入らない', !/架空|見本|試験|仮名|マグミット|ランソ|R0\d/.test(JSON.stringify(r.fixes)), r.fixes);
+  t('3b 見出しの枠の書類6は box', fx3.some((x) => x.fmt === 'box'), fx3.map((x) => x.fmt));
   t('画面の JS エラーなし', r.errors.length === 0, r.errors);
   await r.ctx.close();
 

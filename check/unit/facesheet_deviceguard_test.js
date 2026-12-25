@@ -20,6 +20,7 @@
    ★出力に console を使わない（gas/tests にあった頃からの決まり。個人情報を出力に流さないため）。 */
 'use strict';
 const fs = require('fs');
+const { readFacesheet } = require('../facesheet-page.cjs');
 const path = require('path');
 const vm = require('vm');
 
@@ -147,7 +148,7 @@ function load(src, old, opt){
 }
 
 function main(){
-  const SRC = fs.readFileSync(HTML_PATH, 'utf8');
+  const SRC = readFacesheet(HTML_PATH);
   say('対象: ' + HTML_PATH);
 
   /* ── T1. applyRoleBadge ── */
@@ -461,7 +462,7 @@ function finish(SRC){
     say('  （省略: FACESHEET_HTML_OLD が渡されていない）');
   } else {
     say('  直す前の版: ' + OLD_PATH);
-    const OLD = fs.readFileSync(OLD_PATH, 'utf8');
+    const OLD = readFacesheet(OLD_PATH);
     {
       const L = load(OLD, true);
       L.box.applyRoleBadge();

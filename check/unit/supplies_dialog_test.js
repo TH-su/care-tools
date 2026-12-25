@@ -56,7 +56,7 @@ function makeDialog() {
 async function run() {
   console.log('— 1. 部品と受け口 —');
   t('1-1 画面の中の窓の部品を、画面のスクリプトより前に読む（版はほかの画面と同じ）',
-    /<script src="su-dialog\.js\?v=2026-11-14\.2"><\/script>\n<script>\n'use strict';/.test(src));
+    /<script src="su-dialog\.js\?v=2026-12-17"><\/script>\n<script>\n'use strict';/.test(src));
   t('1-2 読めない時の受け口がある（ブラウザの窓に落とす）',
     src.indexOf("if (!window.SUDialog) window.SUDialog = {\n  alert: function (m) { try { window.alert(m); } catch (_) {} return Promise.resolve(); },\n  confirm: function (m) { var r = false; try { r = !!window.confirm(m); } catch (_) {} return Promise.resolve(r); },") >= 0);
 
@@ -82,7 +82,7 @@ async function run() {
     "SUDialog.confirm(msg.join('\\n') + '\\nよろしいですか？')"
   ].forEach((w, i) => t('2-' + (i + 1) + ' 文は一字一句そのまま: ' + w.slice(16, 50), src.indexOf(w) >= 0));
   t('2-10 入出庫の登録は聞く文がある時だけ画面の中の窓で聞く', src.indexOf('SUDialog.confirm(ask).then(function (ok) { if (ok && itemById(it.id)) go(); })') >= 0);
-  t('2-11 窓の答えの後の続きで起きた例外は記録へ残す（空の catch で捨てない）', (src.match(/\.catch\(function \(e\) \{ splDlgNote_\('/g) || []).length === 7);   // 品目の非表示・遡及の付け直し・入出庫の登録・入庫の後の改定・月の付け直し・型の削除・締め（複写と価格の取り消しは今までの約束の続きの catch に入る）
+  t('2-11 窓の答えの後の続きで起きた例外は記録へ残す（空の catch で捨てない）', (src.match(/\.catch\(function \(e\) \{ splDlgNote_\('/g) || []).length === 10);   // 品目の非表示・遡及の付け直し・入出庫の登録・入庫の後の改定・月の付け直し・型の削除・締め・渡した控えの取り消し（2026-12-12）・入金の CSV の取り込み（2026-12-13）・ご連絡の使った日の取り消し（2026-12-15）（複写と価格の取り消しは今までの約束の続きの catch に入る）
 
   console.log('— 4・5. 品目の非表示（実物の toggleStatus を動かす）—');
   {

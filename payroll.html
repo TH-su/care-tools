@@ -3,6 +3,36 @@
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-print.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
+<link rel="preload" as="script" href="kintai-calc.js?v=2026-12-21.2">
+<link rel="preload" as="script" href="kintai-allow.js?v=2026-12-23">
+<link rel="preload" as="script" href="payroll-tax-table.js?v=2026-11-23.2">
+<link rel="preload" as="script" href="payroll-rates.js?v=2026-11-23">
+<link rel="preload" as="script" href="payroll-calc.js?v=2026-12-24">
+<link rel="preload" as="script" href="payroll-seg.js?v=2026-12-23">
+<link rel="preload" as="script" href="payroll-export.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-office-look.js?v=2026-12-21">
+<link rel="preload" as="script" href="payroll-freee-slips.js?v=2026-12-09">
+<link rel="preload" as="script" href="payroll-yearend-rates.js?v=2026-11-23">
+<link rel="preload" as="script" href="payroll-yearend.js?v=2026-11-23">
+<link rel="preload" as="script" href="payroll-withholding-slip.js?v=2026-11-23">
+<link rel="preload" as="script" href="payroll-yearend-ui.js?v=2026-12-22">
+<link rel="preload" as="script" href="kintai-holiday.js?v=2026-11-25">
+<link rel="preload" as="script" href="payroll-getsuhen.js?v=2026-12-26">
+<link rel="preload" as="script" href="payroll-list.js?v=2026-12-26">
+<link rel="preload" as="script" href="payroll-freee-archive.js?v=2026-12-25">
+<link rel="preload" as="script" href="payroll-freee-forms.js?v=2026-12-25">
+<link rel="preload" as="script" href="payroll.js?v=2026-12-26">
+<link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<!-- /su-preload -->
 <!-- 拡大縮小を禁止しない（弱視の職員が読めなくなるため。HIG/WCAG準拠） -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -11,22 +41,24 @@
 <meta name="referrer" content="no-referrer">
 <title>給与</title>
 <!-- 画面が黙って壊れないようにする共通部品（いちばん先に読む）→ 速さの記録 → ログインの役割の確かめ → 施設情報 → 印刷 → 給与の計算と書き出し -->
-<script src="su-errors.js?v=2026-11-21"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
-<script src="su-app-gate.js?v=2026-11-28.2"></script>
-<script src="su-facility.js?v=2026-11-28"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
+<script src="su-perf.js?v=2026-12-06.2"></script>
+<script src="su-app-gate.js?v=2026-12-23"></script>
+<script src="su-facility.js?v=2026-12-23"></script>
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="su-dialog.js?v=2026-11-14.2"></script>
-<script src="kintai-calc.js?v=2026-11-23.1"></script>
+<script src="su-dialog.js?v=2026-12-17"></script>
+<script src="kintai-calc.js?v=2026-12-21.2"></script>
+<script src="kintai-allow.js?v=2026-12-23"></script>
 <script src="payroll-tax-table.js?v=2026-11-23.2"></script>
-<script src="payroll-rates.js?v=2026-11-26"></script>
-<script src="payroll-calc.js?v=2026-11-28"></script>
-<script src="payroll-export.js?v=2026-11-28.4"></script>
+<script src="payroll-rates.js?v=2026-12-26"></script>
+<script src="payroll-calc.js?v=2026-12-24"></script>
+<script src="payroll-seg.js?v=2026-12-23"></script>
+<script src="payroll-export.js?v=2026-12-23"></script>
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
-<link rel="stylesheet" href="su-theme.css?v=2026-11-27">
-<link rel="stylesheet" href="su-shell.css?v=2026-11-13">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
+<link rel="stylesheet" href="su-shell.css?v=2026-12-23">
 <link rel="stylesheet" href="su-office.css?v=2026-11-27">
-<link rel="stylesheet" href="office-list.css?v=2026-11-29">
+<link rel="stylesheet" href="office-list.css?v=2026-12-25">
 <style>
 :root{--ink:#14213d;--sub:#3d4a5c;--line:#c9d2de;--bg:#f4f6f9;--card:#fff;--ok:#0b5d2a;--ok-bg:#e3f4e8;--warn:#6b4100;--warn-bg:#fff4d6;--ng:#8a1020;--ng-bg:#fde8eb;--focus:#1f4fbf;--muted:#414b5a;
   --field:#fff;--th:#eef2f7;--tag:#eef2f7;--wk:#0b3d91;--wk-bg:#e3ecfb;--skel:#e3e8ef;--toast:#14213d;--toast-tx:#fff;--pri-tx:#fff}
@@ -125,6 +157,43 @@ dialog::backdrop{background:rgba(20,33,61,.35)}
   details.it > summary .num{min-width:0;display:flex;flex-direction:column;align-items:flex-end}
   details.it > summary .num::before{content:attr(data-l);font-size:15px;color:var(--muted);font-weight:400}
   details.it > summary .tag{grid-column:1 / -1;justify-self:start}}
+/* 過去の明細（freee）（2026-12-19）: このタブでは月分の並び・帯・前後の月分を隠す（読み直す・鍵をかけるは残す）。合計は差引支給を主にする。
+   899px 以下は表を1人（1回）ずつのカードに組み替える（横に流す箱にしない）。.fz の中と #p-app.fz-on だけに効く */
+#p-app.fz-on > .bar > .su-mnav,#p-app.fz-on > .bar > #p-period,#p-app.fz-on > .bar > .sul-months{display:none}
+/* 合計の上書き: su-office.css・office-dense.css の .sumbar より強くする（html:root #p-main と要素名） */
+html:root #p-main .fz div.fz-sum{align-items:flex-end}
+html:root #p-main .fz div.fz-sum > div{min-width:0;color:var(--muted);font-size:14px}
+html:root #p-main .fz div.fz-sum > div > b{font-size:16px;color:var(--ink)}
+html:root #p-main .fz div.fz-sum > div.fz-main > b{font-size:26px;color:var(--focus)}
+@media screen and (max-width:899px){
+  .fz .split{grid-template-columns:1fr}
+  html:root #p-main .fz .tw{overflow:visible}
+  html:root #p-main .fz table.fz-cards,html:root #p-main .fz table.fz-cards > tbody{display:block;border:0;background:none}
+  html:root #p-main .fz table.fz-cards > thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  html:root #p-main .fz table.fz-cards > tbody > tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:10px 12px;margin:0 0 8px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+  html:root #p-main .fz table.fz-cards > tbody > tr[hidden]{display:none}
+  html:root #p-main .fz table.fz-cards > tbody > tr > td{display:block;border:0;padding:0;text-align:left;white-space:normal;min-width:0;background:none}
+  html:root #p-main .fz table.fz-cards > tbody > tr > td[data-l]::before{content:attr(data-l) " ";color:var(--muted);font-size:14px;font-weight:400}
+  html:root #p-main .fz .fz-slips > tbody > tr > .fz-no{grid-column:1 / 3;grid-row:1;font-size:14px;color:var(--muted)}
+  html:root #p-main .fz .fz-slips > tbody > tr > .fz-nm{grid-column:1 / 3;grid-row:2}
+  html:root #p-main .fz .fz-slips > tbody > tr > .fz-nm .btn{white-space:normal;text-align:left;font-weight:700}
+  html:root #p-main .fz .fz-cards > tbody > tr > .fz-net{grid-column:3;grid-row:1 / 3;text-align:right;font-size:22px;font-weight:700;color:var(--focus)}
+  html:root #p-main .fz .fz-cards > tbody > tr > .fz-net::before{display:block;font-size:14px}
+  html:root #p-main .fz .fz-cards > tbody > tr > .fz-g::before,html:root #p-main .fz .fz-cards > tbody > tr > .fz-d::before{display:block}
+  html:root #p-main .fz .fz-cards > tbody > tr > .fz-g{grid-column:1;grid-row:3;font-size:14px}
+  html:root #p-main .fz .fz-cards > tbody > tr > .fz-d{grid-column:2;grid-row:3;font-size:14px}
+  html:root #p-main .fz .fz-slips > tbody > tr > .fz-op{grid-column:3;grid-row:3;text-align:right}
+  html:root #p-main .fz .fz-slips > tbody > tr > .fz-op .btn{min-height:44px;min-width:72px}
+  html:root #p-main .fz .fz-slips > tbody > tr.fz-det{display:block;margin-top:-6px}
+  html:root #p-main .fz .fz-slips > tbody > tr.fz-det > td{display:block}
+  html:root #p-main .fz .fz-per > tbody > tr > .fz-r{grid-column:1 / 3;grid-row:1;font-weight:700}
+  html:root #p-main .fz .fz-per > tbody > tr > .fz-pd{grid-column:1 / 3;grid-row:2;font-size:14px}
+  html:root #p-main .fz .fz-per > tbody > tr > .fz-g,html:root #p-main .fz .fz-per > tbody > tr > .fz-d{grid-row:3}
+  html:root #p-main .fz table.fz-dry > tbody > tr{display:block}
+  html:root #p-main .fz table.fz-dry > tbody > tr > td{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+  html:root #p-main .fz table.fz-dry > tbody > tr > td.fz-r{display:block;font-weight:700}
+  html:root #p-main .fz table.fz-dry > tbody > tr > td[data-l]::before{content:attr(data-l)}
+}
 /* 暗い表示（端末の設定に合わせる）。紙は白地のまま（screen だけ） */
 @media screen and (prefers-color-scheme: dark){
   :root,:root[data-su-theme]:not([data-ds="ops"]){--ink:#e8ecf3;--sub:#b8c2d0;--muted:#aab4c3;--line:#3a4556;--bg:#10151d;--card:#1a212c;--field:#141a23;--th:#222b38;--tag:#26303e;
@@ -147,16 +216,28 @@ dialog::backdrop{background:rgba(20,33,61,.35)}
   #p-print .slip:last-child{break-after:auto;page-break-after:auto}
   #p-print .slip h3{font-size:16px}
   #p-print .slip th,#p-print .slip td{padding:2px 4px;font-size:11px}
+  /* 帳票（freee と同じ形・payroll-freee-forms.js）: A4 横。欄の高さと文字の大きさは部品が行の数で決める */
+  #p-print .ffp{position:relative;height:199.5mm;overflow:hidden;break-after:page;page-break-after:always}
+  #p-print .ffp:last-child{break-after:auto;page-break-after:auto}
+  #p-print .ffp-t{font-size:9pt;line-height:5mm;margin:2mm 0 1mm 5mm;white-space:nowrap}
+  #p-print .ffp-t small{font-size:6.5pt;margin-left:6mm}
+  #p-print .ffp table{table-layout:fixed;margin-left:5mm;background:none}
+  #p-print .ffp-l table,#p-print .ffp-l .ffp-t{margin-left:0}
+  #p-print .ffp th,#p-print .ffp td{height:var(--rh);line-height:1;padding:0 .5mm;font-size:var(--fs);font-weight:400;text-align:right;vertical-align:middle;white-space:nowrap;overflow:hidden;border:.2mm solid #777;background:none;color:#000}
+  #p-print .ffp-l th{text-align:left}
+  #p-print .ffp td.w{white-space:normal;word-break:break-all}
+  #p-print .ffp-n{position:absolute;left:0;right:0;bottom:1mm;text-align:center;margin:0;font-size:8pt}
   .toast,.su-shell-role{display:none!important}
 }
-/* 左のメニューの「定時決定」の絵（段を上がる等級）。ほかのタブの絵と同じ書き方（su-office-look.css の --sul-ic）・画面だけ */
-@media screen{
+  /* 左の並びの「帳票」の印（紙と表） */
+  html:root[data-su-theme] :is(.tabs, .sul-qk) > button[data-sul-key="forms"]{--sul-ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='3' width='16' height='18' rx='2'/%3E%3Cpath d='M4 9h16M4 15h16M10 9v12'/%3E%3C/svg%3E")}
+  /* 左の並びの「定時決定」の印（段を上がる等級） */
   html:root[data-su-theme] .tabs > button[data-tab="santei"]{--sul-ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 20h18M4 20v-4h5v-4h5V8h6v12'/%3E%3Cpath d='M15 4l2.5-2 2.5 2'/%3E%3C/svg%3E")}
-}
 </style>
 <!-- 事務所の管理画面の PC の並び（左の縦のメニュー・題の帯・パンくず・丸い月の並び）と色（2026-11-27 本人指示） -->
-<link rel="stylesheet" href="su-office-look.css?v=2026-11-28.1">
-<script src="su-office-look.js?v=2026-11-27" defer></script>
+<link rel="stylesheet" href="su-office-look.css?v=2026-12-21">
+<script src="su-office-look.js?v=2026-12-21" defer></script>
+<link rel="stylesheet" href="office-dense.css?v=2026-12-02.1">
 </head>
 <body>
 <header class="hdr su-shell-hdr">
@@ -188,6 +269,8 @@ dialog::backdrop{background:rgba(20,33,61,.35)}
     <button type="button" role="tab" data-tab="profile">職員の給与設定</button>
     <button type="button" role="tab" data-tab="yearend">年末調整</button>
     <button type="button" role="tab" data-tab="santei">定時決定</button>
+    <button type="button" data-sul-key="past" role="tab" data-tab="freee">過去の明細（freee）</button>
+    <button type="button" data-sul-key="forms" role="tab" data-tab="forms">帳票（freee と同じ形）</button>
     <button type="button" role="tab" data-tab="settings" hidden>設定</button>
   </nav>
   <main id="p-main" role="tabpanel"></main>
@@ -196,18 +279,21 @@ dialog::backdrop{background:rgba(20,33,61,.35)}
 <p class="pr-note">給与の金額は、この印刷では出しません。「給与明細」のタブの印刷のボタンから印刷してください。</p>
 <div class="toast" id="p-toast" role="status" aria-live="polite" hidden></div>
 <dialog id="p-dlg" aria-labelledby="p-dlg-h"><div class="dlg-h" id="p-dlg-h"></div><div class="dlg-b" id="p-dlg-b"></div><div class="dlg-f" id="p-dlg-f"></div></dialog>
-<script src="payroll-freee-slips.js?v=2026-11-23.3"></script>
+<script src="payroll-freee-slips.js?v=2026-12-09"></script>
 <script src="payroll-yearend-rates.js?v=2026-11-23"></script>
 <script src="payroll-yearend.js?v=2026-11-23"></script>
 <script src="payroll-withholding-slip.js?v=2026-11-23"></script>
-<script src="payroll-yearend-ui.js?v=2026-11-28"></script>
-<script src="payroll-santei.js?v=2026-11-26"></script>
-<script src="payroll-santei-ui.js?v=2026-11-26"></script>
+<script src="payroll-yearend-ui.js?v=2026-12-22"></script>
+<script src="payroll-santei.js?v=2026-12-26"></script>
+<script src="payroll-santei-ui.js?v=2026-12-26"></script>
 <script src="kintai-holiday.js?v=2026-11-25"></script>
-<script src="payroll-list.js?v=2026-11-29.2"></script>
-<script src="payroll.js?v=2026-11-29.3"></script>
-<script src="su-shell.js?v=2026-11-28.2"></script>
+<script src="payroll-getsuhen.js?v=2026-12-26"></script>
+<script src="payroll-list.js?v=2026-12-26"></script>
+<script src="payroll-freee-archive.js?v=2026-12-25"></script>
+<script src="payroll-freee-forms.js?v=2026-12-25"></script>
+<script src="payroll.js?v=2026-12-26.1"></script>
+<script src="su-shell.js?v=2026-12-23"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
-<script src="su-report.js?v=2026-11-23.2" data-tool="給与"></script>
+<script src="su-report.js?v=2026-12-06.2" data-tool="給与"></script>
 </body>
 </html>

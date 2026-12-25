@@ -22,6 +22,16 @@
  *         事務所専用の区分（officeOnly）から移したボタンは、移した先でも事務所専用のまま（現場端末で出さない仕組みを外さない）
  *   設定に無い区分（後から足した区分）は、既定で前にある区分の直後に置く（末尾に回さない）。
  *   ball  施設の既定の毬の柄。'asanoha' の時だけ書く（無い＝藤の手毬・2026-11-10 本人指示）。'kiku' やほかの値は捨てる（菊かがりは各端末で毬を押して選ぶ）
+ *   add   施設で足したタイル（共通 DB 0167・2026-12-06 本人指示）。[{href, nm, ic?, note?, sec, officeOnly?}…] 最大 ADD_MAX 件。
+ *         公開のコード（index.html）には既定の並びだけを置き、施設ごとのタイルはここ（共通 DB の施設ごとの設定）にだけ置く。
+ *         href は「https:// で始まる住所」か「同じサイトの 名前.html（?…・#… つき可）」だけ（javascript: などは捨てる・DB も同じ規則で断る）。
+ *         既定のタイルと同じ href は捨てる（既定が勝つ）。同じサイトの画面（https の住所でも最後のファイル名）が既定のタイルと同じなら、
+ *         その既定のタイルの事務所専用・管理者専用を引き継ぐ（足したタイルで役割の決まりを外せないように）。adminOnly・due・ext は受け取らない
+ *         （ext は href から決める）。形の違う1件だけを捨てる。並べ替え・非表示・移し先は既定のタイルと同じく href を鍵に効く。
+ *
+ * よく使う（2026-12-08 本人指示）: タイルを押した回数を端末の中だけで役割ごとに数え（鍵 su_menu_freq・書くのは bumpFreq だけ・送らない）、
+ *   上位6つを「よく使う」の段としてメニューの先頭に出す（freqPick）。管理者は設定の hide[役割] に予約の鍵 '#freq' を入れて、
+ *   その役割を固定の並びに戻せる（freqOn）。ログインの役割が分からない時は数えない・出さない。
  *
  * 毬の柄（2026-10-26 代表者の決定・藤の手毬は 2026-11-10 本人指示）:
  *   ★端末に書いてよいのは鍵 su_menu_ball だけ、値は 'fuji'・'kiku'・'asanoha' だけ。書くのはここの setBall だけ（メニューの画面は書かない）。
@@ -34,6 +44,7 @@
  *                                       設定が無くても役割の決まりは効く。メニューの画面はこれで組み立てる（2026-10-29 本人承認）
  *   SUMenu.view(def, config, role, apps) → 上に加えて、施設で使うアプリ（SUFacility.apps() の id の配列）に当たらないボタンを出さない（2026-11-02）。
  *                                       apps が配列でない（書いていない＝null・読めない）時は今までと同じ（同じものを返す）
+ *   SUMenu.view(def, config, role, apps, absent) → absent（施設に無い事業所の種類の配列・例 ['通所']）の事業所だけのボタンを出さない（2026-12-13）
  *   SUMenu.appOf(href)                → ボタンが当たるアプリの id（APP_OF の表）。どの id にも当たらないボタンは null＝絞らない
  *   SUMenu.autoHidden(tile, secOfficeOnly, role) → 役割の決まりで出ないボタンか（メニューの設定の画面が札を出すのに使う）
  *   SUMenu.layout(def, cleaned)       → 非表示を当てる前の区分とボタンの配置（メニューの設定の画面が使う）。空の区分も残す
@@ -59,6 +70,37 @@
   var CTRL_RE = /[\u0000-\u001f\u007f-\u009f]/;
   // 隠せないボタン（全部を隠してもメニューが空にならないよう、困った時の入口だけは必ず残す）
   var KEEP = { 'help.html': 1 };
+  // 施設で足したタイル（0167）。件数と字数の上限はデータベース（menu_put）と同じ
+  var ADD_MAX = 30;
+  var REL_RE = /^[A-Za-z0-9_-]{1,80}\.html(?:[?#][A-Za-z0-9_.=&#%~-]{0,100})?$/;
+  /* https の住所は % を使えない（%2E などで .html を隠して役割の引き継ぎを外させないため・データベースも同じ・反証レビュー 2026-12-06） */
+  var ABS_RE = /^https:\/\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::[0-9]{1,5})?(?:[\/?#][A-Za-z0-9_.:\/?=&#~-]*)?$/;
+  function tileHrefOk(h) {
+    return typeof h === 'string' && h.length <= 200 && KEY_RE.test(h) && (REL_RE.test(h) || ABS_RE.test(h));
+  }
+  /* リンク先の最後のファイル名（? と # の前・小文字）。同じサイトの画面か・どのアプリかを見るのに使う。
+     https の住所は拡張子なし（…/payroll）・末尾の / や .・.htm でも同じ画面が開くことがあるので、名前.html に直して見る
+     （引き継ぎを外させない側に倒す・反証レビュー 2026-12-06） */
+  function baseFile(h) {
+    if (typeof h !== 'string') return '';
+    var p = h.split(/[?#]/)[0];
+    if (/^https:\/\//.test(p)) {
+      p = p.replace(/^https:\/\/[^\/]*/, '').replace(/[\/.]+$/, '');
+      p = p.slice(p.lastIndexOf('/') + 1);
+      var m = /^([A-Za-z0-9_-]{1,80})(?:\.html?)?$/i.exec(p);
+      return m ? m[1].toLowerCase() + '.html' : '';
+    }
+    return /^[A-Za-z0-9_-]{1,80}\.html$/.test(p) ? p.toLowerCase() : '';
+  }
+  function cleanAddOne(v) {
+    if (!isObj(v) || !tileHrefOk(v.href) || !textOk(v.nm, 1, 20) || typeof v.sec !== 'string' || !SEC_RE.test(v.sec)) return null;
+    if (v.ic != null && !textOk(v.ic, 0, 8)) return null;
+    if (v.note != null && !textOk(v.note, 0, 40)) return null;
+    if (v.officeOnly != null && typeof v.officeOnly !== 'boolean') return null;
+    var o = { href: v.href, nm: v.nm, ic: v.ic || '', note: v.note || '', sec: v.sec };
+    if (v.officeOnly) o.officeOnly = true;
+    return o;
+  }
   // ログインの部品。各画面が読む時と同じ版を書く（su-auth.js を直して ?v= を上げたら、ここも上げる・su-report.js と同じ）
   var AUTH_SRC = ['supabase-js-2.112.4.js', 'su-auth.js?v=2026-11-21'];
 
@@ -103,6 +145,16 @@
     });
     // 0025 の施設の既定の毬の柄。'asanoha' の時だけ持つ（'kiku'・ほかの値は捨てる＝無い時は藤の手毬）
     if (cfg.ball === 'asanoha') out.ball = 'asanoha';
+    // 0167 の施設で足したタイル。形の違う1件と、同じ href の2件目からを捨てる
+    out.add = [];
+    if (Array.isArray(cfg.add)) {
+      var seenAdd = {};
+      cfg.add.forEach(function (v) {
+        if (out.add.length >= ADD_MAX) return;
+        var o = cleanAddOne(v);
+        if (o && !seenAdd[o.href]) { seenAdd[o.href] = 1; out.add.push(o); }
+      });
+    }
     return out;
   }
 
@@ -130,6 +182,47 @@
   }
 
   function hrefOf(t) { return t && typeof t.href === 'string' ? t.href : null; }
+
+  /* 既定のタイルから、ファイル名ごとの事務所専用・管理者専用を集める（足したタイルが引き継ぐ） */
+  function defFlags(def) {
+    var f = {}, hrefs = {};
+    def.sections.forEach(function (s) {
+      if (!s || !Array.isArray(s.tiles)) return;
+      s.tiles.forEach(function (t) {
+        var h = hrefOf(t);
+        if (h == null) return;
+        hrefs[h] = 1;
+        var b = baseFile(h);
+        if (!b) return;
+        var x = f[b] || (f[b] = { officeOnly: false, adminOnly: false });
+        if (t.officeOnly || s.officeOnly) x.officeOnly = true;
+        if (t.adminOnly) x.adminOnly = true;
+      });
+    });
+    return { byFile: f, hrefs: hrefs };
+  }
+  /* 足したタイルを置く。置き先の区分が無い・消した区分なら、最初の区分（壊れていない・消していない）へ置く＝ボタンを失わない */
+  function addTiles(def, cfg, byId, gone, shells) {
+    if (!cfg.add || !cfg.add.length) return;
+    var df = defFlags(def);
+    var first = null;
+    shells.forEach(function (s, i) { if (!first && s && s !== def.sections[i] && Array.isArray(s.tiles) && !gone[s.id]) first = s; });
+    cfg.add.forEach(function (a) {
+      if (df.hrefs[a.href]) return;   // 既定のタイルと同じリンク先は既定が勝つ
+      // 置き先は移し先（mv）があればそれ、無ければ足した時の区分（sec）。どちらも無い・消した区分なら最初の区分
+      var to = cfg.mv[a.href], dest = null;
+      if (to && byId[to] && !gone[to]) dest = byId[to];
+      else if (byId[a.sec] && !gone[a.sec]) dest = byId[a.sec];
+      else dest = first;
+      if (!dest) return;
+      var t = { href: a.href, ic: a.ic, nm: a.nm, note: a.note, custom: true };
+      if (/^https:\/\//.test(a.href)) t.ext = true;
+      var inh = df.byFile[baseFile(a.href)];
+      if (a.officeOnly || (inh && inh.officeOnly)) t.officeOnly = true;
+      if (inh && inh.adminOnly) t.adminOnly = true;
+      dest.tiles.push(t);
+    });
+  }
 
   /* 非表示を当てる前の配置。cfg は clean() を通したもの */
   function layout(def, cfg) {
@@ -166,6 +259,7 @@
       });
     });
     moved.forEach(function (m) { m[0].tiles.push(m[1]); });
+    addTiles(def, cfg, byId, gone, shells);
     var out = [];
     shells.forEach(function (ns, i) {
       if (!ns || !Array.isArray(ns.tiles) || ns === def.sections[i]) { out.push(ns); return; }
@@ -235,7 +329,7 @@
   }
   /* ── 施設で使うアプリ（2026-11-02・facility-profile.json の apps）──
      ボタンのリンク先 → アプリの id。切り方は接続設定（connection-settings.html の SYSTEMS と csAppUsed_）と同じ:
-       ws＝週間計画・ワースケ・シフト（と同じ接続先を使うデイ利用表・訪問の俯瞰）／master＝入居者マスタ・フェイスシート／adm＝入居調整／
+       ws＝週間計画・ワースケ・シフト（と同じ接続先を使うデイ利用表・訪問の俯瞰）／master＝入居者マスタ・フェイスシート／adm＝入居申込・調整／
        tp＝個別機能訓練計画書／haiben＝排泄ケア記録／weight＝体重管理／msk＝申送ビューア／geno＝ジェノグラム／analyzer＝過去シフト分析
      表に無いボタン（職員マスタ・採用管理・消耗品・ケアログ・厨房・貼り薬・担当者会議・接続設定・使い方など）は絞らない＝出す。
      ★apps を書いていない（null）施設では何も変えない。役割の決まり（roleView）の後に当てる＝メニューの設定では外せない。使い方・困った時（KEEP）は隠さない */
@@ -253,6 +347,14 @@
   function appOf(href) {
     return typeof href === 'string' && Object.prototype.hasOwnProperty.call(APP_OF, href) ? APP_OF[href] : null;
   }
+  /* 施設で足したタイル（0167）は、最後のファイル名が表のどれかと同じならそのアプリとして絞る（? や # を付けて絞りを外せないように） */
+  var APP_OF_FILE = {};
+  Object.keys(APP_OF).forEach(function (k) { var b = baseFile(k); if (b && !APP_OF_FILE[b]) APP_OF_FILE[b] = APP_OF[k]; });
+  function appOfTile(t) {
+    var id = appOf(t.href);
+    if (id == null && t.custom) { var b = baseFile(t.href); if (b && Object.prototype.hasOwnProperty.call(APP_OF_FILE, b)) id = APP_OF_FILE[b]; }
+    return id;
+  }
   /* apps は id の文字列の配列だけを受け付ける。それ以外（null・壊れた値）は「絞らない」 */
   function appsView(view, apps) {
     if (!Array.isArray(apps) || !apps.every(function (x) { return typeof x === 'string'; })) return view;
@@ -262,7 +364,7 @@
       if (!s || !Array.isArray(s.tiles)) return s;
       var keep = s.tiles.filter(function (t) {
         if (!t || KEEP[t.href]) return true;
-        var id = appOf(t.href);
+        var id = appOfTile(t);
         return id == null || apps.indexOf(id) >= 0;
       });
       if (keep.length === s.tiles.length) return s;
@@ -275,12 +377,49 @@
     return out;
   }
 
-  /* 画面に出す形＝設定の並び・非表示（arrange）＋役割の決まり＋施設で使うアプリ。設定が無くても役割の決まりと施設のアプリは効く */
-  function view(def, config, role, apps) {
+  /* ── 施設に無い事業所（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）──
+     施設情報の offices に通所が無い施設（SUFacility.has('通所') が false）では、通所だけのボタン（デイ利用表・個別機能訓練計画書・ケアログのデイ）を出さない。
+     ボタンが無くなった区分は区分ごと出さない（見出しだけ残さない）。absent が配列でない（読めない・書いていない）時は今までと同じ（同じものを返す）。
+     ★施設で足したタイル（0167）も最後のファイル名で当てる（? や # を付けて外せないように）。
+     ★訪問の無い施設では「週間計画俯瞰」（開く先が訪問だけの盤面）を消さずに、開く先を全支援の盤面へ替える（鍵は今のまま・2026-12-13 構造の検品） */
+  var OFFICE_OF = {
+    'daycare-roster.html': '通所', 'training-plan.html': '通所', 'https://th-su.github.io/care-log/#/record/daycare': '通所'
+  };
+  var OFFICE_OF_FILE = { 'daycare-roster.html': '通所', 'training-plan.html': '通所' };
+  function officeOfTile(t) {
+    if (!t || typeof t.href !== 'string') return null;
+    if (Object.prototype.hasOwnProperty.call(OFFICE_OF, t.href)) return OFFICE_OF[t.href];
+    var b = baseFile(t.href);
+    return (b && Object.prototype.hasOwnProperty.call(OFFICE_OF_FILE, b)) ? OFFICE_OF_FILE[b] : null;
+  }
+  function officesView(view, absent) {
+    if (!Array.isArray(absent) || !absent.length) return view;
+    if (!view || typeof view !== 'object' || !Array.isArray(view.sections)) return view;
+    var cut = false, secs = [];
+    view.sections.forEach(function (s) {
+      if (!s || !Array.isArray(s.tiles)) { secs.push(s); return; }
+      var swapped = false;
+      var keep = s.tiles.filter(function (t) { var k = officeOfTile(t); return !(k && absent.indexOf(k) >= 0); }).map(function (t) {
+        if (t && t.href === 'visit-overview.html' && absent.indexOf('訪問') >= 0) { swapped = true; var nt = copy(t); nt.go = 'support-overview.html'; nt.note = '全支援の週間まとめ'; return nt; }
+        return t;
+      });
+      if (keep.length === s.tiles.length && !swapped) { secs.push(s); return; }
+      cut = true;
+      if (!keep.length) return;
+      var ns = copy(s); ns.tiles = keep; secs.push(ns);
+    });
+    if (!cut) return view;
+    var out = copy(view); out.sections = secs;
+    return out;
+  }
+
+  /* 画面に出す形＝設定の並び・非表示（arrange）＋役割の決まり＋施設で使うアプリ＋施設に無い事業所。設定が無くても役割の決まりと施設のアプリは効く */
+  function view(def, config, role, apps, absent) {
     var v = def;
     try { v = config ? arrange(def, config, role) : def; } catch (e) { v = def; }
     v = roleView(v, role);
-    try { return appsView(v, apps); } catch (e) { return v; }
+    try { v = appsView(v, apps); } catch (e) { /* 絞れない時は絞らない */ }
+    try { return officesView(v, absent); } catch (e) { return v; }
   }
 
   /* 控えはログインの記録がある時だけ使う（ログアウトした端末で前の人の並びを出さない）。
@@ -353,13 +492,29 @@
           if (r.error) return { kind: (r.error.code === '42501' || r.error.code === 'PGRST202') ? 'out' : 'error' };
           var d = r.data;
           if (!d || d.ok !== true || ROLES.indexOf(d.role) < 0) return { kind: 'error' };
-          return { kind: 'ok', role: d.role, config: clean(d.config) };
+          return { kind: 'ok', role: d.role, config: clean(d.config), name: cleanName(d.name) };
         });
       });
     });
   }
 
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+  /* ログインしている人の表示名（使える人の管理の名前・0167 の menu_get の name）。1〜40字・制御文字なし・前後の空白を除く。
+     ★端末（localStorage・sessionStorage）には残さない。メモリだけ（who()）。無い・形が違う時は '' */
+  function cleanName(n) {
+    if (typeof n !== 'string') return '';
+    var t = n.trim();
+    return textOk(t, 1, 40) ? t : '';
+  }
+  var lastWho = { name: '', role: null };
+  function who() { return { name: lastWho.name, role: lastWho.role }; }
+  /* 帯の文（2026-12-06 本人指示）: 名前がある時「○○でログイン中（管理者）」、無い時は今までの「管理者としてログイン中」 */
+  var ROLE_JA = { admin: '管理者', office: '事務所', field: '現場' };
+  function bandText(name, role) {
+    if (!ROLE_JA[role]) return '';
+    var n = cleanName(name);
+    return n ? n + 'でログイン中（' + ROLE_JA[role] + '）' : ROLE_JA[role] + 'としてログイン中';
+  }
 
   /* ── 毬の柄（2026-10-26 代表者の決定）── */
   function chooseBall(device, config) {
@@ -385,11 +540,189 @@
     } catch (e) { return false; }
   }
 
+  /* ── よく使う（2026-12-08 本人指示）──
+     タイルを押した回数を、この端末の中だけで役割ごとに数え、上位 FREQ_N 個を「よく使う」の段としてメニューの先頭に出す。
+     ★端末に残すのは鍵 su_menu_freq の { v:1, r:{ admin|office|field: { ボタンの鍵: 回数 } } } だけ（中身なし＝氏名・記録・時刻は持たない）。
+       書くのはここの bumpFreq だけ。送らない（この部品は数を通信に載せない・試験 menu_freq_test が確かめる）。
+     ★数えるのも出すのも、ログインの役割が admin・office・field と分かっている時だけ（ログインしていない・確かめ中は数えない・出さない＝今の並びのまま）。
+     ★管理者は「メニューの設定」で役割ごとに「よく使う」の段を出さない（固定の並びに戻す）にできる。設定の非表示（hide[役割]）に
+       予約の鍵 FREQ_OFF を入れる（リンク先になり得ない形＝どのボタンにも当たらない・共通 DB の形の確かめはそのまま通る）。
+     ★壊れた控えは空として扱う。保存領域が使えない端末では数えず、段も出さない（メニューは今のまま動く） */
+  var FREQ_KEY = 'su_menu_freq';
+  var FREQ_OFF = '#freq';
+  var FREQ_N = 6;
+  var FREQ_MAX_KEYS = 80;    // 役割ごとに覚えるボタンの数の上限（超えたら回数の少ない方から捨てる）
+  var FREQ_CAP = 100000;     // 1つの回数の上限（超えそうな時は全部を半分にして順位を保つ）
+  function cleanFreq(raw) {
+    var out = { v: 1, r: { admin: {}, office: {}, field: {} } };
+    if (!isObj(raw) || raw.v !== 1 || !isObj(raw.r)) return out;
+    ROLES.forEach(function (role) {
+      var m = raw.r[role];
+      if (!isObj(m)) return;
+      var keys = Object.keys(m).filter(function (k) {
+        var n = m[k];
+        return KEY_RE.test(k) && k !== FREQ_OFF && typeof n === 'number' && Math.floor(n) === n && n >= 1 && n <= FREQ_CAP;
+      });
+      if (keys.length > FREQ_MAX_KEYS) keys = keys.sort(function (a, b) { return m[b] - m[a]; }).slice(0, FREQ_MAX_KEYS);
+      keys.forEach(function (k) { out.r[role][k] = m[k]; });
+    });
+    return out;
+  }
+  function readFreq() {
+    try { return cleanFreq(JSON.parse(localStorage.getItem(FREQ_KEY) || 'null')); } catch (e) { return cleanFreq(null); }
+  }
+  /* 1回足して書く。書けた時だけ true。鍵の形・役割が違う時は何もしない */
+  function bumpFreq(role, key) {
+    if (ROLES.indexOf(role) < 0 || typeof key !== 'string' || !KEY_RE.test(key) || key === FREQ_OFF) return false;
+    try {
+      var f = readFreq(), m = f.r[role];
+      var n = (m[key] || 0) + 1;
+      if (n > FREQ_CAP) { Object.keys(m).forEach(function (k) { m[k] = Math.max(1, Math.floor(m[k] / 2)); }); n = (m[key] || 0) + 1; }
+      m[key] = n;
+      var keys = Object.keys(m);
+      if (keys.length > FREQ_MAX_KEYS) {
+        // 今押したボタンは残し、ほかで回数の少ない方から捨てる
+        keys.filter(function (k) { return k !== key; }).sort(function (a, b) { return m[a] - m[b]; })
+          .slice(0, keys.length - FREQ_MAX_KEYS).forEach(function (k) { delete m[k]; });
+      }
+      localStorage.setItem(FREQ_KEY, JSON.stringify(f));
+      return true;
+    } catch (e) { return false; }
+  }
+  /* この役割で「よく使う」の段を出すか（役割が分かっていて、管理者が固定の並びにしていない時）。config は生の設定でも clean 済みでもよい */
+  function freqOn(config, role) {
+    if (ROLES.indexOf(role) < 0) return false;
+    var c = null;
+    try { c = config ? clean(config) : null; } catch (e) { c = null; }
+    return !(c && Array.isArray(c.hide[role]) && c.hide[role].indexOf(FREQ_OFF) >= 0);
+  }
+  /* 純関数: 画面に出す形（view を通した後）と回数の表から、上位 n 個のタイルの写しを返す（無ければ []）。
+     ・使い方・困った時の区分（sec-help）と KEEP のボタンは入れない／回数0は入れない／同じ鍵は1つだけ
+     ・同数は画面の並び順（上の区分・左のボタンが先）
+     ・事務所専用の区分の中のボタンは写しにも officeOnly を付ける（写しが現場端末に出ないように）。現場端末（field=true）では事務所専用を選ばない
+     ・写しに newrow・due 以外の組み立ての印は変えない（newrow は外す）。元の区分の id を srcSec に持たせる */
+  function freqPick(view, counts, n, field) {
+    var out = [];
+    if (!view || !Array.isArray(view.sections) || !isObj(counts)) return out;
+    var lim = typeof n === 'number' && n > 0 ? Math.floor(n) : FREQ_N;
+    var cand = [], seen = {}, pos = 0;
+    view.sections.forEach(function (s) {
+      if (!s || !Array.isArray(s.tiles) || s.id === 'sec-help') return;
+      s.tiles.forEach(function (t) {
+        pos++;
+        if (!t || typeof t.href !== 'string' || KEEP[t.href] || seen[t.href]) return;
+        var c = Object.prototype.hasOwnProperty.call(counts, t.href) ? counts[t.href] : 0;
+        if (typeof c !== 'number' || !(c >= 1)) return;
+        var office = !!(t.officeOnly || s.officeOnly);
+        if (office && field) return;
+        seen[t.href] = 1;
+        var nt = copy(t);
+        delete nt.newrow;
+        if (office) nt.officeOnly = true;
+        nt.srcSec = s.id;   // 写しの元の区分（設定の区分の写しは絵の地を無地のままにするため）
+        cand.push({ t: nt, c: c, p: pos });
+      });
+    });
+    cand.sort(function (a, b) { return b.c - a.c || a.p - b.p; });
+    cand.slice(0, lim).forEach(function (x) { out.push(x.t); });
+    return out;
+  }
+
+  /* ── 今日やることの札の出た回数・押された回数（2026-12-12 本人指示・しきい値と日数の扱いは仮置き）──
+     メニューの先頭の「今日やること」の帯で、札（タイルの期限の控えの名前＝data-due）ごとに、帯に出た回数と帯から押された回数を、
+     この端末の中だけで役割ごとに日ごとに数える。
+     ★端末に残すのは鍵 su_menu_today の { v:1, r:{ admin|office|field: { 控えの名前: { 'YYYY-MM-DD': [出た, 押された] } } } } だけ
+       （氏名・札の文・時刻は持たない）。書くのはここの bumpToday だけ。送らない。30日より前の日は書く時に捨てる。
+     ★管理者は「メニューの設定」で役割ごとに「押された割合が10%を下回る札を『ほか』にまとめる」を選べる。
+       設定の非表示（hide[役割]）に予約の鍵 TODAY_LOW を入れる（よく使うの '#freq' と同じ形・共通 DB の形は変えない）。
+     ★割合で決めるのは30日に TODAY_MIN 回以上出た札だけ（出た回数が少ないうちは決めない）。赤の札はまとめない（index.html が決める） */
+  var TODAY_KEY = 'su_menu_today';
+  var TODAY_LOW = '#todaylow';
+  var TODAY_DAYS = 30;
+  var TODAY_MIN = 10;
+  var TODAY_RATE = 0.1;
+  var TODAY_MAX_KEYS = 40;
+  var DUE_RE = /^[a-z0-9_]{1,40}$/;
+  var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+  function dayStr(d) {
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  /* today（YYYY-MM-DD）を含めて30日の最初の日 */
+  function todayFrom(today) {
+    var m = DAY_RE.test(today || '') ? today.split('-') : null;
+    if (!m) return '9999-99-99';
+    var d = new Date(+m[0], +m[1] - 1, +m[2]);
+    d.setDate(d.getDate() - (TODAY_DAYS - 1));
+    return dayStr(d);
+  }
+  function okPair(v) {
+    return Array.isArray(v) && v.length === 2 && v.every(function (n) { return typeof n === 'number' && Math.floor(n) === n && n >= 0 && n <= FREQ_CAP; }) && v[1] <= v[0];
+  }
+  /* 壊れた所を捨てる。today があれば30日より前の日も捨てる */
+  function cleanToday(raw, today) {
+    var out = { v: 1, r: { admin: {}, office: {}, field: {} } };
+    if (!isObj(raw) || raw.v !== 1 || !isObj(raw.r)) return out;
+    var from = today ? todayFrom(today) : '';
+    ROLES.forEach(function (role) {
+      var m = raw.r[role];
+      if (!isObj(m)) return;
+      Object.keys(m).forEach(function (k) {
+        if (!DUE_RE.test(k) || !isObj(m[k])) return;
+        var days = {};
+        Object.keys(m[k]).forEach(function (d) { if (DAY_RE.test(d) && (!from || d >= from) && okPair(m[k][d])) days[d] = m[k][d].slice(); });
+        if (Object.keys(days).length) out.r[role][k] = days;
+      });
+      var keys = Object.keys(out.r[role]);
+      if (keys.length > TODAY_MAX_KEYS) keys.sort().slice(TODAY_MAX_KEYS).forEach(function (k) { delete out.r[role][k]; });
+    });
+    return out;
+  }
+  function readToday(today) {
+    try { return cleanToday(JSON.parse(localStorage.getItem(TODAY_KEY) || 'null'), today || dayStr(new Date())); } catch (e) { return cleanToday(null); }
+  }
+  /* kind は 'shown'（帯に出た）か 'click'（帯から押された）。書けた時だけ true */
+  function bumpToday(role, key, kind, today) {
+    if (ROLES.indexOf(role) < 0 || typeof key !== 'string' || !DUE_RE.test(key) || (kind !== 'shown' && kind !== 'click')) return false;
+    try {
+      var d = DAY_RE.test(today || '') ? today : dayStr(new Date());
+      var f = readToday(d), m = f.r[role];
+      if (!m[key] && Object.keys(m).length >= TODAY_MAX_KEYS) return false;
+      var p = (m[key] = m[key] || {})[d] || [0, 0];
+      if (kind === 'shown') p[0] = Math.min(FREQ_CAP, p[0] + 1);
+      else { p[1] = Math.min(FREQ_CAP, p[1] + 1); if (p[1] > p[0]) p[0] = p[1]; }
+      m[key][d] = p;
+      localStorage.setItem(TODAY_KEY, JSON.stringify(f));
+      return true;
+    } catch (e) { return false; }
+  }
+  /* 純関数: 1つの役割の表から30日分を札ごとに合計する。{ 控えの名前: { shown, click, rate（出た回数が0なら null）, low } } */
+  function todayRates(m, today) {
+    var out = {}, from = todayFrom(today);
+    if (!isObj(m)) return out;
+    Object.keys(m).forEach(function (k) {
+      if (!DUE_RE.test(k) || !isObj(m[k])) return;
+      var s = 0, c = 0;
+      Object.keys(m[k]).forEach(function (d) { if (DAY_RE.test(d) && d >= from && d <= today && okPair(m[k][d])) { s += m[k][d][0]; c += m[k][d][1]; } });
+      if (!s && !c) return;
+      var rate = s ? c / s : null;
+      out[k] = { shown: s, click: c, rate: rate, low: s >= TODAY_MIN && rate !== null && rate < TODAY_RATE };
+    });
+    return out;
+  }
+  /* この役割で、押されることの少ない札を「ほか」にまとめるか（管理者が選んだ時だけ・既定はまとめない） */
+  function todayLowOn(config, role) {
+    if (ROLES.indexOf(role) < 0) return false;
+    var c = null;
+    try { c = config ? clean(config) : null; } catch (e) { c = null; }
+    return !!(c && Array.isArray(c.hide[role]) && c.hide[role].indexOf(TODAY_LOW) >= 0);
+  }
+
   /* onDone(kind) は結果が出た時に毎回呼ぶ（'ok'・'out'・'error'。役割が分からない間の画面を、結果に合わせて組み直すため） */
   function startSync(onChange, onDone) {
     if (typeof Promise === 'undefined') return;
     function done(kind) {
-      try { if (typeof onDone === 'function') onDone(kind); }
+      try { if (typeof onDone === 'function') onDone(kind, who()); }
       catch (e) { try { if (window.SUErrors) window.SUErrors.report('メニュー', e, 'su-menu.js'); } catch (e2) { /* 何もしない */ } }
     }
     function run() {
@@ -397,6 +730,7 @@
       var t = new Promise(function (ok) { setTimeout(function () { ok({ kind: 'error' }); }, 15000); });
       Promise.race([fetchMenu(), t]).catch(function () { return { kind: 'error' }; }).then(function (r) {
         try {
+          lastWho = (r && r.kind === 'ok') ? { name: r.name || '', role: r.role } : { name: '', role: null };
           if (r.kind === 'ok') {
             writeCache(r.role, r.config);
             if (!before || before.role !== r.role || !same(before.config, r.config)) onChange(r.config, r.role);
@@ -418,8 +752,15 @@
     window.addEventListener('pageshow', function (e) { if (e.persisted) run(); });
   }
 
-  window.SUMenu = { arrange: arrange, view: view, roleView: roleView, autoHidden: autoHidden, perfLinkShown: perfLinkShown, appsView: appsView, appOf: appOf, layout: layout, clean: clean, readCache: readCache, clearCache: clearCache, startSync: startSync, ROLES: ROLES, KEEP: KEEP,
+  window.SUMenu = { arrange: arrange, view: view, roleView: roleView, autoHidden: autoHidden, perfLinkShown: perfLinkShown, appsView: appsView, officesView: officesView, appOf: appOf, layout: layout, clean: clean, readCache: readCache, clearCache: clearCache, startSync: startSync, ROLES: ROLES, KEEP: KEEP,
     ball: ball, getBall: getBall, setBall: setBall, chooseBall: chooseBall, BALLS: BALLS.slice(),
     // 写しが止まっている時の札（su-sync-stale.js・2026-10-26 本人指示）が、同じログインの部品を二重に読み込まないために使う
-    hasLogin: hasLogin, loadAuth: loadAuth };
+    hasLogin: hasLogin, loadAuth: loadAuth,
+    // 施設で足したタイル（0167）とログインの表示名（2026-12-06 本人指示）
+    tileHrefOk: tileHrefOk, baseFile: baseFile, ADD_MAX: ADD_MAX, who: who, bandText: bandText, cleanName: cleanName,
+    // よく使う（2026-12-08 本人指示）。数は端末の中だけ（送らない）
+    readFreq: readFreq, bumpFreq: bumpFreq, cleanFreq: cleanFreq, freqOn: freqOn, freqPick: freqPick, FREQ_OFF: FREQ_OFF, FREQ_N: FREQ_N,
+    // 今日やることの札の出た回数・押された回数（2026-12-12 本人指示）。数は端末の中だけ（送らない）
+    readToday: readToday, bumpToday: bumpToday, cleanToday: cleanToday, todayRates: todayRates, todayLowOn: todayLowOn, dayStr: dayStr,
+    TODAY_LOW: TODAY_LOW, TODAY_MIN: TODAY_MIN, TODAY_RATE: TODAY_RATE, TODAY_DAYS: TODAY_DAYS };
 })();

@@ -1,5 +1,5 @@
 /* 使い方の頁の「はじめて使う時（ログインと端末の登録）」（2026-11-12 商用化の見直し）の試験。
- * 確かめること: 節がいちばん上にある／事務所PCは Google・現場の端末は端末登録の QR／QR の決まり（1回だけ・10分・180日）が .claude/rules/accounts.md の決まりと同じ／
+ * 確かめること: 節が上にある（2026-12-06 本人指示で先頭は「困っていることから探す」・その次）／事務所PCは Google・現場の端末は端末登録の QR／QR の決まり（1回だけ・10分・180日）が .claude/rules/accounts.md の決まりと同じ／
  *   10月の移行の頃の言い方と、現場の端末では保存しないという古い文（2026-11-08 A と食い違う）が残っていない */
 'use strict';
 const fs = require('fs');
@@ -9,7 +9,7 @@ const H = fs.readFileSync(path.join(ROOT, 'help.html'), 'utf8');
 let ok = 0, ng = 0;
 function t(name, cond){ if(cond){ ok++; console.log('  ✓ ' + name); } else { ng++; console.log('  ✗ ' + name); } }
 const s = H.indexOf('id="h-start"'), tr = H.indexOf('id="h-trouble"');
-t('「はじめて使う時」の節がいちばん上（困った時より前）にある', s > 0 && tr > s);
+t('「はじめて使う時」の節が上（困った時より前）にある', s > 0 && tr > s);
 const sec = H.slice(s, H.indexOf('</section>', s));
 t('事務所PCは Google でログインする', /事務所PC[\s\S]*Google/.test(sec));
 t('現場の端末は端末登録の QR を「使える人の管理」で出してもらう', /端末登録の QR/.test(sec) && /使える人の管理/.test(sec));

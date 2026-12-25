@@ -26,7 +26,9 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 /* 入居者マスタの画面のスクリプトは 2026-11-13 に resident-master.js へ移した（判定の区間 MC-JUDGE だけ HTML に残す）。移す前と同じ文字に戻して確かめる */
 const { readMaster } = require('../master-page.cjs');
 const ROOT = path.join(__dirname, '..', '..');
-const read = f => readMaster(path.join(ROOT, f));
+const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
+const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
+const read = f => ovRd_(f, g => readMaster(path.join(ROOT, g)));
 const ROSTER_SRC = read('su-roster.js'), SHADOW_SRC = read('su-master-shadow.js');
 const DCR = read('daycare-roster.html'), RM = read('resident-master.html'), SC = read('shadow-check.js');
 let pass = 0, fail = 0;

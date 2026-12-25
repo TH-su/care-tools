@@ -138,6 +138,57 @@ sheets.push({ key: 'all2', arg: 'F02', ready: 'body.fs-all-on #viewBox .fpanel[d
 /* 改ページの位置を見るための3人目（F03・2026-11-14 追加）。境目が家族情報と事業所の包みの中に掛かる。
    PDF をページごとに絵にして比べる（check/compare.mjs）ので、包みを分けない決まりを外すと「帳票の印刷（PDF のページごと）」に all3 の違いが出る */
 sheets.push({ key: 'all3', arg: 'F03', ready: 'body.fs-all-on #viewBox .fpanel[data-panel="all"] .fam-biz', prepare: prepareAll });
+/* 施設情報が読めない時の A4 の紙（2026-12-06 本人指示）。施設情報が無くても止めずに刷り、紙の右上に「施設情報が未設定」の印を付ける。
+   施設情報が読めない端末にして撮る。印は紙の上の余白（@page の右上の箱）に出すので、PDF を作る時の beforeprint で
+   fsFacUnsetOn_ が足す（撮影では印刷のダイアログを開かない）。見るのは「帳票の印刷（PDF のページごと）」で、どのページにも印が出て、
+   本文（枠・欄）が押し下がらず重ならないこと。1人分（F01）と全体を印刷（F02）の2枚。
+   ★紙の本文は施設情報が読めた状態で描いた後に ready だけを偽にしている（材料は帳票ごとに施設情報の有無を変えられないため）。
+     本文が既定の階・食事の時刻で描かれる紙は撮れていない。施設情報が本当に無い時にボタンから刷れることは、通しの確かめで見る */
+/* ページの中で動く（evaluate は関数の本文だけを渡すので、外の関数を呼ばない自己完結の形にする）。arg は { id, all } */
+const prepareUnset = async (arg) => {
+  if (typeof openResident !== 'function') return false;
+  openResident(arg.id);
+  for (let i = 0; i < 100; i++) {
+    const box = arg.all ? document.querySelector('#viewBox .fpanel[data-panel="all"]') : document.querySelector('#viewBox');
+    const ok = box && (!arg.all || box.querySelector('.fam-biz')) && Array.prototype.some.call(box.querySelectorAll('.rhythm'), (el) => /朝食/.test(el.textContent || ''));
+    if (ok) {
+      if (arg.all) document.body.classList.add('fs-all-on');
+      /* 施設情報が読めない端末にする（印刷の直前の fsFacUnsetOn_ が「読めない」と見て印を付ける。PDF を作る時も beforeprint が走る） */
+      try { Object.defineProperty(window.SUFacility, 'ready', { value: () => false, configurable: true }); } catch (e) { return false; }
+      document.body.classList.add('fs-fac-unset-on');
+      return true;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+};
+sheets.push({ key: 'unset', arg: { id: 'F01', all: false }, ready: 'body.fs-fac-unset-on #viewBox .fpanel .rhythm', prepare: prepareUnset });
+sheets.push({ key: 'unset-all', arg: { id: 'F02', all: true }, ready: 'body.fs-fac-unset-on.fs-all-on #viewBox .fpanel[data-panel="all"] .fam-biz', prepare: prepareUnset });
+/* 渡す相手が「ご家族用」の紙（本人指示 2026-12-20）。医療・服薬・既往の欄と、移行前の記載・精神疾患の既往・ADL の表の服薬管理の行、
+   サマリ・安全上の注意の帯の同じ内容を外し、紙の左上の余白に「ご家族用」と出す。1人分（F01）と全体を印刷（F02）の2枚。
+   撮影は印刷のダイアログを開かないので、beforeprint で付く印をここで fsAudOn_ を呼んで付ける（PDF を作る時の beforeprint でもう一度付け直す・何度呼んでも同じ紙）。
+   ケアマネ用の紙は中身が社内用と同じ（余白の印だけ・代表者の決定 2026-12-20）で、撮る絵は社内用の office・all と同じになるので足さない */
+const prepareFamily = async (arg) => {
+  if (typeof openResident !== 'function' || typeof fsAudOn_ !== 'function') return false;
+  openResident(arg.id);
+  for (let i = 0; i < 100; i++) {
+    const box = arg.all ? document.querySelector('#viewBox .fpanel[data-panel="all"]') : document.querySelector('#viewBox');
+    const ok = box && (!arg.all || box.querySelector('.fam-biz')) && Array.prototype.some.call(box.querySelectorAll('.rhythm'), (el) => /朝食/.test(el.textContent || ''));
+    if (ok) {
+      if (arg.all) document.body.classList.add('fs-all-on');
+      const s = document.getElementById('fsAud');
+      if (!s) return false;
+      s.value = 'family';
+      s.dispatchEvent(new Event('change'));
+      fsAudOn_();
+      return !!document.getElementById('fsAudPage');
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+};
+sheets.push({ key: 'family', arg: { id: 'F01', all: false }, ready: '#fsAudPage', prepare: prepareFamily });
+sheets.push({ key: 'family-all', arg: { id: 'F02', all: true }, ready: 'head #fsAudPage', prepare: prepareFamily });
 
 /* 画面が送る要求（{action, token, ...}）に返す応答。紙に要らない要求には「中身なし」を返す（失敗にはしない） */
 export function respond(body) {

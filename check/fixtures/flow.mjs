@@ -6,6 +6,7 @@
  *                    saveResident は送られた記録で置き換え、入院の3項目（hospitalized・hospitalizedAt・stateLog）は残す（GAS の SAVE_PRESERVE と同じ）。
  *   createKv()    … 統合同期 GAS の偽物（get/head/pull/put を覚える。check/fixtures/care-schedule.mjs のものをそのまま使う）。
  *   supabase(state) … ログインの確かめ（su-app-gate）を事務所のアカウントで通す Supabase の偽物（resident-master.mjs と同じ答え）。
+ *                    週間計画の単位の受け口 cs-units も答える（cs-units-fake.mjs・state.csUnitsOpts で介護度・断りを渡せる・2026-12-12）。
  *   FLAGS_OFF     … 切り替えスイッチ su-backend.json を全部切で返す（Google の道だけで動かす）。
  *
  * ★架空データだけ（CLAUDE.md §2-1）。氏名は見本の語、電話は 000- の架空の番号、メールは example.invalid。
@@ -17,6 +18,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { createKv } from './care-schedule.mjs';
+import * as CSU from './cs-units-fake.mjs';
 export { createKv };
 
 const repoDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -71,6 +73,8 @@ export function supabase(state, role = 'office') {
     if (/\/rest\/v1\/allowed_accounts$/.test(p)) return json({ role, label: '' });
     if (/\/rest\/v1\/rpc\/app_access_mine$/.test(p)) return json({ ok: true, role, rules: null, mine: null, updatedAt: null });
     if (/\/auth\/v1\/user$/.test(p)) return json({ id: USER_ID, email: EMAIL, aud: 'authenticated', role: 'authenticated', app_metadata: { provider: 'google' } });
+    /* 週間計画の単位の受け口 cs-units の偽物（2026-12-12・cs-units-calc.js で数える・check/fixtures/cs-units-fake.mjs） */
+    if (/\/functions\/v1\/cs-units$/.test(p)) return CSU.handler(state, (state && state.csUnitsOpts) || {})(route);
     return route.fulfill({ status: 404, contentType: 'application/json', headers: cors, body: JSON.stringify({ code: 'PGRST202', message: 'check fixture: not served' }) });
   };
 }

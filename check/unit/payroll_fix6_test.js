@@ -76,7 +76,7 @@ console.log('\n— 反証レビュー（2026-11-21）: 日給の有休・休日�
   t('日ごとの実働の無い古い控えは差を足さない（今までどおり）', !run(DAILY, att(old)).lines.some((l) => l.code === 'holiday_gap'));
   t('月給・時給には差を足さない', !run({ pay_type: 'hourly', base: 1100, day_hours: 4, ins: {}, tax: { col: 'none' } }, att(rs)).lines.some((l) => l.code === 'holiday_gap'));
   /* 2026-11-23: 令和9年分の電算機特例と熊本の最低賃金を足して版を上げたので、確かめる値を新しい版にした（版が上がったことを確かめる試験のまま） */
-  t('計算の版の印と率表の版を上げた（確定した明細の指紋で前の版と区別する・2026-11-28 に手当の月の上限で payroll-calc-4）', PC.CALC_VER === 'payroll-calc-4' && PC.VERSION === 'payroll-calc-4' && Rates.VERSION === 'rates-2026-11-23' && it.fingerprint_inputs.calc_ver === 'payroll-calc-4' && it.fingerprint_inputs.rates_ver === 'rates-2026-11-23');
+  t('計算の版の印と率表の版を上げた（確定した明細の指紋で前の版と区別する・2026-11-28 に手当の月の上限で payroll-calc-4・2026-12-05 に控除の wage_out で payroll-calc-5・2026-12-08 に勤怠の手当で payroll-calc-6・2026-12-09 に勤怠の手当の反証レビューの直しで payroll-calc-7・2026-12-17 に取り込みの月の出勤日数の直しで payroll-calc-8・2026-12-21 に日割りと期間の途中の改定で payroll-calc-9・同じ日に含む時間の日割りの直しで payroll-calc-10・2026-12-22 にオンコール手当で payroll-calc-11・2026-12-23 に残業の分け方で payroll-calc-12）', PC.CALC_VER === 'payroll-calc-12' && PC.VERSION === 'payroll-calc-12' && Rates.VERSION === 'rates-2026-11-23' && it.fingerprint_inputs.calc_ver === 'payroll-calc-12' && it.fingerprint_inputs.rates_ver === 'rates-2026-11-23');
 }
 
 console.log('\n— B. 給与の照合で holidayWorkDays・noSchedWorkMin も比べる —');
@@ -127,9 +127,9 @@ console.log('\n— D3. 通勤手当の非課税限度 —');
   const c0 = M({ monthly: 10000, means: 'car', distance_km: 12 }, '2025-03-25');
   t('同じ人の支給日 2025-03-25 は改正前の 7100円', c0.buckets.nontax === 7100);
   const c2 = M({ monthly: 10000, means: 'car', distance_km: null });
-  t('距離が空の車の人: 今の扱いのまま全額非課税・警告（距離が空）', c2.buckets.nontax === 10000 && /片道の距離が空/.test(WM(c2, 'commute_limit_unknown')));
+  t('距離が空の車の人: 今の扱いのまま全額非課税・警告（距離が空）', c2.buckets.nontax === 10000 && /片道の距離が空/.test(WM(c2, 'commute_input_missing')));
   const c3 = M({ monthly: 10000 });
-  t('手段が空の人: 全額非課税・警告（手段が空）', c3.buckets.nontax === 10000 && /手段が空/.test(WM(c3, 'commute_limit_unknown')));
+  t('手段が空の人: 全額非課税・警告（手段が空）', c3.buckets.nontax === 10000 && /手段が空/.test(WM(c3, 'commute_input_missing')));
   const c4 = M({ monthly: 160000, means: 'public' });
   t('公共交通 160000円: 非課税 150000円・課税 10000円', c4.buckets.nontax === 150000 && c4.taxable === 210000);
   const c5 = M({ monthly: 3000, means: 'car', distance_km: 1 });

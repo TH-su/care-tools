@@ -174,7 +174,7 @@ console.log('\n— 6. 画面（kintai.js の関数を取り出して動かす）
       if (a36vals) { els['g-a36'] = {}; for (const k in a36vals) els['a-' + k] = typeof a36vals[k] === 'boolean' ? el('', a36vals[k]) : el(String(a36vals[k])); }
       const f = new Function('C', 'K36', 'CUR', 'ELS', 'SENT', 'ALERTS', `
         var busy = false, data = { settings: { config: CUR, rev: 3 } };
-        function isAdmin() { return true; } function $(id) { return ELS[id] || null; } function alert(m) { ALERTS.push(m); }
+        function isAdmin() { return true; } function canSet() { return true; } function $(id) { return ELS[id] || null; } function alert(m) { ALERTS.push(m); }
         function pressBusy() { return function () {}; } function sync() {} function toast() {} function load() {} function note() {} function msgOf() { return ''; }
         function okOr(r) { return r; } function rawCfg() { return (data && data.settings && data.settings.config) || {}; }
         function rpc(n, a) { SENT.push([n, a]); return new Promise(function () {}); }
@@ -203,7 +203,7 @@ console.log('\n— 6. 画面（kintai.js の関数を取り出して動かす）
     const r6 = run({ earlyAlertMin: 20, foo: 1 }, { 's-earlyAlertMin': { value: '' } }, null);
     t('設定の保存: 空にした欄は今までどおり送らない（今の値を写して残さない＝既定に戻る）・欄に無い鍵は残す', r6.sent.length === 1 && !('earlyAlertMin' in r6.sent[0][1].p_config) && r6.sent[0][1].p_config.foo === 1, r6.sent);
     t('読み込み: 月の計算の設定（fillConfig）を通っても agreement36 が残る（締めの控えの config にも残る）', JSON.stringify(C.fillConfig(r1.sent[0][1].p_config).agreement36) === JSON.stringify(cfg1.agreement36));
-    t('36協定の欄は今の設定から出す（締めた月分の控えから出さない）・保存は「設定を保存する」と同じボタン（管理者だけ）', /var a = K36\.fillAgreement\(rawCfg\(\)\);/.test(K) && /'<\/form>' \+ a36Form\(\) \+ '<div class="row"><button type="button" class="btn pri" data-act="save-set"' \+ \(isAdmin\(\) \? '' : ' disabled'\)/.test(K));
+    t('36協定の欄は今の設定から出す（締めた月分の控えから出さない）・保存は「設定を保存する」と同じボタン（管理者か、設定の保存を任された勤怠の管理者だけ・統合 0227）', /var a = K36\.fillAgreement\(rawCfg\(\)\);/.test(K) && /'<\/form>' \+ a36Form\(\) \+ '<div class="row"><button type="button" class="btn pri" data-act="save-set"' \+ \(canSet\(\) \? '' : ' disabled'\)/.test(K));
   }
   /* 6-2 締めの止め（A2＝C2・仮置き） */
   {
@@ -298,7 +298,7 @@ console.log('\n— 6. 画面（kintai.js の関数を取り出して動かす）
     const k2 = run(init, now, 'lv-prof-save');
     t('設定を保存した時: 設定の欄と理由は戻さない（保存した値で開き直す）・ほかの入力は戻す', !('lv-p-hire' in k2) && !('skip:2026-04-01' in k2) && !('lv-reason' in k2) && k2['lv-u-date'] === '2026-12-01', k2);
     t('何も変えていなければ戻さない', run(init, init, 'lv-use-add') === null);
-    t('読み直しで窓を開き直した後に戻す（loadLeave の終わり）・保存の前に控える（leaveAct）', /var kp = dlgCtx\.keep \|\| null; openLeave\(dlgCtx\.sid\); if \(kp\) dlgPut\(kp\);/.test(K) && /ctx\.keep = keepOf\(ctx, act\);\s*busy = true; msg\.textContent = '保存しています…';/.test(K) && /dlgCtx\.init = formState\(\); dlgCtx\.initMap = dlgMap\(\);/.test(K));
+    t('読み直しで窓を開き直した後に戻す（loadLeave の終わり）・保存の前に控える（leaveAct）', /var kp = 'keep' in dlgCtx \? dlgCtx\.keep : keepOf\(dlgCtx, ''\); openLeave\(dlgCtx\.sid, dlgCtx\.seq\); if \(kp\) dlgPut\(kp\);/.test(K) && /ctx\.keep = keepOf\(ctx, act\);\s*busy = true; msg\.textContent = '保存しています…';/.test(K) && /dlgCtx\.init = formState\(\); dlgCtx\.initMap = dlgMap\(\);/.test(K));
   }
   /* 6-7 設定タブ（C4）: タブ・月の切り替え・読み直し・取り込み・閉じる時に、保存していない設定の変更を確かめる（窓の dirty とは別） */
   {
@@ -306,7 +306,7 @@ console.log('\n— 6. 画面（kintai.js の関数を取り出して動かす）
       /\$\('g-prev'\)\.addEventListener\('click', function \(\) \{ if \(settingsLeaveOk\(\)\) setYm\(C\.prevYm\(ym\)\); \}\);/.test(K) && /\$\('g-next'\)\.addEventListener\('click', function \(\) \{ if \(settingsLeaveOk\(\)\) setYm\(C\.nextYm\(ym\)\); \}\);/.test(K) &&
       /else if \(id === 'g-ym'\) \{ if \(settingsLeaveOk\(\)\) setYm\(e\.target\.value\); else e\.target\.value = ym; \}/.test(K) && /\$\('g-reload'\)\.addEventListener\('click', function \(\) \{ if \(settingsLeaveOk\(\)\) \{ dropMonthCaches\(\); load\(false\); \} \}\);/.test(K) &&
       (K.match(/else if \(settingsLeaveOk\(\)\) \{ dropMonthCaches\(\); load\(true\); \}/g) || []).length === 2 && /if \(dirty\(\) \|\| settingsDirty\(\)\) \{ e\.preventDefault\(\);/.test(K) && /SUAppGate\.run\('kintai', \{ dirty: function \(\) \{ return dirty\(\) \|\| settingsDirty\(\); \} \}\)/.test(K));
-    t('窓の確かめ（dirty）は今までどおり窓だけを見る（設定タブを混ぜない）', /function dirty\(\) \{\s*if \(!dlgCtx \|\| !DIRTY_MODES\[dlgCtx\.mode\] \|\| dlgCtx\.init == null\) return false;\s*return formState\(\) !== dlgCtx\.init;\s*\}/.test(K));
+    t('窓の確かめ（dirty）は今までどおり窓だけを見る（設定タブを混ぜない）', /function dirty\(\) \{\s*if \(!dlgCtx \|\| !DIRTY_MODES\[dlgCtx\.mode\] \|\| dlgCtx\.init == null\) return false;\s*if \(dlgCtx\.mode === 'leave'\) \{ var lk = keepOf\(dlgCtx, ''\) \|\| \{\}; for \(var k in lk\) if \(k !== ADJ_OPEN\) return true; return false; \}[^\n]*\n\s*return formState\(\) !== dlgCtx\.init;\s*\}/.test(K) && /function dlgMap\(\) \{\s*var o = \{\}, els = document\.querySelectorAll\('#g-dlg-b input,#g-dlg-b select'\)/.test(K));   /* 有給の窓だけ欄ごとの比べ（2026-12-24・0257）。どちらも見るのは窓の中だけ */
     const stSrc = fnSrc('settingsState');
     t('設定の入力の控えは、設定と36協定の欄だけ（勤怠の管理者の欄は数えない）・描いた時に控える', /'#g-set input,#g-set select,#g-a36 input,#g-a36 select'/.test(stSrc) && !/g-mgr/.test(stSrc) && /setInit = tab === 'settings' && \$\('g-set'\) \? settingsState\(\) : null;/.test(K));
     const els = [{ type: 'number', value: '30' }, { type: 'checkbox', checked: true }];
@@ -343,7 +343,7 @@ console.log('\n— 6. 画面（kintai.js の関数を取り出して動かす）
        （読めない・関数が無い時は今までどおり null＝箱を出さない。その形は check/unit/kintai_requests_test.js で確かめる） */
     t('ホームのタブは先頭・既定のタブ・箱は KintaiMonitor.boxes（申請の箱は承認待ちの数を読めた時だけ）・勤務の決まりは KintaiRules.checkMonth', /var TABS = \['home', 'day'/.test(K) && /tab = TABS\.indexOf\(t\) >= 0 \? t : 'home';/.test(K) && /data-tab="home">ホーム<\/button>/.test(H) &&
       /var input = \{ today: td, month: month, reviewList: C\.reviewList\(month\), requests: reqSum && !reqSum\.err && reqSum\.ym === ym \? reqSum\.pending : null \};/.test(K) && /input\.rules = RUL\.checkMonth\(month, rawCfg\(\)\);/.test(K) && /var bx = MON\.boxes\(input\)/.test(K));
-    t('ホームは画面だけ（no-print）・有給と36協定は最初の描画の後に裏で読む（読めない時は「読み直す」・30秒ごとに試し直さない）', /function paintHome\(\) \{\s*var h = '<div class="cd no-print">';/.test(K) && /if \(L && !leaveSt && !leaveBusy\) loadLeave\(false\);   \/\* 重い読み込み/.test(K) && /waitBox\('36協定', t0, lv === 'err'\)/.test(K));
+    t('ホームは画面だけ（no-print）・有給と36協定は最初の描画の後に裏で読む（読めない時は「読み直す」・30秒ごとに試し直さない）', /function paintHome\(\) \{\s*var h = '<div class="cd no-print">';/.test(K) && /if \(L && !leaveSt && !leaveBusy && !impYm\) loadLeave\(false\);   \/\* 重い読み込み/.test(K) && /waitBox\('36協定', t0, lv === 'err'\)/.test(K));
     /* ★v5 段4 の積み残しの直し（2026-11-20）: kintai-monitor.js の中身を変えて版を 2026-11-20.2 に上げたので、その部品の期待の版だけを改めた（並びと公開の確かめは同じ） */
     const VER = { 'kintai-36.js': '2026-11-20', 'kintai-monitor.js': '2026-11-20.2', 'kintai-rules.js': '2026-11-20' };
     t('新しい部品の読み込み（kintai-calc.js の後・kintai.js の前）と公開の許可（.gitignore）', ['kintai-36.js', 'kintai-monitor.js', 'kintai-rules.js'].every((f) => H.indexOf('<script src="' + f + '?v=' + VER[f] + '"></script>') > H.indexOf('kintai-calc.js?v=') && H.indexOf(f + '?v=') < H.indexOf('kintai.js?v=') && new RegExp('^!/' + f.replace('.', '\\.') + '$', 'm').test(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8'))));

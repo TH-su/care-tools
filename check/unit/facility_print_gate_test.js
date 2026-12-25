@@ -5,7 +5,7 @@
        su-facility.js が無い・応答しない・例外でも false（止まらない）／結果は1回だけ
      C 入居者マスタの A4様式（a4Print）: 読めなければ「施設情報が読めません」と出して刷らない。読めれば1回だけ刷る
      D デイ利用表の印刷ボタン: 読めなければ刷らずに知らせる。読めたら表題を施設の名前にしてから印刷の画面を開く
-     E フェイスシート: 印刷・まとめて印刷・誕生日一覧・食形態一覧の4つのボタンが同じ関門（fsFacGate_）を通る
+     E フェイスシート: 誕生日一覧・食形態一覧は関門（fsFacGate_）を、印刷・まとめて印刷は A4 の関門（fsFacGateA4_）を通る
      F 待つ間の二重押しを無視し、待った後のデイ利用表は本文も描き直す（2026-10-14 監査10月版 第4版 7）
    ★画面の本物の関数を切り出して動かす。偽物にするのは SUFacility・タイマー・印刷・知らせだけ。 */
 'use strict';
@@ -214,21 +214,24 @@ console.log('\n— B. suFacReady_（待ち方）—');
   {
     const out = { toasts: [], went: 0 };
     const mk = ok => {
-      const box = { Promise, toast: m => out.toasts.push(m), suFacReady_: () => Promise.resolve(ok), SU_FAC_NG_MSG: '⚠️ 施設情報が読めません。' };
+      /* フェイスシートの関門は、フェイスシート専用の案内（FS_FAC_NG_MSG・2026-12-05）を出す。定数は実物から入れる */
+      const box = { Promise, toast: (m, ms) => out.toasts.push([m, ms]), suFacReady_: () => Promise.resolve(ok) };
       vm.createContext(box);
-      vm.runInContext('var fsFacWaiting_=false;\n' + grab(PAGES.face, 'function fsFacGate_(go){'), box);
+      vm.runInContext('var fsFacWaiting_=false;\n' + faceMsgVars() + '\n' + grab(PAGES.face, 'function fsFacGate_(go){'), box);
       return box;
     };
     mk(false).fsFacGate_(() => { out.went++; }); await settle();
-    const ngOk = out.went === 0 && /施設情報が読めません/.test(out.toasts[0] || '');
+    const ngOk = out.went === 0 && /施設情報が読め/.test((out.toasts[0] || [''])[0]);
     mk(true).fsFacGate_(() => { out.went++; }); await settle();
     t('関門（fsFacGate_）: 読めなければ知らせて止め、読めたら進む', ngOk && out.went === 1, out);
   }
   const F = PAGES.face;
   t('誕生日一覧の印刷ボタンが関門を通る', /\$\('bdayPrint'\)\.addEventListener\('click',function\(\)\{fsFacGate_\(bdayPrintGo_\)\}\);/.test(F));
   t('食形態一覧の印刷ボタンが関門を通る', /\$\('mealPrint'\)\.addEventListener\('click',function\(\)\{fsFacGate_\(fsPrintMeal\)\}\);/.test(F));
-  t('フェイスシートの印刷ボタンが関門を通る（その後は今までどおり）', /\$\('printBtn'\)\.addEventListener\('click',function\(\)\{fsFacGate_\(function\(\)\{fsMdPrintGate_\(/.test(F));
-  t('まとめて印刷ボタンが関門を通る（その後は今までどおり）', /\$\('printAllBtn'\)\.addEventListener\('click',function\(\)\{fsFacGate_\(function\(\)\{fsMdPrintGate_\(/.test(F));
+  /* A4 の紙（1人分・全体）は、施設情報が読めなくても止めずに未設定の印を付けて刷る関門（fsFacGateA4_）を通す（2026-12-06 本人指示）。
+     動きの試験は check/unit/facesheet_fac_unset_print_test.js */
+  t('フェイスシートの印刷ボタンが A4 の関門を通る（その後は今までどおり）', /\$\('printBtn'\)\.addEventListener\('click',function\(\)\{fsFacGateA4_\(function\(\)\{fsMdPrintGate_\(/.test(F));
+  t('まとめて印刷ボタンが A4 の関門を通る（その後は今までどおり）', /\$\('printAllBtn'\)\.addEventListener\('click',function\(\)\{fsFacGateA4_\(function\(\)\{fsMdPrintGate_\(/.test(F));
   t('関門を通らずに刷るボタンが残っていない（click から直接 print 系を呼ばない）',
     !/addEventListener\('click',\s*(function\(\)\{)?\s*(bdayPrintGo_|fsPrintMeal|fsMdPrintGate_|window\.print)/.test(F));
 
@@ -261,9 +264,9 @@ console.log('\n— B. suFacReady_（待ち方）—');
   {
     const out = { toasts: [], went: 0 };
     let rel = [];
-    const box = { Promise, toast: m => out.toasts.push(m), suFacReady_: () => new Promise(r => rel.push(r)), SU_FAC_NG_MSG: '⚠️ 施設情報が読めません。' };
+    const box = { Promise, toast: m => out.toasts.push(m), suFacReady_: () => new Promise(r => rel.push(r)) };
     vm.createContext(box);
-    vm.runInContext(lineOfFace() + '\n' + grab(PAGES.face, 'function fsFacGate_(go){'), box);
+    vm.runInContext(lineOfFace() + '\n' + faceMsgVars() + '\n' + grab(PAGES.face, 'function fsFacGate_(go){'), box);
     box.fsFacGate_(() => { out.went++; }); box.fsFacGate_(() => { out.went++; });
     t('フェイスシート: 待っている間の2回目の押下は無視する（待ちは1本）', rel.length === 1, rel.length);
     rel[0](true); await settle();
@@ -272,6 +275,12 @@ console.log('\n— B. suFacReady_（待ち方）—');
     t('フェイスシート: 読めなかった時も止めを外す（その次は押せる）', out.went === 1 && box.fsFacWaiting_ === false && rel.length === 2, out);
     box.fsFacGate_(() => { out.went++; });
     t('フェイスシート: 止めを外した後は、また待ちを始める', rel.length === 3);
+  }
+  /* フェイスシートの案内の定数2つ（実物の行をそのまま使う） */
+  function faceMsgVars() {
+    const a = /var FS_FAC_NG_MS=\d+;/.exec(PAGES.face), b = /var FS_FAC_NG_MSG='[^'\n]*';/.exec(PAGES.face);
+    if (!a || !b) throw new Error('FS_FAC_NG_MS / FS_FAC_NG_MSG が見つかりません');
+    return a[0] + '\n' + b[0];
   }
   function lineOfFace() { const m = /var fsFacWaiting_=false;/.exec(PAGES.face); if (!m) throw new Error('fsFacWaiting_ が見つかりません'); return m[0]; }
   t('入居者マスタの A4様式は、今までどおり待つ間の連打を無視する（a4Printing）', /if\(a4Printing\)return;\n  a4Printing=true;/.test(PAGES.master));

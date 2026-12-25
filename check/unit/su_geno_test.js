@@ -346,7 +346,7 @@ const DOC = { clientName: '架空 一郎', nodes: [], lines: [], updatedAt: '202
 
   console.log('S 画面');
   {
-    t('S su-geno.js を読み込む', /<script src="su-geno\.js\?v=2026-11-16"><\/script>/.test(PAGE));
+    t('S su-geno.js を読み込む', /<script src="su-geno\.js\?v=2026-12-06"><\/script>/.test(PAGE));
     t('S gasCall は SUGeno に通し、Google へ送る関数（gasCallGoogle）は今までの fetchWithRetry のまま', /const rid = \(opts && 'rid' in opts\) \? \(opts\.rid \|\| null\) : ridFor\(action, params\);[\s\S]{0,120}window\.SUGeno\.call\(action, params \|\| \{\}, \(\) => gasCallGoogle\(action, params, opts\), \{ residentId: rid \}\)/.test(PAGE)
       && /async function gasCallGoogle\(action, params, opts\) \{[\s\S]*?headers: \{ 'Content-Type': 'text\/plain;charset=utf-8' \}, redirect: 'follow' \};[\s\S]*?return await fetchWithRetry\(url, init, undefined, async \(res\) => \{\s*if \(!res\.ok\) throw new Error\('GAS HTTP ' \+ res\.status\);\s*return await res\.json\(\);/.test(PAGE));
     t('S 利用者No は ?resident= の方の図（suGenoMasterIdFor）と保留に積んだ時の値だけ', /function ridFor\(action, params\) \{[\s\S]*?suGenoMasterIdFor\(name, mid, window\._suMasterName\) \? String\(mid\) : null;/.test(PAGE)
@@ -366,7 +366,8 @@ const DOC = { clientName: '架空 一郎', nodes: [], lines: [], updatedAt: '202
     t('S 起動の後に切り替えた後と分かったら、描き変えていなければこの方の図を読み直す（指摘1）', /if \(suName\) \{\s*Promise\.resolve\(bootLoad\)[\s\S]{0,200}if \(state\.clientName === suName && !hasUnsavedChanges\(\)\) \{[\s\S]{0,200}return loadDoc\(suName, \{ silentIfMissing: true \}\);/.test(PAGE));
     /* 2026-11-12: 知らせは画面の中の窓（su-dialog.js）になり、答えを待つ形（await SUDialog.alert）で呼ぶ。確かめる場所・順番は今までどおり */
     const ld = (PAGE.match(/async function loadDoc\(name, opts\) \{[\s\S]*?\n\}\n/) || [''])[0];
-    t('S 読込: 別の方・同姓同名の方の図は端末の図も使わず・基準も変えず・消えない帯と知らせで止める（指摘2）', /const blockedWhy = CloudSync\.blockedWhy\(name\);\s*if \(blockedWhy\) \{\s*setSyncStatus\('err', blockedWhy\);\s*await SUDialog\.alert\(blockedWhy\);[\s\S]{0,200}markClean\(\);\s*return;\s*\}/.test(ld)
+    /* 上限は 2026-12-12 に 200→260 字（止める道に家族構成図の直しの印を捨てる1行 GenoFam.reset を足したため・確かめる中身は同じ） */
+    t('S 読込: 別の方・同姓同名の方の図は端末の図も使わず・基準も変えず・消えない帯と知らせで止める（指摘2）', /const blockedWhy = CloudSync\.blockedWhy\(name\);\s*if \(blockedWhy\) \{\s*setSyncStatus\('err', blockedWhy\);\s*await SUDialog\.alert\(blockedWhy\);[\s\S]{0,260}markClean\(\);\s*return;\s*\}/.test(ld)
       && ld.indexOf('CloudSync.blockedWhy(name)') < ld.indexOf('cloudSeenAt = remote.updatedAt'));
     t('S 読込: 名前を直した方の図は、その図の名前で読み直す（端末の控え・基準・最後に開いた図をそろえる・1回だけ・指摘3）', /if \(remote && remote\.clientName != null && String\(remote\.clientName\) !== String\(name\) && !\(opts && opts\._redirected\)\) \{\s*return await loadDoc\(String\(remote\.clientName\), Object\.assign\(\{\}, opts \|\| \{\}, \{ _redirected: true \}\)\);/.test(ld)
       && /CloudSync\.get\(name, \{ allowOther: true \}\)/.test(ld));

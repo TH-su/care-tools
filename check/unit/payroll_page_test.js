@@ -4,7 +4,7 @@
      1. 入口: 「現場端末の止め → SUAppGate.run('payroll') → 二段階のログイン（aal2）の確かめ → payroll_bootstrap」の順。部品が無ければ開かない。
         門番の APPS の既定は管理者だけ（事務所・現場は開けない）。メニューは管理者専用・事務所専用
      2. 権限の覆い: bootstrap が 42501 なら覆いの画面（給与の名簿に入っていない）、aal2 の断りなら二段階のログインへ案内。覆う時は読んだ物を捨てる
-     3. 端末に残さない: localStorage に書くのは payroll_tab だけ（月分・金額・氏名・口座なし）。console に出さない。10分操作が無ければ描いた金額を捨てる
+     3. 端末に残さない: localStorage に書くのは payroll_tab だけ（月分・金額・氏名・口座なし）。console に出さない。15分操作が無ければ描いた金額を捨てる
      4. タブの復元: ホワイトリストで確かめ、設定のタブは管理者だけ（そうでなければ今月の給与）
      5. 確定の窓: 件数・総額・警告の残り・今月変わった設定と調整を出し、「確定する」で読み直して数え直し、同じ時だけ payroll_run_confirm
      6. stale: 読み直して計算し直すだけで、確定し直さない
@@ -50,7 +50,7 @@ const sets = J.match(/lsSet\(([^,]+),/g) || [];
 t('lsSet で書くのは payroll_tab（LS_TAB）だけ', sets.length >= 1 && sets.filter((x) => x !== 'lsSet(k,').every((x) => /lsSet\(LS_TAB,/.test(x)) && /var LS_TAB = 'payroll_tab';/.test(J), sets);
 t('sessionStorage・indexedDB・Cache を使わない', !/sessionStorage|indexedDB|caches\./.test(J));
 t('console に出さない', !/console\./.test(J));
-t('10分（IDLE_MS）操作が無ければ mask で描いた金額・窓・紙・取り込みを捨て、窓の答えを無効にする（maskGen）', /var IDLE_MS = 10 \* 60 \* 1000;/.test(J) && /masked = true; maskGen\+\+; closeDlg\(\); importRows = null; printList = null; audit = null; put\(\$\('p-print'\), ''\);/.test(J));
+t('15分（IDLE_MS・2026-12-22 に10分から改めた・本人指示）操作が無ければ mask で描いた金額・窓・紙・取り込みを捨て、窓の答えを無効にする（maskGen）', /var IDLE_MS = 15 \* 60 \* 1000;/.test(J) && /masked = true; maskGen\+\+; closeDlg\(\); importRows = null; printList = null; audit = null; put\(\$\('p-print'\), ''\);/.test(J));
 t('裏のタブから戻った時・窓に戻った時にも時間を確かめる', /visibilitychange', function \(\) \{ if \(!document\.hidden\) idleCheck\(\); \}/.test(J) && /addEventListener\('focus', idleCheck\)/.test(J));
 t('金額を戻す時はログインを確かめ直す（役割・aal2 が違えば読み込み直す）', /SUAuth\.check\(\{ fresh: true \}\)/.test(fnBody(J, 'unmask', 'function idleCheck')) && /st\.aal !== 'aal2'\) \{ location\.reload\(\)/.test(J));
 /* 統合 0102 に合わせた（2026-11-19 結びの段）: 全桁は payroll_bank_export の rows で受ける・全銀のスイッチは su-backend.json の payroll_zengin（設定の鍵 zengin_enabled は DB が断る）・
@@ -70,12 +70,12 @@ t('HTML を入れるのは put の1か所だけ', (J.match(/\.innerHTML/g) || []
 console.log('\n— 4. タブの復元 —');
 /* ★賞与のタブ（2026-11-23・設計 CONTRACT-bonus-v1.md §4「payroll_tab に 'bonus' を足す」）と、年末調整のタブ（2026-11-23・凍結仕様 ROOT-yearend.md の C）を
    両方足したので、ホワイトリストとタブの数の期待を7つに改めた（並びは賞与を振込と書き出しの次・年末調整を職員の給与設定の次・設定を最後。ほかの決まりは同じ） */
-t('タブのホワイトリスト8つ（賞与・年末調整・定時決定を足した・設定は最後）', /var TABS = \['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'santei', 'settings'\];/.test(J));
+t('タブのホワイトリスト10（定時決定を年末調整の次に足した 2026-12-26・帳票（freee と同じ形）を過去の明細の次に足した 2026-12-25・賞与と年末調整と過去の明細（freee）を足した・設定は最後）', /var TABS = \['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'santei', 'freee', 'forms', 'settings'\];/.test(J));
 t('読み戻しはホワイトリスト・設定は管理者だけ・それ以外は今月の給与', /tab = TABS\.indexOf\(t\) >= 0 && \(t !== 'settings' \|\| isAdmin\(\)\) \? t : 'run';/.test(boot));
 t('切り替えも同じ決まり', /if \(TABS\.indexOf\(t\) < 0 \|\| \(t === 'settings' && !isAdmin\(\)\)\) t = 'run';/.test(J));
 /* 2026-11-25: 勤怠管理から ?ym= で来た時だけその月分で開く（URL から読み、端末には残さない・形の確かめは hopYm） */
 t('月分は端末に残さない（勤怠管理から来た月分か、今日の月分から始める）', /ym = hopYm\(\) \|\| todayYm\(\); \$\('p-ym'\)\.value = ym;/.test(boot) && !/lsSet\([^)]*ym/.test(J));
-t('画面のタブは8つ（賞与・年末調整・定時決定（2026-11-26）を足した・設定は初めは隠す）', (H.match(/role="tab" data-tab="/g) || []).length === 8 && /data-tab="santei">定時決定</.test(H) && /data-tab="bonus">賞与</.test(H) && /data-tab="yearend">年末調整</.test(H) && /data-tab="settings" hidden>設定</.test(H));
+t('画面のタブは10（定時決定を足した 2026-12-26・賞与と年末調整と過去の明細（freee）を足した・設定は初めは隠す）', (H.match(/role="tab" data-tab="/g) || []).length === 10 && /data-tab="freee">過去の明細（freee）</.test(H) && /data-tab="bonus">賞与</.test(H) && /data-tab="yearend">年末調整</.test(H) && /data-tab="settings" hidden>設定</.test(H));
 
 console.log('\n— 5. 確定の窓 —');
 const oc = fnBody(J, 'openConfirm', 'function confirmGo');
@@ -89,6 +89,34 @@ t('「確定する」は 読み直し → 数え直し → 窓の数字と比べ
 t('数字が違えば確定せずに描き直す（下書き保存からやり直す）', /読み直したら数字が変わっていました。確定していません。/.test(cg) && /dirty = true;/.test(cg));
 t('確定の取り消しは管理者だけ・理由が要る・書き出し後は強い知らせ', /if \(!isAdmin\(\) \|\| !frozen\(\)\) return;/.test(J) && /if \(!r\) \{ say\(NG\.reason\); return; \}/.test(J) && /もう振込データを書き出しています/.test(J));
 t('確定済みの月は保存した（凍結した）明細を見せる', /function items\(\) \{ if \(frozen\(\)\) return bs\.items;/.test(J));
+{ /* 画面だけの止め（代表者の決定 2026-12-04）: 通勤手当（月の額）の手段か車の片道の距離が空（commute_input_missing）は確定させない。
+     BLOCK_WARN（DB と同じ4つ）は変えず、UI_BLOCK_WARN に別に持つ。文の出し分けは仮置き */
+  const blk = J.slice(J.indexOf('  var BLOCK_WARN'), J.indexOf('  function openConfirm('));
+  t('BLOCK_WARN は DB と同じ4つのまま・UI_BLOCK_WARN は commute_input_missing と勤怠の手当の2つ（allow_unsaved・allow_missing・2026-12-09 に足した）と取り込みの月分の時間単位の有休（imported_hourly_paid・2026-12-21 に足した）と期間の途中の改定で分けられなかった人・区切りの形が違う人（mid_noseg・seg_bad・2026-12-21 に足した）とオンコール手当の定義が無い人（oncall_def_missing・2026-12-22 に足した）', /var BLOCK_WARN = \{ rate_missing: 1, emp_rate_missing: 1, tax_table_missing: 1, std_missing: 1 \};/.test(blk) && /var UI_BLOCK_WARN = \{ commute_input_missing: 1, allow_unsaved: 1, allow_missing: 1, imported_hourly_paid: 1, mid_noseg: 1, seg_bad: 1, oncall_def_missing: 1 \};/.test(blk) && !/commute_limit_unknown/.test(blk));
+  const F = new Function('arr', blk + '\nreturn { blockWarns: blockWarns, blockSay: blockSay, isBlockWarn: isBlockWarn };')((v) => (Array.isArray(v) ? v : []));
+  const cmOnly = [{ name: '甲山 一', warnings: [{ code: 'commute_input_missing', msg: 'c' }, { code: 'commute_limit_unknown', msg: 'u' }] }];
+  const both = [{ name: '甲山 一', warnings: [{ code: 'commute_input_missing', msg: 'c' }] }, { name: '乙川 二', warnings: [{ code: 'std_missing', msg: 's' }] }];
+  t('通勤の入力が空は止める・併用など（commute_limit_unknown）は止めない', F.blockWarns(cmOnly).join() === '甲山 一：c' && !F.isBlockWarn({ code: 'commute_limit_unknown' }) && F.isBlockWarn({ code: 'commute_input_missing' }));
+  t('通勤だけで止まった時は通勤の文だけ（率表・税額表の文を出さない）', /通勤手当の手段か片道の距離が空/.test(F.blockSay(cmOnly, false)) && !/率表/.test(F.blockSay(cmOnly, false)) && /^確定していません。/.test(F.blockSay(cmOnly, true)) && !/率表/.test(F.blockSay(cmOnly, true)));
+  t('率表などの止めだけの時は今の文のまま（一字も変えない）', F.blockSay([{ name: 'x', warnings: [{ code: 'rate_missing' }] }], false) === '確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。' &&
+    F.blockSay([{ name: 'x', warnings: [{ code: 'rate_missing' }] }], true) === '確定していません。確定できない警告（率表・税額表・標準報酬が無い月）が残っています。設定を直してから計算し直してください。');
+  t('両方ある時は今の文の後に通勤の1文を足す', F.blockSay(both, false) === '確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。通勤手当の手段か片道の距離が空の人は、職員の給与設定で入れてから計算し直してください。');
+  const alOnly = [{ name: '甲山 一', warnings: [{ code: 'allow_unsaved', msg: 'u' }] }], alCm = [{ name: '甲山 一', warnings: [{ code: 'allow_missing', msg: 'm' }, { code: 'commute_input_missing', msg: 'c' }] }];
+  t('勤怠の手当の止め（allow_unsaved・allow_missing）だけの時は勤怠の手当の文だけ（通勤・率表の文を出さない・2026-12-09・文は仮置き）', F.blockSay(alOnly, false) === '確定できない警告（勤怠の手当の控え）が残っているので、確定できません。勤怠の手当の控えに止める知らせがある月分は、勤怠管理で締め直してから計算し直してください。' && /^確定していません。確定できない警告（勤怠の手当の控え）/.test(F.blockSay(alOnly, true)) && F.blockWarns(alOnly).join() === '甲山 一：u');
+  t('勤怠の手当と通勤の両方の時は通勤の文の後に勤怠の手当の1文を足す', /通勤手当の手段か片道の距離が空の人は、職員の給与設定で入れてから計算し直してください。勤怠の手当の控えに止める知らせがある月分は/.test(F.blockSay(alCm, false)) && !/率表/.test(F.blockSay(alCm, false)));
+  t('確定の窓の止めの帯にも勤怠の手当の文（勤怠の手当の止めがある時だけ）', /\(bk\.al \? esc\(BLOCK_AL_TEXT\) : ''\)/.test(oc));
+  t('確定の窓: 止めない警告の一覧から外し（isBlockWarn）、率表の文は率表の止めがある時だけ・通勤の文は通勤の止めがある時だけ', /if \(!isBlockWarn\(w\)\) warns\.push/.test(oc) && /\(bk\.db \? '率表・税額表・標準報酬が足りないので/.test(oc) && /\(bk\.cm \? esc\(BLOCK_CM_TEXT\) : ''\)/.test(oc) && /data-act="confirm-go"' \+ \(blk\.length \? ' disabled' : ''\)/.test(oc));
+  t('「確定する」の止め（押した時・読み直した後）も同じ出し分けの文', /if \(dlgCtx\.block \|\| blockWarns\(items\(\)\)\.length\) \{ say\(blockSay\(items\(\), false\)\); return; \}/.test(cg) && /if \(blockWarns\(now\)\.length\) \{ done\(\); closeDlg\(\); notice = \{ cls: 'ng', text: blockSay\(now, true\) \};/.test(cg) && cg.indexOf('blockWarns(now)') < cg.indexOf("rpc('payroll_run_confirm'"));
+  /* 取り込みの月分の時間単位の有休（imported_hourly_paid・統合 0241・代表者の決定 2026-12-21「0円の明細で確定できる道を残さない」・文は仮置き） */
+  const hpOnly = [{ name: '甲山 一', warnings: [{ code: 'imported_hourly_paid', msg: 'h' }] }], hpAl = [{ name: '甲山 一', warnings: [{ code: 'imported_hourly_paid', msg: 'h' }, { code: 'allow_missing', msg: 'm' }] }];
+  t('取り込みの月分の時間単位の有休は確定を止める（止めの一覧に入り、止めない警告の✔︎で進めない）・止めた時は時間単位の有休の文だけ',
+    F.isBlockWarn({ code: 'imported_hourly_paid' }) && F.blockWarns(hpOnly).join() === '甲山 一：h'
+    && F.blockSay(hpOnly, false) === '確定できない警告（時間単位の有休）が残っているので、確定できません。時間単位の有休のある時給・日給の人は、freee から取り込んだ月分では計算できません。勤怠管理で取り込みを直してから計算し直してください。'
+    && /^確定していません。確定できない警告（時間単位の有休）が残っています。/.test(F.blockSay(hpOnly, true)) && !/率表|通勤/.test(F.blockSay(hpOnly, false)));
+  t('勤怠の手当と時間単位の有休の両方の時は2つの文を並べる', /^確定できない警告（勤怠の手当の控え・時間単位の有休）/.test(F.blockSay(hpAl, false)) && /締め直してから計算し直してください。時間単位の有休のある時給・日給の人は/.test(F.blockSay(hpAl, false)));
+  t('確定の窓の止めの帯にも時間単位の有休の文（その止めがある時だけ）', /\(bk\.hp \? esc\(BLOCK_HP_TEXT\) : ''\)/.test(oc));
+  t('DB が断った時の文（NG.blockwarn）は今のまま', /blockwarn: '確定できない警告（率表・税額表・標準報酬が無い月）が残っているので、確定できません。設定を直してから計算し直してください。',/.test(J));
+}
 
 console.log('\n— 6. stale の扱い —');
 const hs = fnBody(J, 'handleStale', 'function fail');
@@ -101,7 +129,7 @@ console.log('\n— 7. 画面の頭 —');
 t('Cache-Control: no-store', /<meta http-equiv="Cache-Control" content="no-store">/.test(H));
 t('インラインのスクリプトが無い・CSP は script-src self', !/<script(?![^>]*\bsrc=)[^>]*>/.test(H) && /data-su-csp content="default-src 'self'; script-src 'self';/.test(H));
 t('su-errors.js がいちばん先', H.indexOf('<script src="su-errors.js') >= 0 && H.indexOf('<script src="su-errors.js') < H.indexOf('<script src="su-app-gate.js'));
-t('su-report・su-shell・su-net を他の画面と同じく最後に読む', /<script src="su-shell\.js\?v=2026-11-28\.2"><\/script>/.test(H) && /<script src="su-report\.js\?v=[^"]+" data-tool="給与"><\/script>/.test(H) && /<script src="su-net\.js/.test(H));
+t('su-report・su-shell・su-net を他の画面と同じく最後に読む', /<script src="su-shell\.js\?v=2026-12-23"><\/script>/.test(H) && /<script src="su-report\.js\?v=[^"]+" data-tool="給与"><\/script>/.test(H) && /<script src="su-net\.js/.test(H));
 t('計算と書き出しの部品は本物の名前で読む（偽の部品の名前を画面に書かない）', /<script src="payroll-calc\.js\?v=/.test(H) && /<script src="payroll-export\.js\?v=/.test(H) && !/stub/.test(H));
 t('拡大縮小を禁止しない', /<meta name="viewport" content="width=device-width,initial-scale=1">/.test(H));
 t('ボタンを通らない印刷（Cmd/Ctrl+P）は金額を紙に出さない', /body:not\(\.su-printing\) #p-app/.test(H) && /給与の金額は、この印刷では出しません/.test(H));
@@ -119,6 +147,13 @@ const P = win.__payrollTest;
 t('現場端末では案内だけ出す（読み込まない）', /事務所のパソコンで使います/.test(els['p-gate'].innerHTML) && els['p-gate'].hidden === false && Object.keys(store).join() === 'su_device_role');
 const nb = P.normBoot({ settings: 'x', profiles: [{ staff_id: 's-1', name: '見本 一', rev: 2, data: null, effective_from: 'bad' }, { name: 'IDなし' }, null], kintai: { locked: 'yes', period: { from: '2025-12-16', to: '2026-01-15' } }, items: [{ staff_id: 's-1', net: 1 }, 7], run: 'x' });
 t('normBoot: 崩れた形は空にそろえる（ID の無い職員・壊れた行は捨て、locked は真偽の true だけ）', nb.profiles.length === 1 && JSON.stringify(nb.profiles[0].data) === '{}' && nb.profiles[0].effective_from === null && nb.kintai.locked === false && nb.items.length === 1 && nb.run === null && JSON.stringify(nb.settings.config) === '{}', nb);
+const nbR = P.normBoot({ profiles: [], staff: [{ staff_id: 'a1', name: '見本 在籍', active: true }, { staff_id: 'r1', name: '見本 退職働いた', active: false }, { staff_id: 'r2', name: '見本 退職取込', active: false }, { staff_id: 'r3', name: '見本 退職なし', active: false }, { staff_id: 'r4', name: '見本 退職零', active: false }],
+  kintai: { locked: true, period: { from: '2025-12-16', to: '2026-01-15' }, summary_by_staff: { v: 1, rows: [{ staff_id: 'r1', workMin: 300 }, { staff_id: 'r2', workMin: 0, imported: { id: 'x', source: 'freee_csv' } }, { staff_id: 'r4', workMin: 0, workDays: 0, imported: { id: 'y', source: 'none' } }, null, { workMin: 9 }] } } });
+const nbR0 = P.normBoot({ profiles: [], staff: [{ staff_id: 'r1', name: '見本 退職働いた', active: false }], kintai: { locked: true, period: { from: '2025-12-16', to: '2026-01-15' }, summary_by_staff: { r1: { workMin: 300 } } } });
+t('normBoot: 給与の設定が無い在籍でない人は、この月分の勤怠に働いた記録（実働・取り込み）がある時だけ並べる', nbR.profiles.map(function (p) { return p.staff_id; }).join() === 'a1,r1,r2' && nbR.profiles.every(function (p) { return p.none === true; }) && nbR0.profiles.length === 0 && nbR.profiles[0].inactive === false && nbR.profiles[1].inactive === true, nbR.profiles);
+const biDup = P.buildImport([['氏名', '基本給'], ['見本 同名', '200000']], [{ staff_id: 'a9', name: '見本 同名', shift_name: '', data: {}, versions: [], bank_last4: [], rev: 0, none: true, inactive: false }, { staff_id: 'r9', name: '見本　同名', shift_name: '', data: {}, versions: [], bank_last4: [], rev: 0, none: true, inactive: true }], '2026-01-01');
+const biDup2 = P.buildImport([['氏名', '基本給'], ['見本 同名', '200000']], [{ staff_id: 'r8', name: '見本 同名', shift_name: '', data: {}, versions: [], bank_last4: [], rev: 0, none: true, inactive: true }, { staff_id: 'r9', name: '見本 同名', shift_name: '', data: {}, versions: [], bank_last4: [], rev: 0, none: true, inactive: true }], '2026-01-01');
+t('freee の従業員 CSV: 同じ名前の在籍の人と、働いた月分にだけ並べた在籍でない人がいる時は在籍の人に当てる（どちらも在籍でない時は当てない）', biDup.length === 1 && biDup[0].staff_id === 'a9' && biDup2.length === 1 && !biDup2[0].staff_id, [biDup, biDup2]);
 t('figures: 並びに依らず同じ値なら同じ', P.figures([{ staff_id: 'b', gross: 2, deduct: 1, net: 1 }, { staff_id: 'a', gross: 3, deduct: 1, net: 2 }]) === P.figures([{ staff_id: 'a', gross: 3, deduct: 1, net: 2 }, { staff_id: 'b', gross: 2, deduct: 1, net: 1 }]));
 t('figures: 1円違えば違う', P.figures([{ staff_id: 'a', gross: 3, deduct: 1, net: 2 }]) !== P.figures([{ staff_id: 'a', gross: 3, deduct: 1, net: 3 }]));
 const rows = P.parseCsv('氏名,基本給\r\n"見本, 一","200,000"\r\n"見本""二",1\n\n');
@@ -143,6 +178,14 @@ t('指紋は bootstrap の値を持つ・run は saved_at（calc_at ではない
 const missOk = P.missingOf(nb2.profiles[1]);
 t('missingOf: 給与の設定が無い人は「給与の設定」の抜け', missOk.length === 1 && missOk[0] === '給与の設定');
 const sv = P.toSave({ staff_id: 's-1', name: '見本 一', bank_last4: [{ last4: '1234' }], adjustments: [{ kind: 'pay', name: '見本', amount: 1, reason: '見本' }], gross: 1, deduct: 0, net: 1, lines: [], warnings: [{ code: 'x', msg: 'y' }], pay_date: '2026-11-27', error: true, att: { a: 1 } });
+/* 残業の分け方（2026-12-23・本人指示・統合 0254） */
+t('残業の分け方の時間の欄: 16・1.5・1:30・16時間・1時間30分・90分・全角・空・0 を読み、読めない物は NaN', P.osMin('16') === 960 && P.osMin('1.5') === 90 && P.osMin('1:30') === 90 && P.osMin('16時間') === 960
+  && P.osMin('1時間30分') === 90 && P.osMin('90分') === 90 && P.osMin('１６') === 960 && P.osMin('１：３０') === 90 && P.osMin('') === null && P.osMin('  ') === null && P.osMin('0') === 0
+  && ['-1', '1:75', 'abc', '1.333', '1-2', '1,5時間x'].every((x) => P.osMin(x) !== P.osMin(x)), ['16', '1.5', '1:30', '1時間30分', '1.333'].map((x) => P.osMin(x)));
+t('残業の分け方の一覧の文は時間で出し、金額（0 円）を出さない・ほかの調整の文は今までどおり', P.adjText({ kind: 'ot_split', name: '残業の分け方', amount: 0, reason: 'x', flat: 90, after: 540 }) === '残業の分け方：1.0倍で数える残業 1時間30分・改定日の後の残業 9時間'
+  && P.adjText({ kind: 'ot_split', name: '残業の分け方', amount: 0, reason: 'x', flat: 0 }) === '残業の分け方：1.0倍で数える残業 0時間'
+  && P.adjText({ kind: 'pay', name: '見本', amount: 1000, reason: 'x' }) === '支給（課税）：見本 1,000 円'
+  && P.adjText({ kind: 'pay_commute', name: '交通費', amount: 500, reason: 'x' }) === '支給（非課税・雇用保険に数える＝交通費）：交通費 500 円', P.adjText({ kind: 'ot_split', flat: 90, after: 540 }));
 t('toSave: {staff_id, item, adjustments} だけ・item に氏名・口座・知らない鍵を入れない', Object.keys(sv).sort().join() === 'adjustments,item,staff_id' && !('name' in sv.item) && !('bank_last4' in sv.item) && !('error' in sv.item) && !('att' in sv.item) && sv.item.pay_date === '2026-11-27', sv);
 t('qtyText: 勤怠の分は時:分・日数は日・回数は回・「分÷60」の支給は時:分', P.qtyText({ sec: 'att', code: 'workMin', qty: 9060 }) === '151:00' && P.qtyText({ sec: 'att', code: 'workDays', qty: 20 }) === '20日'
   && P.qtyText({ sec: 'att', code: 'nightShiftCount', qty: 4 }) === '4回' && P.qtyText({ sec: 'pay', code: 'ot_out', qty: 90, basis: '単価1×1.25×90分÷60' }) === '1:30' && P.qtyText({ sec: 'pay', code: 'board', qty: null }) === '');
@@ -224,7 +267,7 @@ console.log('\n— 職員の並び（勤怠と同じ入職順・2026-11-20 代�
   pend.push(new Function(`var hireRank = null; ${SEC.slice(SEC.indexOf('function orderStaff'), SEC.indexOf('function orderBs'))} return orderStaff([{staff_id:'z'},{staff_id:'y'}]).map(function(x){return x.staff_id;}).join();`)() === 'z,y'
     ? Promise.resolve(t('並びを読めない時は今の並びのまま', true)) : Promise.resolve(t('並びを読めない時は今の並びのまま', false)));
   t('読み込むたびに並べ直し、並びをまだ読んでいなければ読む・取り込みの比べも並べる',
-    /bs = normBoot\(r\); loadErr = null;\s*orderBs\(\); if \(!hireRank\) loadHire\(\);/.test(J) && /importRows = orderStaff\(buildImport\(/.test(J)
+    /bs = normBoot\(r\); shB = null; loadErr = null; lockSeen\[ym\] = [^;]+;\s*orderBs\(\); if \(!hireRank\) loadHire\(needHire \? pre : null\);/.test(J) && /importRows = orderStaff\(buildImport\(/.test(J)
     && /bs\.profiles = orderStaff\(bs\.profiles\); bs\.items = orderStaff\(bs\.items\);/.test(SEC));
   t('並びに有給の設定の入職日の上書きを使わない・端末に残さない', !/hire_date_override|leave|localStorage|sessionStorage/.test(SEC));
 }
@@ -247,7 +290,7 @@ console.log('\n— 給与専用の暗証番号（統合 0110・2026-11-20 代表
     !/localStorage|sessionStorage|console\./.test(PIN) && /if \(el\) el\.value = '';/.test(PIN));
   t('違い・止め・ログインが無いは、職員向けの文で出す（あと何回・何時まで）',
     /あと ' \+ r\.left \+ ' 回間違えるとしばらく止めます/.test(PIN) && !/15分止めます/.test(PIN) && /5回続けて間違えたため/.test(PIN) && /nosession: '/.test(PIN));
-  t('10分さわらない時は、暗証番号がある DB では鍵をかけ、無い DB では今までどおり金額を隠す',
+  t('15分さわらない時は、暗証番号がある DB では鍵をかけ、無い DB では今までどおり金額を隠す',
     /if \(view === 'app' && !masked && Date\.now\(\) - lastAct > IDLE_MS\) \{ if \(pinOn\) pinLockNow\('idle'\); else mask\(\); \}/.test(J));
   t('さわった時に延ばすのは1分に1回まで・延ばせなかったら鍵の画面',
     /Date\.now\(\) - lastTouch < 60000\) return;/.test(PIN) && /r\.unlocked === false\) pinRecheck\(\)/.test(PIN) && /lastAct = Date\.now\(\); pinTouch\(\);/.test(J));
@@ -265,7 +308,7 @@ console.log('\n— 給与専用の暗証番号（統合 0110・2026-11-20 代表
     !/pin-forgot|pinForgot/.test(J) && /ほかの管理者に「設定」のタブで消してもらってください/.test(PIN) && /self: '/.test(PIN) && /reason: '/.test(PIN) && /badshape: '/.test(PIN));
   t('起動は鍵が決まるまで中身の帯を出さない（view は boot・p-app は隠したまま）',
     /view = 'boot';\s*\$\('p-app'\)\.hidden = true;/.test(fnBody(J, 'boot', 'var go = function')));
-  t('「鍵をかける」はデータベースの鍵もかけてほかのタブにも知らせ、10分さわらない時はこの画面だけ鍵にする',
+  t('「鍵をかける」はデータベースの鍵もかけてほかのタブにも知らせ、15分さわらない時はこの画面だけ鍵にする',
     /if \(w === 'manual'\) \{\s*rpc\('payroll_pin_lock'\)[\s\S]*?pinCh\.postMessage\('lock'\)/.test(PIN)
     && /pinCh\.onmessage = function \(e\) \{ if \(e && e\.data === 'lock' && pinOn && view === 'app'\) pinLockNow\('manual-other'\); \};/.test(J)
     && /new window\.BroadcastChannel\('su-payroll-pin'\)/.test(PIN));
@@ -293,7 +336,7 @@ console.log('\n— 給与専用の暗証番号（統合 0110・2026-11-20 代表
   /* ★支給日の欄（既定27・全角と「日」を受ける・空の知らせ・2026-11-24）で 2026-11-24.1 に上げたので、期待の版を改めた */
   { const J = fs.readFileSync(path.join(__dirname, '..', '..', 'payroll.js'), 'utf8');
     t('手当の月の上限（0146）: 欄は回数・日数・時間の手当だけに出し、入れた時と前に値があった時だけ cap を送る（空の人に鍵を足さない）', /calc \|\| 'fixed'\) !== 'fixed'/.test(J) && /if \(cx != null\) row\.cap = cx; else if \('cap' in row\) row\.cap = null;/.test(J)); }
-  t('payroll.js の版を上げた（2026-11-26・手順の段階の入った版・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・定時決定のタブを足して 2026-11-29.3）', /payroll\.js\?v=2026-11-29\.3"/.test(H));
+  t('payroll.js の版を上げた（2026-11-26・手順の段階の入った版・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2・勤怠の手当（kt_）で 2026-12-08・手当の反証レビューの直しで 2026-12-09・給与の管理者の印（0226）で 2026-12-17・残業代の単価の基礎から早遅・日曜・年末年始を外す既定で 2026-12-17.1・取り込みの月の出勤日数から有休の日を除く直しで 2026-12-17.2・退職した人を働いた月分の一覧に出す直しで 2026-12-19・過去の明細（freee）のタブで 2026-12-19.2・遅刻早退の控除を人ごとにする直しで 2026-12-19.3・締めた勤怠の確かめに予定の手直しを渡す直しで 2026-12-20・手当と別に支給する残業の印で 2026-12-21・取り込みの月分の時間単位の有休の確定の止めで 2026-12-21.2・日割りと期間の途中の改定で 2026-12-21.3・鍵が掛かるまでの時間を15分にするで 2026-12-22・オンコール手当で 2026-12-23・残業の分け方と交通費の調整（0254）で 2026-12-23.2・定時決定と随時改定のタブで 2026-12-26.1）', /payroll\.js\?v=2026-12-26\.1"/.test(H));
 }
 
 console.log('\n— 年末調整のタブ（2026-11-23・ROOT-yearend.md の C） —');
@@ -301,15 +344,15 @@ console.log('\n— 年末調整のタブ（2026-11-23・ROOT-yearend.md の C）
   const U = read('payroll-yearend-ui.js');
   /* 画面の登録（payroll.js はタブの登録と呼び口だけ） */
   /* ★賞与のタブと一緒になったので7つの並び（年末調整は職員の給与設定の次・設定の前） */
-  t('左のメニューの「定時決定」に絵を付ける（画面だけ・ほかのタブと同じ --sul-ic・2026-11-28）', /@media screen\{\n  html:root\[data-su-theme\] \.tabs > button\[data-tab="santei"\]\{--sul-ic:url\("data:image\/svg\+xml,/.test(H));
-  t('TABS に yearend・santei（設定の前・ホワイトリストのまま）', /var TABS = \['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'santei', 'settings'\];/.test(J));
+  t('左のメニューの「定時決定」に絵を付ける（画面だけ・ほかのタブと同じ --sul-ic・2026-11-28）', /html:root\[data-su-theme\] \.tabs > button\[data-tab="santei"\]\{--sul-ic:url\("data:image\/svg\+xml,/.test(H));
+  t('TABS に yearend（設定の前・ホワイトリストのまま・過去の明細（freee）を年末調整と設定の間に足した 2026-12-19）', /var TABS = \['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'santei', 'freee', 'forms', 'settings'\];/.test(J));
   /* ★賞与のタブと一緒になったので7つ */
-  t('画面のタブは8つ・「年末調整」は data-tab="yearend"（設定は初めは隠す・定時決定を 2026-11-26 に足した）', (H.match(/role="tab" data-tab="/g) || []).length === 8 && /<button type="button" role="tab" data-tab="yearend">年末調整<\/button>/.test(H) && /data-tab="settings" hidden>設定</.test(H));
+  t('画面のタブは10（定時決定を足した 2026-12-26・帳票を足した 2026-12-25）・「年末調整」は data-tab="yearend"（設定は初めは隠す・過去の明細（freee）を足した 2026-12-19）', (H.match(/role="tab" data-tab="/g) || []).length === 10 && /<button type="button" role="tab" data-tab="yearend">年末調整<\/button>/.test(H) && /data-tab="settings" hidden>設定</.test(H));
   const iF = H.indexOf('<script src="payroll-freee-slips.js?v='), iYR = H.indexOf('<script src="payroll-yearend-rates.js?v='), iY = H.indexOf('<script src="payroll-yearend.js?v='), iW = H.indexOf('<script src="payroll-withholding-slip.js?v='), iU = H.indexOf('<script src="payroll-yearend-ui.js?v='), iP = H.indexOf('<script src="payroll.js?v=');
   t('新しい5つの部品を payroll.js より前に ?v= つきで読む', iF > 0 && iYR > iF && iY > iYR && iW > iY && iU > iW && iP > iU, [iF, iYR, iY, iW, iU, iP]);
   /* ★賞与の入った main を取り込み 2026-11-23.6 に上げたので、期待の版を改めた */
   /* ★賞与の「freee と比べる」と累計へ入れる（2026-11-23・0124）で 2026-11-23.9 に上げたので、期待の版を改めた */
-  t('payroll.js の版を上げた（2026-11-26・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・定時決定のタブを足して 2026-11-29.3）', /payroll\.js\?v=2026-11-29\.3"/.test(H));
+  t('payroll.js の版を上げた（2026-11-26・勤怠からの受け渡しで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・開いた時の自動の計算で 2026-11-26.3・ファイルの欄を描き直しで作り直さない直しで 2026-11-27・保存の穴の直しで 2026-11-28・main と重ならないよう 2026-11-28.5・暗証番号を違えられた回数の帯（0144）で、開いている PR と重ならないよう 2026-11-28.7・職員の項目を選んで書き出すで 2026-11-28.8・賞与のまとめて入れるで 2026-11-28.9・手当の月の上限（0146）で 2026-11-28.10・前月比更新レポートの項目ごとの差で 2026-11-29・所得税徴収高計算書の納付書の欄で 2026-11-29.2・事業所の都道府県の欄で 2026-12-03・通勤手当の入力が空の時の確定の止めで 2026-12-04・確定の止めの後に数え直した結果を今の計算にする反証レビューの直しで 2026-12-04.2・控除の印「賃金から外す」で 2026-12-05・freee と比べる時の数え直し（whatIf）で 2026-12-05.2・勤怠の手当（kt_）で 2026-12-08・手当の反証レビューの直しで 2026-12-09・給与の管理者の印（0226）で 2026-12-17・残業代の単価の基礎から早遅・日曜・年末年始を外す既定で 2026-12-17.1・取り込みの月の出勤日数から有休の日を除く直しで 2026-12-17.2・退職した人を働いた月分の一覧に出す直しで 2026-12-19・過去の明細（freee）のタブで 2026-12-19.2・遅刻早退の控除を人ごとにする直しで 2026-12-19.3・締めた勤怠の確かめに予定の手直しを渡す直しで 2026-12-20・手当と別に支給する残業の印で 2026-12-21・取り込みの月分の時間単位の有休の確定の止めで 2026-12-21.2・日割りと期間の途中の改定で 2026-12-21.3・鍵が掛かるまでの時間を15分にするで 2026-12-22・オンコール手当で 2026-12-23・残業の分け方と交通費の調整（0254）で 2026-12-23.2・定時決定と随時改定のタブで 2026-12-26.1）', /payroll\.js\?v=2026-12-26\.1"/.test(H));
   t('描く物は PayrollYearEndUI.html(ctx)・無ければ「計算の部品が読み込めていません」', /else if \(tab === 'yearend'\) h = YEU\(\) \? YEU\(\)\.html\(yeCtx\(\)\) : '<div class="band ng" role="alert">計算の部品が読み込めていません。/.test(J));
   t('出来事は ye- で始まる act だけ・金額を隠している間は渡さない', /else if \(\/\^ye-\/\.test\(a\) && YEU\(\) && view === 'app' && !masked\) YEU\(\)\.onClick\(yeCtx\(\), a, b\);/.test(J)
     && /YEU\(\)\.onChange\(yeCtx\(\), e\.target\)/.test(J));
@@ -602,7 +645,7 @@ console.log('\n— 賞与のタブ（統合 0121・2026-11-23 設計 CONTRACT-bo
     P.bonusNoDb({ code: '42883' }) && P.bonusNoDb({ code: 'PGRST202' }) && !P.bonusNoDb({ code: '42501' }) && /if \(bNoDb\) return '<div class="cd"><h2>賞与<\/h2><div class="band warn" role="status">賞与はまだ使えません（データベースの準備中）。<\/div><\/div>';/.test(BON)
     && /function noDb\(e\) \{ var c = e && e\.code; return c === '42P01' \|\| c === 'PGRST205' \|\| c === 'PGRST202'; \}/.test(J));
   t('賞与の部分に localStorage・sessionStorage・console・innerHTML が無い（タブは今の lsSet(LS_TAB) だけ）', !/localStorage|sessionStorage|console\.|innerHTML/.test(BON));
-  t('10分で隠す時・鍵の画面・覆いで賞与の紙と読んだ物を捨てる', /put\(\$\('p-print'\), ''\);\n    bPrint = null;/.test(J) && /members = null;\n    bb = null; bGen\+\+; bLoading = false; bPrint = null;/.test(J) && /members = null;\n    bGen\+\+; bLoading = false; bonusClear\(\);/.test(J));
+  t('15分で隠す時・鍵の画面・覆いで賞与の紙と読んだ物を捨てる', /put\(\$\('p-print'\), ''\);\n    bPrint = null;/.test(J) && /members = null;\n    bb = null; bGen\+\+; bLoading = false; bPrint = null;/.test(J) && /members = null;\n    bGen\+\+; bLoading = false; bonusClear\(\);/.test(J));
   t('賞与の断りの stale は賞与だけ読み直す（月の給与の handleStale に渡さない）・権限の断りは今の fail', /if \(e && e\.payroll === 'stale'\) \{ bNotice = \{ cls: 'warn', text: BNG\.stale \}; return bonusLoad\(true\); \}/.test(BON) && /if \(e && e\.code === '42501'\) return fail\(e, where\);/.test(BON) && !/handleStale/.test(BON));
   t('全銀は種別12（設定の写しで上書き）・振込指定日は支給日・スイッチ zengin_enabled の裏', /zengin: Object\.assign\(\{\}, obj\(c\.zengin\), \{ kind: '12' \}\)/.test(BON) && /payDate: bb\.run\.pay_date/.test(BON) && /bonusCfgOf\(\)\.zengin_enabled !== true\) return;/.test(BON));
   t('確定のボタンは止めの警告があれば押せない（一覧の画面も窓の中も）・押した時も読み直して止めを確かめ直す',
@@ -756,7 +799,7 @@ console.log('\n— 賞与の「freee と比べる」と、確定した賞与を�
   t('読んだ後に ArrayBuffer を捨て、ファイルの欄を空に戻す・2MB まで', /buf = null/.test(cf) && /el\.id === 'b-cmpfile'\) \{ if \(tab === 'bonus'\) bonusCmpFile\(el\.files && el\.files\[0\]\); el\.value = ''; return; \}/.test(J) && /BONUS_CMP_MAX = 2 \* 1024 \* 1024/.test(J));
   t('比べた後に明細が変わったら古い結果（合格の帯）を出さない（指紋で見る）', /c\.fp !== bonusCmpFp\(\)/.test(ch) && /fp: bonusCmpFp\(\)/.test(cf));
   t('合格の帯は年末調整の画面と同じ cmpBand（A9 の対象外の人数も出す）', /UI\.cmpBand\(esc, r\)/.test(ch) && /cmpBand: cmpBand/.test(U) && /freee に登録の無い人（比べる対象外）/.test(U) && /✓ 1円まで一致/.test(U));
-  t('給与の比べる画面も、計算し直した後は古い結果を出さない（cmpFp）', /if \(c\.fp !== cmpFp\(ctx\)\)/.test(U) && /fp: cmpFp\(ctx\), nodate: pk\.nodate, res: F\(\)\.compareSlips\(ours, fr, 'salary'\)/.test(U));
+  t('給与の比べる画面も、計算し直した後は古い結果を出さない（cmpFp）', /if \(c\.fp !== cmpFp\(ctx\)\)/.test(U) && /var res = F\(\)\.compareSlips\(ours, fr, 'salary'\)/.test(U) && /fp: cmpFp\(ctx\), nodate: pk\.nodate, dedOnly: [^,]+, res: res, ex: ex/.test(U));
   t('比べた結果・累計へ入れた結果はメモリだけ（回を替える・一覧へ戻ると捨てる）', /bCmp = null; bYtdPut = null; bYtdPending = null; \}/.test(J) && /bCmp = null; bYtdPut = null; bonusLoad\(false\);/.test(J));
   t('賞与の部分に端末への保存が無い（タブの payroll_tab のほか）', !/localStorage|sessionStorage|indexedDB/.test(cf + ch + yp));
   t('確定に成功した後、読み直してから累計へ入れる（確定は戻さない）', /bYtdPending = pbid;/.test(cg) && /return Promise\.resolve\(bonusLoad\(false\)\)\.then\(function \(\) \{ shown = bYtdPut; return bonusYtdPut\(null\); \}\)/.test(cg));
@@ -772,7 +815,7 @@ console.log('\n— 賞与の「freee と比べる」と、確定した賞与を�
   t('振込の所の印は対象外の人を差に数えず、比べた後に計算が変われば知らせる', /var n = c\.res\.pass \? 0 : c\.res\.diffCount \+ c\.res\.others;/.test(U) && /freee と比べた後に計算が変わりました/.test(U));
   t('「直す」に従業員番号の欄（20字まで・空なら前に値があった時だけ空に戻す）・A9 の人は比べる対象から外すと知らせる', /inp\('f-emp', '従業員番号（freee の番号）', d\.freee_emp_num/.test(J) && /else if \(empIn\) d\.freee_emp_num = empIn;/.test(J)
     && /else if \('freee_emp_num' in obj\(p\.data\)\) d\.freee_emp_num = null;/.test(J) && /比べる対象から外します/.test(J));
-  t('部品の版を上げた（freee-slips 2026-11-23.3・yearend-ui 2026-11-23.2・ファイルの欄の直しで yearend-ui 2026-11-27・通信切れで窓を残す直しで 2026-11-28）', /payroll-freee-slips\.js\?v=2026-11-23\.3"/.test(H) && /payroll-yearend-ui\.js\?v=2026-11-28"/.test(H));
+  t('部品の版を上げた（freee-slips 2026-11-23.3・yearend-ui 2026-11-23.2・ファイルの欄の直しで yearend-ui 2026-11-27・通信切れで窓を残す直しで 2026-11-28・横持ちの賃金台帳と説明のつく差で両方 2026-12-05・勤怠の手当の差し引きで freee-slips 2026-12-08・勤怠の手当の行のある項目は足さない直しで 2026-12-09・会社に勤怠の手当があれば埋めない直しで yearend-ui 2026-12-09・鍵が掛かるまでの時間の注記で yearend-ui 2026-12-22）', /payroll-freee-slips\.js\?v=2026-12-09"/.test(H) && /payroll-yearend-ui\.js\?v=2026-12-22"/.test(H));
 }
 
 console.log('\n— 保存の後の読み直しで、保存していない「その月だけの調整」を黙って捨てない（2026-11-28・保存の穴の直し） —');
@@ -794,6 +837,152 @@ console.log('\n— 保存の後の読み直しで、保存していない「そ�
   t('設定の保存は、確かめ（adjAsk）の答えの後に送る', before(sg, 'payroll_settings_put') && /if \(!go \|\| !bs\) return;/.test(sg));
   t('取り込みは、確かめ（adjAsk）→ 今までの「送ります」の確かめ → 送る の順', before(ig, 'payroll_import_put') && ig.indexOf('adjAsk().then(') < ig.indexOf("人分の設定（口座を含む）を送ります"));
   t('3つとも成功の後の読み直しは今までどおり load(false)（読み直しの決まりは変えない）', [pg, sg, ig].every((x) => /return load\(false\);/.test(x)) && /if \(!keepCalc\) \{ calc = null; adjEdits = \{\}; dirty = false; autoCalcRef = null; \}/.test(J));
+}
+
+console.log('\n— 勤怠の手当（2026-12-08・kt_ の定義・締めの控えの allow） —');
+{
+  const KA = require(path.join(ROOT, 'kintai-allow.js'));
+  const row0 = { staff_id: 's-1', workDays: 2, workMin: 960, schedInMin: 960 };
+  const noKA = P.attFromKintai(Object.assign({}, row0, { allow: { imported: false, items: { night: { qty: 1, unit: 5000, amt: 5000 } }, total: 5000 } }));
+  t('attFromKintai: 部品（KintaiAllow）が無いのに控えに allow がある時は allowBad（黙って払わないにしない）', noKA.allow === null && noKA.allowBad === true, noKA);
+  win.KintaiAllow = KA;
+  const okA = P.attFromKintai(Object.assign({}, row0, { allow: { imported: false, items: { night: { qty: 1, unit: 5000, amt: 5000 }, dist: { qty: 2.5, unit: 10, amt: 25 } }, total: 5025, offDates: [], distKm: 2.5 } }));
+  t('attFromKintai: 控えの allow を readRow の形で写す', okA.allow && okA.allow.items.night.amt === 5000 && okA.allow.items.dist.qty === 2.5 && okA.allow.imported === false && !okA.allowBad, okA);
+  const badA = P.attFromKintai(Object.assign({}, row0, { allow: { items: { night: { qty: 1, amt: 12.5 } } } }));
+  t('attFromKintai: 形の違う allow（円の整数でない）は allowBad', badA.allow === null && badA.allowBad === true, badA);
+  const none = P.attFromKintai(row0);
+  t('attFromKintai: allow の無い行（この機能より前の控え・締めていない月の数え）は何も足さない', !('allow' in none) && !('allowBad' in none) && none.missing.indexOf('allow') < 0);
+  t('attSame は allow を比べない（手当は sameAsSnapshot で確かめる）', P.attSame(P.attFromKintai(row0), okA));
+  t('勤怠の手当の知らせ（allow_missing_old・allow_imported・allow_bad・dup_commute・dup_night・dup_allow）は確定を止めない・allow_missing と allow_unsaved は画面で止める（2026-12-09 に allow_missing を止める側へ変えた）', ['allow_missing_old', 'allow_imported', 'allow_bad', 'dup_commute', 'dup_night', 'dup_allow'].every((c) => !P.isBlockWarn({ code: c })) && P.isBlockWarn({ code: 'allow_missing' }) && P.isBlockWarn({ code: 'allow_unsaved' }) && P.isBlockWarn({ code: 'rate_missing' }));
+  t('まとめて作る定義は8つ（2026-12-22 にオンコール手当を足した）・code は kt_ ＋勤怠の手当の code・計算の部品が勤怠の手当と見なす', P.KT_DEFS.length === 8 && P.KT_DEFS.every((x) => require(path.join(ROOT, 'payroll-calc.js')).ktCodeOf({ code: x[0], calc: 'count', sec: 'pay' }) === x[0].slice(3)) && KA.CODES.every((c) => P.KT_DEFS.some((x) => x[0] === 'kt_' + c)));
+  const kd = (c) => P.KT_DEFS.find((x) => x[0] === c)[2];
+  t('扱い（仮置き）: 通勤は所得税の外・社保と労保の内／移動距離はどれにも入れない／夜勤手当（回数）は課税・深夜の割増を含む・割増の基礎に入れない（2026-12-09 に今の夜勤手当の定義へそろえた）／早遅・日曜・日曜の割増分・年末年始は課税で割増の基礎に入れない（2026-12-16・12-17）', kd('kt_commute').income_tax === false && kd('kt_commute').social_ins === true && kd('kt_commute').labor_ins === true
+    && ['income_tax', 'social_ins', 'labor_ins', 'overtime_base'].every((k) => kd('kt_dist')[k] === false) && kd('kt_night').income_tax === true && kd('kt_night').social_ins === true && kd('kt_night').labor_ins === true && kd('kt_night').overtime_base === false && kd('kt_night').includes_night_premium === true
+    && ['kt_hayaoso', 'kt_sunday', 'kt_sunday_h', 'kt_newyear'].every((c) => kd(c).overtime_base === false && kd(c).income_tax === true) && kd('kt_hayaoso').includes_night_premium === false
+    && P.KT_DEFS.every((x) => !('wage_out' in x[2])));
+  /* 反証レビュー 2026-12-09: 締めた日時と、手当の設定を保存しないまま締めた印（控えの allowCfg.unsaved）を att に渡す */
+  const snapU = { allowCfg: { allowItems: [], unsaved: true }, rows: [Object.assign({}, row0, { allow: { imported: false, items: { night: { qty: 1, unit: 5000, amt: 5000 } }, total: 5000 } }), Object.assign({}, row0, { staff_id: 's-2' })] };
+  const nbU = P.normBoot({ kintai: { locked: true, locked_at: '2026-12-10T09:00:00+09:00', summary_by_staff: snapU } });
+  t('normBoot: 控えの allowCfg.unsaved は allow のある人の att に allowUnsaved・締めた日時は lockedAt', nbU.kintai.summary_by_staff['s-1'].allowUnsaved === true && nbU.kintai.summary_by_staff['s-1'].lockedAt === '2026-12-10T09:00:00+09:00' && !nbU.kintai.summary_by_staff['s-2'].allowUnsaved && nbU.kintai.summary_by_staff['s-2'].lockedAt === '2026-12-10T09:00:00+09:00', nbU.kintai.summary_by_staff);
+  const nbS = P.normBoot({ kintai: { locked: true, summary_by_staff: { allowCfg: { allowItems: [] }, rows: snapU.rows } } });
+  t('normBoot: 保存してから締めた控え（印なし）・締めた日時の無い時は渡さない', !nbS.kintai.summary_by_staff['s-1'].allowUnsaved && !('lockedAt' in nbS.kintai.summary_by_staff['s-1']));
+  const PCx = require(path.join(ROOT, 'payroll-calc.js'));
+  const KDx = P.KT_DEFS.map((x, i) => ({ code: x[0], name: x[1], sec: 'pay', calc: 'count', order: i + 1, round: 'none', attrs: x[2] }));
+  const itU = PCx.computeItem({ ym: '2026-12', period: { from: '2026-12-01', to: '2026-12-31' }, payDate: '2026-12-25', settings: {}, profile: { pay_type: 'hourly', base: 1000, ins: {}, tax: { col: 'none' } }, allowanceDefs: KDx, att: nbU.kintai.summary_by_staff['s-1'], adjustments: [] });
+  t('normBoot の att で数えると allow_unsaved が出て、画面の確定を止める', itU.warnings.some((w) => w.code === 'allow_unsaved') && itU.warnings.some((w) => P.isBlockWarn(w)), itU.warnings);
+  const itM = PCx.computeItem({ ym: '2026-12', period: { from: '2026-12-01', to: '2026-12-31' }, payDate: '2026-12-25', settings: {}, profile: { pay_type: 'hourly', base: 1000, ins: {}, tax: { col: 'none' } }, allowanceDefs: KDx, att: nbU.kintai.summary_by_staff['s-2'], adjustments: [] });
+  const nbO = P.normBoot({ kintai: { locked: true, locked_at: '2026-11-17T09:00:00+09:00', summary_by_staff: { rows: [Object.assign({}, row0)] } } });
+  const itO = PCx.computeItem({ ym: '2026-11', period: { from: '2026-11-01', to: '2026-11-30' }, payDate: '2026-11-27', settings: {}, profile: { pay_type: 'hourly', base: 1000, ins: {}, tax: { col: 'none' } }, allowanceDefs: KDx, att: nbO.kintai.summary_by_staff['s-1'], adjustments: [] });
+  t('手当の無い控え: 配信より後に締めた月分は allow_missing で止め、前に締めた月分は allow_missing_old で止めない', itM.warnings.some((w) => w.code === 'allow_missing' && P.isBlockWarn(w)) && itO.warnings.some((w) => w.code === 'allow_missing_old' && !P.isBlockWarn(w)) && !itO.warnings.some((w) => w.code === 'allow_missing'), [itM.warnings, itO.warnings]);
+  t('オンコール手当の定義: 課税・社保・労保に入れ、割増の基礎と固定的賃金に入れない', kd('kt_oncall').income_tax === true && kd('kt_oncall').social_ins === true && kd('kt_oncall').labor_ins === true && kd('kt_oncall').overtime_base === false && kd('kt_oncall').fixed_wage === false);
+  t('オンコール手当の定義だけを作るボタンは、まだ無い時だけ管理者に出す', /isAdmin\(\) && !alwOf\('kt_oncall'\) \? ' <button[^']*data-act="kt-make" data-code="kt_oncall">オンコール手当の定義を作る/.test(J));
+  t('定義が無い時の止めの文はオンコールの文（締め直しの文を出さない）', /if \(k\.oc && !k\.al && !k\.hp && !k\.cm && !k\.db\)/.test(J) && P.isBlockWarn({ code: 'oncall_def_missing' }) && !P.isBlockWarn({ code: 'oncall_noatt' }));
+  /* 同じ名前の定義が別の code で既にある時は作らない */
+  const kmSrc = fnBody(J, 'ktMake', 'function alwGo'), ksn = fnBody(J, 'ktSameName', 'function ktMake');
+  const sameNm = new Function('bs', ksn + '\nreturn ktSameName;')({ allowances: [{ code: 'hayaoso', name: '早遅手当' }, { code: 'kt_night', name: '夜勤手当（回数）' }] });
+  t('まとめて作る: 同じ名前（KT_DEFS の名前）の定義が別の code である時は作らない・同じ code は今までどおり「ある」', sameNm(['kt_hayaoso', '早遅手当']) === true && sameNm(['kt_night', '夜勤手当（回数）']) === false && sameNm(['kt_sunday', '日曜出勤手当']) === false);
+  const sameNm2 = new Function('bs', ksn + '\nreturn ktSameName;')({ allowances: [{ code: 'sun_p', name: '日曜出勤割増分' }] });
+  t('まとめて作る: 同じ名前は空白を全部除いて比べる（「日曜出勤割増分」がある時は「日曜出勤 割増分」を作らない・再審査 2026-12-09）', sameNm2(['kt_sunday_h', '日曜出勤 割増分']) === true && sameNm2(['kt_sunday', '日曜出勤手当']) === false);
+  t('まとめて作る: 同じ名前の定義は作る一覧から外し「同じ名前の定義があるため作りませんでした: 名前」を知らせる（待つ間に増えた時も作らない）', /ktMissing\(one\)\.filter\(function \(x\) \{ if \(ktSameName\(x\)\) \{ sameNm\.push\(x\[1\]\); return false; \}/.test(kmSrc) && /'同じ名前の定義があるため作りませんでした: ' \+ sameNm\.join\('、'\)/.test(kmSrc) && /if \(ktSameName\(x\)\) \{/.test(kmSrc) && /if \(skipTx\) say\(skipTx\);/.test(kmSrc) && /if \(!miss\.length\) \{ say\(skipTx \|\| /.test(kmSrc));
+  const km = fnBody(J, 'ktMake', 'function alwGo');
+  t('まとめて作るのは管理者だけ・確かめの窓の後・あるコードは作らない・p_rev 0 で1つずつ・数え方は回数・端数 none', /if \(!isAdmin\(\) \|\| busy \|\| !bs\) return;/.test(km) && km.indexOf('ask(') < km.indexOf("rpc('payroll_allowance_put'") && /alwOf\(x\[0\]\)\) return null;/.test(km)
+    && /p_rev: 0/.test(km) && /calc: 'count'/.test(km) && /round: 'none'/.test(km) && /data-act="kt-make"/.test(fnBody(J, 'allowancesHtml', '/* 勤怠の手当の定義')) && /isAdmin\(\) \? ' <button type="button" class="btn" data-act="kt-make">/.test(J));
+  t('qtyText: 勤怠の手当の日曜出勤（時間）の数（分）は時:分・移動距離の km はそのまま', P.qtyText({ sec: 'pay', code: 'fkt_sunday_h', qty: 90, basis: '勤怠の手当（日曜の90分・単価40円/時間）' }) === '1:30' && P.qtyText({ sec: 'pay', code: 'fkt_dist', qty: 12.5, basis: '勤怠の手当（12.5km・単価10円/km）' }) === '12.5');
+  const op = fnBody(J, 'openProfile', 'function profGo'), pg2 = fnBody(J, 'profGo', 'function openBank');
+  t('職員の給与設定: 勤怠の手当は金額の欄を出さず、月の上限の欄（空は上限なし）だけ・説明の1行', /var amtPays = pays\.map\([\s\S]*?\.filter\(function \(o\) \{ return !isKtDef\(o\.a\); \}\);/.test(op) && /inp\('f-al' \+ o\.i,/.test(op)
+    && /isKtDef\(o\.a\); \}\);\s*if \(ktPays\.length\) h \+= '<p class="help">勤怠の手当（額は勤怠管理の設定の単価で数えます）<\/p>/.test(op) && /inp\('f-alk' \+ o\.i, \(o\.a\.name \|\| o\.a\.code\) \+ 'の月の上限（円・空は上限なし）'/.test(op)
+    && /!== 'fixed' && !isKtDef\(o\.a\); \}\);/.test(op));
+  t('職員の給与設定の保存: 勤怠の手当は上限を入れた時だけ { code, amount: 0, cap } を残し、空なら行を外す（金額の欄は読まない）', /if \(\$\('f-alk' \+ i\)\) \{/.test(pg2) && /if \(kc != null && kc === kc\) \{/.test(pg2)
+    && /keepA\.push\(Object\.assign\(\{\}, kold \|\| \{\}, \{ code: a\.code, amount: 0, cap: kc \}\)\);/.test(pg2) && pg2.indexOf("if ($('f-alk' + i))") < pg2.indexOf("var x = n('f-al' + i") && /\}\s*return;\s*\}\s*var x = n\('f-al' \+ i/.test(pg2)
+    && /var keepA = arr\(d\.allowances\)\.filter\(function \(a\) \{ return !c\.pays\.some\(function \(x\) \{ return x\.code === a\.code; \}\); \}\);/.test(pg2));
+  t('定義の一覧の数え方は「勤怠の手当」', /isKtDef\(a\) \? '勤怠の手当'/.test(J));
+  t('payroll.html は kintai-allow.js を payroll.js より前に読み、先読みの区画にも同じ版で置く', /<script src="kintai-allow\.js\?v=2026-12-23"><\/script>/.test(H) && H.indexOf('<script src="kintai-allow.js?v=') < H.indexOf('<script src="payroll.js?v=') && /<link rel="preload" as="script" href="kintai-allow\.js\?v=2026-12-23">/.test(H));
+
+  /* verifyKintai を本物の computeMonth と KintaiAllow で動かす（通信は偽物・架空の1人） */
+  const sched2 = KC.buildSchedule({ ym: '2026-12', plan: { cells: { 's-1': { 9: '早', 10: '早' } }, subCells: {} }, nextPlan: {}, staff: [{ id: 's-1', name: '見本 一', mainDivision: '施設', empCode: '', employment: '正社員', active: true }],
+    symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } }).rows;
+  const st2 = [{ staff_id: 's-1', name: '見本 一', office: 'facility', emp_code: null }];
+  const pun2 = [pin('2026-12-09', '6:30', 'in'), pin('2026-12-09', '18:00', 'out'), pin('2026-12-13', '7:00', 'in'), pin('2026-12-13', '16:00', 'out')];
+  const lockedAt = '2027-01-05T09:00:00+09:00';
+  const mk = () => KC.computeMonth({ ym: '2026-12', staff: st2, schedule: sched2, punches: pun2, days: [], leave_uses: [], config: {}, absences: [], lockedAt, now: Date.now() });
+  const m2 = mk();
+  const snap2 = KA.stamp(KC.snapshotOf(m2), KA.monthAllow(m2, {}, []));
+  const resp = (snap) => ({ ok: true, month: { locked_at: lockedAt, snapshot: snap }, period: m2.period, staff: st2, schedule: sched2, punches: pun2, days: [], leave_uses: [], absences: [] });
+  const bootV = { kintai: { locked: true }, profiles: [{ staff_id: 's-1', name: '見本 一', data: {}, none: false }] };
+  const keepAuth = win.SUAuth, keepKC = win.KintaiCalc;
+  const runV = (snap, withKA) => { win.SUAuth = { client: () => ({ rpc: () => Promise.resolve({ data: resp(snap) }) }) }; win.KintaiCalc = KC; win.KintaiAllow = withKA ? KA : undefined; return P.verifyKintai('2026-12', bootV); };
+  const tampered = JSON.parse(JSON.stringify(snap2)); const k0 = Object.keys(tampered.rows[0].allow.items)[0];
+  if (k0) tampered.rows[0].allow.items[k0].amt += 1;
+  pend.push(runV(snap2, true).then((r1) => runV(tampered, true).then((r2) => runV(snap2, false).then((r3) => {
+    win.SUAuth = keepAuth; win.KintaiCalc = keepKC; win.KintaiAllow = KA;
+    t('verifyKintai: 控えに手当がある（架空の1人・' + Object.keys(snap2.rows[0].allow.items).join('・') + '）', !!k0, snap2.rows[0].allow);
+    t('verifyKintai: 控えの手当と数え直しが同じなら ok', r1.state === 'ok', r1);
+    t('verifyKintai: 控えの手当の額が1円違えば ng（その人の名前を1回だけ）', r2.state === 'ng' && r2.names.length === 1 && r2.names[0] === '見本 一', r2);
+    t('verifyKintai: 手当のある控えなのに KintaiAllow が無ければ err（止める側）', r3.state === 'err', r3);
+  }))));
+}
+
+console.log('\n— 給与の管理者の印（統合 0226・2026-12-17 本人指示）—');
+{
+  const vmA = (role, payAdmin) => { const c = { role, payAdmin }; vm.createContext(c);
+    vm.runInContext(fnBody(J, 'isAdmin', 'function isAcctAdmin') + fnBody(J, 'isAcctAdmin', 'function C()'), c);
+    return { a: vm.runInContext('isAdmin()', c), acct: vm.runInContext('isAcctAdmin()', c) }; };
+  t('isAdmin: アカウントの管理者は真・印のある事務所は真・印の無い事務所は偽・現場は印があっても偽',
+    vmA('admin', false).a && vmA('office', true).a && !vmA('office', false).a && !vmA('field', true).a);
+  t('isAcctAdmin: アカウントの管理者だけ（印のある事務所は偽）', vmA('admin', false).acct && !vmA('office', true).acct);
+  const c2 = { payAdmin: false }; vm.createContext(c2); vm.runInContext(fnBody(J, 'payAdminFrom', 'function pinStart'), c2);
+  const pa = (r) => { c2.r = r; vm.runInContext('payAdminFrom(r)', c2); return c2.payAdmin; };
+  t('印は鍵の状態の答えの admin が true の時だけ（文字の "true"・無い・null は偽）', pa({ admin: true }) === true && pa({ admin: 'true' }) === false && pa({}) === false && pa(null) === false);
+  t('起動の時と鍵の状態を読み直した時の両方で印を受け取る',
+    /payAdminFrom\(r\)/.test(fnBody(J, 'pinStart', 'function pinStatusThen')) && /payAdminFrom\(r\)/.test(fnBody(J, 'pinStatusThen', 'function showLock')));
+  t('読み直して印が無くなったら設定のタブから今月の給与へ戻す', /if \(tab === 'settings' && !isAdmin\(\)\) tab = 'run';/.test(fnBody(J, 'pinStatusThen', 'function showLock')));
+  t('印は端末に残さない（lsSet は payroll_tab だけ）', !/lsSet\([^)]*payAdmin/.test(J) && !/localStorage[^;]*payAdmin/.test(J));
+  t('操作の記録はアカウントの管理者だけに出し、読むのもアカウントの管理者だけ',
+    /return h \+ \(isAcctAdmin\(\) \? auditHtml\(\) : ''\);/.test(J) && /function audLoad\(btn\) \{\s*if \(!isAcctAdmin\(\)\) return;/.test(J));
+  t('給与の管理者にする・外すのボタンはアカウントの管理者だけ・0226 の前の DB（is_admin が無い）では出さない',
+    /isAcctAdmin\(\) && m\.isAdmin !== null \? ' <button type="button" class="btn" data-act="mem-adm"/.test(J) && /isAdmin: typeof m\.is_admin === 'boolean' \? m\.is_admin : null/.test(J));
+  t('印の保存は payroll_members_admin_put を呼び、アカウントの管理者でなければ呼ばない・関数の無い DB では準備中と出す',
+    /function memAdmPut\(email, onv, btn\) \{\s*if \(!isAcctAdmin\(\)\) return;/.test(J) && /rpc\('payroll_members_admin_put', \{ p_email: email, p_on: onv \}\)/.test(fnBody(J, 'memAdmPut', '/* ──')) && /noDb\(e\)/.test(fnBody(J, 'memAdmPut', '/* ──')));
+  t('freee の取り込みはアカウントの管理者だけ（出すのも送るのも）', /if \(isAcctAdmin\(\)\) h \+= importHtml\(\);/.test(J) && /if \(!importRows \|\| !isAcctAdmin\(\)\) return;/.test(J));
+  t('印のある人の暗証番号を消すボタンはアカウントの管理者だけに出す・断り admin_target は職員に分かる文', /pinOn && \(isAcctAdmin\(\) \|\| !m\.isAdmin\)/.test(J) && /admin_target: '[^']+'/.test(J));
+  t('印を付ける前に確かめの窓を出す', /a === 'mem-adm'[\s\S]{0,400}ask\(/.test(J));
+}
+
+console.log('\n— 職員ごとの遅刻・早退の控除（統合 0235・代表者の決定 2026-12-19） —');
+{
+  const op = fnBody(J, 'openProfile', 'function v(id)'), pg = fnBody(J, 'profGo', 'function openBank('), ph = fnBody(J, 'profileHtml', '/* ── 従業員の項目を選んで書き出す');
+  t('窓に欄「遅刻・早退の控除」（全体の設定に従う（いまは する／しない）・する・しない）を給与形態の区画に出し、月給の人だけに効くと添える',
+    /sel\('f-late', '遅刻・早退の控除', /.test(op) && /\['', '全体の設定に従う（いまは ' \+ \(gLate \? 'する' : 'しない'\) \+ '）'\], \['on', 'する'\], \['off', 'しない'\]/.test(op)
+    && /var gLate = cfg\(\)\.late_deduct !== false;/.test(op) && /月給の人だけに効きます/.test(op)
+    && op.indexOf("sel('f-late'") > op.indexOf("inp('f-dh'") && op.indexOf("sel('f-late'") < op.indexOf('<legend>本人</legend>'));
+  t('欄の初めの値は、on・off の時だけその値（ほかは「全体の設定に従う」）', /d\.late_deduct === 'on' \|\| d\.late_deduct === 'off' \? d\.late_deduct : ''/.test(op));
+  /* 保存の形を動かして確かめる（触っていない人には鍵を足さない・「全体に従う」に戻したら鍵を外す・null は送らない） */
+  const a = pg.indexOf("var ldIn = v('f-late');"), b = pg.indexOf('\n', pg.indexOf('else delete d.late_deduct;', a));
+  const snip = a >= 0 && b > a ? pg.slice(a, b) : 'throw new Error("no snippet")';
+  const save = (sel, data) => { const d = JSON.parse(JSON.stringify(data)); new Function('v', 'd', snip)((id) => (id === 'f-late' ? sel : ''), d); return d; };
+  let ok1 = false, ok2 = false, ok3 = false, ok4 = false, ok5 = false;
+  try {
+    ok1 = !('late_deduct' in save('', { pay_type: 'monthly', base: 1 }));
+    ok2 = save('on', { pay_type: 'monthly' }).late_deduct === 'on' && save('off', { pay_type: 'monthly' }).late_deduct === 'off';
+    ok3 = !('late_deduct' in save('', { pay_type: 'monthly', late_deduct: 'on' }));
+    ok4 = save('off', { pay_type: 'monthly', late_deduct: 'on' }).late_deduct === 'off';
+    ok5 = !('late_deduct' in save('zzz', { pay_type: 'monthly', late_deduct: 'off' }));
+  } catch (e) { /* 下の t で落とす */ }
+  t('保存: 「全体の設定に従う」のまま（触っていない人）は鍵を足さない', ok1);
+  t('保存: 「する」「しない」を選んだ時だけ on・off を送る', ok2);
+  t('保存: 前に値があって「全体の設定に従う」に戻したら鍵ごと外す（null は送らない・DB が断るため）', ok3 && ok5 && !/d\.late_deduct = null/.test(pg));
+  t('保存: する→しないの切り替え', ok4);
+  t('保存の場所は給与形態・所定時間の読み取りの後（理由・形の確かめの前）', pg.indexOf("var ldIn = v('f-late');") > pg.indexOf("d.day_hours = n('f-dh'") && pg.indexOf("var ldIn = v('f-late');") < pg.indexOf('if (bad.length)'));
+  /* 反証レビュー low（2026-12-19）: 札は月給の人だけ（計算が月給だけに効くため）。一覧の行の札の式を動かして確かめる */
+  {
+    const m = ph.match(/\(d\.pay_type !== 'monthly' \? '' : d\.late_deduct === 'on' \? [^\n]*?: ''\)/);
+    const tag = (d) => { try { return m ? new Function('d', 'return ' + m[0] + ';')(d) : null; } catch (e) { return null; } };
+    t('札は月給の人だけ: 月給の on・off は札・月給の鍵なしは出さない',
+      /遅刻早退の控除：する/.test(tag({ pay_type: 'monthly', late_deduct: 'on' }) || '') && /遅刻早退の控除：しない/.test(tag({ pay_type: 'monthly', late_deduct: 'off' }) || '') && tag({ pay_type: 'monthly' }) === '');
+    t('札は月給の人だけ: 時給・日給・役員報酬の人に鍵があっても札を出さない',
+      ['hourly', 'daily', 'board'].every((pt) => tag({ pay_type: pt, late_deduct: 'on' }) === '' && tag({ pay_type: pt, late_deduct: 'off' }) === ''));
+  }
+  t('一覧の氏名に人ごとの印（遅刻早退の控除：する／しない）を出す・鍵の無い人には出さない', /d\.late_deduct === 'on' \? ' <span class="tag">遅刻早退の控除：する<\/span>' : d\.late_deduct === 'off' \? ' <span class="tag">遅刻早退の控除：しない<\/span>' : ''/.test(ph));
 }
 
 Promise.all(pend).catch((e) => { fail++; console.log('  ✗ 動かして確かめる試験が止まった  → ' + e.message); }).then(() => {

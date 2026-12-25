@@ -1,4 +1,4 @@
-/* 添付書類（職員マスタ・入居調整）の正本の切り替え・戻す（su-doc-full.js・統合 0065・2026-11-05）の試験。架空データのみ。
+/* 添付書類（職員マスタ・入居申込・調整）の正本の切り替え・戻す（su-doc-full.js・統合 0065・2026-11-05）の試験。架空データのみ。
    守ること:
      V 切り替える前に、この端末の接続先の GAS に書類の切り替えの部品があり、種類が合うか（docPing が cutover:true・kind）を確かめる（何も止める前・札も取らない）
      A 切り替える: 札（種類つき）→ GAS の出し入れを止めて最後の写し（docCutover on・札と証明つき・more は続き）→ 切り替える（doc_set_mode live）→ 札を返す
@@ -64,13 +64,13 @@ function io(o) {
     t('V 書類の切り替えの部品の無い GAS → 決まった文で止め、札も取らず GAS に触らない', !r.ok && /職員マスタの GAS に書類の切り替えの部品が入っていないか/.test(r.why) && a.log.join() === 'gas:docPing', a.log);
     const b = io({ kind: 'adm', gasKind: 'stf' });
     const r2 = await F.cutover(b, 'adm');
-    t('V 入居調整の接続先が職員マスタの GAS になっている → 止める（種類が違う）', !r2.ok && /別のアプリの GAS/.test(r2.why) && b.log.join() === 'gas:docPing', r2);
+    t('V 入居申込・調整の接続先が職員マスタの GAS になっている → 止める（種類が違う）', !r2.ok && /別のアプリの GAS/.test(r2.why) && b.log.join() === 'gas:docPing', r2);
     const c = io({ ping: { ok: false, error: 'unauthorized' } });
     const r3 = await F.cutover(c, 'stf');
     t('V 合言葉が違う → 止める', !r3.ok && /合言葉が違います/.test(r3.why) && c.log.join() === 'gas:docPing');
     const d = io({ pingFail: true });
     const r4 = await F.cutover(d, 'adm');
-    t('V GAS に届かない → 止める', !r4.ok && /入居調整の GAS に届きませんでした/.test(r4.why) && d.log.join() === 'gas:docPing');
+    t('V GAS に届かない → 止める', !r4.ok && /入居申込・調整の GAS に届きませんでした/.test(r4.why) && d.log.join() === 'gas:docPing');
     const e = io();
     const r5 = await F.cutover(e, 'xyz');
     t('V 種類が違う → 何もしない', !r5.ok && e.log.length === 0);
@@ -105,7 +105,7 @@ function io(o) {
     t('B 切り替えが断られた（写せない書類が残る）→ GAS の出し入れを戻す', !r2.ok && /写せない書類が残っています/.test(r2.why) && b.log.includes('gas:docCutover:off:T2'), b.log);
     const c = io({ kind: 'adm', setFail: 'stale', gasOffFail: true });
     const r3 = await F.cutover(c, 'adm');
-    t('B 戻せなかった → 「入居調整の書類を写しの期間に戻す」を押すよう知らせる', !r3.ok && /入居調整の書類を写しの期間に戻す/.test(r3.why));
+    t('B 戻せなかった → 「入居申込・調整の書類を写しの期間に戻す」を押すよう知らせる', !r3.ok && /入居申込・調整の書類を写しの期間に戻す/.test(r3.why));
   }
   console.log('C 札が取れない');
   {

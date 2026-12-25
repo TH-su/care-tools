@@ -26,7 +26,7 @@ const NOT_GATED = {
   'b-sa-cut': 'シフト分析（1日1つだけ・依頼の外）',
   'b-geno-cut': '家族構成図（1日1つだけ・依頼の外）',
   'b-doc-stf-cut': '添付書類・職員マスタ（1日1つだけ・依頼の外）',
-  'b-doc-adm-cut': '添付書類・入居調整（1日1つだけ・依頼の外）'
+  'b-doc-adm-cut': '添付書類・入居申込・調整（1日1つだけ・依頼の外）'
 };
 
 function gateOf(src) {

@@ -21,6 +21,7 @@
    ★架空データのみ（氏名は使わない）。 */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
+const { readFacesheet } = require('../facesheet-page.cjs');
 /* 入居者マスタの画面のスクリプトは 2026-11-13 に resident-master.js へ移した（判定の区間 MC-JUDGE だけ HTML に残す）。移す前と同じ文字に戻して確かめる */
 const { readMaster } = require('../master-page.cjs');
 const ROOT = path.join(__dirname, '..', '..');
@@ -42,7 +43,7 @@ function load(o) {
   const fetches = [];
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx);
-  return { R: ctx.window.SUResRead, writes, win: ctx.window, fetches };
+  return { R: ctx.window.SUResRead, writes, win: ctx.window, fetches, ctx };
 }
 
 /* 架空の入居者マスタのシート（GAS の HEADERS の順）。形の違う値も混ぜる */
@@ -135,7 +136,74 @@ const SHEET = [
     const a = auth(o);
     gasCalls.length = 0;
     const r = await R2.call({ action: 'getRoster' }, gasFn, { screen: 'care-schedule' }, a.io);
-    t(label + ' → Google', r.via === 'gas' && gasCalls.length === 1 && a.calls.every(c => c[0] === 'res_mode_get'));
+    /* 2026-12-03 から、印をまだ控えていない時は名簿の口（res_roster・読むだけ・開いた記録を残さない）を印と同時に先回りで出す。
+       写しの期間はその答えを捨てて Google の答えを使う。1人ずつの記録（res_get）は呼ばない */
+    t(label + ' → Google（先回りの名簿の答えは捨て、1人ずつの記録は読まない）', r.via === 'gas' && gasCalls.length === 1
+      && a.calls.every(c => c[0] === 'res_mode_get' || c[0] === 'res_roster') && a.calls.filter(c => c[0] === 'res_mode_get').length === 1);
+    gasCalls.length = 0;
+    const r2 = await R2.call({ action: 'getResident', id: 'r1' }, gasFn, { screen: 'facesheet' }, a.io);
+    t(label + ' → 1人ずつの読み取りは先回りせず Google', r2.via === 'gas' && gasCalls.length === 1 && !a.calls.some(c => c[0] === 'res_get'));
+  }
+  console.log('C2 名簿の口の先回り（2026-12-03・印と同時に出して開く時の段を1つ減らす）');
+  {
+    /* 印の答えを遅らせ、名簿の口が印の答えを待たずに出たか（出た時刻の順）を見る */
+    const mk = (o) => {
+      const calls = []; let modeDone = false;
+      const later = (v, ms) => new Promise((r) => setTimeout(() => r(v), ms || 30));
+      const cli = { rpc: (n, a) => { calls.push([n, a, modeDone]);
+        if (n === 'res_mode_get') return later({ data: { mode: o.mode || 'live' } }).then((v) => { modeDone = true; return v; });
+        if (n === 'res_roster') return o.rosterReject ? Promise.reject(new Error('net')) : later({ data: { ok: true, rows: rosterRecs } });
+        if (n === 'res_get') return later({ data: { ok: true, rows: recs.filter(r => a.p_ids.indexOf(r.id) >= 0) } });
+        return later({ error: { code: 'PGRST202' } }); } };
+      const A = { STATUS: { OK: 'ok' }, check: async () => (o.signedOut ? { status: 'signed_out' } : { status: 'ok', role: o.role || 'office' }), client: () => cli };
+      return { io: { auth: async () => A }, calls, n: (name) => calls.filter(c => c[0] === name).length };
+    };
+    for (const role of ['office', 'admin']) {
+      const { R: R2 } = load({ flags: { supabase: { master_live: true } } });
+      const a = mk({ role });
+      gasCalls.length = 0;
+      const [r1, r2] = await Promise.all([
+        R2.call({ action: 'getRoster' }, gasFn, { screen: 'resident-master' }, a.io),
+        R2.call({ action: 'getBulk' }, gasFn, { screen: 'resident-master' }, a.io)]);
+      const ros = a.calls.filter(c => c[0] === 'res_roster');
+      t(role + ': 名簿の口は印の答えを待たずに1本だけ出る', ros.length === 1 && ros[0][2] === false, a.calls.map(c => c[0] + ':' + c[2]));
+      t(role + ': 1人ずつの記録（res_get）は印の答えの後にだけ出る', a.calls.filter(c => c[0] === 'res_get').every(c => c[2] === true) && a.n('res_get') === 1);
+      t(role + ': 答えは今までと同じ（名簿・一覧）・Google を呼ばない', JSON.stringify(r1) === JSON.stringify(want.roster) && JSON.stringify(r2) === JSON.stringify(want.bulk) && gasCalls.length === 0);
+    }
+    {
+      const { R: R2 } = load({ flags: { supabase: { master_live: true } } });
+      const a = mk({});
+      await R2.call({ action: 'getRoster' }, gasFn, { screen: 'resident-master' }, a.io);
+      const before = a.n('res_roster');
+      await R2.call({ action: 'getRoster' }, gasFn, { screen: 'resident-master' }, a.io);
+      t('印を控えた後（1分のあいだ）は先回りしない（名簿の口は読み取りごとに1本）', a.n('res_roster') === before + 1 && a.n('res_mode_get') === 1);
+    }
+    for (const [label, o, st] of [['現場のアカウント', { role: 'field' }, {}], ['ログインしていない', { signedOut: true }, {}], ['現場の端末', {}, { su_device_role: 'field' }]]) {
+      const { R: R2 } = load({ flags: { supabase: { master_live: true } }, store: st });
+      const a = mk(Object.assign({ mode: 'shadow' }, o));
+      gasCalls.length = 0;
+      try { await R2.call({ action: 'getBulk' }, gasFn, { screen: 'resident-master' }, a.io); } catch (e) { /* ログインしていない時は失敗でよい */ }
+      t(label + ' は名簿の口を先回りしない', a.n('res_roster') === 0, a.calls.map(c => c[0]));
+    }
+    {
+      const { R: R2 } = load({ flags: { supabase: { master_live: true } } });
+      const a = mk({ mode: 'shadow', rosterReject: true });
+      let unhandled = 0; const h = () => { unhandled++; };
+      process.on('unhandledRejection', h);
+      gasCalls.length = 0;
+      const r = await R2.call({ action: 'getBulk' }, gasFn, { screen: 'resident-master' }, a.io);
+      await new Promise((r) => setTimeout(r, 60));
+      process.off('unhandledRejection', h);
+      t('写しの期間に先回りが失敗しても、捨てて Google の答え（処理されない失敗を出さない）', r.via === 'gas' && gasCalls.length === 1 && unhandled === 0);
+    }
+    {
+      const { R: R2 } = load({ flags: { supabase: { master_live: true } } });
+      const a = mk({ rosterReject: true });
+      gasCalls.length = 0;
+      let err = null;
+      try { await R2.call({ action: 'getBulk' }, gasFn, { screen: 'resident-master' }, a.io); } catch (e) { err = e; }
+      t('切り替えた後に先回りの名簿が届かない時は Google へ流さず失敗（今までと同じ）', !!err && gasCalls.length === 0 && a.n('res_get') === 0, [String(err), gasCalls.length, a.calls.map(c => c[0])]);
+    }
   }
 
   console.log('D 切り替えた後');
@@ -379,6 +447,35 @@ const SHEET = [
     for (let i = 0; i < 10; i++) await tick();
     t('写しきれなかった残り（more）があれば続けて送る', a.sent.length === 2, a.sent.length);
   }
+  /* 読むだけの操作（2026-12-14・本人指示「読み込みの遅さを直す」）: 保存の口を通っても写し返しを送らない。書く操作は今までどおり送る */
+  for (const body of [{ action: 'medCand', op: 'list', since: '2026-11-01' }, { action: 'medCand', op: 'yjAudit', countOnly: true }, { action: 'medCand', op: 'ping' },
+                      { action: 'meeting', op: 'list', id: 'r1' }, { action: 'meeting', op: 'summary' }, { action: 'getMedDict' }]) {
+    const { R: R2 } = load({ flags: { supabase: { master_live: true } } });
+    const a = authM({ mode: 'live', reply: { ok: true, rows: [] } });
+    await R2.write(Object.assign({ token: 'x' }, body), gasFn, { screen: 'resident-master', parse: 'raw' }, a.io);
+    for (let i = 0; i < 5; i++) await tick();
+    t('読むだけの操作（' + body.action + (body.op ? ':' + body.op : '') + '）の後は写し返しを送らない', a.sent.length === 0, a.sent.length);
+  }
+  for (const body of [{ action: 'medCand', op: 'decide', id: 'r1' }, { action: 'medCand', op: 'apply', id: 'r1' }, { action: 'medCand', op: 'yjReview', id: 'r1' },
+                      { action: 'medCand', op: 'yjLog', id: 'r1' },   // 30日を過ぎた反映記録を消すことがあるので書く側（反証レビュー 2026-12-14）
+                      { action: 'meeting', op: 'save', id: 'r1' }, { action: 'meeting', op: 'importRows', dry: true }, { action: 'setMedDict' }, { action: 'medCand', op: 'zzz' }]) {
+    const { R: R2 } = load({ flags: { supabase: { master_live: true } } });
+    const a = authM({ mode: 'live', reply: { ok: true } });
+    await R2.write(Object.assign({ token: 'x' }, body), gasFn, { screen: 'resident-master', parse: 'raw' }, a.io);
+    for (let i = 0; i < 5; i++) await tick();
+    t('書く操作・一覧に無い操作（' + body.action + (body.op ? ':' + body.op : '') + '）の後は今までどおり写し返しを1回送る', a.sent.length === 1, a.sent.length);
+  }
+  {
+    const { R: R2 } = load({ flags: { supabase: { master_live: true } } });
+    let open; const gate = new Promise(r => { open = r; });
+    const a = authM({ mode: 'live', reply: { ok: true, rows: [] }, gate });
+    await R2.write({ action: 'setState', id: 'r1', token: 'x' }, gasFn, { screen: 'resident-master', parse: 'json' }, a.io);
+    await R2.write({ action: 'medCand', op: 'list', token: 'x' }, gasFn, { screen: 'resident-master', parse: 'raw' }, a.io);
+    await R2.write({ action: 'medCand', op: 'yjAudit', countOnly: true, token: 'x' }, gasFn, { screen: 'resident-master', parse: 'raw' }, a.io);
+    open();
+    for (let i = 0; i < 10; i++) await tick();
+    t('写し返しを送っている間に読むだけの操作が来ても、もう1回（mirrorAgain）を足さない', a.sent.length === 1, a.sent.length);
+  }
 
   console.log('I 名簿だけを読む画面の入口（officeOnly）');
   {
@@ -447,11 +544,130 @@ const SHEET = [
       t('L ログインの確かめが返らない時は8秒で false', v === false && Date.now() - t0 >= 7900 && Date.now() - t0 < 12000, Date.now() - t0);
     }
   }
+  console.log('L2 名簿の口の先回りの控え（2026-12-03・反証レビューの指摘を固める）');
+  {
+    const ON = { supabase: { master_live: true } };
+    /* 印の答えを遅らせ、名簿の口が印の答えを待たずに出たかを見る。st は呼ぶたびに今のアカウント（email・role）を返す */
+    const mk = (o) => {
+      const calls = []; let modeDone = false; const cur = { email: 'a@example.invalid', role: o.role || 'office' };
+      const later = (v, ms) => new Promise((r) => setTimeout(() => r(v), ms || 30));
+      const cli = { rpc: (n, a) => { calls.push([n, cur.email, modeDone]);
+        if (n === 'res_mode_get') return later({ data: { mode: o.mode || 'live' } }).then((v) => { modeDone = true; if (o.switchTo) Object.assign(cur, o.switchTo); return v; });
+        if (n === 'res_roster') return later({ data: { ok: true, rows: rosterRecs } });
+        if (n === 'res_get') return later({ data: { ok: true, rows: recs.filter(r => a.p_ids.indexOf(r.id) >= 0) } });
+        return later({ error: { code: 'PGRST202' } }); },
+        functions: { invoke: async () => ({ data: { ok: true } }) } };
+      const A = { STATUS: { OK: 'ok' }, check: async () => ({ status: 'ok', email: cur.email, role: cur.role }), client: () => cli };
+      return { io: { auth: async () => A }, calls, n: (name) => calls.filter(c => c[0] === name).length, cur };
+    };
+    for (const role of ['office', 'admin']) {
+      const { R: R2 } = load({ flags: ON });
+      const a = mk({ role });
+      const v = await R2.liveReady(a.io, { roster: true });
+      const ros = a.calls.filter(c => c[0] === 'res_roster');
+      t('L2 ' + role + ': 起動の確かめを { roster: true } で呼ぶと、名簿の口を印と同時に1本出す（1人ずつの記録は読まない）', v === true && ros.length === 1 && ros[0][2] === false && a.n('res_get') === 0, a.calls);
+      gasCalls.length = 0;
+      const [r1, r2] = await Promise.all([
+        R2.call({ action: 'getRoster' }, gasFn, { screen: 'resident-master' }, a.io),
+        R2.call({ action: 'getBulk' }, gasFn, { screen: 'resident-master' }, a.io)]);
+      t('L2 ' + role + ': その後に同時に読む名簿と一覧は控えを使う（名簿の口は合わせて1本・答えは今までと同じ）',
+        a.n('res_roster') === 1 && JSON.stringify(r1) === JSON.stringify(want.roster) && JSON.stringify(r2) === JSON.stringify(want.bulk) && gasCalls.length === 0, a.calls.map(c => c[0]));
+      await R2.call({ action: 'getRoster' }, gasFn, { screen: 'resident-master' }, a.io);
+      t('L2 ' + role + ': 受け取った後の読み直しは控えを使わず読み直す', a.n('res_roster') === 2);
+    }
+    for (const [label, o, store] of [['写しの期間', { mode: 'shadow' }, null], ['現場のアカウント', { role: 'field' }, null], ['現場の端末', {}, { su_device_role: 'field' }]]) {
+      const { R: R2 } = load({ flags: ON, store });
+      const a = mk(o);
+      await R2.liveReady(a.io, { roster: true });
+      t('L2 ' + label + ': ' + (o.mode === 'shadow' ? '控えは出しても使わない（false）' : '起動の確かめでも名簿の口を出さない'),
+        o.mode === 'shadow' ? a.n('res_get') === 0 : a.n('res_roster') === 0, a.calls);
+    }
+    {
+      const { R: R2 } = load({ flags: ON });
+      const a = mk({});
+      await R2.liveReady(a.io);
+      t('L2 { roster: true } の無い起動の確かめは名簿の口を出さない（ほかの画面）', a.n('res_roster') === 0);
+    }
+    {
+      const { R: R2 } = load({ flags: ON });
+      const a = mk({ switchTo: { email: 'b@example.invalid', role: 'office' } });
+      await R2.call({ action: 'getBulk' }, gasFn, { screen: 'resident-master' }, a.io);
+      const ros = a.calls.filter(c => c[0] === 'res_roster');
+      t('L2 印を待つ間にアカウントが替わったら、前のアカウントで出した控えを使わず読み直す', ros.length === 2 && ros[0][1] === 'a@example.invalid' && ros[1][1] === 'b@example.invalid', a.calls);
+    }
+    {
+      const { R: R2 } = load({ flags: ON });
+      const a = mk({});
+      await R2.liveReady(a.io, { roster: true });
+      await R2.write({ action: 'saveResident', id: 'r1' }, gasFn, { parse: 'json' }, a.io).catch(() => {});
+      await R2.call({ action: 'getRoster' }, gasFn, { screen: 'resident-master' }, a.io);
+      t('L2 保存の後の読み直しは、保存の前の控えを使わない', a.n('res_roster') === 2, a.calls.map(c => c[0]));
+    }
+    {
+      /* 2回目の反証レビュー: 名簿の口が遅く（300ms）、印の答えの後にアカウントが替わる。前のアカウントの走っている名簿に相乗りしない */
+      const calls = []; const cur = { email: 'a@example.invalid', role: 'office' };
+      const later = (v, ms) => new Promise((r) => setTimeout(() => r(v), ms));
+      const cli = { rpc: (n) => { calls.push([n, cur.email]);
+        if (n === 'res_mode_get') return later({ data: { mode: 'live' } }, 30).then((v) => { Object.assign(cur, { email: 'b@example.invalid' }); return v; });
+        if (n === 'res_roster') { const who = cur.email; return later({ data: { ok: true, rows: rosterRecs.map(r => Object.assign({}, r, { name: who })) } }, 300); }
+        return later({ error: { code: 'PGRST202' } }, 30); } };
+      const A = { STATUS: { OK: 'ok' }, check: async () => ({ status: 'ok', email: cur.email, role: cur.role }), client: () => cli };
+      const { R: R2 } = load({ flags: ON });
+      const r = await R2.call({ action: 'getRoster' }, gasFn, { screen: 'resident-master' }, { auth: async () => A });
+      const ros = calls.filter(c => c[0] === 'res_roster');
+      t('L2 名簿の口の答えを待つ間にアカウントが替わったら、前のアカウントの名簿に相乗りせず読み直す',
+        ros.length === 2 && ros[1][1] === 'b@example.invalid' && r.roster.every(x => x.name === 'b@example.invalid'), { calls, r });
+    }
+    {
+      /* 2回目の反証レビュー: 始めの500msだけ通信が失敗（印も名簿も）。1.2秒後のやり直し（apiGetRetry と同じ間）は名簿の口を出し直して読める */
+      const calls = []; const t0 = Date.now();
+      const later = (v, ms) => new Promise((r) => setTimeout(() => r(v), ms || 30));
+      const down = () => Date.now() - t0 < 500;
+      const cli = { rpc: (n) => { calls.push(n); const bad = down();
+        if (n === 'res_mode_get') return bad ? later(null).then(() => { throw new Error('net'); }) : later({ data: { mode: 'live' } });
+        if (n === 'res_roster') return bad ? later(null).then(() => { throw new Error('net'); }) : later({ data: { ok: true, rows: rosterRecs } });
+        if (n === 'res_get') return later({ data: { ok: true, rows: recs } });
+        return later({ error: { code: 'PGRST202' } }); } };
+      const A = { STATUS: { OK: 'ok' }, check: async () => ({ status: 'ok', email: 'a@example.invalid', role: 'office' }), client: () => cli };
+      const io = { auth: async () => A };
+      const { R: R2 } = load({ flags: ON });
+      let e1 = null;
+      try { await R2.call({ action: 'getMealList' }, gasFn, { screen: 'resident-master' }, io); } catch (e) { e1 = e; }
+      await new Promise((r) => setTimeout(r, 1200));
+      let r2 = null, e2 = null;
+      try { r2 = await R2.call({ action: 'getMealList' }, gasFn, { screen: 'resident-master' }, io); } catch (e) { e2 = e; }
+      t('L2 印と名簿が同時に失敗した後のやり直しは、失敗した控えを使わず読み直して読める', !!e1 && !e2 && !!r2 && calls.filter(c => c === 'res_roster').length === 2, { calls, e2: e2 && e2.message });
+    }
+    {
+      /* 印だけが失敗し名簿は届いた時、やり直しは前の試みの名簿を使わず読み直す */
+      const calls = []; let n = 0;
+      const later = (v) => new Promise((r) => setTimeout(() => r(v), 30));
+      const cli = { rpc: (nm) => { calls.push(nm);
+        if (nm === 'res_mode_get') return (++n === 1) ? later(null).then(() => { throw new Error('net'); }) : later({ data: { mode: 'live' } });
+        if (nm === 'res_roster') return later({ data: { ok: true, rows: rosterRecs } });
+        return later({ error: { code: 'PGRST202' } }); } };
+      const A = { STATUS: { OK: 'ok' }, check: async () => ({ status: 'ok', email: 'a@example.invalid', role: 'office' }), client: () => cli };
+      const io = { auth: async () => A };
+      const { R: R2 } = load({ flags: ON });
+      await R2.call({ action: 'getRoster' }, gasFn, { screen: 'resident-master' }, io).catch(() => {});
+      await R2.call({ action: 'getRoster' }, gasFn, { screen: 'resident-master' }, io);
+      t('L2 印だけが失敗した時、やり直しは前の試みの名簿を使い回さない', calls.filter(c => c === 'res_roster').length === 2, calls);
+    }
+    {
+      /* ログインの部品がまだ無い時、同時に呼ばれても部品を差し込むのは1回ずつ */
+      const { R: R2, ctx } = load({ flags: ON });
+      const added = [];
+      ctx.document = { head: { appendChild: (s) => { added.push(s.src); setTimeout(() => { if (/supabase-js/.test(s.src)) ctx.window.supabase = {}; else ctx.window.SUAuth = null; s.onload(); }, 10); } },
+        createElement: () => ({}) };
+      await Promise.allSettled([R2.call({ action: 'getRoster' }, gasFn, { screen: 'resident-master' }), R2.call({ action: 'getBulk' }, gasFn, { screen: 'resident-master' })]);
+      t('L2 ログインの部品の読み込みは同時に呼ばれても1本ずつ', added.filter(x => /supabase-js/.test(x)).length === 1 && added.filter(x => /su-auth/.test(x)).length <= 1, added);
+    }
+  }
 
   console.log('L 画面のつなぎ（入居者マスタ・フェイスシートの本物の関数・接続先の無い端末・2026-11-08）');
   {
     const RM = readMaster(path.join(ROOT, 'resident-master.html'));
-    const FS = fs.readFileSync(path.join(ROOT, 'facesheet.html'), 'utf8');
+    const FS = readFacesheet(path.join(ROOT, 'facesheet.html'));
     const grab = (src, name) => {
       let i = src.indexOf('\nfunction ' + name + '(');
       /* 2026-11-13: 画面の中の窓（su-dialog.js）の答えを待つ関数は async になった。頭の async も一緒に切り出す（確かめる中身は同じ） */
@@ -504,7 +720,7 @@ const SHEET = [
     }
     /* L-b 入居者マスタ: 起動・同期設定の保存の後は、接続先の無い事務所PCだけ確かめてから進む */
     {
-      const code = [line(RM, 'var RM_LIVE='), grab(RM, 'rmOn_'), grab(RM, 'rmProbeLive_'), grab(RM, 'rmLiveGate_')].join('\n');
+      const code = [line(RM, 'var RM_LIVE='), grab(RM, 'rmOn_'), grab(RM, 'rmProbeLive_'), grab(RM, 'rmLiveGate_'), grab(RM, 'rmPaintCache_')].join('\n');   // rmPaintCache_ は 2026-12-14 に rmLiveGate_ が呼ぶようになった（箱に描く関数が無い時は何もしない）
       const mk = (url, role, res, flip) => {
         const c = { n: 0, fn: 0, sync: [] };
         const box = { CFG: { url, token: '' }, Promise, setTimeout, role,
@@ -526,6 +742,47 @@ const SHEET = [
       t('L 入居者マスタ 起動: 使えない時も進む（今までどおり「未接続」で止まる側へ）', r.L.c.fn === 1 && r.L.box.RM_LIVE === false);
       r = await run('', 'office', true, true);
       t('L 入居者マスタ 起動: 確かめている間に現場の端末へ変わったら進まない', r.L.c.fn === 0);
+      /* 2026-12-14（本人指示「読み込みの遅さを直す」）: 確かめを待つ間に、端末の控えの名簿だけを先に描く（通信はしない）。接続先がある端末・現場の端末は今までどおり描き足さない */
+      {
+        const code2 = code;
+        const mk2 = (url, role, res) => {
+          const c = { n: 0, fn: 0, paint: [], ready: 0, order: [] };
+          let done; const wait = new Promise(r => { done = r; });
+          const box = { CFG: { url, token: '' }, Promise, setTimeout, role,
+            window: { SUResRead: { liveReady: () => { c.n++; c.order.push('probe'); return wait.then(() => res); } } },
+            SUPerf: { ready() { c.ready++; } },
+            setSync(m) { c.order.push('sync:' + m); },
+            roster: [], paintAdmBar() { c.paint.push('adm'); }, loadRosterCache() { c.paint.push('cache'); box.roster = cached.slice(); }, renderRoster() { c.paint.push('render'); c.order.push('render'); } };
+          box.window.SUPerf = box.SUPerf;
+          vm.createContext(box); vm.runInContext(code2 + '\nfunction getDeviceRole(){ return role; }\nfunction rmStartBody_(){ __c.fn++; }', Object.assign(box, { __c: c }));
+          return { box, c, done };
+        };
+        let cached = [{ id: 'r1', name: '見本 甲' }];
+        let L = mk2('', 'office', true);
+        L.box.rmLiveGate_(L.box.rmStartBody_);
+        const before = { paint: L.c.paint.join(','), fn: L.c.fn, ready: L.c.ready };
+        L.done(); await settle();
+        t('L 入居者マスタ 起動: 接続先の無い事務所PCは、確かめの答えを待つ間に控えの名簿を先に描く（控え→描く・使えるようになった印）', before.paint === 'cache,adm,render' && before.fn === 0 && before.ready === 1 && L.c.fn === 1, before);
+        t('L 入居者マスタ 起動: 先に描くのは「同期中…」の後・確かめを始める前（確かめの答えは待たない）', L.c.order.indexOf('sync:同期中…') < L.c.order.indexOf('render') && L.c.order.indexOf('render') < L.c.order.indexOf('probe'), L.c.order);
+        L = mk2('', 'office', true);
+        L.box.rmLiveGate_(() => { L.c.fn++; });
+        t('L 入居者マスタ 起動: 同期設定の保存の後（開いた時の道でない）は先に描き足さない（今までどおり・反証レビュー 2026-12-14）', L.c.paint.length === 0 && L.c.ready === 0);
+        cached = [];
+        L = mk2('', 'office', true);
+        L.box.rmLiveGate_(L.box.rmStartBody_);
+        t('L 入居者マスタ 起動: 控えが無い初めての端末は描かずに「読み込み中…」のまま確かめを待つ（「接続先が入っていません」を一瞬出さない・反証レビュー 2026-12-14）', L.c.paint.join(',') === 'cache' && L.c.ready === 0, L.c.paint);
+        cached = [{ id: 'r1', name: '見本 甲' }];
+        L = mk2('https://example.invalid/exec', 'office', true);
+        L.box.rmLiveGate_(L.box.rmStartBody_);
+        t('L 入居者マスタ 起動: 接続先がある端末は先に描き足さない（loadData が描く・今までどおり）', L.c.paint.length === 0 && L.c.fn === 1);
+        L = mk2('', 'field', true);
+        L.box.rmLiveGate_(L.box.rmStartBody_);
+        t('L 入居者マスタ 起動: 現場の端末は先に描き足さない（今までどおり）', L.c.paint.length === 0);
+        const bx = { CFG: { url: '', token: '' }, Promise, setTimeout, window: {}, paintAdmBar() { throw new Error('x'); } };
+        vm.createContext(bx); vm.runInContext(grab(RM, 'rmPaintCache_'), bx);
+        let thrown = false; try { bx.rmPaintCache_(); } catch (e) { thrown = true; }
+        t('L 入居者マスタ 起動: 控えを描けない時も例外を外に出さない（確かめは続ける）', !thrown);
+      }
     }
     /* L-c デイ利用日（入居者マスタとフェイスシートで同じ文面）: 週間計画の接続先の無い端末は新しい保存先から読めた時だけ使い、Google へ送らない */
     {
@@ -533,7 +790,7 @@ const SHEET = [
       const DB = { ok: true, rev: 3, data: { residents: [{ name: '見本 甲', masterId: 'r1', events: [{ serviceType: 'daycare', dayOfWeek: 0, startTime: '09:00', endTime: '16:00' }] }] } };
       const EP = 'https://script.google.com/macros/s/xxxx/exec';
       for (const P of PAGES) {
-        const code = [line(P.src, 'var A4_GAS_RE='), ...['a4NmKey', 'a4SyncTarget', 'a4HM', 'a4BuildDayMap', 'a4EnsureDayMap', 'a4DayFail_'].map(n => grab(P.src, n))].join('\n');
+        const code = [line(P.src, 'var A4_GAS_RE='), line(P.src, 'var A4_DOW_JA='), line(P.src, 'var A4_DC_DAYS_DEFAULT='), ...['a4DcDays_', 'a4NmKey', 'a4SyncTarget', 'a4HM', 'a4BuildDayMap', 'a4EnsureDayMap', 'a4DayFail_'].map(n => grab(P.src, n))].join('\n');
         const mk = (ep, kv) => {
           const c = { fetch: [] };
           const store = ep ? { su_sync_common: JSON.stringify({ endpoint: ep, token: '見本の合言葉' }) } : {};
@@ -631,6 +888,109 @@ const SHEET = [
         /if\(!CFG\.url\) return Promise\.reject\(new Error\(fsNoCfgMsg_\(true\)\)\);/.test(grab(FS, 'fsMdFetch_')));
       t('L 新しい文言を足していない（断りの文は今までの関数・文だけ）', !/接続先なしで使えます|ログインだけで使えます/.test(RM + FS));
     }
+  }
+
+  console.log('M 全員の認定期間だけを読む入口（certs・2026-12-09・担当者会議の選ぶ画面）');
+  {
+    const ON = { supabase: { master_live: true } };
+    function certAuth(o) {
+      const calls = [];
+      const A = { STATUS: { OK: 'ok' }, check: async () => (o.signedOut ? { status: 'signed_out' } : { status: 'ok', role: o.role || 'office' }),
+        client: () => ({ rpc: async (n) => {
+          calls.push(n);
+          if (n === 'res_mode_get') return { data: { mode: o.mode || 'live' } };
+          if (n === 'res_cert_list') return o.certErr ? { error: o.certErr } : { data: o.certData || { ok: true, rows: [
+            { id: '10', active: true, careCertStart: '2026-01-01', careCertEnd: '2027-12-31', careChange: '2026-09-15' },
+            { id: 11, active: false, careCertStart: '', careCertEnd: 'こわれた値', careChange: '' },
+            null, { id: { x: 1 } }, { id: '12', careCertStart: { x: 1 }, careChange: '2026/05/01', name: '見本 甲' }] } };
+          if (n === 'res_roster') return { data: { ok: true, rows: rosterRecs } };
+          if (n === 'res_get') return { data: { ok: true, rows: [] } };
+          return { error: { code: 'PGRST202' } };
+        } }) };
+      return { io: { auth: async () => A }, calls };
+    }
+    const g = []; const gas = () => { g.push(1); return Promise.resolve({ via: 'gas' }); };
+    const run = async (o, flags, store) => { const { R: R2, writes: w } = load({ flags: flags === undefined ? ON : flags, store }); const a = certAuth(o); g.length = 0;
+      let r = null, e = null; try { r = await R2.certs(gas, { screen: 'care-meeting' }, a.io); } catch (x) { e = x; } return { r, e, calls: a.calls, gas: g.length, w }; };
+
+    let x = await run({}, null);
+    t('M1 スイッチが無い → Google へ送る関数（今までの一覧）を呼び、データベースを呼ばない', x.r && x.r.via === 'gas' && x.gas === 1 && x.calls.length === 0);
+    x = await run({ mode: 'shadow' });
+    t('M2 印が写しの期間 → Google（認定期間の口も全項目の口も呼ばない）', x.r && x.r.via === 'gas' && x.calls.indexOf('res_cert_list') < 0 && x.calls.indexOf('res_get') < 0);
+    x = await run({});
+    t('M3 切り替えた後 → 認定期間の口だけを読み、全項目の口（res_get・開いた記録を残す）も名簿の口も Google も呼ばない',
+      x.r && x.gas === 0 && x.calls.indexOf('res_cert_list') >= 0 && x.calls.indexOf('res_get') < 0 && x.calls.indexOf('res_roster') < 0, x.calls);
+    t('M4 答えは決まった5項目だけ・形の違う行は捨て・日付は年-月-日の時だけ（氏名などは持たない）',
+      x.r && x.r.certOnly === true && JSON.stringify(x.r.rows) === JSON.stringify([
+        { id: '10', active: true, careCertStart: '2026-01-01', careCertEnd: '2027-12-31', careChange: '2026-09-15' },
+        { id: '11', active: false, careCertStart: '', careCertEnd: '', careChange: '' },
+        { id: '12', active: true, careCertStart: '', careCertEnd: '', careChange: '' }]), x.r);
+    x = await run({ certErr: { code: 'PGRST202' } });
+    t('M5 口がまだ無い（0191 の前）→ 失敗にし、全項目の口にも Google にも流さない', x.e && x.gas === 0 && x.calls.indexOf('res_get') < 0);
+    x = await run({ certErr: { code: '42501' } });
+    t('M6 断られた → 失敗（権限の文）・Google へ流さない', x.e && x.e.code === '42501' && x.gas === 0);
+    x = await run({ certData: { ok: false, error: 'x' } });
+    t('M7 形の違う答え → 失敗', x.e && x.gas === 0);
+    x = await run({ signedOut: true });
+    t('M8 ログインしていない → 失敗・Google へ流さない（スイッチが入の間は Google を正としない）', x.e && x.gas === 0 && x.calls.indexOf('res_cert_list') < 0);
+    x = await run({ role: 'field' });
+    t('M9 現場のアカウント → 読まない（失敗）', x.e && x.gas === 0 && x.calls.indexOf('res_cert_list') < 0);
+    x = await run({}, ON, { su_device_role: 'field' });
+    t('M10 現場の端末 → 読まない（印も聞かない）', x.e && x.e.code === 'field' && x.gas === 0 && x.calls.length === 0);
+    t('M11 端末に書かない', x.w.length === 0);
+  }
+
+  console.log('N 家族の欄だけを読む口（res_family_get・統合 0202・2026-12-12）');
+  {
+    const ON = { supabase: { master_live: true } };
+    const FULL = [{ id: '10', name: '見本 甲', family: [{ name: '見本 乙', relation: '長男' }], currentDiseases: '架空病A', medsRegular: '架空薬A錠' }];
+    function famAuth(o) {
+      const calls = [];
+      const A = { STATUS: { OK: 'ok' }, check: async () => ({ status: 'ok', role: o.role || 'office' }),
+        client: () => ({ rpc: async (n, a) => {
+          calls.push([n, a]);
+          if (n === 'res_mode_get') return { data: { mode: o.mode || 'live' } };
+          if (n === 'res_family_get') return o.famErr ? { error: o.famErr } : { data: o.famData || { ok: true, rows: [{ id: '10', name: '見本 甲', family: [{ name: '見本 乙', relation: '長男' }] }] } };
+          if (n === 'res_get') return { data: { ok: true, rows: FULL } };
+          if (n === 'res_roster') return { data: { ok: true, rows: rosterRecs } };
+          return { error: { code: 'PGRST202' } };
+        } }) };
+      return { io: { auth: async () => A }, calls };
+    }
+    const g = []; const gas = () => { g.push(1); return Promise.resolve({ via: 'gas' }); };
+    const run = async (o, body) => { const { R: R2 } = load({ flags: ON }); const a = famAuth(o); g.length = 0;
+      let r = null, e = null; try { r = await R2.call(body || { action: 'getSection', id: '10', section: 'family' }, gas, { screen: 'genogram' }, a.io); } catch (x) { e = x; }
+      return { r, e, gas: g.length, names: a.calls.map(c => c[0]), calls: a.calls }; };
+    let x = await run({});
+    t('N1 事務所: 家族の欄は家族の欄だけの口で読み、全項目の口（res_get）は呼ばない',
+      x.r && x.names.indexOf('res_family_get') >= 0 && x.names.indexOf('res_get') < 0 && x.gas === 0, x.names);
+    t('N2 送るのは番号と画面の名前だけ', JSON.stringify(x.calls.filter(c => c[0] === 'res_family_get')[0][1]) === '{"p_id":"10","p_screen":"genogram"}');
+    t('N3 答えは Google の getSection family と同じ形（番号・氏名・家族）', JSON.stringify(x.r) === '{"section":{"id":"10","name":"見本 甲","family":[{"name":"見本 乙","relation":"長男"}]}}', x.r);
+    x = await run({ role: 'admin' });
+    t('N4 管理者も同じ口', x.names.indexOf('res_family_get') >= 0 && x.names.indexOf('res_get') < 0);
+    x = await run({ famErr: { code: 'PGRST202' } });
+    t('N5 口がまだ無い（0202 の前）→ 今までの全項目の口で読む（同じ形・家族の欄だけ）',
+      x.r && x.names.indexOf('res_get') >= 0 && JSON.stringify(x.r) === '{"section":{"id":"10","name":"見本 甲","family":[{"name":"見本 乙","relation":"長男"}]}}', x.r);
+    x = await run({ famErr: { code: '42501' } });
+    t('N6 断られた → 失敗（全項目の口にも Google にも流さない）', x.e && x.e.code === '42501' && x.names.indexOf('res_get') < 0 && x.gas === 0);
+    x = await run({ famData: { ok: false, error: 'badrow' } });
+    t('N7 形の違う答え → 失敗（全項目の口へ流さない）', x.e && x.names.indexOf('res_get') < 0 && x.gas === 0);
+    x = await run({ role: 'field' });
+    t('N8 事務所PCの現場のアカウント → 今までどおり全項目の口（現場の項目だけが返る）', x.names.indexOf('res_family_get') < 0 && x.names.indexOf('res_get') >= 0);
+    x = await run({}, { action: 'getSection', id: '10', section: 'medical' });
+    t('N9 ほかの節（medical）は今までどおり全項目の口', x.names.indexOf('res_family_get') < 0 && x.names.indexOf('res_get') >= 0);
+    x = await run({}, { action: 'getResident', id: '10' });
+    t('N10 1人分の全項目（getResident）は今までどおり', x.names.indexOf('res_family_get') < 0 && x.names.indexOf('res_get') >= 0);
+    x = await run({ mode: 'shadow' });
+    t('N11 印が写しの期間 → Google（どちらの口も呼ばない）', x.r && x.r.via === 'gas' && x.names.indexOf('res_family_get') < 0 && x.names.indexOf('res_get') < 0);
+  }
+
+  {
+    /* 家族構成図は su-res-read.js を geno-fam.js の中から読む（HTML に無いので版の数えの試験に入らない）。ほかの画面と同じ版か */
+    const fs2 = require('fs'), path2 = require('path'), ROOT2 = path2.join(__dirname, '..', '..');
+    const gv = (/var RES_READ = 'su-res-read\.js\?v=([0-9.-]+)'/.exec(fs2.readFileSync(path2.join(ROOT2, 'geno-fam.js'), 'utf8')) || [])[1];
+    const rv = (/su-res-read\.js\?v=([0-9.-]+)/.exec(fs2.readFileSync(path2.join(ROOT2, 'resident-master.html'), 'utf8')) || [])[1];
+    t('N12 家族構成図（geno-fam.js の中から読む）の su-res-read.js の版は入居者マスタと同じ', !!gv && gv === rv, { gv, rv });
   }
 
   console.log('H 端末に保存しない');

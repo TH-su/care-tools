@@ -73,6 +73,23 @@ console.log('\n— 1b. 適格請求書発行事業者の登録番号（2026-11-1
   t('端末の控えから読み直しても登録番号は残る', facility(once).invoiceNo() === 'T0000000000002', once && once.invoiceNo);
 }
 
+console.log('\n— 1c. 振込先（2026-12-08 本人指示・架空の口座）—');
+{
+  const B = { bankName: '見本銀行', branchName: '見本支店', accountType: '普通', accountNo: '0000001', holder: 'ミホン（カ' };
+  const withB = (v) => { const p = JSON.parse(JSON.stringify(PROFILE)); p.bankTransfer = v; return facility(p).bankTransfer(); };
+  t('見本には振込先の項目があり、空（見本の施設の紙には出ない）', Object.prototype.hasOwnProperty.call(PROFILE, 'bankTransfer') && facility(PROFILE).bankTransfer() === null, PROFILE.bankTransfer);
+  t('5つそろえばそのまま返す', JSON.stringify(withB(B)) === JSON.stringify(B), withB(B));
+  t('口座番号の空白・ハイフン・全角の数字は直して読む', (withB(Object.assign({}, B, { accountNo: '０００-0001 ' })) || {}).accountNo === '0000001', withB(Object.assign({}, B, { accountNo: '０００-0001 ' })));
+  const bad = [{ accountNo: '000001' }, { accountNo: '00000012' }, { accountType: '普通預金' }, { bankName: '' }, { branchName: '  ' }, { holder: '' }, { holder: 'x'.repeat(61) }, { bankName: 'x'.repeat(41) }, { accountNo: 1234567 }];
+  t('どれか1つでも欠ける・形が違う時は null（紙に出さない）', bad.every((o) => withB(Object.assign({}, B, o)) === null), bad.filter((o) => withB(Object.assign({}, B, o)) !== null));
+  t('配列・文字・無い時は null', withB([B]) === null && withB('見本') === null && withB(undefined) === null && facility(undefined).bankTransfer() === null);
+  const p2 = JSON.parse(JSON.stringify(PROFILE)); p2.bankTransfer = B;
+  const once = facility(p2).get();
+  t('端末の控えから読み直しても振込先は残る', JSON.stringify(facility(once).bankTransfer()) === JSON.stringify(B), once && once.bankTransfer);
+  const got = facility(p2).bankTransfer(); got.accountNo = '9999999';
+  t('返した値を書き換えても部品の中は変わらない', facility(p2).bankTransfer().accountNo === '0000001');
+}
+
 console.log('\n— 2. デイ利用表の曜日の列 —');
 {
   const src = read('daycare-roster.html');

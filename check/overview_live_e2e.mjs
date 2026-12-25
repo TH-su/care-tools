@@ -9,6 +9,7 @@
  *      訪問俯瞰の状態の欄は、接続先が無い時（未設定）と本当に空の時（クラウドにデータなし）を分ける
  *   4. 現場の端末（現場のアカウント）は読めるが、氏名は姓だけ（フルネームを出さない）・接続設定へのリンクは出さない
  *   5. 8秒で時間切れ・時間切れの後に届いた答えは使わない・端末に週間計画・盤面を書かない
+ *   7. 「実績と照合」（2026-12-26）: 事務所の端末の全支援の盤面だけに出し、選んだファイルを送らず・端末に残さず、違う訪問だけを出す
  *   6. 接続先がある端末は今までどおり（全支援俯瞰はログインしていれば新しい保存先から読む）
  * ★通信は全部横取りする（外へは出ない）。データは check/fixtures/flow.mjs の架空の入居者だけ。
  */
@@ -46,6 +47,7 @@ const NAMES = F.masterRecords().map((r) => r.name);
 /* ワークスケジュールの日の盤面（架空）。どの日の鍵でも同じ盤面を返す（日付の計算を試験に持たない） */
 const DAY = {
   columns: [{ id: 'c1', zone: 'visit', staffIds: ['s1'] }],
+  staff: [{ id: 's1', name: '架空 乙' }],
   tasks: NAMES.slice(0, 4).map((n, i) => ({ id: 'tk' + i, kind: 'care', staffId: 's1', start: 600 + i * 60, end: 630 + i * 60, residentName: n, svcCode: '身体１' })),
 };
 const NO_TARGET = '週間計画・ワースケ・シフトの接続先が入っていません。接続設定の「週間計画・ワースケ・シフト」の欄に、接続先のURLと合言葉を入れてください。';
@@ -359,6 +361,55 @@ for (const pg of ['support-overview.html', 'visit-overview.html']) {
   t(pg + ' スイッチが切: Google へ送った要求はすべて同じ形・新しい保存先の盤面は読まない', E.st.gasReq.length > 0 && E.st.gasReq.every(sentOk) && !E.st.sb.some((x) => /^kv_/.test(x)), E.st.gasReq.map((r) => [r.method, r.ctype]));
   t(pg + ' スイッチが切: 画面のエラーなし・外への通信なし', !E.st.errors.length && !E.st.ext.length && !E.st.selfPost.length, [E.st.errors, E.st.ext]);
   await E.context.close();
+}
+
+/* ═════ 実績と照合（2026-12-26） ═════ */
+console.log('\n— 実績と照合 —');
+{
+  const { createRequire } = await import('node:module');
+  const X = createRequire(import.meta.url)(path.join(repoDir, 'su-xlsx.js'));
+  const HEAD = ['利用者', '開始', '終了', '訪問時間', '', '', 'ｻｰﾋﾞｽｺｰﾄﾞ', '', '訪問職員', '初', '', '止', '備考'];
+  const row = (n, s, e, svc, staff, stop) => [n.replace(' ', '　'), s, e, '', '', '', svc, '', staff, '', '', stop || '', ''];
+  const file = (name, rows) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(X.build([{ name: '実績', rows: [HEAD, ...rows] }])) });
+  const ROWS = [row(NAMES[0], '10:00', '10:30', '身1Ⅱ', '架空　乙'), row(NAMES[1], '11:10', '11:40', '身2Ⅱ', '架空　丙'), row(NAMES[2], '12:00', '12:30', '身1', '架空　乙', '1'), row(NAMES[4], '15:00', '15:30', '生2Ⅱ', '架空　乙')];
+  const E = await run('support-overview.html', { label: '照合' });
+  await waitFor(async () => /^集計OK/.test(await stateOf(E.page)));
+  t('照合: 事務所の端末ではボタンが出る', await E.page.isVisible('#btnRecon'));
+  if (shots) await E.page.screenshot({ path: path.join(shots, 'recon-header.png'), clip: { x: 0, y: 0, width: 1280, height: 260 } });
+  await E.page.click('#btnRecon');
+  const keys = () => E.page.evaluate(() => Object.keys(localStorage).sort().join());
+  const before = await keys(), gas0 = E.st.gas.length;
+  await E.page.setInputFiles('#vrFile', file('実績.xlsx', ROWS));
+  await waitFor(() => E.page.isVisible('#vrDlg .vr-sum'));
+  const sum = await E.page.textContent('#vrDlg .vr-sum');
+  t('照合: 違う訪問4件・合っている訪問1件', sum === '違う訪問が4件あります（合っている訪問 1件）', sum);
+  const ks = await E.page.evaluate(() => Array.from(document.querySelectorAll('#vrDlg tbody tr')).map((r) => Array.from(r.querySelectorAll('.vr-k')).map((k) => k.textContent).join('+')));
+  t('照合: 時刻・区分・職員の違い、中止、実績がない、予定にない', ks.join('/') === '時刻が違う+区分が違う+職員が違う/中止/実績がない/予定にない', ks);
+  if (shots) await E.page.screenshot({ path: path.join(shots, 'recon-office.png') });
+  await E.page.click('#vrDlg button:has-text("中止 1")');
+  t('照合: 種類で絞る', (await E.page.locator('#vrDlg tbody tr').count()) === 1);
+  await E.page.setInputFiles('#vrFile', [file('予定1201.xlsx', ROWS), file('1201.xlsx', ROWS), file('1202.xlsx', ROWS), file('名無し.xlsx', ROWS), { name: '1203.xls', mimeType: 'application/octet-stream', buffer: Buffer.from([0xD0, 0xCF, 0x11, 0xE0]) }]);
+  await waitFor(async () => (await E.page.locator('#vrDlg h3').count()) === 2);
+  const w = (await E.page.locator('#vrDlg .vr-warn').allTextContents()).join(' ');
+  t('照合: 2日分を読み、読めないファイルは理由を出す', (await E.page.locator('#vrDlg h3').count()) === 2 && /予定1201.*名前が「予定」/.test(w) && /名無し.*何日の実績か分からない/.test(w) && /1203\.xls：古い形/.test(w), w);
+  await E.page.click('#vrDlg summary');
+  await E.page.fill('#vrPaste', [HEAD, ROWS[0]].map((r) => r.join('\t')).join('\n'));
+  await E.page.click('#vrDlg button:has-text("この表で照合")');
+  t('照合: 貼った表でも照合する', !!(await waitFor(async () => /違う訪問が3件/.test(await E.page.textContent('#vrDlg .vr-sum')))));
+  await E.page.setViewportSize({ width: 375, height: 740 });
+  t('照合: 狭い画面で窓が横にはみ出さない', await E.page.evaluate(() => { const d = document.getElementById('vrDlg'), b = d.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && d.scrollWidth <= d.clientWidth; }));
+  await E.page.emulateMedia({ media: 'print' });
+  t('照合: 窓は印刷に出さない', await E.page.evaluate(() => getComputedStyle(document.getElementById('vrDlg')).display === 'none'));
+  await E.page.emulateMedia({ media: null });
+  await E.page.click('#vrDlg button:has-text("閉じる")');
+  t('照合: 閉じると結果と貼った表を捨てる', !!(await waitFor(() => E.page.evaluate(() => !document.querySelector('#vrDlg table') && document.getElementById('vrPaste').value === ''), 3000)));
+  t('照合: 端末に残さない・Google と外へ送らない・エラーなし', (await keys()) === before && E.st.gas.length === gas0 && !E.st.ext.length && !E.st.selfPost.length && !E.st.errors.length, [E.st.ext, E.st.errors]);
+  await E.context.close();
+  for (const [pg, opt, label] of [['support-overview.html', { device: 'field', role: 'field' }, '現場の端末'], ['support-overview.html?view=visit', {}, '訪問だけの盤面']]) {
+    const F2 = await run(pg, opt); await F2.page.waitForTimeout(500);
+    t('照合: ' + label + 'ではボタンを出さない', !(await F2.page.locator('#btnRecon:visible').count()));
+    await F2.context.close();
+  }
 }
 
 await browser.close();

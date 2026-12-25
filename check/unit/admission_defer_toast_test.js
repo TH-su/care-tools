@@ -1,4 +1,4 @@
-/* 入居調整（admission-flow.html）の起動の待ちを減らす試験（商用化の点検 2026-11-08）。
+/* 入居申込・調整（admission-flow.html）の起動の待ちを減らす試験（商用化の点検 2026-11-08）。
    守ること:
      1. 日付の和暦⇔西暦の計算部品（staff-master-calc.js）は defer で読む（起動を待たせない）
      2. その部品を使う4つの関数（normDateStr・warekiOf・ageText・birthSub）は、起動（init）と

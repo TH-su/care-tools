@@ -15,7 +15,7 @@
  * 共通部品の決まり（CLAUDE.md §2 の6）: 読み込むだけで効く・読み込めなくても動く・例外を外に出さない。
  *   画面の動き・保存・通信には触れない（読むのは自分の印の localStorage だけ）。
  *   現場端末でも出す（文言は端末を問わない）。
- *   入居者マスタ・入居調整で SUAppGate の覆いが出ている間は、帯も body の子として覆いの下になる（覆いには触れない）。
+ *   入居者マスタ・入居申込・調整で SUAppGate の覆いが出ている間は、帯も body の子として覆いの下になる（覆いには触れない）。
  *
  * 見た目は同じサイトの su-intro.css から読む（su-report.js と su-report.css と同じ作り。<style> は差し込まない＝
  *   CSP で直書きの style を禁じる画面でも効く）。CSS が届いてから帯を置く（届く前に置くと素の文字が一瞬出る）。
@@ -125,6 +125,10 @@
 
     var FILE = (String(location.pathname || '').split('/').pop() || '').split('?')[0];
     var ID = FILE.replace(/\.html$/, '');
+    /* 全支援俯瞰の「訪問だけ」（?view=visit・頭の印 data-ov-mode）は、統合の前の訪問 週間俯瞰の文と閉じた印を使う（本人指示 2026-12-05） */
+    try { if (ID === 'support-overview' && document.documentElement.getAttribute('data-ov-mode') === 'visit') ID = 'visit-overview'; } catch (e) {}
+    /* 「左右比較」（?view=compare）は、統合の前の左右比較の文と閉じた印を使う（本人指示 2026-12-06） */
+    try { if (ID === 'support-overview' && document.documentElement.getAttribute('data-ov-mode') === 'compare') ID = 'overview-compare'; } catch (e) {}
     if (!ID || !Object.prototype.hasOwnProperty.call(TEXT, ID)) return;
     var KEY = 'su_intro_closed_' + ID;
 
@@ -132,7 +136,7 @@
     try { closed = window.localStorage.getItem(KEY) === '1'; } catch (e) { closed = false; }
     if (closed) return;
 
-    var CSS_HREF = 'su-intro.css?v=2026-11-13';
+    var CSS_HREF = 'su-intro.css?v=2026-12-04';
     var CSS_WAIT_MS = 3000;
     var placed = false;
 

@@ -76,11 +76,35 @@ const goodCount = good.sections.reduce((n, s) => n + s.tiles.length, 0);
   t('帯も不具合の知らせも出ない', r.broken === null && r.reports.length === 0, [r.broken, r.reports]);
   /* 並び順・事務所PC用の印・行替え・施設名の欄まで、定義どおりに出る */
   const want = [], got = [];
-  good.sections.forEach(s => s.tiles.forEach(x => want.push([x.href, !!(x.officeOnly || s.officeOnly), !!x.newrow, (/\{\{(施設|訪問|通所)\}\}/.exec((x.nm || '') + '|' + (x.note || '')) || [])[1] || ''])));   // 名前にも事業所名を入れられる（2026-10-23）
+  good.sections.forEach(s => s.tiles.forEach(x => want.push([x.go ? x.go + '|' + x.href : x.href, !!(x.officeOnly || s.officeOnly), !!x.newrow, (/\{\{(施設|訪問|通所)\}\}/.exec((x.nm || '') + '|' + (x.note || '')) || [])[1] || ''])));   // 名前にも事業所名を入れられる（2026-10-23）
   const facOf = n => { for (const c of n.children || []) { if (c.attrs && c.attrs['data-fac-name']) return c.attrs['data-fac-name']; const v = facOf(c); if (v) return v; } return ''; };
   r.main.children.forEach(sec => sec.children.filter(c => c.className === 'grid').forEach(g => g.children.forEach(a =>
-    got.push([a.attrs.href, 'data-office-only' in a.attrs || 'data-office-only' in sec.attrs, /\bnewrow\b/.test(a.className), facOf(a)]))));
+    got.push([a.attrs['data-key'] ? a.attrs.href + '|' + a.attrs['data-key'] : a.attrs.href, 'data-office-only' in a.attrs || 'data-office-only' in sec.attrs, /\bnewrow\b/.test(a.className), facOf(a)]))));
   t('並び順・事務所PC用の印・行替え・施設名の欄が定義どおり', JSON.stringify(got) === JSON.stringify(want), { want: want.slice(0, 3), got: got.slice(0, 3) });
+  // 訪問 週間俯瞰のボタンは転送のページを通さず全支援 週間俯瞰の「訪問だけ」を開き、鍵（並び・非表示・毬の色）は前の URL のまま（本人指示 2026-12-06）
+  t('訪問 週間俯瞰のボタンは support-overview.html?view=visit を直接開き、鍵 data-key は visit-overview.html', got.some(g => g[0] === 'support-overview.html?view=visit|visit-overview.html'), got.filter(g => /overview/.test(g[0])));
+  t('開く先（go）は同じサイトの画面か、兄弟のアプリの相対の住所（../アプリ/）の形だけ受ける', /typeof t\.go === 'string' && \(\/\^\[a-z0-9-\]\+\\\.html/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')));
+  // 別のアプリ（排泄ケア記録・ケアログ・デイ・厨房）は相対の住所で開き、鍵は今の住所のまま（施設ごとの GitHub の組織から配っても同じ組織のアプリへ飛ぶ・2026-12-09）
+  const SIB = [['../haiben-record/haiben-record.html', 'https://th-su.github.io/haiben-record/haiben-record.html'], ['../care-log/', 'https://th-su.github.io/care-log/'],
+    ['../care-log/#/record/daycare', 'https://th-su.github.io/care-log/#/record/daycare'], ['../kitchen-app/', 'https://th-su.github.io/kitchen-app/']];
+  SIB.forEach(([go, key]) => t('別のアプリ ' + go + ' を相対の住所で開き、鍵 data-key は ' + key, got.some(g => g[0] === go + '|' + key), got.filter(g => /\.\.\//.test(g[0]))));
+  t('描いたタイルの href に th-su.github.io の決め打ちが残っていない', !got.some(g => /th-su\.github\.io/.test(g[0].split('|')[0])), got.map(g => g[0]).filter(h => /github/.test(h)));
+  // 相対の住所は、今の施設でも新しい組織でも、同じ組織の兄弟のアプリへ解ける
+  for (const base of ['https://th-su.github.io/care-tools/index.html', 'https://facility-b.github.io/care-tools/index.html', 'https://facility-b.github.io/care-tools/']) {
+    const origin = new URL(base).origin;
+    SIB.forEach(([go, key]) => t('住所 ' + base + ' から ' + go + ' は ' + origin + ' の同じアプリへ', new URL(go, base).href === key.replace('https://th-su.github.io', origin), new URL(go, base).href));
+  }
+  // 外のサイト・javascript:・上の階層へさらに上がる住所は受けない（鍵の URL を開く）
+  {
+    const bad = ['https://evil.example/x', 'javascript:alert(1)', '../../x/', '//evil.example/', '../care-log/../../x', '../Care-Log/'];
+    bad.forEach(go => {
+      const d = JSON.parse(GOOD_DEF);
+      d.sections[0].tiles[0].go = go;
+      const r2 = run(JSON.stringify(d));
+      const a = r2.main.querySelector('a.tile');
+      t('受けない開く先 ' + go + ' は鍵の URL を開く', a && a.attrs.href === d.sections[0].tiles[0].href && !a.attrs['data-key'], a && a.attrs);
+    });
+  }
   t('区分の見出しの数が定義どおり', r.main.children.filter(c => c.tagName === 'SECTION').length === good.sections.length, '');
 }
 

@@ -26,6 +26,9 @@
  * ・Google への写し返しは、家族構成図同期の GAS の自動（1時間ごと・写し返し専用のアカウント）に任せる（画面からは頼まない）。
  * ・接続先・合言葉の無い端末は、起動の時に liveReady で1回だけ確かめ、使える時だけ画面が「設定済み」とみなす（liveHint・8秒で時間切れは使えない・
  *   現場の端末は確かめない・2026-11-08 代表者「端末ごとの設定を極限までなくす」）。probe は同じ関数の古い名前。
+ * ・版の履歴（統合 0162・2026-12-06 本人指示）: hist（版の一覧）・histget（前の版の図）・restore（前の版に戻す）は新しい保存先にしか無い。
+ *   切り替えた後に事務所・管理者としてログインしている時だけデータベース（geno_hist・geno_hist_get・geno_restore）を呼び、それ以外
+ *   （スイッチが切・写しの期間・ログインしていない・現場の端末・現場のアカウント・関数がまだ無い）は Google へ送らずに職員向けの文で断る。
  * ★共通部品の決まり: 読み込むだけで効く・読み込めなくても動く（画面は SUGeno が無ければ Google へ送る）・例外を外に出さない
  *   （外へ出すのは、新しい保存先へ届かない・時間切れの時だけ＝画面の今までの通信の失敗と同じ扱い）。
  *   端末に書くのは、su-kv.js と同じスイッチの控え（su_backend_flags）だけ。図・氏名・利用者No は端末に残さない。
@@ -38,8 +41,9 @@
   var FLAGS_LS = 'su_backend_flags';
   var CALL_MS = 45000;
   var MODE_MS = 60000;
-  var WRITES = { save: 1, 'delete': 1 };
-  var READS = { ping: 1, list: 1, get: 1 };
+  var WRITES = { save: 1, 'delete': 1, restore: 1 };
+  var READS = { ping: 1, list: 1, get: 1, hist: 1, histget: 1 };
+  var HIST = { hist: 1, histget: 1, restore: 1 };   // 版の履歴（統合 0162）。Google には無いので、どの道でも Google へ送らない
   function fieldDevice() { try { return root.localStorage.getItem('su_device_role') === 'field'; } catch (e) { note('端末の用途', e); return false; } }
 
   /* 本番の健康（統合 0088）: 新しい保存先へ送る保存・削除（WRITES）の失敗だけを、種類と理由で数える（su-health.js が無ければ何もしない）。
@@ -107,7 +111,10 @@
     net: '新しい保存先に届きませんでした。通信を確かめて、もう一度お試しください',
     timeout: '新しい保存先の応答が時間切れになりました。もう一度お試しください（保存は、読み込み直して確かめてください）',
     db: '新しい保存先が受け付けませんでした。この保存は入っていません。少し待ってから、もう一度お試しください（続く時は管理者へ連絡してください）',
-    empty: '新しい保存先の応答が空でした。保存は入っていないことがあります。読み込み直して、入っているか確かめてください'
+    empty: '新しい保存先の応答が空でした。保存は入っていないことがあります。読み込み直して、入っているか確かめてください',
+    histoff: '版の履歴は、事務所か管理者のアカウントでログインした事務所の端末で使えます（新しい保存先に入っている図だけ）',
+    histrole: '版の履歴は、事務所か管理者のアカウントで使えます',
+    histmissing: '版の履歴の仕組みがまだ準備されていません。管理者へ連絡してください'
   };
   // keep … 書いたか分からない・確かめられないだけ（画面は保留に残す）。それ以外は「書いていない」断り（保留から外す）
   var KEEP = { mode: 1, noauth: 1, empty: 1 };
@@ -161,6 +168,14 @@
       if (p.base !== undefined && p.base !== null) d.p_base = String(p.base);
       return { fn: 'geno_delete', args: d };
     }
+    if (action === 'hist') return { fn: 'geno_hist', args: { p_name: p.name == null ? null : String(p.name), p_resident_id: r } };
+    if (action === 'histget' || action === 'restore') {
+      var sq = Number(p.seq);
+      if (!(sq > 0 && Math.floor(sq) === sq)) return null;   // 番号でない値は送らない
+      if (action === 'histget') return { fn: 'geno_hist_get', args: { p_name: p.name == null ? null : String(p.name), p_seq: sq, p_resident_id: r } };
+      if (p.base === undefined || p.base === null) return null;   // 戻すのは元の版がある時だけ
+      return { fn: 'geno_restore', args: { p_name: p.name == null ? null : String(p.name), p_seq: sq, p_base: String(p.base), p_resident_id: r } };
+    }
     return null;
   }
 
@@ -176,6 +191,8 @@
       if (r && r.timeout) { health(action, { timeout: true }); throw new Error(MSG.timeout); }
       if (r && r.error) {
         var c = String(r.error.code || '');
+        if (HIST[action] && /PGRST202|42883/.test(c)) return refusal('histmissing');   // 0162 を流す前（印は読み直さない）
+        if (HIST[action] && c === '42501') { if (WRITES[action]) health(action, { pg: c }); return refusal(mfa ? 'mfa' : 'histrole'); }
         if (!/PGRST202|42883/.test(c) && !(c === '42501' && view && !mfa)) health(action, c ? { pg: c } : { network: true });
         if (c === '42501') return refusal(mfa ? 'mfa' : (view ? 'view' : 'role'));   // 見るだけは現場のアカウントだけ（ほかは使えないアカウント・指摘8）
         if (/PGRST202|42883/.test(c)) { modeCache = null; return refusal('mode'); }
@@ -218,6 +235,7 @@
     if (typeof action !== 'string') return gasCall();
     var t0 = Date.now();
     return refreshFlags().then(function () {
+      if (HIST[action] && (!switchOn() || fieldDevice())) return refusal('histoff');   // 版の履歴は Google に無い（送らない）
       if (!switchOn()) return gasCall();
       if (WRITES[action] && fieldDevice()) return refusal('view');   // 現場の端末は見るだけ（Google へも送らない）
       var tm = null;
@@ -225,6 +243,7 @@
       return Promise.race([plan(action), late]).then(function (p) {
         clearTimeout(tm);
         if (p.kind === 'refuse') { health(action, p.code === 'mode' ? { network: true } : { code: p.code === 'mfa' ? 'role' : p.code }); return refusal(p.code); }
+        if (HIST[action] && p.kind !== 'live') return refusal(p.kind === 'gas' ? 'histoff' : p.code);   // ログインしていない・写しの期間は Google へ送らない
         if (p.kind === 'outside') {
           return publicMode(p.A).then(function (pm) {
             if (pm === 'live') { health(action, { code: p.code }); return refusal(p.code); }                         // 切り替えた後＝Google へ送らない（古いデプロイにも読み書きさせない）
@@ -242,10 +261,11 @@
             return replanned ? j : call(action, params, gasCall, ctx, true);
           });
         }
+        if (HIST[action] && p.view) return refusal('histrole');              // 版の履歴は事務所・管理者だけ（データベースも断る）
         if (WRITES[action] && p.view) return refusal('view');               // 現場のアカウントは見るだけ（データベースも断る）
         var left = Math.max(1000, CALL_MS - (Date.now() - t0));
         return callDb(p.A, action, params, ctx, left, p.mfa, p.view).then(function (d) {
-          if (d && d.ok === false && d.error === 'geno_not_live') { modeCache = null; modeAt = 0; return gasCall(); }   // 写しの期間へ戻った＝Google が正本
+          if (d && d.ok === false && d.error === 'geno_not_live') { modeCache = null; modeAt = 0; return HIST[action] ? refusal('histoff') : gasCall(); }   // 写しの期間へ戻った＝Google が正本（版の履歴は Google に無い）
           return d;
         });
       }, function (e) { clearTimeout(tm); throw e; });

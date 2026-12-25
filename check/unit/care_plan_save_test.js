@@ -36,6 +36,8 @@ function run(commitOk) {
     SYNC: { _dirty: false, _baseRev: null, loadCareRev: () => 41, hasTarget: () => false, pull: () => Promise.resolve(), markDirty() { log.push('markDirty'); } },
     csWho_: () => 'x',
     csPlanNewId_: () => 'p1',
+    csPlanEdited_: Object.create(null),   /* このタブで作った・直した予約の印（2026-12-05） */
+    csPlanLaterAt_: (a) => a,   /* 直した時刻の元（手元とサーバーの遅い方・ここでは手元のまま） */
     csPlanCommit_: (what) => { log.push('commit:' + what); return commitOk; },
     csSetSelection_: () => log.push('select'),
     populateResidentSelect: () => log.push('render'), renderResidentList() {}, renderAll() {},

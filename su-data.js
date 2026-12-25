@@ -190,7 +190,7 @@
     if (o.gasAuth !== true && !explicit && cfg.gasAuth === true) o.gasAuth = true;
     return o;
   }
-  /* 名前付きの入口（訓練計画書・入居調整）から送る時の印。宛先はそれぞれの専用 GAS と決まっている */
+  /* 名前付きの入口（訓練計画書・入居申込・調整）から送る時の印。宛先はそれぞれの専用 GAS と決まっている */
   function authed(opts) {
     var o = {}, k;
     if (opts && typeof opts === 'object') for (k in opts) if (Object.prototype.hasOwnProperty.call(opts, k)) o[k] = opts[k];
@@ -308,16 +308,16 @@
          AI の中継（training_ai）はここでは確かめない */
       liveReady: function () { return entryLiveReady('training', 'training'); }
     },
-    /* ── 入居調整の台帳（入居調整の専用GAS）の名前付きの入口（2026-10-29 代表者「入居調整の切り替えの土台に進む」）──
+    /* ── 入居申込・調整の台帳（入居申込・調整の専用GAS）の名前付きの入口（2026-10-29 代表者「入居申込・調整の切り替えの土台に進む」）──
        スイッチのキーは admission。gas の道では今までと同じ action を同じ本文で送る（本文のキーの並びも同じ）。
        添付書類の操作（filesGet・uploadFile・removeFile・downloadFile）はここに入れない（Drive のまま＝案A・kvRaw の形のまま）。 */
     admission: {
       /* 台帳の読み取り {action:'get', key} */
       get: function (key, opts) {
         return entryCall('admission', 'admission', 'get', [key, opts], function () {
-          /* 送る本文は今までと同じ。入居調整の GAS が「切り替えた後・切り替えの最中」（switched）と返した時は、止まった Google の中身を今の中身として使わない */
+          /* 送る本文は今までと同じ。入居申込・調整の GAS が「切り替えた後・切り替えの最中」（switched）と返した時は、止まった Google の中身を今の中身として使わない */
           return SU_DATA.kvGet(key, authed(opts)).then(function (r) {
-            if (r && r.switched === true) throw new Error('入居調整の保存先を切り替えている最中か、切り替えた後です。少し待ってから画面を読み込み直してください（続く時は管理者へ連絡してください）');
+            if (r && r.switched === true) throw new Error('入居申込・調整の保存先を切り替えている最中か、切り替えた後です。少し待ってから画面を読み込み直してください（続く時は管理者へ連絡してください）');
             return r;
           });
         });

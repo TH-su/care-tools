@@ -12,6 +12,8 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const ROOT = path.resolve(__dirname, '..', '..');
+const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
+const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
 let ok = 0, ng = 0;
 function t(name, cond, extra) { if (cond) { ok++; console.log('  ✓ ' + name); } else { ng++; console.log('  ✗ ' + name + (extra !== undefined ? '  → ' + JSON.stringify(extra) : '')); } }
 
@@ -25,8 +27,8 @@ function cut(src, name) {
   }
   return null;
 }
-const SO = fs.readFileSync(path.join(ROOT, 'support-overview.html'), 'utf8');
-const VO = fs.readFileSync(path.join(ROOT, 'visit-overview.html'), 'utf8');
+const SO = ovFile(ROOT, 'support-overview.html');
+const VO = ovFile(ROOT, 'visit-overview.html');
 const TECH = /Supabase|GAS|トークン|token|JSON|API|localStorage|HTTP|fetch|キャッシュ/i;
 
 console.log('— 1. 2画面で同じ関数 —');

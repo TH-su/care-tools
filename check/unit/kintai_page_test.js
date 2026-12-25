@@ -37,17 +37,17 @@ t('門番が開けないと言えば何も読まない（ok でなければ retu
 t('門番の APPS に kintai（現場は既定で開けない）と kintai-clock（現場も開ける）', /key: 'kintai', href: 'kintai\.html'[^}]*def: \{ office: true, field: false \}/.test(read('su-app-gate.js')) && /key: 'kintai-clock', href: 'kintai-clock\.html'[^}]*def: \{ office: true, field: true \}/.test(read('su-app-gate.js')));
 
 console.log('\n— 2. 打刻画面の入口 —');
-const cboot = KC.slice(KC.indexOf('function boot()'));
+const cboot = KC.slice(KC.indexOf('function start()'));   /* ★2026-12-26: 門番の後の始まりは start() に分けた（起動の試し直しのため） */
 t("SUAppGate.run('kintai-clock') を通ってから動く（bind・flush は門番の後）", cboot.indexOf("SUAppGate.run('kintai-clock'") >= 0 && cboot.indexOf('bind()') > cboot.indexOf("SUAppGate.run('kintai-clock'") && cboot.indexOf('flush()') > cboot.indexOf("SUAppGate.run('kintai-clock'"));
 
 console.log('\n— 3. 打刻の控え —');
 const m = /var my = \+\+gen, item = (\{[^}]*\})/.exec(KC);
 /* ★総点検（2026-11-20）: 名前で選んで照合できなかった時だけ sid（選んだ人の staff_id）を足す形にしたので題を改めた（氏名は入れない） */
 t('控えの形は code・kind・id・at（名前で選んで照合できなかった時だけ sid を足す・氏名は入れない）', !!m && JSON.stringify(m[1].match(/(\w+):/g)) === JSON.stringify(['code:', 'kind:', 'id:', 'at:']) && /item\.sid = who\.sid;/.test(KC) && !/item\.name\s*=/.test(KC), m && m[1]);
-t('控えを読む時も形を確かめる（壊れた控えを送らない）', /function okItem\(x\) \{ return x && KintaiCalc\.isCode\(x\.code\)/.test(KC));
+t('控えを読む時も形を確かめる（壊れた控えを送らない）', /function okItem\(x\) \{ return x && isPass\(x\.code\)/.test(KC) && KC.includes('return typeof v === \'string\' && /^[0-9A-Za-z]{4,6}$/.test(v);'));
 /* ★総点検（2026-11-20）: 名前で選んだ控えの照合のため、送れなかった控えにも選んだ人の staff_id（sid）を足す形にした。名前を足さない点は変えない */
-t('送れなかった控えに足すのは理由と、名前で選んだ時の staff_id だけ（名前を足さない）', /var fi = \{ code: it\.code, kind: it\.kind, id: it\.id, at: it\.at, why: why \};\s*if \(it\.sid\) fi\.sid = it\.sid;\s*var f = readList\(F_KEY\); f\.push\(fi\);/.test(KC) && !/fi\.name|item\.name|label:/.test(KC.slice(KC.indexOf('function flush('), KC.indexOf('function bind('))));
-t('localStorage に書くのは控えの2つの鍵と、選んだ事業所（UI の状態）だけ（書く所はちょうど2か所）', (KC.match(/localStorage\.setItem\(/g) || []).length === 2 && /localStorage\.setItem\(key, JSON\.stringify\(list\)\)/.test(KC) &&
+t('送れなかった控えに足すのは理由だけ・名前で選んだ時は staff_id を残して番号（誕生日の4桁）を 0000 に替える（名前を足さない・0255）', /var fi = \{ code: it\.sid \? NO_CODE : it\.code, kind: it\.kind, id: it\.id, at: it\.at, why: why \};[^\n]*\s*if \(it\.sid\) fi\.sid = it\.sid;\s*var f = readList\(F_KEY\); f\.push\(fi\);/.test(KC) && !/fi\.name|item\.name|label:/.test(KC.slice(KC.indexOf('function flush('), KC.indexOf('function bind('))));
+t('localStorage に書くのは控えの2つの鍵と、選んだ事業所（UI の状態）と、無い時だけ作る端末の印（乱数）だけ（書く所はちょうど3か所・2026-12-26）', (KC.match(/localStorage\.setItem\(/g) || []).length === 3 && /if \(deviceKey\(\)\) return;/.test(KC) && (KC.match(/sessionStorage\.setItem\(U_KEY, JSON\.stringify\(\{ sig: sig, at: Date\.now\(\) \}\)\)/g) || []).length === 1 && /localStorage\.setItem\(key, JSON\.stringify\(list\)\)/.test(KC) &&
   /Q_KEY = 'kintai_clock_queue', F_KEY = 'kintai_clock_failed', O_KEY = 'kintai_clock_office'/.test(KC) &&
   /function saveOffice\(v\) \{ if \(!isOffice\(v\)\) return; try \{ localStorage\.setItem\(O_KEY, v\); \} catch \(_\) \{\} \}/.test(KC));
 t('事業所の読み戻しはホワイトリスト（決まった4つ以外は「全部」）', /var OFFICES = \[\['all', '全部'\], \['facility', '施設'\], \['visit', '訪問介護'\], \['day', '通所介護'\]\]/.test(KC) && /return isOffice\(v\) \? v : 'all';/.test(KC));
@@ -55,7 +55,7 @@ t('事業所の読み戻しはホワイトリスト（決まった4つ以外は�
 t('控えに書くのは打刻の item だけ（送る前と送れなかった時の2か所・名前の流れも同じ item を使う・同じ控えの番号は二重に控えない）', (KC.match(/enqueue\(/g) || []).length === 3 && (KC.match(/enqueue\(item\)/g) || []).length === 3 && (KC.match(/var my = \+\+gen, item = /g) || []).length === 1 && /if \(q\.some\(function \(x\) \{ return x\.id === item\.id; \}\)\) return true;/.test(KC));
 
 console.log('\n— 4. 送信の打ち切りと送信中の守り —');
-t('打刻の送信は打ち切りつき（12秒）', /PUNCH_TIMEOUT_MS = 12000/.test(KC) && /withTimeout\(rpc\('kintai_clock_punch'/.test(KC));
+t('打刻の送信は打ち切りつき（12秒）', /PUNCH_TIMEOUT_MS = 12000/.test(KC) && /withTimeout\(sendPunch\(item, false\), PUNCH_TIMEOUT_MS\)/.test(KC) && !/withTimeout\(rpc\('kintai_clock_punch'/.test(KC));
 t('打ち切り（timeout）は通信の失敗として控えに回す', /timeout\|fetch/.test(KC) || /\|timeout\|/.test(KC));
 t('送信中は最初の画面へ戻さない', /function reset\(\) \{\s*if \(view === 'sending'\) return;/.test(KC));
 t('戻す時に世代を進める（遅れて届いた前の人の名前を出さない）', /if \(view === 'sending'\) return;[^}]*gen\+\+;/.test(KC));
@@ -83,7 +83,7 @@ t('タブのホワイトリストに要確認（日ごとの次）・申請（�
 t('要確認の色・件数は needsReview・reviewList・totals にそろえる（印と C.REVIEW で数えない）', /C\.needsReview\(/.test(K) && /C\.reviewList\(month\)/.test(K) && /month\.totals\.reviewCount/.test(K) && !/flags\.some\(function \(f\) \{ return C\.REVIEW\[f\]; \}\)/.test(K));
 t('CSV は新しい列つき（extraCols: true）', /C\.buildCsv\(src, \{ nameOf: nameOfOffice, extraCols: true \}\)/.test(K));
 /* 2026-11-20 の6回目（代表者の指示）: 1分ごとの手元だけの数え直しを、30秒ごとの読み直し＋数え直しに変えた（読めない時も手元で数え直す・下の 14） */
-t('月の計算に今の時刻を渡し、日ごと・要確認は30秒ごとに読み直して数え直す（読めない時も手元で数え直す）', /C\.computeMonth\(\{[^}]*now: Date\.now\(\) \}\)/.test(K) && /setInterval\(function \(\) \{ quietReload\(\); \}, 30000\)/.test(K) && /data = d;\s*recompute\(\); paint\(\);/.test(K) && /if \(my === gen && atYm === ym && quietOk\(\)\) \{ recompute\(\); paint\(\); \}/.test(K));
+t('月の計算に今の時刻を渡し、日ごと・要確認は30秒ごとに読み直して数え直す（読めない時も手元で数え直す）', /C\.computeMonth\(\{[^}]*now: Date\.now\(\) \}\)/.test(K) && /setInterval\(function \(\) \{ quietReload\(\); \}, 30000\)/.test(K) && /data = d;[^\n]*\n\s*recompute\(\); readOk\(\); quietPaint\(d === 'same' && !was\);/.test(K) && /if \(my === gen && atYm === ym && quietOk\(\)\) \{ recompute\(\); quietPaint\(quietNetFails !== 2\); \}/.test(K));
 t('早出・残業は「全部認める」と時刻を組で送る（両方が有効にならない）', /patch\.early_ok = em === 'all'; if \(ef != null \|\| dn\.early_from != null\) patch\.early_from = ef;/.test(K) && /patch\.overtime_ok = om === 'all'; if \(ou != null \|\| dn\.ot_until != null\) patch\.ot_until = ou;/.test(K));
 t('窓が開いただけでは未保存にしない（開いた時の値と比べる）', /dlgCtx\.init = formState\(\)/.test(K) && /return formState\(\) !== dlgCtx\.init;/.test(K));
 const lockFn = K.slice(K.indexOf('function lockMonth('), K.indexOf('function lockGo('));
@@ -91,7 +91,7 @@ const goFn = K.slice(K.indexOf('function lockGo('), K.indexOf('function unlockMo
 t('締める直前に月を読み直し、その数字を控えにする・当月は止める', /if \(notYet\(\)\)/.test(lockFn) && lockFn.indexOf("rpc('kintai_month_get'") >= 0 && /notyet: '月末を過ぎてから締められます。'/.test(K));
 t('「締める」を押した時にもう一度読み直して数え直し、窓の数字と違えば締めずに描き直す・同じ時だけその数字を控えにする（審査の指摘2）',
   goFn.indexOf("rpc('kintai_month_get'") >= 0 && goFn.indexOf('recompute()') > goFn.indexOf("rpc('kintai_month_get'") && goFn.indexOf('sameFigures(shown, now)') > goFn.indexOf('recompute()') &&
-  goFn.indexOf('openLock(now, diff.join') > goFn.indexOf('sameFigures(shown, now)') && goFn.indexOf("rpc('kintai_month_lock', { p_ym: ym, p_snapshot: C.snapshotOf(month) })") > goFn.indexOf('openLock(now, diff.join') && !/snap: C\.snapshotOf/.test(K));
+  goFn.indexOf('openLock(now, diff.join') > goFn.indexOf('sameFigures(shown, now)') && goFn.indexOf("rpc('kintai_month_lock', { p_ym: ym, p_snapshot: snap })") > goFn.indexOf('alLockSnap(my, ym, rawCfg())') && goFn.indexOf('alLockSnap(my, ym, rawCfg())') > goFn.indexOf('openLock(now, diff.join') && !/snap: C\.snapshotOf/.test(K));
 t('保存中は Esc でも窓を閉じない・窓が閉じていたら失敗を画面の下で知らせる（審査の指摘1）', /addEventListener\('cancel', function \(e\) \{ if \(busy\) \{ e\.preventDefault\(\); return; \}/.test(K) && /else toast\('保存できませんでした: ' \+ msgOf\(e\)\)/.test(K));
 const ptFn = K.slice(K.indexOf('function printThen('), K.indexOf('function printAllPeople('));
 const paFn = K.slice(K.indexOf('function printAllPeople('), K.indexOf('function printEdits('));
@@ -110,7 +110,7 @@ t('印刷の時だけの見出し（.ph は画面で出さない）', /\.ph\{dis
 /* ★freee の月の集計の取り込み（2026-11-23・統合 0123）で kintai.js・kintai-calc.js を ?v=2026-11-23.1 に上げたので期待の版を改めた */
 /* ★v6（2026-11-24・打刻漏れの知らせと休暇の申請）で kintai.js だけを ?v=2026-11-24 に上げたので期待の版を改めた（kintai-calc.js は変えていない・23.1 のまま） */
 /* ★段A1（2026-11-25・日ごとの補助項目）で kintai.js を ?v=2026-11-25 に上げたので期待の版を改めた（この行と下の 311 行あたりの1つ） */
-t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-2…（kintai.js は 2026-11-25 に上げた・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28）', /kintai\.js\?v=2026-11-28\.3/.test(H) && /kintai-calc\.js\?v=2026-11-23/.test(H) && /kintai-calc\.js\?v=2026-11-23/.test(HC));
+t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-2…（kintai.js は 2026-11-25 に上げた・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-26/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2/.test(H) && /kintai-calc\.js\?v=2026-12-21/.test(HC));
 
 console.log('\n— 8. 打刻画面の v3（出勤を押す → 氏名 → パスコード） —');
 const pendClock = [];
@@ -121,25 +121,29 @@ t('待受は「出勤」（左）「退勤」（右）と「番号で打刻」�
 t('待受では I・O のキーを使わない（キーが効くのはテンキーの画面と完了だけ）', /if \(view === 'code' \|\| view === 'pass'\) \{/.test(KC) && !/e\.key === '[iIoO]'/.test(KC));
 t('最初の画面（reset）は待受で、最後に読みに行ってから1分以上なら名簿を読み直す', /paintHome\(/.test(resetFn) && /if \(Date\.now\(\) - rosterTry >= ROSTER_STALE_MS\) loadRoster\(\);/.test(resetFn) && /ROSTER_MS = 5 \* 60000, ROSTER_STALE_MS = 60000, PASS_TRIES = 3/.test(KC));
 t('名簿は門番の後に読み、5分ごとに読み直す', cboot.indexOf('setInterval(loadRoster, ROSTER_MS)') > cboot.indexOf("SUAppGate.run('kintai-clock'") && cboot.indexOf('reset()') > cboot.indexOf("SUAppGate.run('kintai-clock'"));
-t('名簿は kintai_clock_roster（打ち切りつき）・名前順（ja の localeCompare）・形を確かめる・事業所はホワイトリスト', /withTimeout\(rpc\('kintai_clock_roster', \{\}\), ROSTER_TIMEOUT_MS\)/.test(rosterFn) && /a\.name\.localeCompare\(b\.name, 'ja'\)/.test(rosterFn) && /typeof s\.id === 'string'/.test(rosterFn) && /isOffice\(s\.office\)/.test(rosterFn));
+t('名簿は kintai_clock_roster（打ち切りつき）・入職順（全員に順番がある時だけ。無ければ名前順）・形を確かめる・事業所はホワイトリスト', /withTimeout\(rpc\('kintai_clock_roster', \{\}\), ROSTER_TIMEOUT_MS\)/.test(rosterFn) && /list\.sort\(function \(a, b\) \{ return \(has \? a\.hire - b\.hire : 0\) \|\| a\.name\.localeCompare\(b\.name, 'ja'\); \}\)/.test(rosterFn) && /has = list\.length > 0 && list\.every\(/.test(rosterFn) && /typeof s\.id === 'string'/.test(rosterFn) && /isOffice\(s\.office\)/.test(rosterFn));
 t('名簿が読めない時は前に読めた名簿を残す（失敗の時に roster を消さない）・関数が無い／通信できない時は記録しない', !/roster = null/.test(rosterFn) && /if \(!isNet\(e\) && c !== 'PGRST202'/.test(rosterFn));
 t('名簿が使えない時は「名簿を読めません。番号で打刻してください」で番号の流れへ', /var m = '名簿を読めません。番号で打刻してください。';\s*toCode\(/.test(KC));
 t('名簿・選んだ人・パスコードは localStorage に書かない（名簿の関数・照合の関数の中に localStorage が無い）', !/localStorage/.test(rosterFn + pickFn + passFn + checkFn + fn('pickStaff', 'paintPass')));
-t('氏名ボタンは id（esc を通す）で引き、名簿に無い id は選べない', /data-sid="' \+ esc\(s\.id\) \+ '">' \+ esc\(s\.name\)/.test(pickFn) && /if \(!st\) \{ paintPick\(\); return; \}/.test(KC));
-t('パスコードは●で隠す（数字を画面に出さない）', /\(code \? code\.replace\(\/\.\/g, '●'\) : '4〜6桁の番号'\)/.test(passFn));
+t('氏名の並びは入職順・五十音順の2つだけ・待受へ戻ると入職順（端末に残さない）', /SORTS = \[\['hire', '入職順'\], \['kana', '五十音順'\]\]/.test(KC) && /passFails = 0; sortBy = 'hire';/.test(resetFn) && /so === 'hire' \|\| so === 'kana'/.test(KC) && !/localStorage/.test(fn('kanaHtml', 'paintPick')));
+t('氏名ボタンは id（esc を通す）で引き、名簿に無い id は選べない', /data-sid="' \+ esc\(s\.id\) \+ '">' \+ esc\(s\.name\)/.test(fn('nmBtn', 'kanaHtml')) && /list\.map\(nmBtn\)/.test(pickFn) && /g\.map\(nmBtn\)/.test(fn('kanaHtml', 'paintPick')) && /if \(!st\) \{ paintPick\(\); return; \}/.test(KC));
+t('パスコードは●で隠す（数字を画面に出さない）', /\(code \? code\.replace\(\/\.\/g, '●'\) : CODE_HINT\)/.test(passFn));
+t('打刻の画面は誕生日の案内を出さず、欄はいつも「4〜6桁の番号」・案内は「パスコードを入れてください」（本人指示 2026-12-24・0256）', /var CODE_HINT = '4〜6桁の番号'/.test(KC) && !/誕生日|0405|4桁の番号/.test(KC.replace(/\/\*[\s\S]*?\*\//g, '')) && /id="k-lbl">パスコードを入れてください</.test(KC) && !/\bbd\b/.test(rosterFn));
 t('照合は kintai_clock_check(p_staff_id, p_code)・合えば v2 と同じ逆押しの確かめ → punch', /rpc\('kintai_clock_check', \{ p_staff_id: st\.id, p_code: c \}\)/.test(checkFn) && /who = whoOf\(c, r\.staff\); who\.flow = 'name';/.test(checkFn) && /if \(needAsk\(kind\)\) paintAsk\(kind\); else punch\(kind\);/.test(checkFn));
 t('パスコード違いは3回まで画面に残り、その後は待受へ', /passFails\+\+; code = '';/.test(checkFn) && /if \(passFails >= PASS_TRIES\) \{ homeWith\(/.test(checkFn) && /パスコードが違います。/.test(checkFn));
-t('照合の止め（busy）は控えずに待受へ「しばらくしてから」', /if \(r && r\.error === 'busy'\) \{ homeWith\('[^']*しばらくしてから[^']*'\); return; \}/.test(checkFn) && !/enqueue|punch\(kind\);[^}]*busy/.test(checkFn.slice(checkFn.indexOf("r.error === 'busy'"), checkFn.indexOf("r.error === 'busy'") + 160)));
+/* ★2026-12-26（本人指示「データが確実に残る状態に」）: 止めの間も控える形に改めた。合わなければ送る時にデータベースが断り、事務所の画面に知らせが出る（統合 0263） */
+t('照合の止め（busy）・通信の失敗・サーバーの不調のどれでも控える', /if \(r && r\.error === 'busy'\) \{ hold\('busy'\); return; \}/.test(checkFn) && /var w = whyOf\(e\);[^]*hold\(w\);/.test(checkFn) && !/homeWith\('[^']*しばらくしてから/.test(checkFn));
 /* ★総点検（2026-11-20）: 選んだ人の staff_id（sid）を who に持たせる形にした（送る前の照合に使う）。名前を確かめていない点は変えない */
-t('通信できない時は番号の流れと同じく控える（名前は確かめていないので who.name を空にし、選んだ人の staff_id を持つ）', /if \(isNet\(e\)\) \{ who = \{ code: c, name: null, label: st\.name, sid: st\.id, state: null, why: 'net', flow: 'name' \}; view = 'who'; punch\(kind\); return; \}/.test(checkFn) &&
-  /if \(who\.flow === 'name' && !who\.name && isSid\(who\.sid\)\) item\.sid = who\.sid;/.test(punchFn));
-/* 総点検（2026-11-20）: 名前で選んで控えた打刻は、送る前に選んだ人と番号を照合し、合わなければ送らない（打ち間違いがほかの人の番号に当たった時にその人の打刻にしない） */
+t('通信できない時は番号の流れと同じく控える（名前は確かめていないので who.name を空にし、選んだ人の staff_id を持つ）', /var hold = function \(why\) \{ who = \{ code: c, name: null, label: st\.name, sid: st\.id, state: null, why: why, flow: 'name', at: t0 \}; view = 'who'; punch\(kind\); \};/.test(checkFn) &&
+  /if \(who\.flow === 'name' && isSid\(who\.sid\)\) item\.sid = who\.sid;/.test(punchFn));
+/* 総点検（2026-11-20）: 名前で選んで控えた打刻は、選んだ人と番号が合う時だけ記録する（打ち間違いがほかの人の番号に当たった時にその人の打刻にしない）。
+   ★統合 0255（2026-12-24）: 照合と記録を1回の口（p_staff_id つきの kintai_clock_punch）で行うようにしたので、期待を改めた。その口が無い時（NOFN）だけ、今までどおり照合 → 番号で記録 */
 {
-  const flushFn = fn('flush', 'bind');
-  const runFlush = (queue, checkOk, busy) => {
+  const flushFn = KC.slice(KC.indexOf('function sendPunch('), KC.indexOf('/* 打刻の送信の打ち切り')) + KC.slice(KC.indexOf('var chkTO = {}'), KC.indexOf('function bind('));
+  const runFlush = (queue, checkOk, busy, noFn) => {
     const store = { kintai_clock_queue: JSON.stringify(queue), kintai_clock_failed: '[]' }, calls = [];
-    const f = new Function('STORE', 'CALLS', 'CHECK_OK', 'BUSY', `
-      var Q_KEY = 'kintai_clock_queue', F_KEY = 'kintai_clock_failed', PUNCH_TIMEOUT_MS = 12000, flushing = false, chkTO = {}, inflight = {};
+    const f = new Function('STORE', 'CALLS', 'CHECK_OK', 'BUSY', 'NOFN', `
+      var Q_KEY = 'kintai_clock_queue', F_KEY = 'kintai_clock_failed', PUNCH_TIMEOUT_MS = 12000, NO_CODE = '0000', flushing = false, resting = false, inflight = {};
       var navigator = { onLine: true };
       function readList(k) { return JSON.parse(STORE[k] || '[]'); }
       function writeList(k, l) { STORE[k] = JSON.stringify(l); return true; }
@@ -149,21 +153,24 @@ t('通信できない時は番号の流れと同じく控える（名前は確�
       function paintFoot() {}
       function loadRecent() {}
       function deviceKey() { return null; }
-      function rpc(n, a) { CALLS.push([n, a.p_staff_id || null, a.p_code]); if (n === 'kintai_clock_check') return Promise.resolve(BUSY ? { ok: false, error: 'busy' } : CHECK_OK ? { ok: true, staff: { name: 'x' } } : { ok: false, error: 'mismatch' }); return Promise.resolve({ ok: true }); }
+      function rpc(n, a) { CALLS.push([n, a.p_staff_id || null, a.p_code]); if (NOFN && n === 'kintai_clock_punch' && a.p_staff_id) { var e = new Error('x'); e.code = 'PGRST202'; return Promise.reject(e); }
+        if (n === 'kintai_clock_check' || a.p_staff_id) return Promise.resolve(BUSY ? { ok: false, error: 'busy' } : CHECK_OK ? { ok: true, staff: { name: 'x' } } : { ok: false, error: 'mismatch' }); return Promise.resolve({ ok: true }); }
       ${flushFn}
       return flush();`);
-    return f(store, calls, checkOk, busy).then(() => ({ calls, q: JSON.parse(store.kintai_clock_queue), f: JSON.parse(store.kintai_clock_failed) }));
+    return f(store, calls, checkOk, busy, !!noFn).then(() => ({ calls, q: JSON.parse(store.kintai_clock_queue), f: JSON.parse(store.kintai_clock_failed) }));
   };
   const it1 = { code: '0007', kind: 'in', id: 'c1', at: 1, sid: 'sA' }, it2 = { code: '0003', kind: 'out', id: 'c2', at: 2 };
-  pendClock.push(runFlush([it1, it2], false, false).then((r) => t('名前で選んだ控えは、番号が選んだ人と合わない時は送らず「送れなかった打刻」へ（番号の流れの控えはそのまま送る）',
-    r.calls.length === 2 && r.calls[0][0] === 'kintai_clock_check' && r.calls[0][1] === 'sA' && r.calls[1][0] === 'kintai_clock_punch' && r.calls[1][2] === '0003' &&
-    r.q.length === 0 && r.f.length === 1 && r.f[0].sid === 'sA' && r.f[0].why === 'パスコードが選んだ名前と合わない' && !('name' in r.f[0]), r)));
-  pendClock.push(runFlush([it1], true, false).then((r) => t('合う時は照合の後に送る（送信待ちから消える）', r.calls.map((c) => c[0]).join() === 'kintai_clock_check,kintai_clock_punch' && r.q.length === 0 && r.f.length === 0, r)));
+  pendClock.push(runFlush([it1, it2], false, false).then((r) => t('名前で選んだ控えは選んだ人も一緒に送り、番号が合わない時は番号を残さず「送れなかった打刻」へ（番号の流れの控えは番号だけで送る）',
+    r.calls.length === 2 && r.calls[0][0] === 'kintai_clock_punch' && r.calls[0][1] === 'sA' && r.calls[1][0] === 'kintai_clock_punch' && r.calls[1][1] === null && r.calls[1][2] === '0003' &&
+    r.q.length === 0 && r.f.length === 1 && r.f[0].sid === 'sA' && r.f[0].why === 'パスコードが選んだ名前と合わない' && !('name' in r.f[0]) && r.f[0].code === '0000', r)));
+  pendClock.push(runFlush([it1], true, false).then((r) => t('合う時は1回で記録する（送信待ちから消える）', r.calls.map((c) => c[0]).join() === 'kintai_clock_punch' && r.q.length === 0 && r.f.length === 0, r)));
+  pendClock.push(runFlush([it1], true, false, true).then((r) => t('選んだ人つきの口がまだ無い時（0255 の前）は、照合してから番号で送る', r.calls.map((c) => c[0] + ':' + c[1]).join() === 'kintai_clock_punch:sA,kintai_clock_check:sA,kintai_clock_punch:null' && r.q.length === 0 && r.f.length === 0, r)));
+  pendClock.push(runFlush([it1], false, false, true).then((r) => t('その口が無くて照合も合わない時は、番号だけで送らない', r.calls.length === 2 && r.calls[1][0] === 'kintai_clock_check' && r.f.length === 1 && r.f[0].code === '0000', r)));
   {
-    /* 照合の返事が毎回打ち切られる控えは、この画面では3回で照合をやめる（打ち切られてもサーバーは失敗を数えるため・反証レビュー 2026-11-20） */
+    /* 返事が毎回打ち切られる控えは、3回で10分休む（打ち切られてもサーバーは失敗を数えるため・反証レビュー 2026-11-20・休んだ後にまた送るのは 2026-12-24。10分後の再開は kintai_clock_queue_test.js） */
     const store = { kintai_clock_queue: JSON.stringify([it1]), kintai_clock_failed: '[]' }, calls = [];
     const f = new Function('STORE', 'CALLS', `
-      var Q_KEY = 'kintai_clock_queue', F_KEY = 'kintai_clock_failed', PUNCH_TIMEOUT_MS = 12000, flushing = false, chkTO = {}, inflight = {};
+      var Q_KEY = 'kintai_clock_queue', F_KEY = 'kintai_clock_failed', PUNCH_TIMEOUT_MS = 12000, flushing = false, resting = false, inflight = {};
       var navigator = { onLine: true };
       function readList(k) { return JSON.parse(STORE[k] || '[]'); }
       function writeList(k, l) { STORE[k] = JSON.stringify(l); return true; }
@@ -173,14 +180,14 @@ t('通信できない時は番号の流れと同じく控える（名前は確�
       function rpc(n) { CALLS.push(n); return Promise.reject(new Error('timeout')); }
       ${flushFn}
       return flush().then(flush).then(flush).then(flush).then(flush);`);
-    pendClock.push(f(store, calls).then(() => t('照合が打ち切られ続ける控えは3回で照合をやめ、送信待ちには残す', calls.length === 3 && JSON.parse(store.kintai_clock_queue).length === 1, calls)));
+    pendClock.push(f(store, calls).then(() => t('送信が打ち切られ続ける控えは3回で休み、送信待ちには残す', calls.length === 3 && JSON.parse(store.kintai_clock_queue).length === 1, calls)));
   }
-  pendClock.push(runFlush([it1], false, true).then((r) => t('照合が止め（busy）の時は送らず送信待ちに残す', r.calls.length === 1 && r.q.length === 1 && r.f.length === 0, r)));
+  pendClock.push(runFlush([it1], false, true).then((r) => t('止め（busy）の時は送信待ちに残す', r.calls.length === 1 && r.q.length === 1 && r.f.length === 0, r)));
 }
-t('控えの送信も打ち切りつき（照合・打刻とも12秒）', /withTimeout\(rpc\('kintai_clock_check', \{ p_staff_id: it\.sid, p_code: it\.code \}\), PUNCH_TIMEOUT_MS\)/.test(KC) && /return withTimeout\(rpc\('kintai_clock_punch', \{ p_code: it\.code/.test(KC));
-t('送れなかった打刻の一覧は、名前で選んだ控えのパスコードを出さず選んだ名前を出す', /var who1 = x\.sid \? \(st \? '選んだ名前 ' \+ esc\(st\.name\) : '名前で選んだ打刻（番号 ' \+ esc\(x\.code\) \+ '）'\) : '番号 ' \+ esc\(x\.code\);/.test(KC));
+t('控えの送信も打ち切りつき（12秒）', /return withTimeout\(sendPunch\(it, true\), PUNCH_TIMEOUT_MS\)/.test(KC));
+t('送れなかった打刻の一覧は、名前で選んだ控えのパスコードを出さず選んだ名前を出す', /var who1 = x\.sid \? \(st \? '選んだ名前 ' \+ esc\(st\.name\) : '名前で選んだ打刻（今の名簿にいない人・職員ID ' \+ esc\(x\.sid\) \+ '）'\) : '番号 ' \+ esc\(maskCode\(x\.code\)\);/.test(KC));
 t('今日の打刻は、今日でない打刻に日付を添える', /var day = jstDayNo\(ms0\) === jstDayNo\(Date\.now\(\)\) \? '' :/.test(KC));
-t('名前の流れの控えの完了画面にパスコードを出さず、名前を出す（照合が合った後に送れなかった時も）', /sub: \(byName \? '' : '番号 ' \+ item\.code \+ '・'\)/.test(punchFn) && /shown = who\.label \|\| who\.name;/.test(punchFn));
+t('名前の流れの控えの完了画面にパスコードを出さず、名前を出す（照合が合った後に送れなかった時も）', /sub: \(byName \? '' : '番号 ' \+ maskCode\(item\.code\) \+ '・'\)/.test(punchFn) && /shown = who\.label \|\| who\.name;/.test(punchFn));
 t('名前の流れの「やめる」と送れなかった時は待受へ', /if \(who\.flow === 'name'\) reset\(\); else paintWho\(false\);/.test(KC) && /if \(byName\) homeWith\(m\); else paintCode\(/.test(punchFn));
 t('画面が入れ替わった直後の重ね押しを無視する（待受・氏名・パスコード）', /function tooSoon\(\) \{ return Date\.now\(\) - paintAt < TAP_GUARD_MS; \}/.test(KC) && /if \(g\) \{\s*if \(tooSoon\(\)\) return;/.test(KC) && /if \(view === 'pick' && !tooSoon\(\)\) pickStaff\(sid\)/.test(KC) && /if \(view === 'pass' && tooSoon\(\)\) return;/.test(KC));
 t('30秒触らなければ待受へ（待受では何もしない）', /function armIdle\(\) \{ clearTimeout\(idleT\); if \(view !== 'home'\) idleT = setTimeout\(reset, IDLE_MS\); \}/.test(KC));
@@ -189,10 +196,10 @@ t('寸法: 待受の出勤/退勤は高さ 120px 以上・文字 48px 以上、�
   /#k-panel \.nm\{min-height:(\d+)px;padding:[^;]+;font-size:(\d+)px/.test(HC) && +RegExp.$1 >= 72 && +RegExp.$2 >= 24);
 t('幅 899px 以下でもテンキー 72px・出勤/退勤と はい/やめる 120px・下のボタン 56px（#k-panel つきで su-theme の 44px より強く）', /#k-panel \.keys button\{min-height:72px\}/.test(HC) && /#k-panel \.acts button\{min-height:120px\}/.test(HC) && /#k-panel \.back\{min-height:56px\}/.test(HC));
 const pressFn = fn('press', 'updCode'), updFn = fn('updCode', 'lookup');
-t('数字・消すを押した時はテンキーを描き直さない（●の欄と決定だけ・textContent で書く。速い連打を落とさない）', /code \+= k;\s*updCode\(\);\s*\}/.test(pressFn) && !/paint(Pass|Code)\(\)/.test(pressFn) && /box\.textContent = /.test(updFn) && /ok\.disabled = !KintaiCalc\.isCode\(code\)/.test(updFn) && !/innerHTML/.test(updFn));
+t('数字・消すを押した時はテンキーを描き直さない（●の欄と決定だけ・textContent で書く。速い連打を落とさない）', /code \+= k;\s*updCode\(\);\s*\}/.test(pressFn) && !/paint(Pass|Code)\(\)/.test(pressFn.replace(/k === 'abc'\)[\s\S]*?return;/, '')) && /box\.textContent = /.test(updFn) && /ok\.disabled = !isPass\(code\)/.test(updFn) && !/innerHTML/.test(updFn));
 t('重ね押しの守りは画面が入れ替わった時だけ（同じ画面の中では paintAt を進めない）', /function mark\(\) \{ if \(\$\('k-main'\)\.getAttribute\('data-v'\) !== view\) paintAt = Date\.now\(\);/.test(KC));
 /* ★総点検（2026-11-20）: 名前で選んだ控えの照合を足したので ?v= を 2026-11-20 に上げた（CLAUDE.md の決まり）。期待をその版に改めた */
-t('kintai-clock.js の読み込みは ?v=2026-11-28（送る前に控える直しで上げた）', /<script src="kintai-clock\.js\?v=2026-11-28"><\/script>/.test(HC));
+t('kintai-clock.js の読み込みは ?v=2026-12-26（打刻を捨てない直しで上げた）', /<script src="kintai-clock\.js\?v=2026-12-26"><\/script>/.test(HC));
 
 console.log('\n— 9. 打刻画面の v3.1（画面の並び・今日の打刻） —');
 const recentFn = fn('loadRecent', 'paintRecent'), paintRecentFn = fn('paintRecent', 'paintFoot');
@@ -209,9 +216,9 @@ t('氏名・パスコードの間は時計を1行44px・出勤/退勤を72px、�
 console.log('\n— 10. 審査の指摘（照合できない時の完了画面・照合の打ち切り・照合中/送信中の押せない見た目） —');
 t('照合できずに控えた時は名前を確定のように出さない（大きな名前を出さず「選んだ名前: 」を小さく添える・確かめの説明つき）・控えの形は同じ',
   /if \(byName && !name\) \{\s*showDone\(\{ tone: 'save', kind: kind, big: label \+ 'を控えました（端末の時刻 ' \+ hm\(item\.at\) \+ '）',/.test(punchFn) &&
-  /sub: '名前とパスコードは、通信が戻ってから確かめます。合わない時は記録されないので、事務所へ伝えてください。', small: shown \? '選んだ名前: ' \+ shown : '' \}\);/.test(punchFn) &&
+  /'名前とパスコードは、通信が戻ってから確かめます。' : '名前とパスコードは、あとで確かめます。'\) \+ '合わない時は記録されず、事務所の画面に知らせが出ます。', small: shown \? '選んだ名前: ' \+ shown : '' \}\);/.test(punchFn) &&
   !/if \(byName && !name\) \{[^}]*name:/.test(punchFn) && /\(o\.small \? '<p class="d-small">' \+ esc\(o\.small\) \+ '<\/p>' : ''\)/.test(KC) && (KC.match(/var my = \+\+gen, item = /g) || []).length === 1);
-t('照合（kintai_clock_check）は打ち切りつき・打ち切りは通信の失敗として控える道へ', /withTimeout\(rpc\('kintai_clock_check', \{ p_staff_id: st\.id, p_code: c \}\), PUNCH_TIMEOUT_MS\)/.test(checkFn) && /if \(isNet\(e\)\) \{ who = \{ code: c, name: null,/.test(checkFn) && /timeout/.test(fn('isNet', 'friendly')));
+t('照合（kintai_clock_check）は打ち切りつき・打ち切りは通信の失敗として控える道へ', /withTimeout\(rpc\('kintai_clock_check', \{ p_staff_id: st\.id, p_code: c \}\), PUNCH_TIMEOUT_MS\)/.test(checkFn) && /hold\(w\);/.test(checkFn) && /timeout/.test(fn('isNet', 'whyOf')));
 t('照合中・送信中は出勤/退勤を押せない見た目（disabled・aria-disabled）', /function busyView\(\) \{ return view === 'wait' \|\| view === 'sending'; \}/.test(KC) && /b\.disabled = busy; b\.setAttribute\('aria-disabled', busy \? 'true' : 'false'\);/.test(KC) && /#k-kinds \.kd:disabled,\.chip:disabled\{opacity:\.5;/.test(HC));
 t('照合中・送信中は「送れなかった打刻」を開かない（押せない見た目にもする）', /if \(k === 'failed'\) \{ if \(!busyView\(\)\) paintFailed\(\); return; \}/.test(KC) && /data-k="failed"' \+ \(busyView\(\) \? ' disabled aria-disabled="true"' : ''\)/.test(KC) && /if \(fb\) \{ fb\.disabled = busy;/.test(KC));
 t('休憩の打刻（休始・休終）は作らない', !/休始|休終|break_start|break_end/.test(KC + HC));
@@ -312,7 +319,7 @@ t('反証レビューの指摘1:「今日」は今日のカレンダー月へ移
 /* ★freee の月の集計の取り込み（2026-11-23・統合 0123）で kintai.js・kintai-calc.js を ?v=2026-11-23.1 に上げたので期待の版を改めた */
 /* ★v6（2026-11-24）で kintai.js を ?v=2026-11-24 に上げたので期待の版を改めた（kintai-calc.js は 2026-11-23.1 のまま・給与の画面と同じ版） */
 /* ★年別・事業所別・休日のタブ（2026-11-25）で kintai.js を ?v=2026-11-25.1、段B（統合 0130）で .2、社保の知らせで .3、資格の期限で .5（#679 が .4） に上げた */
-t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-28.2（今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・勤怠一覧で .1・今日の人員配置で .2・シフト表の升から予定を直すで .3）・2026-11-23.1（両画面と給与の画面でそろえる・締めて給与へ渡すで .1）', /kintai\.js\?v=2026-11-28\.3"/.test(H) && /kintai-calc\.js\?v=2026-11-23\.1"/.test(H) && /kintai-calc\.js\?v=2026-11-23\.1"/.test(HC) && /kintai-calc\.js\?v=2026-11-23\.1"/.test(read('payroll.html')));
+t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-28.2（今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・勤怠一覧で .1・今日の人員配置で .2・シフト表の升から予定を直すで .3・個人の月のタイムカードの並びで 2026-11-30・労働基準時間と週の適用前・適用後で 2026-12-02・移動距離の申請の許可で 2026-12-09.4・要確認を決める窓の理由の欄で 2026-12-17.1・シフトの読み込みで変わった予定で 2026-12-17.2）・2026-12-01（両画面と給与の画面でそろえる・締めて給与へ渡すで 2026-11-23.1・夜勤の有給の記号で 2026-12-01・労働基準時間と週の適用前・適用後で 2026-12-02・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-26\.2"/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(HC) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(read('payroll.html')));
 
 const await_pending = [];   /* 動かして確かめる試験（Promise）を最後に待つ */
 console.log('\n— 12. v4 職員マスタ・勤務時間の手入力・有給（2026-11-20・凍結した仕様書 ROOT-v4-master-leave.md） —');
@@ -332,7 +339,8 @@ console.log('\n— 12. v4 職員マスタ・勤務時間の手入力・有給（
   /* ★給与の側の反証レビューの直し（2026-11-20）: kintai-calc.js を 2026-11-20.6 に上げたので、その期待の版を改めた */
   /* ★再確認の反証の直し（2026-11-20）: kintai-calc.js を 2026-11-20.7 に上げたので、その期待の版を改めた */
   /* ★反証レビュー（2026-11-21）: kintai-calc.js を 2026-11-21.2 に上げたので、その期待の版を改めた */
-  t('kintai-leave.js は kintai-calc.js の後・kintai.js の前に読む（?v=2026-11-20.4・反証レビューの直しで上げた）', H.indexOf('<script src="kintai-calc.js?v=2026-11-23.1"></script>') >= 0 && H.indexOf('<script src="kintai-leave.js?v=2026-11-20.4"></script>') > H.indexOf('kintai-calc.js?v=') && H.indexOf('kintai-leave.js?v=') < H.indexOf('kintai.js?v='));
+  /* ★予定の手直しの休憩と打刻の2組以上の日の直し（2026-12-20）: kintai-calc.js を 2026-12-20 に上げたので、その期待の版を改めた（並びの確かめは同じ） */
+  t('kintai-leave.js は kintai-calc.js の後・kintai.js の前に読む（?v=2026-12-24・反証レビューの直しで上げた）', H.indexOf('<script src="kintai-calc.js?v=2026-12-21.2"></script>') >= 0 && H.indexOf('<script src="kintai-leave.js?v=2026-12-24"></script>') > H.indexOf('kintai-calc.js?v=') && H.indexOf('kintai-leave.js?v=') < H.indexOf('kintai.js?v='));
   /* iPhone の幅（640px 以下）だけの見た目の直し（2026-11-20）: 窓の欄の見出しを縦1字にしない・枠（fieldset）を窓の外へ広げない・突き合わせの表は1人ずつの並び */
   {
     const mq = (H.match(/@media \(max-width:640px\)\{[\s\S]*?\n\s*table\.mt td\.empty\{display:block\}\}/) || [''])[0];
@@ -355,6 +363,10 @@ console.log('\n— 12. v4 職員マスタ・勤務時間の手入力・有給（
     /'kintai_leave_use_add', \{ p_staff_id: ctx\.sid, p_use_date: ud, p_days: un === 0\.5 \? 0\.5 : 1, p_note: /.test(leaveActFn) && /'kintai_leave_use_void', \{ p_id: btn\.getAttribute\('data-id'\), p_reason: reason \}/.test(leaveActFn) &&
     /'kintai_leave_grant_add', \{ p_staff_id: ctx\.sid, p_grant_date: gd, p_days: gn, p_kind: [^,]+, p_note: /.test(leaveActFn) && /'kintai_leave_grant_void', \{ p_id: btn\.getAttribute\('data-id'\), p_reason: reason \}/.test(leaveActFn) &&
     /'kintai_leave_profile_put', \{ p_staff_id: ctx\.sid, p_patch: patch, p_rev: ctx\.rev, p_reason: reason \}/.test(leaveActFn));
+  const adjFn = between('function adjSave(', 'function leaveAct(');
+  t('残りの直し（0257）: 送る直前に全部読み直し（loadLeave(true)）、今の残りが出していた値と違えば送らない・差は読み直した残りから・数えていた使用と記録の印を送る', adjFn.indexOf('loadLeave(true)') > 0 && adjFn.indexOf('loadLeave(true)') < adjFn.indexOf('stop(ADJ_CONFLICT)') && adjFn.indexOf('stop(ADJ_CONFLICT)') < adjFn.indexOf("rpc('kintai_leave_adjust_add'") &&
+    /L\.adjustDays\(lot\.remain, o\.days, o\.hours, dm\)/.test(adjFn) && /p_grant_kind: lot\.kind, p_grant_id: lot\.id, p_grant_date: lot\.grant_date, p_days: n,\s*p_uses: L\.baseUses\(/.test(adjFn) && /p_seen: String\(leaveSt\.sigs\[ctx\.sid\]/.test(adjFn));
+  t('残りの直し（0257）: 理由は足す時も取り消す時も要る・直しの表が無い DB では欄を出さない', /if \(!jr\) \{ msg\.textContent = '直す理由を書いてください。'/.test(leaveActFn) && /'lv-adj-void'\) \{\s*if \(!needR\(\)\) return;/.test(leaveActFn) && /canAdj = !!leaveSt\.adjusts/.test(K));
   t('設定で送るのは hire_date・weekly_days・weekly_hours・opening_date・skip_grants だけ', (leaveActFn.match(/patch\.(\w+) =/g) || []).map((x) => x.slice(6, -2)).sort().join() === 'hire_date,opening_date,skip_grants,weekly_days,weekly_hours');
   t('取り消しと設定の保存は理由が要る（needR を通る）', /'lv-use-void'\) \{\s*if \(!needR\(\)\) return;/.test(leaveActFn) && /'lv-grant-void'\) \{\s*if \(!needR\(\)\) return;/.test(leaveActFn) && /if \(!needR\(\)\) return;\s*call = \['kintai_leave_profile_put'/.test(leaveActFn));
   /* ★反証レビュー（2026-11-20）: 空の月分1つで止まっていたのを、入職日（分からなければ24か月前）まで・空が3つ続いたら止める形に直したので期待を改めた
@@ -460,7 +472,7 @@ ${tail}
     t('有給の設定の入職日は並びに使わない（有給の記録を読んだかで並びが変わらない・c を 2010 に上書きしても同じ並び）', run(st, h, { c: { hire_date: '2010-01-01' } }) === 'b,e,f,a,c,d', run(st, h, { c: { hire_date: '2010-01-01' } }));
     t('入職日の分からない人どうしは打刻の番号の順', run([{ staff_id: 'x', office: 'day', code: '3000' }, { staff_id: 'y', office: 'day', code: '0300' }], {}, null) === 'y,x');
     /* 2026-11-20 の6回目（代表者の指示）で「職員と番号」の表だけ従業員コードの順に変えた（下の 14） */
-    t('「職員と番号」の表は従業員コードの順（paintStaff は staffByEmp を使い、staffByEmp は staffSorted の並びを土台にする）', /function paintStaff\(\) \{\s*var list = staffByEmp\(\);/.test(K) && /function staffByEmp\(\) \{\s*return staffSorted\(\)/.test(K));
+    t('「職員と番号」の表は従業員コードの順（paintStaff は staffByEmp を使い、staffByEmp は staffSorted の並びを土台にする）', /function paintStaff\(\) \{\s*if \(!passSt && !passBusy\) loadPass\(\);\s*var list = staffByEmp\(\);/.test(K) && /function staffByEmp\(\) \{\s*return staffSorted\(\)/.test(K));
   }
   console.log('\n— 13. 職員の並び（入職順）と表示名（2026-11-20 代表者の指示・統合 0107）—');
   {
@@ -514,9 +526,17 @@ console.log('\n— 14. 打刻の番号と従業員コードの順・日ごとの
   t('従業員コードの順（0001・0002・0003・0010）・従業員コードの無い人は後ろ', r.order === 'a,b,c,d,e', r.order);
   t('従業員コードの無い人どうし・同じ従業員コードの人どうしは入職順のまま', run([{ staff_id: 'y', emp_code: null }, { staff_id: 'x', emp_code: null }, { staff_id: 'q', emp_code: '0005' }, { staff_id: 'p', emp_code: '0005' }]).order === 'q,p,y,x');
   t('数字の長さが違っても数の順（0009 の後に 0010・100 の後に 1000）', run([{ staff_id: 'm', emp_code: '1000' }, { staff_id: 'n', emp_code: '0010' }, { staff_id: 'o', emp_code: '0009' }]).order === 'o,n,m');
-  t('職員マスタと結んで 0 で始まる番号の人は「番号を振り直す」を出さない（結んでいない人・乱数の番号の人は出す）',
+  t('職員マスタと結んで 0 で始まる番号の人・誕生日の4桁の人は「番号を振り直す」を出さない（結んでいない人・乱数の番号の人は出す）',
     r.fixed({ master_id: 'S1', code: '0001' }) === true && r.fixed({ master_id: null, code: '0001' }) === false && r.fixed({ master_id: 'S1', code: '4100' }) === false && r.fixed(null) === false
-    && /\(fixedCode\(s\) \? '' : '<button type="button" class="btn sm" data-act="recode"/.test(K));
+    && /\(canRecode\(s\) \? '<button type="button" class="btn sm" data-act="recode"/.test(K));
+  {
+    const src = between('function passOf(', '/* 表と印刷に出す番号'), fc = K.slice(K.indexOf('function fixedCode('), K.indexOf('\n', K.indexOf('function fixedCode(')));
+    const can = (passSt, s) => new Function('passSt', 's', fc + '\n' + src + '\nreturn canRecode(s);')(passSt, s);
+    const un = { staff_id: 'u', master_id: null, code: '4100' };
+    t('「番号を振り直す」は、今までの番号の人だけ（種類を読んでいる間・読めない時・誕生日の人には出さない・0255 の前は今までどおり）',
+      can({ none: true }, un) === true && can({ by: { ku: { bd: false, many: false } } }, un) === true && can({ by: { ku: { bd: true, many: false } } }, un) === false
+      && can(null, un) === false && can({ err: true }, un) === false && can({ by: {} }, un) === false && can({ none: true }, { staff_id: 'x', master_id: 'M', code: '0001' }) === false);
+  }
   t('直しの記録の名前に「打刻の番号を職員No に合わせた」（DB の code_fixed）', /code_fixed: '打刻の番号を職員No に合わせた'/.test(K));
   t('説明文に「職員No の頭に 0」と「頭の A を抜いた4桁」と「従業員コードの順」', /職員マスタの職員No の頭に 0 を付けた番号（職員No 001 なら 0001）/.test(K) && /頭の A を抜いた4桁（A001 なら 0001）/.test(K) && /この表は従業員コードの順です。/.test(K));
   const q = between('var quietBusy = 0, quietSeq = 0;', '\n  function showField(');
@@ -524,11 +544,11 @@ console.log('\n— 14. 打刻の番号と従業員コードの順・日ごとの
      タブを移る時は保存していない設定の変更を確かめる（C4）ので、その呼び出しも期待に入れた。描き直す並びのタブ（REORDER_TABS）にもホームを足した */
   t('ホーム・日ごと・要確認は30秒ごとに打刻を読み直す（kintai_month_get）・画面が見えた時とタブを移った時もすぐ読む',
     /setInterval\(function \(\) \{ quietReload\(\); \}, 30000\);/.test(K) && /visibilitychange', function \(\) \{ if \(document\.visibilityState === 'visible'\) quietReload\(\); \}/.test(K)
-    && /if \(TABS\.indexOf\(t\) < 0\) t = 'home'; if \(!settingsLeaveOk\(\)\) return; tab = t; lsSet\(LS_TAB, t\); paint\(\); if \(t === 'home' \|\| t === 'day' \|\| t === 'review'\) quietReload\(\);/.test(K) && /rpc\('kintai_month_get', \{ p_ym: atYm \}\)/.test(q) && /rpc\('kintai_month_rev', \{ p_ym: ym \}\)/.test(q));   /* ★総点検（2026-11-21）: 先に月の変わりの印（0117）を聞いてから読む形にしたので期待を改めた */
-  t('読み直しは窓・保存中・印刷中・選ぶ欄の操作中・隠れている時・ほかのタブではしない（入力を消さない）',
-    /if \(view !== 'app' \|\| busy \|\| !month \|\| !data \|\| dlgCtx \|\| printAll \|\| \(tab !== 'home' && tab !== 'day' && tab !== 'review'\)\) return false;/.test(q) && /visibilityState === 'hidden'\) return false;/.test(q) && /ae\.tagName === 'SELECT'/.test(q));
+    && /if \(TABS\.indexOf\(t\) < 0\) t = 'home'; if \(!settingsLeaveOk\(\)\) return; tab = t; lsSet\(LS_TAB, t\); paint\(\); if \(QUIET_TABS\.indexOf\(t\) >= 0\) quietReload\(\);/.test(K) && /rpc\('kintai_month_get', \{ p_ym: atYm \}, true\)/.test(q) && /rpc\('kintai_month_rev', \{ p_ym: ym \}, true\)/.test(q));   /* ★総点検（2026-11-21）: 先に月の変わりの印（0117）を聞いてから読む形にしたので期待を改めた */
+  t('読み直しは QUIET_TABS のタブだけで、窓・保存中・印刷中・選ぶ欄の操作中・隠れている時・ほかのタブではしない（入力を消さない）',
+    /if \(view !== 'app' \|\| busy \|\| impYm \|\| !month \|\| !data \|\| dlgCtx \|\| printAll \|\| QUIET_TABS\.indexOf\(tab\) < 0\) return false;/.test(q) && /visibilityState === 'hidden'\) return false;/.test(q) && /ae\.tagName === 'SELECT'/.test(q));
   t('届いた時に読み込みの世代・月・状態が変わっていれば捨てる・答えを待つ間は手元で数え直す・20秒で諦めて古い答えは番号で捨てる・失敗は記録して手元で数え直すだけ',
-    /if \(my !== gen \|\| atYm !== ym \|\| !quietOk\(\)\) return;/.test(q) && /if \(!quietOk\(\)\) return;/.test(q) && /if \(quietBusy && Date\.now\(\) - quietBusy < 20000\) \{ recompute\(\); paint\(\); return; \}/.test(q) && /if \(seq !== quietSeq\) return;\s*quietBusy = 0;/.test(q) && /note\('自動の読み直し', e\);/.test(q) && !/alert\(/.test(q));
+    /if \(my !== gen \|\| atYm !== ym \|\| !quietOk\(\)\) return;/.test(q) && /if \(!quietOk\(\)\) return;/.test(q) && /if \(quietBusy && Date\.now\(\) - quietBusy < 20000\) \{ recompute\(\); quietPaint\(true\); return; \}/.test(q) && /if \(seq !== quietSeq\) return;\s*(?:var was = [^\n]*\n\s*)?quietBusy = 0;/.test(q) && /note\('自動の読み直し', e\);/.test(q) && !/alert\(/.test(q));
 }
 
 {
@@ -547,6 +567,12 @@ console.log('\n— 14. 打刻の番号と従業員コードの順・日ごとの
     t('印が無い・形の違う印の時は見出しを付けない', r[1].sent[0].h['x-su-device'] === undefined && r[2].sent[0].h['x-su-device'] === undefined);
     t('setHeader の無い窓口でも今までどおり送れる', r[3].d === 'ok' && r[3].sent.length === 1);
   }));
+}
+{ /* 時間単位の有休の月の合計の文（absSumTxt・反証レビュー 2026-12-21・文は仮置き）: 取り込んだ月分だけ文を分け、取り込みでない月分は1文字も変えない */
+  const i0 = K.indexOf('  function absSumTxt(s) {'), i1 = K.indexOf('\n  }\n', i0);
+  const ab = new Function('fm', K.slice(i0, i1 + 4) + '\nreturn absSumTxt;')((m) => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'));
+  t('月の合計の文: 取り込みでない月分は今の文のまま・取り込んだ月分は「freee の集計の値」',
+    ab({ hourlyPaidMin: 120 }) === '時間単位の有休 2:00（有休の時間に含む・日数には数えない）' && ab({ hourlyPaidMin: 120, imported: { source: 'freee_summary' } }) === '時間単位の有休 2:00（freee の集計の値）' && ab({}) === '');
 }
 Promise.all(await_pending.concat(pendClock)).catch((e) => { fail++; console.log('  ✗ 動かして確かめる試験が止まった  → ' + e.message); }).then(() => {
   console.log(`\n${pass} 件合格 / ${fail} 件不合格`);

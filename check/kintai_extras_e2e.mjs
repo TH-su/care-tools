@@ -68,6 +68,7 @@ async function open(browser, st, tabName) {
           return json(mm);
         }
         if (name === 'kintai_month_lock') { st.locked = true; st.snapshot = p.p_snapshot; return json({ ok: true }); }
+        if (st.dayPut && name === 'kintai_day_put') return json({ ok: true, rev: (p.p_rev || 0) + 1 });   /* 休憩あり・なし（2026-12-18）の保存を受けるだけ */
         if (name === 'kintai_settings_put') { st.config = p.p_config; st.rev++; return json({ ok: true, rev: st.rev }); }
         if (st.withExtras && name === 'kintai_extras_get') return json({ ok: true, from: p.p_ym + '-01', to: p.p_ym + '-31', rows: st.rows.filter((x) => !x.voided_at && x.date.slice(0, 7) === p.p_ym) });
         if (st.withExtras && name === 'kintai_extra_put') {
@@ -309,6 +310,40 @@ try {
     t('「この案で補助項目を使い始める」で初めの7つが決まる（ほかの鍵は残す）', Array.isArray(ei) && ei.length === 7 && ei.map((x) => x.code).join() === 'dist,sunday,sunday_time,newyear,checkup,checkup_nocommute,meeting' && put[1].p_config.legal_holiday === 0, ei);
     await page.waitForSelector('#ex-s-code-0[readonly]', { timeout: 15000 });
     t('決めた後は「この案で…」のボタンが消える', (await page.$('[data-act="ex-adopt"]')) === null);
+    t('画面の例外 0', errs.length === 0, errs);
+    await ctx.close();
+  }
+  console.log('\n— 7. 日の窓の「休憩あり・なし」（案B・代表者の決定 2026-12-18） —');
+  {
+    const st = { base: server.url, calls: [], config: { legal_holiday: 0 }, rev: 3, rows: [], locked: false, dayPut: true };
+    const { ctx, page, errs } = await open(browser, st, 'person');
+    await page.waitForSelector('[data-act="edit"][data-sid][data-date]', { timeout: 20000 });
+    await page.click('[data-act="edit"][data-sid][data-date]');
+    await page.waitForSelector('#g-dlg[open] #e-break');
+    await page.locator('#g-dlg-b input[name="e-brk"]').first().scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(OUT, 'break_choice_pc.png') });
+    const radio = (v) => page.isChecked('#g-dlg-b input[name="e-brk"][value="' + v + '"]');
+    t('初めは「自動」で、休憩の欄は空（今までと同じ）', await radio('auto') && (await page.inputValue('#e-break')) === '');
+    const onLabel = await page.textContent('#g-dlg-b input[name="e-brk"][value="on"] >> xpath=..');
+    const onMin = +(/(\d+) 分を引く/.exec(onLabel) || [])[1];
+    t('「休憩あり」の文の分は、その日の予定の休憩（見本の予定は 60 分）', onMin === 60, onLabel);
+    await page.check('#g-dlg-b input[name="e-brk"][value="on"]');
+    t('「休憩あり」を選ぶと休憩の欄にその分が入る', (await page.inputValue('#e-break')) === String(onMin));
+    await page.check('#g-dlg-b input[name="e-brk"][value="off"]');
+    t('「休憩なし」を選ぶと休憩の欄は 0', (await page.inputValue('#e-break')) === '0');
+    await page.check('#g-dlg-b input[name="e-brk"][value="auto"]');
+    t('「自動」に戻すと休憩の欄は空', (await page.inputValue('#e-break')) === '');
+    await page.fill('#e-break', '30');
+    t('休憩の欄に 30 と書くと「休憩あり」の印になる', await radio('on'));
+    await page.fill('#e-break', '0');
+    t('0 と書くと「休憩なし」の印になる', await radio('off'));
+    await page.fill('#e-break', '');
+    t('空にすると「自動」の印になる', await radio('auto'));
+    await page.check('#g-dlg-b input[name="e-brk"][value="off"]');
+    await page.fill('#e-reason', '見本：休憩を取る前に帰った');
+    await page.click('[data-act="dlg-save"]');
+    await page.waitForFunction(() => !document.querySelector('#g-dlg[open]'), null, { timeout: 15000 });
+    const dp = sentOf(st, 'kintai_day_put').slice(-1)[0];
+    t('保存は今までと同じ形で break_min 0 を送る', dp && dp[1].p_patch && dp[1].p_patch.break_min === 0, dp);
     t('画面の例外 0', errs.length === 0, errs);
     await ctx.close();
   }

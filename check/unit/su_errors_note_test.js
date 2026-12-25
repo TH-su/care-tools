@@ -28,7 +28,7 @@ function load(opt) {
   let now = 1000000;
   const log = { warn: [], error: [], toast: [], banner: 0 };
   const win = {
-    addEventListener() {},
+    addEventListener(k, f) { (win._h = win._h || {})[k] = f; },
     showToast: opt.noToast ? undefined : (m) => log.toast.push(m)
   };
   const ctx = {
@@ -47,7 +47,7 @@ function load(opt) {
   };
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: 'su-errors.js' });
-  return { S: win.SUErrors, log, tick: ms => { now += ms; } };
+  return { S: win.SUErrors, win, log, tick: ms => { now += ms; } };
 }
 
 console.log('\n— 1. note は画面に出さず、記録先には渡す —');
@@ -196,14 +196,14 @@ console.log('\n— 2d. 不具合報告の合言葉は URL に載せず、本文�
 
 console.log('\n— 3. 4画面の記録の口と置き換え —');
 const PAGES = [
-  ['weight-record.html', 'wrNote_', 'weight', 16],   // 2026-11-08 ログインだけで使える端末の起動の2か所（取り込み・端末の守り）を足した。2026-11-11 控えの2か所は容量の不足を記録しない形にし、1か所（二世代目を捨てても入らない時）にまとめた（weight_backup_quota_test で確かめる）
+  ['weight-record.html', 'wrNote_', 'weight', 17],   // 2026-12-23 起動の時に未送信を手元へ戻す所を足した。 // 2026-11-08 ログインだけで使える端末の起動の2か所（取り込み・端末の守り）を足した。2026-11-11 控えの2か所は容量の不足を記録しない形にし、1か所（二世代目を捨てても入らない時）にまとめた（weight_backup_quota_test で確かめる）
   ['care-schedule.html', 'csNote_', 'care', 41],   // 2026-10-10 直した人の印・基準の4か所を足した／2026-11-28 送信の往復の最中の未送信の印の1か所を足した／2026-11-28 備考の一括クリアを止め、その控えの1か所が無くなった
-  ['resident-master.html', 'rmNote_', 'master', 10],   // 2026-11-11: 薬情の見直しの印を描く所（yrPaintSlot_）を足した
+  ['resident-master.html', 'rmNote_', 'master', 12],   // 2026-11-11: 薬情の見直しの印を描く所（yrPaintSlot_）を足した・2026-12-25: 収支の見通しの確かめ直しの2か所を足した
   ['facesheet.html', 'fsNote_', 'facesheet', 1]   // 2026-10-10 入居者マスタの接続設定の読込（デイ利用日の部品は入居者マスタと逐語同一の約束で触らない）
 ];
 for (const [file, fn, tag, want] of PAGES) {
   const html = readMaster(path.join(ROOT, file));
-  const tagAt = html.indexOf('<script src="su-errors.js?v=2026-11-21"></script>');
+  const tagAt = html.indexOf('<script src="su-errors.js?v=2026-12-23"></script>');
   const defAt = html.indexOf('function ' + fn + '(');
   const firstOther = (() => {
     const re = /<script\b[^>]*>/g; let m;
@@ -238,6 +238,20 @@ for (const [file, fn, tag, want] of PAGES) {
   const sites = html.match(new RegExp('catch\\s*\\((\\w+)\\)\\{ ' + fn + "\\('[^']+', (\\w+)\\); \\}", 'g')) || [];
   const bad = sites.filter(s => { const m = s.match(new RegExp('catch\\s*\\((\\w+)\\)\\{ ' + fn + "\\('[^']+', (\\w+)\\)")); return !m || m[1] !== m[2]; });
   t(file + ': 置き換えた catch は ' + want + ' か所・捕まえた例外をそのまま渡す', sites.length === want && bad.length === 0, [sites.length, bad]);
+}
+
+console.log('\n— ブラウザの害の無い知らせ（ResizeObserver）は帯も記録も出さない（2026-12-23）—');
+{
+  const E = load(), got = [];
+  E.S.onReport((k, b, w) => got.push([k, b, w]));
+  const loc = { filename: 'https://example.invalid/index.html', lineno: 0 };
+  E.win._h.error(Object.assign({ message: 'ResizeObserver loop completed with undelivered notifications.' }, loc));
+  E.win._h.error(Object.assign({ message: 'ResizeObserver loop limit exceeded' }, loc));
+  t('帯・トースト・記録のどれも出さない', !got.length && !E.log.toast.length && !E.log.banner, got);
+  E.win._h.error(Object.assign({ message: 'ResizeObserver loop で始まる本物の例外', error: new Error('ResizeObserver loop x') }, loc));
+  t('例外の物がある時は今までどおり知らせる', got.length === 1 && E.log.toast.length === 1, got);
+  E.tick(60000); E.win._h.error(Object.assign({ message: 'Uncaught TypeError: x' }, loc));
+  t('ほかの例外は今までどおり知らせる', got.length === 2, got);
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

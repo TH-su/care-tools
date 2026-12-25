@@ -110,8 +110,13 @@ export function checkFacilityProfile(text, sampleText) {
       if ('tel' in o && !isStr(o.tel)) ng(`${w}.tel`, '文字ではありません');
       else if (filled(o.tel) && !TEL_RE.test(o.tel.trim())) ng(`${w}.tel`, '電話の形ではありません（例 096-000-0000 の形・空でもよい）');
     });
-    const kinds = p.offices.filter(isObj).map((o) => o.kind).sort();
-    if (JSON.stringify(kinds) !== JSON.stringify([...KINDS].sort())) ng('offices', '施設・訪問・通所 の3つがそろっていません（kind が1つずつ）');
+    /* 事業所の種類（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）:
+       施設はちょうど1つ必須。訪問・通所は無くてもよい（書くなら1つずつ）。施設・訪問・通所のほかの種類は書かない */
+    const kinds = p.offices.filter(isObj).map((o) => o.kind).filter(filled);
+    const other = kinds.filter((k) => !KINDS.includes(k));
+    if (other.length) ng('offices', 'kind は 施設・訪問・通所 のどれかにしてください（ほかの種類は書けません）');
+    if (kinds.filter((k) => k === '施設').length !== 1) ng('offices', '施設（kind が 施設）を1つ書いてください（必須・1つだけ）');
+    for (const k of ['訪問', '通所']) if (kinds.filter((x) => x === k).length > 1) ng('offices', k + ' は1つだけ書いてください（無い施設は書かない）');
   }
 
   // 見本のまま
@@ -130,6 +135,30 @@ export function checkFacilityProfile(text, sampleText) {
       const inv = p.invoiceNo.replace(/[\s\-‐－−]/g, '').replace(/[Ａ-Ｚａ-ｚ０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
       if (!/^T[0-9]{13}$/.test(inv)) ng('invoiceNo', 'T と13桁の数字の形ではありません（空白・ハイフンは除いて読みます。このままでは明細・料金表に出ません）');
     }
+  }
+  // 振込先（2026-12-08 本人指示）。読む部品（su-facility.js の bankOf）と同じ読み方。1つでも入っていれば5つとも形を確かめて止める（形が違うと明細に黙って出ないため・値は出さない）
+  if ('bankTransfer' in p) {
+    const b = p.bankTransfer;
+    if (!isObj(b)) ng('bankTransfer', '{ } のかたまりではありません');
+    else {
+      const keys = ['bankName', 'branchName', 'accountType', 'accountNo', 'holder'];
+      for (const k of keys) if (b[k] !== undefined && !isStr(b[k])) ng('bankTransfer.' + k, '文字ではありません');
+      if (keys.some((k) => isStr(b[k]) && filled(b[k]))) {
+        const t = (k) => (isStr(b[k]) ? b[k].trim() : '');
+        if (!t('bankName') || t('bankName').length > 40) ng('bankTransfer.bankName', '銀行名が空か40字を超えています');
+        if (!t('branchName') || t('branchName').length > 40) ng('bankTransfer.branchName', '支店名が空か40字を超えています');
+        if (!['普通', '当座', '貯蓄'].includes(t('accountType'))) ng('bankTransfer.accountType', '「普通」「当座」「貯蓄」のどれかではありません');
+        const no = (isStr(b.accountNo) ? b.accountNo : '').replace(/[\s\-‐－−]/g, '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+        if (!/^[0-9]{7}$/.test(no)) ng('bankTransfer.accountNo', '7桁の数字の形ではありません（空白・ハイフンは除いて読みます）');
+        if (!t('holder') || t('holder').length > 60) ng('bankTransfer.holder', '名義が空か60字を超えています');
+      }
+    }
+  }
+  // 入院中に止まる食費・光熱費（2026-12-25 本人指示）。読む部品（revenue-calc.js の normStop）をそのまま使い、書いてあるのに崩れていれば止める（画面は黙って入院の減りを少なく数えるため・値は出さない）
+  if (isObj(p.residenceFees) && 'absentStop' in p.residenceFees) {
+    let st = null;
+    try { st = createRequire(import.meta.url)(path.join(ROOT, 'revenue-calc.js')).normStop(p.residenceFees.absentStop); } catch (e) { st = null; }
+    if (!st || st.missing.length) ng('residenceFees.absentStop', '{"meal": 食費, "utility": 光熱費} の形で、1か月の額を両方 0〜1000000 の整数で書いてください（崩れていると収支の見通しは入院で減る分を少なく数えます）');
   }
   if ('corpSettings' in p) {
     if (!isObj(p.corpSettings)) ng('corpSettings', '{ } のかたまりではありません');
@@ -161,6 +190,13 @@ export function checkFacilityProfile(text, sampleText) {
       && [...w].length >= 1 && [...w].length <= 4 && w.trim() === w && !/[\u0000-\u001f\u007f{}]/.test(w);
     if (!ok) ng('daycareOutside', '{"label": "外部"} の形で、label だけを1〜4字（前後の空白・改行・{ } なし）で書いてください（崩れているとデイ利用表は外部の区画を作らず、今のまま出します）');
   }
+  /* デイ利用表の送迎表を使うか（2026-12-08）。読む画面（dcr-tr-calc.js の enabledOf）と同じ決まり: { use: true|false } の1つだけ。
+     崩れていると画面は黙って「送迎あり」（送迎表のタブを出す）に戻るので、ここで止める（値は出さない） */
+  if ('daycareTransport' in p) {
+    const v = p.daycareTransport;
+    const ok = isObj(v) && Object.keys(v).length === 1 && Object.keys(v)[0] === 'use' && typeof v.use === 'boolean';
+    if (!ok) ng('daycareTransport', '{"use": false} の形で、use だけを true か false で書いてください（送迎の無い施設は false。崩れているとデイ利用表は送迎表のタブを出します）');
+  }
   /* 貼り薬カレンダーの薬の名前・貼る場所・別の種類（2026-11-18 第8回の監査の気づき2）。読む画面（patch-calendar.html の pcCfgOf・pcKindsOf）の
      関数そのものを切り出して使う（同じ決まりを2か所に書かない）。崩れていると画面は黙って既定（今の1種類・背中8箇所）に戻る・kinds だけ捨てるので、ここで止める（値は出さない） */
   if ('patchCalendar' in p) {
@@ -182,11 +218,64 @@ export function checkFacilityProfile(text, sampleText) {
   /* 事故報告書の紙だけの事業所名・所在地の書き方（代表者の決定 2026-11-28）。読む部品（accident-report-calc.js の accidentLabelsOf）を
      そのまま使い（同じ決まりを2か所に書かない）、崩れた鍵が1つでもあれば止める（画面は黙ってその鍵だけ捨て、offices の formalName・address に戻るため・値は出さない） */
   if ('accidentReport' in p) {
-    let lab = null;
-    try { lab = createRequire(import.meta.url)(path.join(ROOT, 'accident-report-calc.js')).accidentLabelsOf(p.accidentReport, Array.isArray(p.offices) ? p.offices : []); } catch (e) { lab = null; }
-    if (!lab) ng('accidentReport', '確かめる決まり（事故報告書の画面の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
+    let lab = null, dls = null, frm = null;
+    try {
+      const AC = createRequire(import.meta.url)(path.join(ROOT, 'accident-report-calc.js'));
+      lab = AC.accidentLabelsOf(p.accidentReport, Array.isArray(p.offices) ? p.offices : []);
+      /* 提出の期限（deadlines・2026-12-06）も画面と同じ deadlinesOf で確かめる（値は出さない） */
+      dls = AC.deadlinesOf(p.accidentReport);
+      /* 様式の版（form・2026-12-13）も画面と同じ formOf で確かめる（今日より先の日付も崩れ・値は出さない） */
+      frm = AC.formOf(p.accidentReport, new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10));
+    } catch (e) { lab = null; dls = null; frm = null; }
+    if (!lab || !dls || !frm) ng('accidentReport', '確かめる決まり（事故報告書の画面の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
     else if (p.accidentReport === null) ng('accidentReport', '{ } のかたまりではありません（書かない時は accidentReport ごと消してください）');
-    else lab.bad.forEach((b) => ng(b.where, b.why + '（崩れた所は事故報告書の紙に使わず、offices の formalName・address のまま出します）'));
+    else {
+      lab.bad.forEach((b) => ng(b.where, b.why + '（崩れた所は事故報告書の紙に使わず、offices の formalName・address のまま出します）'));
+      dls.bad.forEach((b) => ng(b.where, b.why + '（必須の項目・知らない項目が崩れていると、事故報告書は提出の期限を見ません）'));
+      frm.bad.forEach((b) => ng(b.where, b.why + '（必須の項目・知らない項目が崩れていると、事故報告書は様式の版を出しません）'));
+    }
+  }
+  /* 日本時間の今日（YYYY-MM-DD）。確かめた日が先の日付の要件を、画面と同じく崩れとみなすため */
+  const jstToday_ = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  /* 個別機能訓練計画書の「加算の要件」の要件の中身と出典（2026-12-12 本人指示）。読む部品（tp-kasan-calc.js の reqsOf）をそのまま使い、
+     崩れた要件が1つでもあれば止める（画面は崩れた要件を黙って「未確認」と出すため・値は出さない） */
+  if ('trainingKasan' in p) {
+    let rq = null;
+    try { rq = createRequire(import.meta.url)(path.join(ROOT, 'tp-kasan-calc.js')).reqsOf(p.trainingKasan === null ? 0 : p.trainingKasan, jstToday_()); } catch (e) { rq = null; }
+    if (!rq) ng('trainingKasan', '確かめる決まり（計画書の加算の要件の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
+    else rq.bad.forEach((b) => ng(b.where, b.why));
+  }
+  /* 設備の更新の予算案の補助金の候補（2026-12-15 本人指示）。読む部品（equip-calc.js の subsidiesOf）をそのまま使い、崩れた候補が1つでもあれば止める
+     （画面は崩れた候補を当てはめずに件数だけ知らせるため・値は出さない。締め切りを過ぎた候補は崩れではないので止めない） */
+  if ('equipSubsidies' in p) {
+    let sb = null;
+    try { sb = createRequire(import.meta.url)(path.join(ROOT, 'equip-calc.js')).subsidiesOf(p.equipSubsidies === null ? 0 : p.equipSubsidies, jstToday_()); } catch (e) { sb = null; }
+    if (!sb) ng('equipSubsidies', '確かめる決まり（設備の予算案の補助金の候補の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
+    else sb.bad.forEach((b) => ng(b.where, b.why + '（崩れた候補は設備の予算案に当てはめません）'));
+  }
+  /* 入居者マスタの記録の完成度で数える項目（2026-12-17 本人指示）。決まり（rec-complete-calc.js の checkSection）をそのまま使い、崩れがあれば止める
+     （画面は崩れた所を黙って飛ばすため・値は出さない） */
+  if ('recordComplete' in p) {
+    let rc = null;
+    try { rc = createRequire(import.meta.url)(path.join(ROOT, 'rec-complete-calc.js')).checkSection(p.recordComplete); } catch (e) { rc = null; }
+    if (!rc) ng('recordComplete', '確かめる決まり（記録の完成度の項目の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
+    else rc.forEach((b) => ng(b.where, b.why));
+  }
+  /* 体重管理の見張りの目安（2026-12-18 本人指示）。決まり（weight-watch-calc.js の checkSection）をそのまま使い、崩れた欄は止める
+     （画面は崩れた欄だけ既定の目安に戻すため・値は出さない） */
+  if ('weightWatch' in p) {
+    let ww = null;
+    try { ww = p.weightWatch === null ? ['weightWatch'] : createRequire(import.meta.url)(path.join(ROOT, 'weight-watch-calc.js')).checkSection(p.weightWatch); } catch (e) { ww = null; }
+    if (!ww) ng('weightWatch', '確かめる決まり（体重の見張りの目安の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
+    else ww.forEach((k) => ng(k === 'weightWatch' ? 'weightWatch' : 'weightWatch.' + k, k === 'weightWatch' ? '塊（{ }）ではありません' : '使えない値か、知らない項目です（減りは 0 より大きく 50 まで・BMI は 10〜30・mealDays は 7〜60 の整数・outcome は 0.5〜5。崩れた欄は既定の目安になります）'));
+  }
+  /* 「話して残す」の録音と下書きの保管の日数（2026-12-23 本人指示）。決まり（su-voice-calc.js の checkSection）をそのまま使い、崩れた欄は止める
+     （画面は崩れた欄だけ既定の日数に戻すため・値は出さない） */
+  if ('voiceNote' in p) {
+    let vn = null;
+    try { vn = p.voiceNote === null ? ['voiceNote'] : createRequire(import.meta.url)(path.join(ROOT, 'su-voice-calc.js')).checkSection(p.voiceNote); } catch (e) { vn = null; }
+    if (!vn) ng('voiceNote', '確かめる決まり（話して残すの保管の日数の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
+    else vn.forEach((k) => ng(k === 'voiceNote' ? 'voiceNote' : 'voiceNote.' + k, k === 'voiceNote' ? '塊（{ }）ではありません' : '使えない値か、知らない項目です（audioDays は 0〜30・draftDays は 1〜60 の整数。崩れた欄は既定の日数になります）'));
   }
   if ('visitingClinics' in p) {
     if (!Array.isArray(p.visitingClinics)) ng('visitingClinics', '一覧（[ ]）ではありません');

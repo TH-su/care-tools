@@ -3,7 +3,7 @@
    守りたいこと:
      1. 読み口: 見出しの別名（日本語・API の名前）・「時:分」・見出しに「分」のある列の整数の分・全角・BOM・CRLF・引用符・表題の行・空の欄は 0・
         小数の時間・形の分からない値はその行の誤り・必要な列が無い／同じ意味の列が2つはファイルの誤り・API の月の集計（入れ子の日数と時間・複数時給）
-     2. toImport: 従業員コードの照合（A901→0901）・法定外＝所定外−法定内残業・60時間超・4つの和が合わない行は取り込まない・
+     2. toImport: 従業員コードの照合（A901→0901）・法定外＝所定外（freee の所定外は法定内残業を含まない）・60時間超・4つの和が合わない行は取り込まない・
         当てはめ方の決まっていない欄（特別休暇・代休・振休・有休の時間・みなし・不足時間・所定内法定外・知らない欄）が 0 でない人は取り込まない・
         警告（休日・深夜・欠勤・遅刻早退・予定の働く日の数の違い）・同じ番号の行が2つ／同じ従業員コードの職員が2人は取り込まない・freee に無い職員・氏名は ok の行に入らない
      3. computeMonth の置き換え: 取り込んだ人の合計＝取り込みの値・要確認 0（要確認の一覧にも出ない）・勤務中／まだ出勤していないの印を外す・
@@ -112,7 +112,7 @@ console.log('\n— 1. 読み口（CSV・API） —');
 }
 
 console.log('\n— 2. toImport（突き合わせ・取り込まない・警告） —');
-const SRC = (o) => Object.assign({ work_days: 20, total_work_mins: 9600, total_normal_work_mins: 9000, total_overtime_except_normal_work_mins: 600, total_overtime_within_statutory_work_mins: 120 }, o || {});
+const SRC = (o) => Object.assign({ work_days: 20, total_work_mins: 9600, total_normal_work_mins: 9000, total_overtime_except_normal_work_mins: 480, total_overtime_within_statutory_work_mins: 120 }, o || {});
 {
   const staff = [{ staff_id: 'sF1', emp_code: '0901', schedDays: 20 }, { staff_id: 'sF2', emp_code: 'A902', schedDays: 19 }, { staff_id: 'sF3', emp_code: '9903', schedDays: 5 },
     { staff_id: 'sF4', emp_code: '9904', schedDays: 0 }, { staff_id: 'sF5', emp_code: '9905', schedDays: 3 }, { staff_id: 'sF6', emp_code: '9905', schedDays: 3 }];
@@ -124,7 +124,7 @@ const SRC = (o) => Object.assign({ work_days: 20, total_work_mins: 9600, total_n
   ];
   const r = F.toImport(rows, staff);
   const o1 = r.ok.find((x) => x.staff_id === 'sF1');
-  t('A901 と 0901 を同じ人として結ぶ・vals は仕様の表どおり（法定外＝所定外−法定内残業）', o1 && J(o1.vals) === J({ workDays: 20, workMin: 9600, schedInMin: 9000, legalInOverMin: 120, legalOverMin: 480, holidayMin: 0, nightMin: 0, over60Min: 0, absentDays: 0, lateMin: 0, paidDays: 0 }), o1);
+  t('A901 と 0901 を同じ人として結ぶ・vals は仕様の表どおり（法定外＝所定外・freee の所定外は法定内残業を含まない・2026-12-05 に直した）', o1 && J(o1.vals) === J({ workDays: 20, workMin: 9600, schedInMin: 9000, legalInOverMin: 120, legalOverMin: 480, holidayMin: 0, nightMin: 0, over60Min: 0, absentDays: 0, lateMin: 0, paidDays: 0 }), o1);
   t('ok の行に氏名が入らない・src は数だけ', o1 && !J(o1).includes('試験') && Object.values(o1.src).every((v) => typeof v === 'number'));
   const o2 = r.ok.find((x) => x.staff_id === 'sF2');
   t('深夜・欠勤・遅刻早退は取り込んで警告（給与の払い方は未検証）・予定の働く日の数の違いも警告', o2 && o2.vals.nightMin === 90 && o2.vals.absentDays === 1 && o2.vals.lateMin === 25
@@ -148,12 +148,15 @@ const SRC = (o) => Object.assign({ work_days: 20, total_work_mins: 9600, total_n
   t('4つの和（所定内＋法定内残業＋法定外＋法定休日）が総労働と合わない行は取り込まない', mis.ok.length === 0 && /総労働/.test(mis.refused[0].why), mis.refused);
   const hol = ref({ total_work_mins: 10080, total_holiday_work_mins: 480 });
   t('法定休日の労働は holidayMin（4つの和に入る）・警告2つ（払い方・法定休日に働いた日の数）', hol.ok.length === 1 && hol.ok[0].vals.holidayMin === 480 && hol.warn.filter((w) => /法定休日/.test(w.why)).length === 2, hol);
-  const big = ref({ total_work_mins: 9000 + 120 + 4000, total_overtime_except_normal_work_mins: 4120 });
+  const big = ref({ total_work_mins: 9000 + 120 + 4000, total_overtime_except_normal_work_mins: 4000 });
   const half = ref({ work_days: 20.5 });
   t('勤務日数の半日（20.5）は取り込まない（給与の attFromKintai が整数に丸めて freee の値と違ってしまうため）', half.ok.length === 0 && /勤務日数が整数ではありません/.test(half.refused[0].why), half.refused);
   t('60時間超＝法定外−3600', big.ok.length === 1 && big.ok[0].vals.legalOverMin === 4000 && big.ok[0].vals.over60Min === 400, big.ok[0] && big.ok[0].vals);
   const neg = ref({ total_overtime_except_normal_work_mins: 0 });
-  t('所定外が法定内残業より少ない（法定外が負）は 0 にして4つの和で断る', neg.ok.length === 0 && neg.refused.length === 1);
+  t('所定外が足りない（4つの和が総労働より少ない）は断る', neg.ok.length === 0 && neg.refused.length === 1);
+  /* 本番の形（2026-12-05）: 法定内残業と所定外の両方がある人。総労働＝所定内＋法定内残業＋所定外。前の読み方では所定外から法定内残業を引いて4つの和が合わず断っていた */
+  const both = ref({ total_work_mins: 9000 + 90 + 930, total_overtime_within_statutory_work_mins: 90, total_overtime_except_normal_work_mins: 930 });
+  t('法定内残業と所定外の両方がある人を取り込む（法定内残業＝90・法定外＝所定外の930のまま）', both.ok.length === 1 && both.ok[0].vals.legalInOverMin === 90 && both.ok[0].vals.legalOverMin === 930 && both.ok[0].vals.workMin === 10020, both);
   const rng = F.toImport([{ code: '9903', src: SRC({ total_work_mins: 50000, total_normal_work_mins: 49400 }) }], staff);
   t('分が 31日×24時間を超える値は取り込まない', rng.ok.length === 0 && /範囲/.test(rng.refused[0].why), rng.refused);
   const er = F.toImport([{ code: '9903', src: {}, err: '読めない値があります（見本）' }, { code: '', src: {} }], staff);
@@ -264,7 +267,7 @@ console.log('\n— 4. 給与との通し（受入条件1） —');
   t('payroll.js の attFromKintai・attSame を読めた', !!(PT && PT.attFromKintai && PT.attSame));
   /* freee の CSV（API の名前の見出し）→ 読む → 突き合わせ（画面と同じ職員の一覧） */
   const srcOf = (v) => ({ work_days: v.workDays, total_work_mins: v.workMin, total_normal_work_mins: v.schedInMin, total_overtime_within_statutory_work_mins: v.legalInOverMin,
-    total_overtime_except_normal_work_mins: v.legalInOverMin + v.legalOverMin, total_holiday_work_mins: v.holidayMin, total_latenight_work_mins: v.nightMin, num_absences: v.absentDays,
+    total_overtime_except_normal_work_mins: v.legalOverMin, total_holiday_work_mins: v.holidayMin, total_latenight_work_mins: v.nightMin, num_absences: v.absentDays,
     total_lateness_and_early_leaving_mins: v.lateMin, num_paid_holidays: v.paidDays });
   const csv = F.toCanonicalCsv([{ code: '9901', src: srcOf(VALS.sQ1) }, { code: '9902', src: srcOf(VALS.sQ2) }, { code: '9903', src: srcOf(VALS.sQ3) }]);
   const before = calc(staffWith({}));
@@ -303,11 +306,120 @@ console.log('\n— 4. 給与との通し（受入条件1） —');
   });
   t('丙: att の夜勤の回数と記号の回数は予定から（夜勤手当・回数の手当の入力）', sv.sQ3.nightShiftCount === nNight && sv.sQ3.counts['夜'] === nNight, [sv.sQ3.nightShiftCount, sv.sQ3.counts]);
   t('丁（取り込みなし）: att は打刻どおり（総労働＝平日×8時間）', sv.sQ4.workMin === nWork('sQ4') * 480 && sv.sQ4.reviewCount === 0, sv.sQ4.workMin);
+  t('att の取り込みの印（2026-12-17）: freee から取り込んだ人だけ imported（出勤日数×単価の日数から有休の日を除く印）・勤怠なし（0）と打刻の人は付けない・照合（attSame）は変わらない',
+    sv.sQ1.imported === true && sv.sQ2.imported === true && sv.sQ3.imported === true && sv.sQ4.imported === undefined && sv.sQ5.imported === undefined && PT.attSame(sv.sQ1, Object.assign({}, sv.sQ1, { imported: undefined })),
+    ['sQ1', 'sQ2', 'sQ3', 'sQ4', 'sQ5'].map((k) => sv[k].imported));
   /* 取り込みを取り消した後（DB が month_import を返さない）は控えと食い違う＝給与の照合が止まる側 */
   const voided = JSON.parse(JSON.stringify(monthGet)); voided.staff.forEach((s) => { delete s.month_import; });
   const fr2 = C.computeMonth({ ym: YM, period: voided.period, staff: voided.staff, schedule: voided.schedule, punches: voided.punches, days: voided.days, leave_uses: voided.leave_uses, config: snapshot.config, absences: voided.absences, lockedAt: lockedAt, now: Date.now() });
   const ng = C.snapshotOf(fr2).rows.filter((r) => !PT.attSame(PT.attFromKintai(r), sv[r.staff_id])).map((r) => r.staff_id).sort();
   t('取り込みが無くなった月を数え直すと、取り込んだ4人（勤怠なしの戊も）が控えと食い違う（給与は止まる側）', J(ng) === J(['sQ1', 'sQ2', 'sQ3', 'sQ5']), ng);
+}
+
+/* 取り込み済みの人は「freee に無い職員」に出さない（1人分だけの CSV で足す時に、0 で上書きできる✔︎を並べない・2026-12-17） */
+{
+  const K = fs.readFileSync(path.join(ROOT, 'kintai.js'), 'utf8');
+  const i = K.indexOf('function fiStaffList()'), j = K.indexOf('\n  }\n', i);
+  const src = K.slice(i, j + 4);
+  const month = { people: [
+    { staff: { staff_id: 'sA', emp_code: '0901' }, sum: { imported: { source: 'freee_api' } }, days: [{ schedWorkMin: 480 }] },
+    { staff: { staff_id: 'sB', emp_code: '' }, sum: {}, days: [{ schedWorkMin: 480 }, { schedWorkMin: 0 }] },
+    { staff: { staff_id: 'sC', emp_code: '' }, sum: { imported: { source: 'none' } }, days: [{ schedWorkMin: 480 }] }
+  ] };
+  const nd = (() => { const i2 = K.indexOf('function fiNoDone('); return K.slice(i2, K.indexOf('\n  }\n', i2) + 4); })();
+  const list = new Function('month', src + '; return fiStaffList();')(month);
+  const res = new Function('month', 'F', src + nd + '; return fiNoDone(F.toImport([], fiStaffList(), {}));')(month, F);
+  t('1人分の CSV: 取り込み済み（freee）の人は「freee に無い職員」に出さず、取り込みの無い人と勤怠なし（0）の人は出す・予定の日数はそのまま渡す',
+    J(res.missingStaff.slice().sort()) === J(['sB', 'sC']) && list.find((x) => x.staff_id === 'sB').schedDays === 1 && list.find((x) => x.staff_id === 'sA').schedDays === 1, [list, res.missingStaff]);
+}
+
+/* 退職などで勤怠の職員にいない人を、勤怠の職員に足して freee の値で取り込む（本人指示 2026-12-17） */
+{
+  const K = fs.readFileSync(path.join(ROOT, 'kintai.js'), 'utf8');
+  const fn = (name) => { const i = K.indexOf('function ' + name + '('); const j = K.indexOf('\n  }\n', i); return K.slice(i, j + 4); };
+  const one = (name) => { const i = K.indexOf('function ' + name + '('); return K.slice(i, K.indexOf('\n', i)); };
+  const csv = '従業員番号,氏名,労働日数,総勤務時間,所定内労働時間,所定外労働時間,法定内残業時間,法定休日労働時間,深夜労働時間,欠勤日数,遅刻早退時間,有休日数\nA901,架空 一郎,10,40:00,40:00,0:00,0:00,0:00,0:00,0,0:00,0\nA902,,5,20:00,20:00,0:00,0:00,0:00,0:00,0,0:00,0\n';
+  const parsed = F.parseFreeeMonthCsv(csv);
+  const res = F.toImport(parsed.rows, [{ staff_id: 'sX', emp_code: '0001', schedDays: 0 }], {});
+  const month = { people: [{ staff: { staff_id: 'fr0903' } }] };
+  const fiSt = { parsed: parsed, res: res, add: { '0901': true, '0902': true, '0903': true } };
+  const out = new Function('month', 'fiSt', one('fiAddId') + '\n' + one('fiNm') + '\n' + fn('fiSameNameNoCode') + fn('fiAddable') + fn('fiAddList') + '; return { list: fiAddList(), ok3: fiAddable("0903"), ok1: fiAddable("0901") };')(month, fiSt);
+  const month2 = { people: [{ staff: { staff_id: 's77', name: '架空\u3000一郎', emp_code: '' } }] };
+  const out2 = new Function('month', 'fiSt', one('fiAddId') + '\n' + one('fiNm') + '\n' + fn('fiSameNameNoCode') + fn('fiAddable') + fn('fiAddList') + '; return fiAddList();')(month2, fiSt);
+  t('従業員コードの無い職員に同じ氏名（空白の違いは同じ）の人がいる時は足さない（二重に足さない）', J(out2) === J([]), out2);
+  t('足す人: 氏名のある勤怠にいない番号だけ（氏名の無い行・番号の重なる人は足さない）・番号は fr＋コード',
+    J(out.list) === J([{ code: '0901', staff_id: 'fr0901', name: '架空 一郎' }]) && out.ok3 === false && out.ok1 === true, out);
+  const add = F.toImport(parsed.rows.filter((x) => x.code === '0901'), [{ staff_id: 'fr0901', emp_code: '0901', schedDays: 0 }], {});
+  t('足す人の行は、足した職員として取り込める形になる（freee の値のまま）', add.ok.length === 1 && add.ok[0].staff_id === 'fr0901' && add.ok[0].vals.workDays === 10 && add.ok[0].vals.workMin === 2400, add);
+  const go = fn('fiGo');
+  t('取り込みの順: 取り込める形を先に確かめ、勤怠の職員に足す（打刻の画面に出さない active:false）→ 月の集計を取り込む',
+    !/throw new Error\('月分が変わった/.test(go) && /p_file_sha: st0\.sha/.test(go) && go.indexOf('addRes.refused.length') > 0 && go.indexOf('addRes.refused.length') < go.indexOf("rpc('kintai_staff_sync'") && go.indexOf("rpc('kintai_staff_sync'") < go.indexOf("rpc('kintai_month_import_put'") && /active: false/.test(go));
+  t('✔︎の欄は「勤怠の職員に足し」の文で、変えると描き直す', /name="fi-add"/.test(K) && /e\.target\.name === 'fi-add' && fiSt && !busy\) \{ fiSt\.add\[e\.target\.value\] = !!e\.target\.checked; paint\(\); \}/.test(K));
+}
+
+console.log('\n— 5. 任意の鍵 sepOverMin（裁量手当とは別に支給する残業）・hourlyPaidMin（時間単位の有休）（2026-12-21 代表者の決定・DB 統合 0241） —');
+{
+  const V = (o) => Object.assign({ workDays: 20, workMin: 10290, schedInMin: 9600, legalInOverMin: 0, legalOverMin: 690, holidayMin: 0, nightMin: 0, over60Min: 0, absentDays: 0, lateMin: 0, paidDays: 1 }, o || {});
+  const mi = (vals, src) => ({ id: 'mi-x', ym: YM, period: { from: PER.from, to: PER.to }, vals, source: src || 'freee_csv' });
+  /* importOf は外へ出していないので、computeMonth で取り込みが効いたか（sum.imported）で見る */
+  const io = (vals, src) => ({ ok: !!calc(staffWith({ sQ2: mi(vals, src) })).people.find((p) => p.staff.staff_id === 'sQ2').sum.imported });
+  t('鍵11個の行は今までどおり通る（valsWhy・importOf）', F.valsWhy(V()) === null && io(V()).ok === true);
+  t('sepOverMin つき（0・法定外と同じ・途中）と hourlyPaidMin つきは3か所の2つ（valsWhy・importOf＝computeMonth）で通る',
+    [V({ sepOverMin: 0 }), V({ sepOverMin: 690 }), V({ sepOverMin: 100 }), V({ hourlyPaidMin: 120 }), V({ sepOverMin: 60, hourlyPaidMin: 0 })].every((v) => F.valsWhy(v) === null && io(v).ok === true));
+  const BAD = [V({ sepOverMin: 691 }), V({ sepOverMin: -1 }), V({ sepOverMin: 1.5 }), V({ sepOverMin: '60' }), V({ sepOverMin: null }), V({ hourlyPaidMin: -60 }), V({ hourlyPaidMin: 0.5 }),
+    V({ hourlyPaidMin: 31 * 1440 + 1 }), V({ hourlyPaidMin: '120' })];
+  t('範囲の外・負・小数・文字・空（null）は valsWhy も importOf も断る', BAD.every((v) => F.valsWhy(v) !== null && io(v).ok === false), BAD.map((v) => [F.valsWhy(v), io(v)]));
+  t('知らない鍵は valsWhy が今までどおり断る（importOf は前から知らない鍵を見ない）', /知らない鍵/.test(F.valsWhy(V({ paidMin: 0 })) || ''));
+  const Z = F.zeroVals();
+  t('勤怠なし（none）は 0 だけ通る（sepOverMin・hourlyPaidMin が 0 でなければ断る）', io(Object.assign({}, Z, { sepOverMin: 0, hourlyPaidMin: 0 }), 'none').ok === true
+    && io(Object.assign({}, Z, { hourlyPaidMin: 60 }), 'none').ok === false && io(Object.assign({}, Z, { sepOverMin: 1 }), 'none').ok === false);
+  t('valsOf は sepOverMin を作らない（freee の値ではない）・時間単位の有休が無い人は鍵を足さない（今と同じ11個）', J(Object.keys(F.valsOf(SRC())).sort()) === J(F.VAL_KEYS.slice().sort()));
+  /* computeMonth: 取り込みの値が合計に入る・日の印 ot_sep の分は足さない・締めの控えへ通る */
+  const vS = Object.assign({}, VALS.sQ2, { sepOverMin: 300, hourlyPaidMin: 120 });
+  const mS = calc(staffWith({ sQ2: { id: 'mi-s', ym: YM, period: { from: PER.from, to: PER.to }, vals: vS, source: 'freee_csv' } }), { days: [{ staff_id: 'sQ2', work_date: '2026-11-18', overtime_ok: true, ot_sep: true }] });
+  const sS = mS.people.find((p) => p.staff.staff_id === 'sQ2').sum, rowS = C.snapshotOf(mS).rows.find((r) => r.staff_id === 'sQ2');
+  t('取り込みの sepOverMin・hourlyPaidMin が合計に入る（日の印があっても取り込みの値だけ）・払いに効く paidMin・hourlyPaidEffMin・hourlyPaidOffMin は 0 のまま',
+    sS.sepOverMin === 300 && sS.hourlyPaidMin === 120 && sS.paidMin === 0 && sS.hourlyPaidEffMin === 0 && sS.hourlyPaidOffMin === 0 && sS.legalOverMin === 600, [sS.sepOverMin, sS.hourlyPaidMin, sS.paidMin]);
+  t('締めの控えの行にも sepOverMin・hourlyPaidMin が通る', rowS.sepOverMin === 300 && rowS.hourlyPaidMin === 120, rowS);
+  const m0 = calc(staffWith({ sQ2: MI('sQ2') })), m0b = calc(staffWith({ sQ2: MI('sQ2') }), { days: [{ staff_id: 'sQ2', work_date: '2026-11-18', overtime_ok: true, ot_sep: true }] });
+  t('鍵の無い取り込み（今までの形）は sepOverMin・hourlyPaidMin が 0（日の印があっても 0）', ['sepOverMin', 'hourlyPaidMin'].every((k) => m0.people.find((p) => p.staff.staff_id === 'sQ2').sum[k] === 0 && m0b.people.find((p) => p.staff.staff_id === 'sQ2').sum[k] === 0));
+  t('sepOverMin が法定外を超える取り込みは使わない（形の違う取り込み＝要確認が残る側）', (() => { const mm = calc(staffWith({ sQ2: { id: 'mi-b', ym: YM, period: { from: PER.from, to: PER.to }, vals: Object.assign({}, VALS.sQ2, { sepOverMin: 601 }), source: 'freee_csv' } })); const s0 = mm.people.find((p) => p.staff.staff_id === 'sQ2').sum; return !s0.imported && s0.warnings.some((w) => /取り込んだ値の形/.test(w)); })());
+  const K = fs.readFileSync(path.join(ROOT, 'kintai.js'), 'utf8');
+  t('画面: 法定外のある「取り込む」行と、足して取り込む人の行に数の欄（aria-label つき・値は esc）を出し、取り込む時に vals の写しへ足す（0 は鍵を付けない）・範囲の外は止める',
+    /name="fi-sep" data-sid="' \+ esc\(sid\) \+ '"/.test(K) && /aria-label="' \+ esc\(name\) \+ ' の、うち裁量手当とは別に支給する残業/.test(K) && /value="' \+ esc\(fiSepVal\(sid\)\) \+ '"/.test(K)
+    && /fiSepHtml\(o\.staff_id, v\.legalOverMin/.test(K) && /fiSepHtml\(fiAddId\(c\), aw\.ok\[0\]\.vals\.legalOverMin/.test(K) && /if \(n > 0\) v\.sepOverMin = n;/.test(K) && /Object\.assign\(\{\}, o\.vals\)/.test(K) && /if \(sepBad\.length\)/.test(K)
+    && !/localStorage[^\n]*fi-sep|sessionStorage[^\n]*fiSt\.sep/.test(K) && /e\.target\.validity && e\.target\.validity\.badInput \? '\?' : e\.target\.value/.test(K));
+  /* 画面の値の読み（fiSepNum）: 空は 0・0〜法定外の整数だけ・全角の数字も読む */
+  const fn = (name) => { const i = K.indexOf('function ' + name + '('); const j = K.indexOf('\n  }\n', i); return K.slice(i, j + 4); };
+  const one = (name) => { const i = K.indexOf('function ' + name + '('); return K.slice(i, K.indexOf('\n', i)); };
+  const mkN = (sep, prev) => new Function('fiSt', 'fiRow', one('fiSepPrev') + '\n' + one('fiSepVal') + '\n' + fn('fiSepNum') + '; return fiSepNum;')({ sep }, () => prev ? { sum: { imported: { source: 'freee_csv' }, sepOverMin: prev } } : null);
+  const N = (v, lo) => mkN({ a: v })('a', lo);
+  t('欄の読み: 数でない入力の印（?）は null・空は 0・「120」は 120・全角「１２０」も 120・法定外を超える・小数・負・文字は null（止める）・法定外が 0 の人は 0',
+    N('?', 600) === null && N('', 600) === 0 && N('120', 600) === 120 && N('１２０', 600) === 120 && N('601', 600) === null && N('1.5', 600) === null && N('-1', 600) === null && N('abc', 600) === null && N('50', 0) === 0);
+  t('取り込み直し: 書いていない時は前の取り込みの値を初めの値にする（黙って消えない）・書いた値が勝つ', mkN({}, 240)('a', 600) === 240 && mkN({ a: '' }, 240)('a', 600) === 0 && mkN({}, 0)('a', 600) === 0);
+  /* 時間単位の有休の取り込み（num_paid_holidays_and_hours） */
+  const st = [{ staff_id: 'sH', emp_code: '9911', schedDays: 20 }];
+  const H = (o) => F.toImport([{ code: '9911', src: SRC(Object.assign({ num_paid_holidays: 1.25, 'num_paid_holidays_and_hours.days': 1, 'num_paid_holidays_and_hours.hours': 2 }, o || {})) }], st, {});
+  const h1 = H();
+  t('時間単位の有休のある人を取り込む: paidDays は日の部分・hourlyPaidMin＝時間×60・気になる所「時間単位の有休 n時間（月給の人だけ払えます）」',
+    h1.ok.length === 1 && h1.ok[0].vals.paidDays === 1 && h1.ok[0].vals.hourlyPaidMin === 120 && h1.warn.some((w) => w.why === '時間単位の有休 2時間（月給の人だけ払えます）'), h1);
+  t('日の部分が 0 で時間だけの人（合算 0.125）も取り込める', (() => { const r = H({ num_paid_holidays: 0.125, 'num_paid_holidays_and_hours.days': 0, 'num_paid_holidays_and_hours.hours': 1 }); return r.ok.length === 1 && r.ok[0].vals.paidDays === 0 && r.ok[0].vals.hourlyPaidMin === 60; })());
+  t('時間が整数でない・日の部分の欄が無い・日＋時間÷8 が合算と合わない時は取り込まない（理由を出す）',
+    /整数ではありません/.test((H({ 'num_paid_holidays_and_hours.hours': 1.5, num_paid_holidays: 1.1875 }).refused[0] || {}).why)
+    && /日の部分）の欄がありません/.test((F.toImport([{ code: '9911', src: SRC({ num_paid_holidays: 1.25, 'num_paid_holidays_and_hours.hours': 2 }) }], st, {}).refused[0] || {}).why)
+    && /和と合いません/.test((H({ 'num_paid_holidays_and_hours.days': 0 }).refused[0] || {}).why));
+  t('時間が 0 の人は今までどおり有休日数（半日きざみ）で、鍵を足さない・半日きざみでない有休日数は取り込まない',
+    (() => { const r = H({ num_paid_holidays: 1.5, 'num_paid_holidays_and_hours.days': 1.5, 'num_paid_holidays_and_hours.hours': 0 }); return r.ok.length === 1 && r.ok[0].vals.paidDays === 1.5 && !('hourlyPaidMin' in r.ok[0].vals); })()
+    && H({ num_paid_holidays: 1.25, 'num_paid_holidays_and_hours.hours': 0 }).refused.length === 1);
+  t('半日きざみでない有休日数の断りは職員に分かる文（内部の名前 paidDays を出さない・反証レビュー 2026-12-21・文は仮置き）',
+    (() => { const w = (H({ num_paid_holidays: 1.25, 'num_paid_holidays_and_hours.hours': 0 }).refused[0] || {}).why || ''; const w2 = (F.toImport([{ code: '9911', src: SRC({ num_paid_holidays: 1.25 }) }], st, {}).refused[0] || {}).why || '';
+      return w === '有休日数（1.25）が半日きざみではありません（時間単位の有休の列が CSV に無い時など）' && w2 === w && !/paidDays/.test(w + w2); })());
+  const pc = F.parseFreeeMonthCsv('従業員番号,労働日数,総勤務時間,所定内労働時間,所定外労働時間,法定内残業時間,法定休日労働時間,深夜労働時間,欠勤日数,遅刻早退時間,有休日数,有休時間,num_paid_holidays_and_hours.days\n9911,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,1.25,2,1\n9912,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,0,1:30,0\n9913,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,0,0:00,0\n9914,20,160:00,150:00,8:00,2:00,0:00,0:00,0,0:00,0.25,2:00,0\n');
+  t('CSV: 有休日数の合算（1.25）・有休時間（整数）・日の部分（API の名前の見出し）を読む・有休時間の「0:00」「2:00」は時間として読み、分のある「1:30」はその行の誤り',
+    !pc.rows[0].err && pc.rows[0].src.num_paid_holidays === 1.25 && pc.rows[0].src['num_paid_holidays_and_hours.hours'] === 2 && pc.rows[0].src['num_paid_holidays_and_hours.days'] === 1 && /有休時間「1:30」/.test(pc.rows[1].err || '')
+    && !pc.rows[2].err && pc.rows[2].src['num_paid_holidays_and_hours.hours'] === 0 && !pc.rows[3].err && pc.rows[3].src['num_paid_holidays_and_hours.hours'] === 2, pc.rows);
+  const api = F.fromApiSummaries([{ num: '9911', summary: { work_days: 20, total_work_mins: 9600, total_normal_work_mins: 9000, total_overtime_except_normal_work_mins: 480, total_overtime_within_statutory_work_mins: 120, total_holiday_work_mins: 0, total_latenight_work_mins: 0, num_absences: 0, total_lateness_and_early_leaving_mins: 0, num_paid_holidays: 1.25, num_paid_holidays_and_hours: { days: 1, hours: 2 } } }]);
+  t('API: 入れ子の日の部分と時間を読み、取り込める', api[0].src['num_paid_holidays_and_hours.days'] === 1 && F.toImport(api, st, {}).ok[0].vals.hourlyPaidMin === 120, api[0]);
 }
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

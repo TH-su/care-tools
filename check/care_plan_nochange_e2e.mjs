@@ -18,7 +18,7 @@
  * 共通 DB の口 cs_plan_gate（移行 0136）の有る無しで2回流す（反証 F1・2026-11-27）:
  *   口が無い（0136 より前の本番を真似る: 口が無く、kv_put は門を持たず csAppVer を取り除かずに保存する）… 今の画面が送った本文は、改修の前の画面と
  *     【何も除かずに】一字一句同じ（版の印も無い）。偽のサーバーが保存した中身にも印が無い
- *   口がある（0136 の門の偽物）… 送った本文には版の印（2026112701）が付き、その最上位の csAppVer だけを除くと改修の前と一字一句同じ
+ *   口がある（0136 の門の偽物）… 送った本文には版の印（2026120501）が付き、その最上位の csAppVer だけを除くと改修の前と一字一句同じ
  * editedAt・新しい予定の id は固定した時計と乱数で両方同じ値になるので、そのまま比べる。端末の控えの care_schedule_v2 には csAppVer が無いことも確かめる。
  * 比べないもの: care_schedule_v2 以外の端末の控え（世代の控え・土台・書き手の印など。中身でなく端末の作業用）。
  * データはすべて架空（check/fixtures/care-schedule.mjs の38名・版の項目は1つも持たない）。通信は全部横取りし、外へは出ない。
@@ -62,6 +62,16 @@ const BASE_REF = process.env.CS_BASE_REF || 'origin/main';
 execFileSync('bash', ['-c', 'git -C "$1" archive "$3" | tar -x -C "$2"', '_', repoDir, beforeDir, BASE_REF]);
 const NOW_DIR = process.env.CS_NOW_DIR ? path.resolve(process.env.CS_NOW_DIR) : repoDir;
 const sameAsBase = fs.readFileSync(path.join(beforeDir, 'care-schedule.html'), 'utf8') === fs.readFileSync(path.join(NOW_DIR, 'care-schedule.html'), 'utf8');
+/* 比べる元と同じ時は、台本（4本で十数分かかる）を流さずにここで失敗にして終える（比べになっていない結果を待たせない）。
+   ブラウザはまだ起こしておらず、取り出した一時フォルダだけを片づける */
+if (sameAsBase) {
+  console.log('\n— 予約を使わない端末で、改修の前（' + BASE_REF + '）と後の保存データ・送信の中身が同じ —');
+  t('比べる元（' + BASE_REF + '）と今の画面の care-schedule.html が違う（同じなら比べる元と同じなので比べになっていません）', false, '比べる元と同じなので比べになっていません');
+  console.log('    改修を取り込む前のコミットを比べる元に渡してください（例: CS_BASE_REF=<取り込む前のコミット> node check/care_plan_nochange_e2e.mjs）。台本は流していません');
+  try { fs.rmSync(tmpBase, { recursive: true, force: true }); } catch (e) { /* 消せなくても試験の結果は変わらない */ }
+  console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
+  process.exit(1);
+}
 const calcInBefore = fs.existsSync(path.join(beforeDir, 'care-plan-calc.js'));
 if (calcInBefore) fs.unlinkSync(path.join(beforeDir, 'care-plan-calc.js'));   /* 直す前の画面の側には置かない */
 
@@ -244,10 +254,13 @@ async function runScript(dir, label, isNow, planOn = true, gate = false) {
     await page.evaluate(() => { const r = currentResident(); r.events[0].notes = '未送信のまま閉じた架空の直し'; if (SYNC._pushTimer) { clearTimeout(SYNC._pushTimer); SYNC._pushTimer = null; } saveDB(); if (SYNC._pushTimer) { clearTimeout(SYNC._pushTimer); SYNC._pushTimer = null; } });
     await open();
     await snap('13 未送信を抱えたまま再読み込み（起動時の取得）');
-    /* 入居者マスタの共有名簿（介護度が1人だけ違う）を置いて再読み込み */
+    /* 入居者マスタの共有名簿（介護度が1人だけ違う）を置いて再読み込み。
+       入居者マスタがこの端末でサーバーから名簿を取り直した直後の形（fetchedAt＝取り直した時刻・固定の時計の1分前）にする。
+       2026-12-02 から週間計画は、取り直した時刻の無い・15分より古い共有名簿では介護度を動かさない（古い介護度が送られて行き来したため）。
+       直す前の画面は fetchedAt を読まないので、前後で同じ材料のまま比べられる */
     await page.evaluate(() => {
       const list = DB.residents.map((r, i) => ({ masterId: 9000 + i, name: r.name, careLevel: i === 3 ? '要介護5' : r.careLevel, room: String(100 + i), active: true }));
-      localStorage.setItem('su_residents_common', JSON.stringify({ residents: list, updatedAt: '2026-11-20T00:00:00.000Z' }));
+      localStorage.setItem('su_residents_common', JSON.stringify({ residents: list, updatedAt: '2026-11-20T00:00:00.000Z', fetchedAt: '2026-11-20T00:59:00.000Z' }));
     });
     await open();
     await snap('14 マスタの共有名簿を置いて再読み込み');
@@ -277,7 +290,7 @@ async function runScript(dir, label, isNow, planOn = true, gate = false) {
       t(label + ': 偽のサーバーが保存した中身に版の印が紛れ込まない', !JSON.stringify(st.kv.data).includes('csAppVer'));
       /* 口がある時: 予約の無い中身は確かめの答えを待たずに送る（反証 F1 の仕様）ので、読み込み直した直後の送信が答えより先なら印なしが正しい。
          「必ず付く」は予約ありで待ちが効く場面（care_plan_oldtab_e2e の G2・care_plan_daycare_e2e・care_plan_e2e の (11)）が受け持つ */
-      if (gate) t(label + ': 送った本文の版の印は 2026112701 か無しのどちらかで、1本以上に付いている', st.vers.length > 0 && st.vers.every((v) => v === 2026112701 || v === null) && st.vers.some((v) => v === 2026112701), st.vers);
+      if (gate) t(label + ': 送った本文の版の印は 2026120501 か無しのどちらかで、1本以上に付いている', st.vers.length > 0 && st.vers.every((v) => v === 2026120501 || v === null) && st.vers.some((v) => v === 2026120501), st.vers);
       else t(label + ': 口が無いので、送った本文に版の印が1本も付いていない', st.vers.length > 0 && st.vers.every((v) => v === null), st.vers);
     }
   } finally {

@@ -171,7 +171,7 @@
     if (kind === 'role' && menuHide[who] && menuHide[who][app.href]) tags.push(['menu', 'メニューに出ない']);
     if (changed) tags.push(['chg', '未保存']);
     tags.forEach(function (t) { b.appendChild(el('span', 'bdg ' + t[0], t[1])); });
-    var whoName = kind === 'role' ? ROLE[who] + 'の決まり' : (who.label || who.email) + '（' + ROLE[who.role] + '）';
+    var whoName = kind === 'role' ? ROLE[who] + 'の決まり' : (who.label || mail(who.email)) + '（' + ROLE[who.role] + '）';
     label = whoName + '・' + app.nm + '：' + (st.allow ? yes : no) +
       (fieldNo ? '（現場は押せない・変えられない）' : locked ? '（管理者は常に' + yes + '・変えられない）' : (st.src === 'acct' ? '（この人だけの決まり）' : (st.src === 'default' ? '（既定）' : (kind === 'role' ? '' : '（役割の決まりどおり）')))) +
       (changed ? '・未保存' : '');
@@ -183,6 +183,7 @@
   function render() {
     var t = $('mx');
     t.textContent = '';
+    if (!cfg) { paintState(); return; }   // 決まりを読めなかった時は表を描かない（ボタンだけ止める・2026-12-03）
     var thead = el('thead'), hr = el('tr');
     var corner = el('th', 'whoc', '人 ＼ アプリ'); corner.scope = 'col';
     hr.appendChild(corner);
@@ -248,10 +249,12 @@
     tr.appendChild(th);
     return tr;
   }
+  // Google のアカウントが無い現場の職員の代わりの住所は札と見分けの印にする（accounts-noemail.js・2026-12-12）
+  function mail(e) { return window.SUNoEmail ? window.SUNoEmail.show(e) : (e == null ? '' : String(e)); }
   function whoCell(a) {
     var th = el('th', 'whoc'); th.scope = 'row';
     th.appendChild(el('span', 'nm', a.label || '（名前なし）'));
-    th.appendChild(el('span', 'em', a.email));
+    th.appendChild(el('span', 'em', mail(a.email)));
     if (me && a.email === me.email) th.appendChild(el('span', 'tag me', '自分'));
     return th;
   }
@@ -280,7 +283,8 @@
         accounts.forEach(function (x) { if (x.role !== 'admin' && cellChanged('acct', a.key, x.email)) n++; });
       });
     }
-    $('state').textContent = !canWrite ? '移行 0033 の適用の後に、変える・保存するができます。'
+    $('state').textContent = !cfg ? '決まりを読めなかったので、変える・保存するはできません。ページを読み込み直してください。'
+      : !canWrite ? '移行 0033 の適用の後に、変える・保存するができます。'
       : (d ? '保存していない変更が ' + n + ' か所あります。「保存する」を押すまで、各アプリには効きません。' : 'まだ保存していない変更はありません。');
     $('b-save').disabled = busy || !canWrite || !d;
     $('b-undo').disabled = busy || !d;
@@ -311,7 +315,7 @@
     } else {
       var ar = acctRule(cfg, who.email, app.key);
       var base = G.effective(app.key, who.role, cfg.role, null).allow;
-      $('pick-h').textContent = (who.label || who.email) + '（' + ROLE[who.role] + '）';
+      $('pick-h').textContent = (who.label || mail(who.email)) + '（' + ROLE[who.role] + '）';
       $('pick-now').textContent = 'いまは「' + (G.effective(app.key, who.role, cfg.role, cfg.acct[who.email] || null).allow ? '開ける' : '開けない') + '」' + (ar === null ? '（' + ROLE[who.role] + 'の決まりどおり）' : '（この人だけの決まり）') + 'です。';
       box.appendChild(opt(ROLE[who.role] + 'の決まりどおり', 'いまの' + ROLE[who.role] + 'の決まりは「' + (base ? '開ける' : '開けない') + '」', ar === null, function () { setAcct(who.email, app.key, null); }));
       box.appendChild(opt('✓ この人は開ける', '役割の決まりより優先', ar === true, function () { setAcct(who.email, app.key, true); }));
@@ -338,7 +342,7 @@
 
   // ── 保存 ──
   async function save(reset) {
-    if (busy || !canWrite) return;
+    if (busy || !canWrite || !cfg) return;
     if (reset && !window.confirm('役割の決まりと、人ごとの決まりを全部消して、既定（管理者・事務所は開ける・現場は開けない）に戻します。よろしいですか？')) return;
     busy = true; paintState(); msg('');
     try {
@@ -381,7 +385,8 @@
       view('gate');
       return;
     }
-    try { await load(); } catch (e) { view('admin'); msg(friendly(e), 'ng'); return; }
+    // 読めなかった時は、変える・保存する・既定に戻すを止めてから知らせる（押すと読めていない決まりで書きに行くため・2026-12-03）
+    try { await load(); } catch (e) { canWrite = false; view('admin'); msg(friendly(e), 'ng'); paintState(); return; }
     var f0 = 'all'; try { f0 = localStorage.getItem(FILTER_KEY) || 'all'; } catch (e) { /* 既定 */ }
     setFilter(f0);
     renderFixed();

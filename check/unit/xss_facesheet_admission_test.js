@@ -1,7 +1,7 @@
-/* xss_facesheet_admission_test.js — フェイスシートと入居調整の innerHTML の全数点検の守り（2026-10-17・改善プロンプト第2弾の11）
+/* xss_facesheet_admission_test.js — フェイスシートと入居申込・調整の innerHTML の全数点検の守り（2026-10-17・改善プロンプト第2弾の11）
  *
- * 2つの画面の innerHTML への代入（フェイスシート18か所・入居調整16か所。insertAdjacentHTML・outerHTML は0か所）を全部洗い、入る値が記録・名簿・自由記述に
- * 由来するものは esc を通っていることを確かめた。漏れは入居調整の「今日やること」の1か所だけ
+ * 2つの画面の innerHTML への代入（フェイスシート18か所・入居申込・調整16か所。insertAdjacentHTML・outerHTML は0か所）を全部洗い、入る値が記録・名簿・自由記述に
+ * 由来するものは esc を通っていることを確かめた。漏れは入居申込・調整の「今日やること」の1か所だけ
  * （14日以上動いていない案件の「最後に動いたのは …」。fmtDt は日付として読めない値をそのまま返す）で、esc を通した。
  *
  * 固定する約束（利用者・職員の入力に <img src=x onerror=…> や "><script> を入れても、出来上がった HTML に
@@ -16,11 +16,12 @@
  */
 'use strict';
 const fs = require('fs');
+const { readFacesheet } = require('../facesheet-page.cjs');
 const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
-const FS = fs.readFileSync(process.env.FACESHEET_HTML || path.join(ROOT, 'facesheet.html'), 'utf8');
+const FS = readFacesheet(process.env.FACESHEET_HTML || path.join(ROOT, 'facesheet.html'));
 const AF = fs.readFileSync(process.env.ADMISSION_HTML || path.join(ROOT, 'admission-flow.html'), 'utf8');
 
 function scanBlock(src, from, open, close) {
@@ -152,8 +153,8 @@ const FS_ESC = grabLine(FS, /function esc\(s\)\{[^\n]*\}/);
   t('F16 バーの氏名に入れても実行される形にならない', !unsafe(bar) && kept(bar), bar);
 }
 
-/* ══════════════════════ 入居調整 ══════════════════════ */
-console.log('\n— 入居調整 —');
+/* ══════════════════════ 入居申込・調整 ══════════════════════ */
+console.log('\n— 入居申込・調整 —');
 {
   const dom = fakeDom();
   const box = { $: dom.$, window: {}, TODAY: '2026-10-17' };
@@ -162,6 +163,8 @@ console.log('\n— 入居調整 —');
     grabLine(AF, /function esc\(s\) \{\n[^\n]*\n[^\n]*\n[^\n]*\n\}/),
     'function todayYmd(){ return TODAY; }',
     'function openView(){} var FILES = {}; var curId = null; var DB = { candidates: [] };',
+    /* 一覧の見え方（詰めた表・元のカード・ボード）。下で両方の見え方を確かめる（2026-12-02） */
+    "var listLook = 'compact', listMode = 'rows';",
     'function dsecIsOpen(){ return true; }',
     grabFn(AF, 'asStr'), grabFn(AF, 'asArr'), grabFn(AF, 'isObj'), grabFn(AF, 'asObj'), grabFn(AF, 'fmtD'), grabFn(AF, 'fmtDt'),
     grabFn(AF, 'telHref'), grabFn(AF, 'afEditedBy_'), grabFn(AF, 'warekiOf'), grabFn(AF, 'ageText'),
@@ -184,6 +187,12 @@ console.log('\n— 入居調整 —');
               room: BREAK, stage: 'lost', lostReason: EVIL, stageDates: {}, tasks: [], nudges: [] };
   const card = box.candCard(c);
   t('A3 一覧のカード：氏名・ふりがな・経路・紹介元・介護度・希望日・居室・見送り理由に入れても実行される形にならない', !unsafe(card) && kept(card), card);
+  const card2 = box.candCard(c, true);
+  t('A3 一覧の詰めた表示の行でも実行される形にならない', !unsafe(card2) && kept(card2), card2);
+  const c2 = Object.assign({}, c, { stage: 'tour' });
+  const card3 = box.candCard(c2);
+  const card4 = box.candCard(c2, true);
+  t('A3 段階の札（見学など）のある行も、両方の見え方で実行される形にならない', !unsafe(card3) && kept(card3) && !unsafe(card4) && kept(card4), card3 + card4);
 
   /* A4 今日やること（todayBox ← renderToday）。★直した所＝14日以上動いていない案件の更新日時 */
   box.DB.candidates = [

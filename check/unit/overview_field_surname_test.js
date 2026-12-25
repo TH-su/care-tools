@@ -4,7 +4,7 @@
      ①事務所の端末（su_device_role が field 以外）はフルネームのまま
      ②現場の端末は姓だけ。姓の切れ目は「空白」か「週間計画の nameCut（文字数が合う時だけ）」。推測しない
      ③切れ目が分からない氏名は先頭2文字＋「…」（フルネームを出さない）
-     ④同じ姓が2人以上なら「姓＋名の1文字目」、まだ重なれば2文字目まで（代表者の決定 A）。★名は全部は出さない。それでも重なれば①②
+     ④同じ姓が2人以上なら「姓＋名の1文字目」、まだ重なれば2文字目まで（代表者の決定 A）。★名は全部は出さない。それでも重なれば (1)(2)（2026-12-03 に丸囲み数字から替えた）
      ⑤敬称・かっこ書きは外してから切る・空白の有無だけ違う同じ人は1人・短い氏名も名を出さない
      ⑤カードの氏名・吹き出し（title）・読み上げ（aria-label）がすべて同じ表記
    ★氏名は全て架空。 */
@@ -14,6 +14,8 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
+const { ovFile } = require('./ov-view');   // 全支援俯瞰は訪問の盤面も持つので、盤面ごとに組み直して読む（2026-12-05）
+const ovRd_ = (f, rd) => /^(visit|support)-overview\.html$/.test(f) ? ovFile(ROOT, f) : rd(f);
 let pass = 0, fail = 0;
 function t(name, ok, info) {
   if (ok) { pass++; console.log('  ✓ ' + name); }
@@ -28,7 +30,7 @@ function cutF(src, name) {
 const FNS = ['ovIsField_', 'ovBareName_', 'ovSplitName_', 'ovNameLabeler_', 'ovCutsFrom_'];
 
 for (const file of ['support-overview.html', 'visit-overview.html']) {
-  const SRC = fs.readFileSync(path.join(ROOT, file), 'utf8');
+  const SRC = ovFile(ROOT, file);
   console.log('\n— ' + file + ' —');
   function box(role) {
     const store = role ? { su_device_role: role } : {};
@@ -60,7 +62,7 @@ for (const file of ['support-overview.html', 'visit-overview.html']) {
     t('現場：切れ目（nameCut）で姓だけ', L('架空一郎') === '架空', L('架空一郎'));
     t('現場：氏名に空白があればその前が姓', L('空白 有子') === '空白', L('空白 有子'));
     t('現場：同じ姓が2人なら「姓＋名の1文字目」', L('見本花子') === '見本 花' && L('見本次郎') === '見本 次', [L('見本花子'), L('見本次郎')]);
-    t('現場：名が2文字で1文字目まで同じなら、名を全部は出さず①②で見分ける', L('試験一子') === '試験 一①' && L('試験一美') === '試験 一②', [L('試験一子'), L('試験一美')]);
+    t('現場：名が2文字で1文字目まで同じなら、名を全部は出さず (1)(2) で見分ける（丸囲み数字は使わない・代表者の決定 2026-12-03）', L('試験一子') === '試験 一(1)' && L('試験一美') === '試験 一(2)', [L('試験一子'), L('試験一美')]);
     t('現場：文字数が合わない切れ目は使わず、先頭2文字＋「…」（4文字）', L('仮名太郎') === '仮名…', L('仮名太郎'));
     t('現場：切れ目が無い氏名も先頭2文字＋「…」（フルネームを出さない）', L('長谷部三郎') === '長谷…', L('長谷部三郎'));
     /* ★空白・「…」・番号を除いて比べ、名（2文字以上）を全部含む表記が1つも無いこと（審査の指摘：空白が入っただけのフルネーム） */
@@ -76,7 +78,7 @@ for (const file of ['support-overview.html', 'visit-overview.html']) {
     const Ls = b.ovNameLabeler_(['見本 花子', '見本花子'], { '見本花子': { cut: 2, len: 4 } });
     t('現場：空白の有無だけ違う同じ人は1人として扱う（名を出さない）', Ls('見本 花子') === '見本' && Ls('見本花子') === '見本', [Ls('見本 花子'), Ls('見本花子')]);
     const Lk = b.ovNameLabeler_(['丙乙', '丙乙丁'], {});
-    t('現場：切れ目の分からない短い氏名（2〜3文字）は先頭1文字＋「…」', Lk('丙乙').indexOf('乙') < 0 && Lk('丙乙丁').indexOf('乙') < 0 && Lk('丙乙') === '丙…①' && Lk('丙乙丁') === '丙…②', [Lk('丙乙'), Lk('丙乙丁')]);
+    t('現場：切れ目の分からない短い氏名（2〜3文字）は先頭1文字＋「…」', Lk('丙乙').indexOf('乙') < 0 && Lk('丙乙丁').indexOf('乙') < 0 && Lk('丙乙') === '丙…(1)' && Lk('丙乙丁') === '丙…(2)', [Lk('丙乙'), Lk('丙乙丁')]);
     t('現場：画面に無い氏名を渡されても姓（または先頭2文字…）で返す', L('架空五郎') === '架空…' || L('架空五郎') === '架空', L('架空五郎'));
   }
   {
@@ -89,8 +91,8 @@ for (const file of ['support-overview.html', 'visit-overview.html']) {
 
 console.log('\n— 描画の出口 —');
 {
-  const SO = fs.readFileSync(path.join(ROOT, 'support-overview.html'), 'utf8');
-  const VO = fs.readFileSync(path.join(ROOT, 'visit-overview.html'), 'utf8');
+  const SO = ovFile(ROOT, 'support-overview.html');
+  const VO = ovFile(ROOT, 'visit-overview.html');
   t('全支援俯瞰：カードの氏名と吹き出し・読み上げ（lbl）が ovLabel を通る', /nm\.textContent = ovLabel\(b\.name\);/.test(SO) && /const lbl = ovLabel\(b\.name\) \+/.test(SO) && !/nm\.textContent = b\.name;/.test(SO), '');
   t('全支援俯瞰：入院・退去・外部の名寄せは元の氏名のまま（表示だけ変える）', /masks\.moved\[name\]/.test(SO) && /masks\.hosp\[b\.name\]/.test(SO), '');
   t('週間計画俯瞰：カードの氏名と吹き出しが ovLabel を通る', /nm\.textContent = ovLabel\(ev\.name\);/.test(VO) && /card\.title = ovLabel\(ev\.name\) \+/.test(VO) && !/nm\.textContent = ev\.name;/.test(VO), '');

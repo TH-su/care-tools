@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ja" data-su-theme>
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
+<link rel="preload" as="script" href="su-voice-calc.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-voice.js?v=2026-12-23">
+<link rel="preload" as="script" href="voice-note.js?v=2026-12-24">
+<link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<!-- /su-preload -->
+<meta name="su-csp-media" content="blob">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Cache-Control" content="no-store">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>話して残す</title>
+<!-- 画面が黙って壊れないようにする共通部品（いちばん先に読む）→ 速さの記録 → ログインの役割の確かめ → 施設情報（保管の日数）→ 窓 → 話して残すの計算・部品 -->
+<script src="su-errors.js?v=2026-12-23"></script>
+<script src="su-perf.js?v=2026-12-06.2"></script>
+<script src="su-app-gate.js?v=2026-12-23"></script>
+<script src="su-facility.js?v=2026-12-23"></script>
+<script src="su-dialog.js?v=2026-12-17"></script>
+<script src="su-voice-calc.js?v=2026-12-23"></script>
+<script src="su-voice.js?v=2026-12-23"></script>
+<style>
+/* 話して残す（2026-12-23 本人指示・文と位置は仮置き）。現場の iPad・iPhone で片手で押せるよう、主役は「話し始める」の1つだけ。
+   色は su-theme.css の藍と生成り。文字は 17px・押す所は 44px 以上（主役は 88px）・幅は iPhone でも横にはみ出さない */
+:root{--bg:#FBF8F2; --surf:#FFFFFF; --ink:#1F2A44; --ink2:#3D4557; --line:#E4DED2}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+body{margin:0; background:var(--bg); color:var(--ink); font-size:1.0625rem; line-height:1.7; overflow-wrap:anywhere; min-height:100dvh;
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",Meiryo,sans-serif}
+.hdr{position:sticky; top:0; z-index:50; padding:8px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+.hdr h1{font-size:1.25rem; margin:0; font-weight:700; letter-spacing:.04em; flex:1; white-space:nowrap}
+.hdr-btn{display:inline-flex; align-items:center; min-height:44px; border-radius:8px; padding:6px 12px; font-size:1rem; text-decoration:none; white-space:nowrap; color:inherit}
+main{max-width:760px; margin:0 auto; padding:14px 16px 80px}
+.panel{background:var(--surf); border:1px solid var(--line); border-radius:12px; padding:16px; margin:0 0 16px}
+.panel h2{margin:0 0 8px; font-size:1.125rem}
+.panel ul{margin:0 0 14px; padding-left:1.3em}
+.panel li{margin:0 0 4px}
+#v-app .v-big{display:block; width:100%; min-height:88px; font-size:1.375rem}
+.v-clock{margin:0 0 10px; text-align:center; font-size:2rem; font-weight:700; font-variant-numeric:tabular-nums}
+.v-dot{display:inline-block; width:.7em; height:.7em; margin-right:.4em; border-radius:50%; background:#8f0c0c}
+.v-meter{display:flex; align-items:center; gap:10px; margin:0 0 6px; font-size:.9375rem; color:var(--ink2)}
+.v-meter div{flex:1; height:14px; border:1px solid #6b7587; border-radius:7px; overflow:hidden; background:var(--surf)}
+.v-meter i{display:block; height:100%; width:0; background:#2f6b4f}
+.v-mic{margin:0 0 12px; font-size:.9375rem; color:var(--ink2)}
+.v-mic:empty{display:none}
+#v-quiet{margin:12px 0 0}
+@media (max-width:480px){.v-clock{font-size:1.5rem; margin:0 0 6px}}
+.v-row{display:flex; flex-wrap:wrap; gap:10px; margin-top:10px}
+.v-say{margin:10px 0 0; font-weight:700}
+.v-say:empty{display:none}
+.v-days{margin:14px 0 0; font-size:.9375rem; color:var(--ink2)}
+</style>
+<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
+<link rel="stylesheet" href="su-app-gate.css?v=2026-11-27">
+<link rel="stylesheet" href="su-shell.css?v=2026-12-23">
+<link rel="stylesheet" href="su-voice.css?v=2026-12-23">
+</head>
+<body>
+
+<header class="hdr su-shell-hdr">
+  <a class="hdr-btn" href="index.html">← メニュー</a>
+  <h1>話して残す</h1>
+  <span class="su-shell-role" hidden></span>
+</header>
+
+<main id="v-main">
+  <div class="panel" id="v-gate" hidden></div>
+  <div id="v-app" hidden>
+    <section class="panel" aria-labelledby="v-h1">
+      <h2 id="v-h1">申し送りを話す</h2>
+      <ul id="v-how">
+        <li>はじめに「〇〇さん」とお名前を言ってから話してください。別の方の話に移る時も、お名前から話します。</li>
+        <li>周りの方の声が入らない所で話してください。ほかの入居者やご家族の声が入った時は、消して話し直してください。</li>
+        <li>確定するまで申し送りには入りません。下に届いた文を見比べて、1件ずつ確定してください。</li>
+      </ul>
+      <button type="button" class="su-vn-btn su-vn-main v-big" id="v-start">話し始める</button>
+      <div id="v-dev" hidden><p class="v-days" id="v-dev-t"></p><div class="v-row"><button type="button" class="su-vn-btn" id="v-dev-b">いつものマイクに戻す</button></div></div>
+      <div class="v-row" id="v-ask" hidden><button type="button" class="su-vn-btn" id="v-ask-b">やめる</button></div>
+      <div id="v-rec" hidden>
+        <p class="v-clock"><span class="v-dot" aria-hidden="true"></span>録音中 <span id="v-clock" role="timer">0:00</span></p>
+        <div class="v-meter" id="v-meter" aria-hidden="true"><span>声の大きさ</span><div><i id="v-lv"></i></div></div>
+        <p class="v-mic" id="v-mic"></p>
+        <button type="button" class="su-vn-btn su-vn-main v-big" id="v-end">話し終わった（送る）</button>
+        <div class="v-row"><button type="button" class="su-vn-btn" id="v-stop">やめる（録音を消す）</button></div>
+        <div class="su-vn-ask" id="v-quiet" role="alert" hidden>
+          <p><strong>マイクに声がまだ届いていません。</strong></p>
+          <p>話しても「声の大きさ」の棒が動かない時は、文字になりません。マイクの消音（ミュート）を外し、端末の設定で、このブラウザにマイクの使用を許可しているかを確かめてください。</p>
+          <p id="v-mics-t" hidden>ほかのマイクがあります。押すと、そのマイクで録り直します。</p>
+          <div class="v-row" id="v-mics"></div>
+        </div>
+      </div>
+      <p class="v-say" id="v-wait" hidden>送っています…（この画面のまま待ってください）</p>
+      <div class="v-row" id="v-left" hidden>
+        <button type="button" class="su-vn-btn su-vn-main" id="v-again">この録音を送る</button>
+        <button type="button" class="su-vn-btn" id="v-toss">この録音を消す</button>
+      </div>
+      <p class="v-say" id="v-say" role="status"></p>
+      <p class="su-vn-msg" id="v-msg" role="alert"></p>
+      <div class="v-row" id="v-undo" hidden><button type="button" class="su-vn-btn" id="v-undo-b">いま送った録音を消す（ほかの方の声が入った時など）</button></div>
+      <p class="v-days" id="v-days"></p>
+    </section>
+    <section class="panel" aria-labelledby="v-h2">
+      <h2 id="v-h2">届いた下書き</h2>
+      <div id="v-list"></div>
+    </section>
+  </div>
+</main>
+
+<script src="voice-note.js?v=2026-12-24"></script>
+<!-- 見出しの「使い方」と役割の札・インターネットにつながっていない時の帯（画面だけ・通信と保存には触れない） -->
+<script src="su-shell.js?v=2026-12-23"></script>
+<script src="su-net.js?v=2026-11-12.2"></script>
+<!-- 現場から不具合を1タップで報告する共有部品（全画面共通）。画面の動き・保存・印刷には触れない -->
+<script src="su-report.js?v=2026-12-06.2" data-tool="話して残す"></script>
+</body>
+</html>

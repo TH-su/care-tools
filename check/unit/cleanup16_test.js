@@ -35,7 +35,7 @@ console.log('\n— 1. 写しの見比べの氏名 —');
   const item = cut(src, 'item');
   t('一覧の行は伏せた氏名を出す（r.name をそのまま出さない）', /maskName\(r\.name\)/.test(item) && !/\+ \(r\.name \|\|/.test(item), item);
   // 2026-10-20 以降の札も通すよう 1\d を [12]\d に広げた（貼り薬の写しの直しで札が 2026-10-20 になったため。試すことは「新しい版を読む」のまま）
-  // 2026-10-30 の札も通すよう [123]\d に広げた（入居調整の切り替えの土台で札が 2026-10-30 になったため）
+  // 2026-10-30 の札も通すよう [123]\d に広げた（入居申込・調整の切り替えの土台で札が 2026-10-30 になったため）
   // 2026-11 の札も通すよう広げた（職員マスタの写しの欄で札が 2026-11-02 になったため）
   t('shadow-check.html は新しい版を読む', /shadow-check\.js\?v=2026-(10-(09|[123]\d)|1[12]-\d\d)(\.\d+)?"/.test(read('shadow-check.html')));
 }
@@ -48,7 +48,7 @@ console.log('\n— 2. 動作の速さの記録の CSP —');
   t('CSP がある（スクリプト・見た目は自分のファイルだけ・送り先も自分だけ）', /default-src 'self'/.test(csp) && /script-src 'self'(;|$)/.test(csp) && /style-src 'self'(;|$)/.test(csp) && /connect-src 'self'/.test(csp) && /object-src 'none'/.test(csp), csp);
   t('CSP に unsafe-inline・unsafe-eval が無い', !/unsafe-(inline|eval)/.test(csp), csp);
   t('ページの中にスクリプト・見た目・style 属性・on〜 属性を書かない', !/<script>/.test(bare) && !/<style/.test(bare) && !/\sstyle="/.test(bare) && !/\son[a-z]+="/.test(bare), '');
-  t('処理と見た目は別のファイルから読む', /<script src="perf-report\.js\?v=2026-10-27\.2"><\/script>/.test(html) && /<link rel="stylesheet" href="perf-report\.css\?v=2026-10-09">/.test(html), '');
+  t('処理と見た目は別のファイルから読む', /<script src="perf-report\.js\?v=2026-12-07"><\/script>/.test(html) && /<link rel="stylesheet" href="perf-report\.css\?v=2026-10-09">/.test(html), '');
   t('分けたファイルが公開の許可リストに載っている', /^!\/perf-report\.js$/m.test(read('.gitignore')) && /^!\/perf-report\.css$/m.test(read('.gitignore')), '');
   const js = read('perf-report.js');
   t('処理のファイルに style 属性を書く所が無い（CSP で止まる）', !/setAttribute\(['"]style/.test(js) && !/style="/.test(js), '');

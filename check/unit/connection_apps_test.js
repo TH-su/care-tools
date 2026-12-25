@@ -72,8 +72,9 @@ function sandbox(apps) {
 
 console.log('\n— 3. 入っている設定は隠さない・SYSTEMS は絞らない —');
 t('★欄を隠すのは「使わない」かつ「URL が入っていない」時だけ', /cards\[j\]\.node\.hidden = !\(csAppUsed_\(sy\.id\) \|\| !!readCur\(sy\)\.url\);/.test(CS));
-t('施設情報が後から読めた時にもう一度当てる', /SUFacility\.onReady\(function\(\)\{ try\{ applyUsedApps\(\); \}catch\(e\)\{\} \}\);/.test(CS));
-t('★控え・復元・見張りは今までどおり SYSTEMS 全部（csAppUsed_ を使わない）', !/csAppUsed_/.test(cut(CS, 'watchedKeys')) && (CS.match(/csAppUsed_/g) || []).length === 3, (CS.match(/csAppUsed_/g) || []).length);   /* 定義・初回の案内・欄の3か所だけ */
+/* 2026-12-06 本人指示: 当て直した後に、ログインだけで使える系統の1行（csLiveApply_）も作り直す（隠した欄を1行に数えないため）。当て直すことは変えない */
+t('施設情報が後から読めた時にもう一度当てる', /SUFacility\.onReady\(function\(\)\{ try\{ applyUsedApps\(\); csLiveApply_\(\); \}catch\(e\)\{\} \}\);/.test(CS));
+t('★控え・復元・見張りは今までどおり SYSTEMS 全部（csAppUsed_ を使わない）', !/csAppUsed_/.test(cut(CS, 'watchedKeys')) && (CS.match(/csAppUsed_/g) || []).length === 5, (CS.match(/csAppUsed_/g) || []).length);   /* 定義・初回の案内・欄・ログインで使えるかを確かめる系統（2026-12-06 本人指示で足した・使わないアプリは確かめない）・「接続を確かめる」の系統（2026-12-12 本人指示・使わないアプリは確かめない）の5か所だけ */
 t('初回の案内は絞った段で描く', /wizSteps_\(\)\.forEach\(function\(step, i\)\{/.test(CS));
 
 console.log('\n— 4. 端末の用途が未設定の時の帯 —');
@@ -87,7 +88,7 @@ console.log('\n— 5. この施設の設定 —');
 const prof = JSON.parse(read('facility-profile.sample.json'));
 t('★見本は apps を書かない＝全部使う（本番も apps を書かず、画面は今までどおり）', !('apps' in prof));
 t('apps の書き方の注記がある（id の一覧）', /apps に id の配列/.test(prof._noteApps || '') && /msk（申送ビューア）/.test(prof._noteApps || ''));
-t('接続設定は新しい版の施設情報の部品を読む', /<script src="su-facility\.js\?v=2026-11-28"><\/script>/.test(CS));
+t('接続設定は新しい版の施設情報の部品を読む', /<script src="su-facility\.js\?v=2026-12-23"><\/script>/.test(CS));
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

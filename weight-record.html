@@ -2,7 +2,28 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-OagG4+ieNItVeeBBDXuOZ8AQPWElV6UIB21XFxQ0j5I='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-YwMGR/N2inLCctQ6p2I8xMZcjeNM9Sg9G6n0MuIJCJk=' 'sha256-EvvBRoGzxFuBm9VX+Yj0TajHNmcsaFIn2GbbRwP0kHw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
+<link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
+<link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-print.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-weight-shadow.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-weight-live.js?v=2026-12-17">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-17">
+<link rel="preload" as="script" href="weight-watch-calc.js?v=2026-12-22">
+<link rel="preload" as="script" href="su-ho-read.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-25">
+<link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
+<link rel="preload" as="script" href="su-res-event.js?v=2026-12-23.4">
+<link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-health.js?v=2026-11-14">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<!-- /su-preload -->
 <!-- 機微情報を含むためキャッシュ無効 -->
 <meta http-equiv="Cache-Control" content="no-store">
 <!-- 検索エンジンに載せない（公開URLだが業務用ツールのため） -->
@@ -11,11 +32,11 @@
 <title>体重管理システム</title>
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
-<script src="su-errors.js?v=2026-11-21"></script>
-<script src="su-devcfg.js?v=2026-11-16"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
+<script src="su-devcfg.js?v=2026-12-06.2"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
 <!-- 止めて知らせる窓（alert・confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
-<script src="su-dialog.js?v=2026-11-14.2"></script>
+<script src="su-dialog.js?v=2026-12-17"></script>
 <script>
 /* 黙ると困る失敗（保存・同期の補助）を、画面には出さずに記録へ残す（2026-10-08・監査10月版 #8）。
    行き先は su-errors.js の note＝コンソールと記録先（同期ログ・不具合報告の控えと自動報告）。トーストは出さない。
@@ -63,14 +84,17 @@ try{ const t = (JSON.parse(localStorage.getItem('wtmgr_ui_v1') || '{}') || {}).t
 </script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <!-- 施設情報（facility-profile.json）。食事形態の表示名を施設ごとに差し替える時だけ使う（書いていなければ画面の既定のまま・2026-11-02 便8） -->
-<script src="su-facility.js?v=2026-11-28"></script>
+<script src="su-facility.js?v=2026-12-23"></script>
 <script src="su-print.js?v=2026-11-13"></script>   <!-- 測定用紙の見出しの施設名と、印刷の前に施設情報を待つ門だけに使う（2026-11-13） -->
 <!-- 体重の写し（統合 0008・写しの期間）。supabase-js と su-auth.js は写す時にだけ読み込む -->
 <script src="su-weight-shadow.js?v=2026-11-16"></script>
-<script src="su-weight-live.js?v=2026-11-16"></script>
-<script src="su-res-read.js?v=2026-11-21"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
-<script src="su-resident-hop.js?v=2026-11-13"></script>
+<script src="su-weight-live.js?v=2026-12-17"></script>
+<script src="su-res-read.js?v=2026-12-17"></script>
+<!-- 体重の見張り（2026-12-18 本人指示）: 判定と渡す文の純関数と、申し送りの食事摂取を読む部品（事務所の端末だけ・読めない時は摂取の欄を「—」にするだけ） -->
+<script src="weight-watch-calc.js?v=2026-12-22"></script>
+<script src="su-ho-read.js?v=2026-12-23"></script>
+<script src="su-perf.js?v=2026-12-06.2"></script>
+<script src="su-resident-hop.js?v=2026-12-25"></script>
 <style>
 :root{
   --pri:#0b57d0;--pri-l:#ecf3fe;--pri-d:#0842a0;
@@ -128,6 +152,18 @@ body{font-family:'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic UI','Mei
 /* ログインしていない端末の帯（2026-10-28 本人指示・統合 0032 の切り替えの前に、ログインしていない端末を見つけるため）。画面だけ */
 .wr-nologin{background:#fff8c5;color:#4d3d00;border-bottom:1px solid #e0c200;padding:8px 16px;font-size:0.9375rem;font-weight:700;line-height:1.5}
 .wr-nologin[hidden]{display:none}
+/* ログインしていない端末は見るだけ（2026-12-17 本人指示）。書き込みのボタンを淡色にする。押すと理由を知らせる（入口の wrLoginDeny が止める） */
+body.wr-view-only :is(#inSave,#inEditDelete,[data-iex-del],#bulkSave,.bk-save,#mdSave,#mdDel,#mdDischarge,[data-thr],#thrReset,[data-al-undo],[data-al-save],[data-al-ack],[data-dup-del],#sdRecover,#cfgImport,#cfgFile,#cfgSample){opacity:.45;cursor:not-allowed}
+/* 取り消した記録（管理者だけ・2026-12-17） */
+.cx-note{font-size:0.9375rem;color:var(--g6);line-height:1.6;margin:0 0 8px}
+.cx-msg{font-size:0.9375rem;line-height:1.6;margin:8px 0}
+.cx-msg.err{color:#b3261e;font-weight:700}
+.cx-row{border:1px solid var(--g2);border-radius:8px;padding:10px 12px;margin:8px 0;display:grid;gap:4px}
+.cx-h{font-weight:700;font-size:0.9375rem}
+.cx-s{font-size:0.9375rem;color:var(--g6);overflow-wrap:anywhere}
+.cx-a{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.cx-a .bn{min-height:44px}
+@media print{#cxMk{display:none !important}}
 @media print{.wr-nologin{display:none !important}}
 .tnav button{flex:1;min-width:84px;display:flex;align-items:center;justify-content:center;gap:6px;
   padding:12px 10px;border:none;background:none;color:var(--g7);font-size:0.9375rem;font-weight:700;
@@ -188,6 +224,45 @@ body{font-family:'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic UI','Mei
 .bk-row.bk-recheck{background:var(--up-l) !important;box-shadow:inset 4px 0 0 var(--warn-br)}
 .bk-rc{display:block;padding:2px 6px;border-radius:8px;background:#fff;border:1px solid var(--warn-br);color:#b23c00;font-weight:700;font-size:0.9375rem}
 .rc-badge{display:inline-block;margin-top:2px;padding:1px 6px;border-radius:8px;background:var(--g1);color:var(--g7);font-size:0.9375rem;font-weight:700}
+/* 体重の見張り（2026-12-18 本人指示）。事務所の端末だけ・画面だけ（印刷しない） */
+.wr-field #wwChip,.wr-field #wwBox,#wwBox[hidden]{display:none !important}
+@media print{#wwBox,#wwChip{display:none !important}}
+.ww-box{background:#fff;border-radius:var(--r);box-shadow:var(--sh);padding:12px;margin-top:4px}
+.ww-hd{font-size:1rem;font-weight:700;color:var(--g9);margin:0 0 4px}
+.ww-note{font-size:0.9375rem;color:var(--g7);line-height:1.6;margin:0 0 6px}
+.ww-st{font-size:0.9375rem;line-height:1.6;margin:0 0 8px;color:var(--g7)}
+.ww-st.ng{color:#b71c1c;font-weight:700}
+.ww-st .bn{min-height:44px;margin-left:6px}
+.ww-w{overflow-x:auto}
+.ww-t{width:100%;border-collapse:collapse;font-size:0.9375rem}
+.ww-t th,.ww-t td{border-bottom:1px solid var(--g2);padding:8px 6px;text-align:center;vertical-align:middle;line-height:1.45}
+.ww-t th{background:var(--g1);color:var(--g7);font-weight:700}
+.ww-t td.ww-nm{text-align:start}
+.ww-t td.ww-hit{background:#ffebee;color:#b71c1c;font-weight:700}
+.ww-t .ww-sub{display:block;font-size:0.9375rem;color:var(--g7);font-weight:400}
+.ww-t .ww-act{display:flex;flex-direction:column;gap:6px;min-width:150px}
+.ww-t .ww-act .bn{min-height:44px;font-size:0.9375rem}
+.ww-empty{padding:14px;text-align:center;color:var(--g7)}
+.ww-t td.ww-ac{text-align:start;min-width:230px}
+.ww-ac-g{margin:0 0 8px;padding:0 0 8px;border-bottom:1px dashed var(--g2)}
+.ww-ac-g b{font-weight:700}
+.ww-ac-o{display:inline-block;font-weight:700;border-radius:4px;padding:1px 6px;margin-top:2px}
+.ww-ac-o.up{background:#e8f5e9;color:#1b5e20}
+.ww-ac-o.same{background:var(--g1);color:var(--g9)}
+.ww-ac-o.down{background:#ffebee;color:#b71c1c}
+.ww-ac-o.wait{background:#fff8e1;color:#5d4037}
+.ww-ac-x{min-height:44px;margin-left:4px}
+.ww-ac-f{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.ww-ac-f select,.ww-ac-f input{font-size:1rem;min-height:44px;padding:4px 8px;border:1px solid var(--g3,#bbb);border-radius:6px;background:#fff;color:var(--g9)}
+.ww-ac-f .bn,.ww-ac .bn{min-height:44px;font-size:0.9375rem}
+.ww-down{border:2px solid #b71c1c;border-radius:8px;background:#fff5f5;padding:10px 12px;margin:0 0 10px;line-height:1.6;font-size:0.9375rem;color:var(--g9)}
+.ww-down b{color:#b71c1c}
+.ww-down ul{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.ww-down li{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ww-down .bn{min-height:44px;font-size:0.9375rem}
+.ww-mon{margin-top:12px}
+.ww-mon .bn{min-height:44px;font-size:0.9375rem}
+.ww-mon .ww-t{margin-top:8px}
 /* 一覧：今月まだ測っていない人 */
 .fc button .fc-n{margin-left:4px;font-weight:700}
 .fc button.is-late{border-color:var(--warn-br);background:var(--warn-bg);color:var(--warn-tx)}
@@ -831,6 +906,19 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
   .lc-bar>.srch{flex:1 1 160px;min-width:160px}
 }
 .lt .c-wt .ls-sub{white-space:nowrap}
+/* 幅900px以上の画面だけ：氏名と居室・体重と日付・増減と割合を1行に並べ、1画面に出る人数を増やす（2026-12-25・仮置き）。長い時だけ折り返す。中身・紙・899px以下は変えない */
+@media screen and (min-width:900px){
+  .scr[data-sc="list"]{max-width:1400px}
+  .scr[data-sc="list"] .cd{padding-top:10px}
+  .lc-bar{gap:6px 10px}
+  .lc-bar>.srch{flex:1 1 150px;min-width:150px}
+  .lc-bar>.fc{flex-wrap:nowrap}
+  .lt td{padding:5px 8px;height:40px}
+  .lt th{padding:6px 8px}
+  .lt td .ls-sub{display:inline-block;margin:0 0 0 8px}
+  .lt .miss-ago{display:inline-block;margin:0 0 0 8px}
+  .lt .c-sp .spark{display:block;max-height:30px;margin:0 auto}
+}
 /* スマホ（600px以下）：表の見出しを隠し、1人を3段のまとまりで見せる（横にスクロールしない） */
 @media(max-width:600px){
   .scr[data-sc="list"]{padding-left:8px;padding-right:8px}
@@ -900,11 +988,14 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
 .su-help-link + div{margin-right:auto}
 @media screen and (max-width:899px){.su-help-link{min-height:44px}}
 @media print{.su-help-link{display:none !important}}
+/* 「対象外も表示」のチェックは、iPad 縦と iPhone で字ごと 44px の高さで受ける（チェックの箱の大きさは変えない・2026-12-04 デザインの検品） */
+@media screen and (max-width:899px){label:has(> #wrShowNonTarget){min-height:44px}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-11-27">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
 <link rel="stylesheet" href="su-resident-hop.css?v=2026-11-02">
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">   <!-- 紙の見出しの施設名（.su-print-head・印刷だけ・2026-11-13） -->
+<link rel="stylesheet" href="su-res-event.css?v=2026-12-23.4">
 </head>
 <body>
 
@@ -925,7 +1016,7 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
     <div class="hdr-r" id="hdrDate"></div>
   </div>
 </header>
-<div class="wr-nologin" id="wrNoLogin" role="status" hidden>この端末はログインしていません。体重の保存先を切り替えた後は、ログインしていないと体重をサーバーへ送れません。メニューの『ログイン』からログインしてください。</div>
+<div class="wr-nologin" id="wrNoLogin" role="status" hidden>この端末はログインしていません。見るだけになっています（体重の保存・直す・取り消すはできません）。メニューの『ログイン』からログインしてください。</div>
 <div class="wr-noapi" id="wrNoApi" role="status" hidden>⚠ この端末はサーバーに接続されていません。記録はこの端末にしか残らず、事務所PCや他の端末には届きません。事務所に連絡してください（接続先は事務所PCとして設定します）。</div>
 
 <!-- loading overlay for sync -->
@@ -998,9 +1089,11 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
       <button data-f="alert">アラートあり</button>
       <button data-f="missing">未入力</button>
       <button data-f="risk">低栄養リスク</button>
+      <button data-f="watch" id="wwChip">見張り</button>
     </div>
     </div>
-    <div class="lt-w">
+    <div id="wwBox" class="ww-box" hidden></div>
+    <div class="lt-w" id="listTableWrap">
       <table class="lt">
         <thead>
           <tr>
@@ -1032,7 +1125,7 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
       <span class="eb-ic">✎</span>
       <span class="eb-msg"></span>
       <button type="button" class="bn bo bsm" id="inEditCancel">新規入力に戻す</button>
-      <button type="button" class="bn br bsm eb-del" id="inEditDelete">この記録を削除</button>
+      <button type="button" class="bn br bsm eb-del" id="inEditDelete">この記録を取り消す</button>
     </div>
 
     <div class="fg">
@@ -1263,6 +1356,18 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
 </div>
 
 <!-- =========== 集計：個人過去36ヶ月 (modal) =========== -->
+<div class="mk" id="cxMk" role="dialog" aria-modal="true" aria-labelledby="cxTitle">
+  <div class="mk-b">
+    <div class="mk-h">
+      <h3 id="cxTitle">取り消した記録</h3>
+      <button type="button" class="mk-c" id="cxClose" aria-label="閉じる">×</button>
+    </div>
+    <div class="mk-body">
+      <div class="cx-msg" id="cxMsg" role="status"></div>
+      <div id="cxList"></div>
+    </div>
+  </div>
+</div>
 <div class="mk" id="gr3yMk">
   <div class="mk-b" style="max-width:920px">
     <div class="mk-h" style="align-items:flex-start;gap:12px">
@@ -1336,6 +1441,12 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
       </thead>
       <tbody id="thrBody"></tbody>
     </table>
+  </div>
+
+  <div class="cd" id="cxCard">
+    <div class="cd-t"><span>取り消した記録</span></div>
+    <p class="cx-note">体重の保存先を新しい保存先へ切り替えた後は、体重の記録は消さずに「取消」の印（だれが・いつ・理由）を付けて残します。取り消した記録を戻す・完全に消すのは、管理者（2段階認証）でログインしている時だけです。</p>
+    <div class="ex-r"><button type="button" class="bn bs" id="cxOpen">取り消した記録を見る</button></div>
   </div>
 
   <div class="cd">
@@ -1714,6 +1825,8 @@ function _readDbFromKey(key){
   }
 }
 
+/* 起動の読み込みが本体でなく控え（一世代目・二世代目）から戻した時、または全部読めなかった時 true。true の間は二世代目を捨てない */
+var _wrBootRecovered = false;
 function load(){
   try{
     // 1) 一次キーから読み出し試行
@@ -1733,6 +1846,7 @@ function load(){
     if(!d){
       const hadAnyKey = !!localStorage.getItem(LS_KEY) || !!localStorage.getItem(LS_BAK) || !!localStorage.getItem(LS_BAK2);
       if(hadAnyKey){
+        _wrBootRecovered = true;
         // 何かはあったが全部壊れていた → ユーザに警告できるよう残しておく
         console.error('load: all DB keys were unreadable; starting empty');
         try{ sessionStorage.setItem('wtmgr_load_error', '1'); }catch(e){}
@@ -1740,6 +1854,7 @@ function load(){
       return deepClone(DEFAULT_DB);
     }
     if(recoveredFrom){
+      _wrBootRecovered = true;
       console.warn('load: recovered DB from '+recoveredFrom);
       try{ sessionStorage.setItem('wtmgr_recovered_from', recoveredFrom); }catch(e){}
     }
@@ -1773,15 +1888,15 @@ function load(){
       TOGGLES.forEach(t => r[t.k] = !!latest[t.k]);
     }
     return d;
-  }catch(e){ console.error(e); return deepClone(DEFAULT_DB); }
+  }catch(e){ _wrBootRecovered = true; console.error(e); return deepClone(DEFAULT_DB); }
 }
-/* 永続化：try/catch + 読み戻し検証 + 二世代バックアップローテーション
+/* 永続化：try/catch + 読み戻し検証 + 一世代の控え（二世代目は 2026-12-14 から書かない）
    ----------------------------------------------------------------
    旧実装は setItem 一発で、quota 超過・プライベートモード・部分書込み等で
    黙って失敗 → 次回 load() で JSON 破損 → DEFAULT_DB（空）が返り全データ
    消失、という最悪の経路があった。これを以下で潰す：
      1. シリアライズが成功するか先に検証
-     2. 旧 LS_KEY を LS_BAK へ、旧 LS_BAK を LS_BAK2 へローテーション
+     2. 旧 LS_KEY を LS_BAK へ（旧 LS_BAK2 への送りは 2026-12-14 にやめた）
         （新規書込みが失敗・部分書込みでも、直前世代が無事なので復旧可）
      3. setItem を try/catch で包み、書込み後に getItem で文字列一致を検証
      4. 最終保存時刻を LS_LAST_SAVE に記録（UI で「保存済み HH:MM」表示）
@@ -1790,6 +1905,21 @@ function load(){
    検知したい場合は戻り値（boolean）を見ること。 */
 let _lastSaveOk = true;
 let _lastSaveAt = null;
+let _pqReady = false;   /* 未送信の控えの部品を読み終えたか（起動の途中の保存では、まだ触らない） */
+function wrIsQuota_(e){ return !!(e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014)); }
+/* 端末がいっぱいで書けない時、控えの分の場所を空けてもう1回だけ書く（2026-12-23・自動報告の直し）。
+   控えは本体の1つ前の中身なので、本体か未送信の控えが書けない時は、そちらを先に守る。それでも書けない時は控えを元に戻して、もとの例外を出す。
+   控えから戻した起動では、控えが最後の手掛かりのことがあるので捨てない */
+function wrSetMakingRoom_(key, val){
+  try{ localStorage.setItem(key, val); return; }
+  catch(e){
+    if(!wrIsQuota_(e) || _wrBootRecovered) throw e;
+    let bak = null;
+    try{ localStorage.removeItem(LS_BAK2); bak = localStorage.getItem(LS_BAK); if(bak !== null) localStorage.removeItem(LS_BAK); }catch(_){ /* 捨ててよい: 空けられなければ下の書き直しが同じ理由で止まる */ }
+    try{ localStorage.setItem(key, val); }
+    catch(e2){ if(bak !== null){ try{ localStorage.setItem(LS_BAK, bak); }catch(_){ /* 捨ててよい: 控えを戻せなくても本体は前のまま残っている */ } } throw e2; }
+  }
+}
 function save(){
   let json;
   try{ json = JSON.stringify(DB); }
@@ -1807,19 +1937,21 @@ function save(){
     if(typeof toast === 'function') toast('⚠️ データを保存できませんでした（保存する形を確かめられませんでした）','err');
     return false;
   }
-  // ローテーション：書込み前に「現在の良好なスナップショット」を二世代まで残す
+  // ローテーション：書込み前に「現在の良好なスナップショット」を一世代目に残す（二世代目は書かない・下の説明）
   try{
     const cur = localStorage.getItem(LS_KEY);
-    if(cur && cur.length > 30){       // 微小な値（例: '{}'）はバックアップしない
-      const prevBak = localStorage.getItem(LS_BAK);
+    /* 控えから戻した起動では、本体が壊れていることがある。壊れた本体で良い一世代目を上書きしない（読める時だけ控えへ送る・2026-12-14 反証レビュー） */
+    const curBad = _wrBootRecovered && !_readDbFromKey(LS_KEY);
+    if(cur && cur.length > 30 && !curBad){       // 微小な値（例: '{}'）はバックアップしない
       /* 同じサイトの画面は端末の保存領域（約5MB）を分け合う。容量が足りない時は控えが本体の保存の場所を奪わないよう、
          古い方の控え（二世代目）から捨てて、一世代目だけ書き直す（2026-11-11・自動報告 QuotaExceededError の直し）。
          容量の不足は端末の状態なので、捨てて書けた時は記録しない。二世代目まで捨てても書けない時だけ記録する（1回の保存で1件まで） */
       const isQuota = (e) => !!(e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014));
-      if(prevBak && prevBak !== cur){
-        try{ localStorage.setItem(LS_BAK2, prevBak); }
-        catch(e){ if(isQuota(e)){ try{ localStorage.removeItem(LS_BAK2); }catch(_){} } else wrNote_('控えの書き込み（二世代目）', e); }   /* 二世代目は best-effort */
-      }
+      /* 二世代目（LS_BAK2）は書かない（2026-12-14・同じサイトの保存領域の不足の直し）。本体と同じ大きさ（実機で約0.6MB）があり、
+         同じサイトのほかの画面（ワークスケジュール等）の保存の場所を奪っていた。保存のたびに読み戻して確かめているので
+         本体の壊れは一世代目で戻せる（接続先のある端末では記録をサーバーにも送っている）。前の版が書いた二世代目は、起動を控えから戻さなかった時だけ捨てる（起動の直後と保存の時）
+         （控えから戻した起動では、まだ二世代目が最後の手掛かりのことがあるので残す）。読み出しの道（load の3番目）は残す */
+      if(!_wrBootRecovered){ try{ if(localStorage.getItem(LS_BAK2) !== null) localStorage.removeItem(LS_BAK2); }catch(_){ /* 捨ててよい: 消せない時は次の保存でまた試す */ } }
       try{ localStorage.setItem(LS_BAK, cur); }
       catch(e){
         if(!isQuota(e)) wrNote_('控えの書き込み', e);
@@ -1833,7 +1965,7 @@ function save(){
   }catch(e){ /* 履歴側のエラーで本体保存を阻害しない */ }
   // 本体書込み + 検証
   try{
-    localStorage.setItem(LS_KEY, json);
+    wrSetMakingRoom_(LS_KEY, json);
     const verify = localStorage.getItem(LS_KEY);
     if(verify !== json){
       console.error('save: verification mismatch (truncation or quota?)');
@@ -1855,6 +1987,7 @@ function save(){
     return false;
   }
   _lastSaveOk = true;
+  try{ if(_pqReady) wrPqBodySaved_(); }catch(e){ wrNote_('未送信の印', e); }
   _lastSaveAt = new Date().toISOString();
   try{ localStorage.setItem(LS_LAST_SAVE, _lastSaveAt); }catch(e){}
   // 同時に開かれている他タブへ通知（複数タブで同じ DB を見ている場合の検出に使える）
@@ -1862,6 +1995,8 @@ function save(){
   return true;
 }
 let DB = load();
+/* 前の版が書いた二世代目の控えを捨てる（本体を素直に読めた起動の時だけ・save() の説明を参照・2026-12-14） */
+if(!_wrBootRecovered){ try{ if(localStorage.getItem(LS_BAK2) !== null) localStorage.removeItem(LS_BAK2); }catch(e){ /* 捨ててよい: 消せない時は次の保存でまた試す */ } }
 /* 起動直後の自己修復：load() の中で型崩れを修正済みだが、それを localStorage
    にも書き戻して恒久的にクリーンな状態にする。次回ロード以降、再変換コストが
    かからず、別経路（CSV エクスポート等）でも一貫したデータが得られる。 */
@@ -2413,7 +2548,8 @@ async function apiPost(action, data){
   data = data || {};
   if(typeof SUWeightLive !== 'undefined'){
     /* 接続先の無い端末（!apiUrl）は、GAS が写し返している時だけ新しい保存先へ書く（部品が書く前に確かめる） */
-    const lj = await SUWeightLive.post(action, { resident: wrResForSend_(data), record: data.record, id: data.id, thresholds: data.thresholds }, data, apiPostGas_, !apiUrl);
+    /* 取消の理由（reason・2026-12-17）は新しい保存先へだけ送る（Google へ送る形 apiPostGas_ は変えない） */
+    const lj = await SUWeightLive.post(action, { resident: wrResForSend_(data), record: data.record, id: data.id, thresholds: data.thresholds, reason: data.reason }, data, apiPostGas_, !apiUrl);
     if(lj) return lj;
   }
   if(!apiUrl) return { ok:false, error: WR_NOGAS_MSG };   /* 接続先の無い端末は Google へ送らない（記録は未送信に残る） */
@@ -2502,10 +2638,10 @@ async function apiDiagnose(url){
     if(/タイムアウト|時間内に終わりませんでした/.test(errMsg)){
       lines.push('  → Google の受け口の起動に時間がかかっている可能性。数秒後に再試行してください');
       lines.push('  → 続けて失敗する時は、次の順で切り分けてください：');
-      lines.push('     ① 上のURLをブラウザのアドレス欄に貼って開く');
+      lines.push('     1. 上のURLをブラウザのアドレス欄に貼って開く');
       lines.push('        （{"ok":true,…} が出れば連携先は生きています。何も出なければ Google の受け口の側の問題）');
-      if(diagTok) lines.push('     ② 合言葉の欄を空にして、もう一度この診断を押す（送り方が変わります）');
-      lines.push('     ③ Apps Script の「デプロイを管理」で、最新バージョンがデプロイされているか確認');
+      if(diagTok) lines.push('     2. 合言葉の欄を空にして、もう一度この診断を押す（送り方が変わります）');
+      lines.push('     3. Apps Script の「デプロイを管理」で、最新バージョンがデプロイされているか確認');
     }
     return { ok:false, lines };
   }
@@ -2651,6 +2787,24 @@ async function _syncFromAPIImpl(showLoader){
        【オフラインで直した値がサーバーの旧値へ巻き戻り、その旧値をそのまま再送する】
        ＝現場の修正が無言で消えたうえ「同期しました」と出る。送信が終わるまでは
        この端末のローカルを正とし、送信後の同期でサーバー側と一致させる。 */
+    /* 取り消された記録（2026-12-17・統合 0228）: ほかの端末で取り消した記録・管理者が完全に消した記録を、この端末からも外す。
+       外すのはサーバーが「取消」と番号で明示した記録だけ（サーバーに無いだけの記録は、未送信の新しい記録かもしれないので外さない）。
+       Google の getAll にはこの一覧が無いので、何も外さない */
+    const cxIds = Array.isArray(json.canceled) ? new Set(json.canceled.filter(x => typeof x === 'string' && x).map(String)) : null;
+    if(cxIds && cxIds.size){
+      const n0 = DB.records.length;
+      DB.records = DB.records.filter(r => !(r && cxIds.has(String(r.id))));
+      if(editingRecordId != null && cxIds.has(String(editingRecordId))){ editingRecordId = null; clearInputForm(); }
+      let nq = 0;
+      cxIds.forEach(id => _wrCxIds.add(id));   /* 送り直しの最中に外した記録の直しを、送り直しが「保存できなかった」と数えるため */
+      if(!_pqFlushing){
+        const q = loadPendingQueue();
+        const kept = q.filter(it => !(it && it.action === 'saveRecord' && cxIds.has(String(_pqItemId(it)))));
+        nq = q.length - kept.length;
+        if(nq) savePendingQueue(kept);
+      }
+      if(DB.records.length < n0 || nq) toast('ほかの端末で取り消された記録を、この端末から外しました' + (nq ? '（この端末の送っていない直しは保存されていません）' : ''), nq ? 'err' : 'ok');
+    }
     const pendIds = pendingWriteIds();
     // merge: server wins on ID collision, local-only IDs are preserved
     const mergeById = (serverList, localList, clientOnly, keepLocalIds)=>{
@@ -2686,6 +2840,7 @@ async function _syncFromAPIImpl(showLoader){
     try{ if(typeof mergeCommonWeight === 'function') mergeCommonWeight(); }catch(e){ wrNote_('マスタの取り込み', e); }
     // 共有名簿が無い端末向けに、排泄記録GAS 経由の代理名簿も試す（10分スロットル・非同期）
     try{ if(typeof wrSyncProxyRoster === 'function') wrSyncProxyRoster(); }catch(e){ wrNote_('代理名簿', e); }
+    wwSynced = true;   /* 体重の見張りの札の控えは、サーバーから読めた後だけ書く */
     save();
     wrPushReconciled(recon.push);
     /* 統合で消した行が古い端末の部分送信で「氏名の無い行」として復活していたら、サーバーからも消す */
@@ -2739,16 +2894,64 @@ async function _syncFromAPIImpl(showLoader){
 }
 
 /* Pending-queue: writes that failed are persisted and retried. */
+/* 端末がいっぱいで未送信の控えを書けない時は、この画面を開いている間だけメモリに持つ（_pqMem・2026-12-23）。
+   次に書けた時に端末へ移る。残っている間に画面を閉じようとしたら確かめる（下の beforeunload） */
+let _pqMem = null;
 function loadPendingQueue(){
+  if(_pqMem) return _pqMem.slice();
   try{ const s = localStorage.getItem(LS_PQ); return s ? JSON.parse(s) : []; }
   catch(e){ return []; }
 }
-function savePendingQueue(q){ try{ localStorage.setItem(LS_PQ, JSON.stringify(q)); }catch(e){ wrNote_('未送信の控え', e); } }
+/* 端末に書けたら true。書けない時はメモリに持って false */
+function savePendingQueue(q){
+  try{ wrSetMakingRoom_(LS_PQ, JSON.stringify(q)); _pqMem = null; return true; }
+  catch(e){ if(!_pqMem) wrNote_('未送信の控え', e); _pqMem = q.slice(); return false; }
+}
+/* nl＝積んだ時、その中身が端末の本体に書けていなかった印。次に開いた時に、本体へ戻してから送る（wrPqRestore_） */
 function enqueuePending(action, data){
   const q = loadPendingQueue();
-  q.push({ action, data, at: Date.now() });
-  savePendingQueue(q.length > 500 ? q.slice(-500) : q);
+  const it = { action, data, at: Date.now() };
+  if(!_lastSaveOk) it.nl = 1;
+  q.push(it);
+  return savePendingQueue(q.length > 500 ? q.slice(-500) : q);
 }
+/* 本体が書けた＝未送信の中身も本体に入った。印を外す */
+function wrPqBodySaved_(){
+  const q = loadPendingQueue();
+  if(!q.some(it => it && it.nl)) return;
+  savePendingQueue(q.map(it => { if(!it || !it.nl) return it; const c = Object.assign({}, it); delete c.nl; return c; }));
+}
+/* 起動の時: 前に本体へ書けなかった未送信（nl）を、積んだ順に手元へ戻す。戻さないと、送り直しの前の引き直し（_pqFreshenData）が
+   「手元に無い＝消した記録」とみなして捨てるか、直す前の値を送ってしまう */
+function wrPqRestore_(){
+  let n = 0;
+  for(const it of loadPendingQueue()){
+    if(!it || !it.nl || !it.data) continue;
+    const d = it.data;
+    if(it.action === 'saveRecord' && d.record && d.record.id != null){
+      const i = DB.records.findIndex(r => r && r.id === d.record.id);
+      const rec = Object.assign({}, d.record); normalizeRecord(rec);
+      if(i >= 0) DB.records[i] = rec; else DB.records.push(rec);
+      n++;
+    }else if(it.action === 'delRecord' && d.id != null){
+      DB.records = DB.records.filter(r => !(r && r.id === d.id)); n++;
+    }else if(it.action === 'saveResident' && d.resident && d.resident.id != null){
+      const cur = DB.residents.find(r => r && r.id === d.resident.id);
+      if(cur) Object.assign(cur, d.resident); else if(d._partial !== true) DB.residents.push(Object.assign({}, d.resident));
+      n++;
+    }
+  }
+  return n;
+}
+/* この画面で取り消した記録の番号（端末に残さない）。取り消した記録の古い未送信の保存を捨て、送り直しで生き返らせない */
+const _wrDelIds = new Set();
+function wrPqDropDeleted_(id){
+  _wrDelIds.add(String(id));
+  if(_pqFlushing) return;   /* 送り直しの最中は、終わりの書き込み（flushPendingQueue の finish）で外す */
+  const q = loadPendingQueue(), kept = q.filter(wrPqAlive_);
+  if(kept.length !== q.length) savePendingQueue(kept);
+}
+function wrPqAlive_(it){ return !(it && it.action === 'saveRecord' && _wrDelIds.has(String(_pqItemId(it)))); }
 /* 未送信項目が指す行の id（save 系のみ。del 系はサーバー側で消えるので対象外）。 */
 function _pqItemId(it){
   const d = (it && it.data) || {};
@@ -2832,27 +3035,37 @@ function _pqFreshenData(item){
   return { data: d };
 }
 let _pqFlushing = false;
+_pqReady = true;
+try{ wrPqRestore_(); }catch(e){ wrNote_('未送信を手元へ戻す', e); }
+/* 取り消された記録の番号（この画面を開いている間だけ・端末に残さない）。送り直しの最中に同期で外した記録の直しを数える */
+const _wrCxIds = new Set();
 function flushPendingQueue(){
   if(!wrSyncOn_() || _pqFlushing) return;
   const q = loadPendingQueue();
   if(!q.length) return;
   _pqFlushing = true;
-  const remain = []; let i = 0;
+  const remain = []; let i = 0, nCx = 0;
   const finish = ()=>{
     // enqueuePending は末尾追記のみ＝ q.length 以降はフラッシュ中の追記分。全置換で消さず合流保存する
     const fresh = loadPendingQueue();
     const extra = fresh.length > q.length ? fresh.slice(q.length) : [];
-    savePendingQueue(remain.concat(extra));
+    savePendingQueue(remain.concat(extra).filter(wrPqAlive_));
+    if(_lastSaveOk) wrPqBodySaved_();   /* 送り直しの間に本体が書けていたら、戻した分の印も外す */
     _pqFlushing = false;
-    if(remain.length === 0 && extra.length === 0 && q.length > 0) toast('✅ 未送信データを同期しました');
+    /* 取り消された記録の直しは保存されない。「同期しました」とは出さず、保存できなかったことを知らせる（2026-12-17） */
+    if(nCx) toast('⚠️ 取り消された記録の直し ' + nCx + ' 件は保存できませんでした（戻す時は管理者に頼んでください）', 'err');
+    else if(remain.length === 0 && extra.length === 0 && q.length > 0) toast('✅ 未送信データを同期しました');
   };
   const next = ()=>{
     if(i >= q.length){ finish(); return; }
     const item = q[i++];
     const fr = _pqFreshenData(item);
-    if(fr.skip){ next(); return; }   // ローカルに無い＝削除済み。再送すると幽霊レコードになる
+    if(fr.skip){   // ローカルに無い＝削除済み。再送すると幽霊レコードになる
+      if(item && item.action === 'saveRecord' && _wrCxIds.has(String(_pqItemId(item)))) nCx++;   /* ほかの端末で取り消された記録の直し＝保存されない */
+      next(); return;
+    }
     apiPost(item.action, fr.data || {})
-      .then(r => { if(!(r && r.ok !== false)) remain.push(item); next(); })
+      .then(r => { if(r && r.code === 'canceled') nCx++; else if(!(r && r.ok !== false)) remain.push(item); next(); })   /* 取り消された記録の保存は積み直さない（2026-12-17） */
       .catch(()=> { remain.push(item); next(); });
   };
   next();
@@ -2876,21 +3089,32 @@ function _writeDrain(){
         apiNoteVer_(r);   // 応答の版で能力を見直す（サーバーを戻したまま部分送信を続けない）
         apiSetStatus('ok', '最終同期: '+ new Date().toLocaleTimeString('ja-JP'));
         dropStalePending(item);   // 同じ行の古い未送信を掃除（stale replay の根絶）
+        if(item._nl && (item.action === 'saveRecord' || item.action === 'saveResident') && !_writeQ.length){   /* 車椅子の重さも変わる保存は、入居者の分が後に続く */
+          const left = loadPendingQueue().length;   /* 前に送れなかった分が残っている間は「保存しました」と言い切らない */
+          if(left) wrToastLong_(`⚠️ 今の分はサーバーに保存しました。まだ ${left}件 保存できていません。画面を閉じずにお待ちください`);
+          else toast('サーバーに保存しました（この端末の空きは足りないままです）', 'ok');
+        }
+      }else if(r && r.code === 'canceled'){
+        /* 取り消された記録の保存（2026-12-17）: サーバーは生き返らせない（戻すのは管理者だけ）。送り直しても同じなので積まない。
+           手元の記録は、次の同期でサーバーが返す取り消した番号の一覧（canceled）で外れる */
+        apiSetStatus('ok', '最終同期: '+ new Date().toLocaleTimeString('ja-JP'));
+        dropStalePending(item);
+        toast('⚠️ ' + (r.error || 'この記録は取り消されているため、保存できませんでした'), 'err');
       }else{
         /* 理由が分かる時は必ず出す。「書き込み失敗」だけだと、合言葉の不一致でも
            回線障害でも同じ表示になり、現場が何を直せばよいか判断できない。 */
         const why = apiFriendlyError_(r && r.error);
         apiSetStatus('er', why || '書き込みエラー', !!why && (why !== String(r && r.error) || wrStaffText_(why)));   /* 合言葉の案内に言い換えた時・職員向けの文の時は畳まない */
-        if(!item._drained) enqueuePending(item.action, item.data);
-        toast('⚠️ サーバー書き込み失敗（後で再送します）' + (why ? '：' + why : ''),'err');
+        const kept = item._drained || enqueuePending(item.action, item.data);
+        if(kept) toast('⚠️ サーバー書き込み失敗（後で再送します）' + (why ? '：' + why : ''),'err'); else wrToastLong_(WR_UNSAVED_MSG + (why ? '：' + why : ''));
       }
     })
     .catch(e=>{
       apiSetStatus('er', e.message, !!(e && e.wrStaff) || wrStaffText_(e && e.message));   /* 部品の断り（ログインしていない等）は畳まない */
       // 離脱時排水（_drained）済みなら既に永続キューにある＝二重登録しない。
       // 二重登録を許すと pending が [save, del, save] になり、再送で削除済みが復活し得る
-      if(!item._drained) enqueuePending(item.action, item.data);
-      toast('⚠️ サーバー書き込み失敗（後で再送します）','err');
+      const kept = item._drained || enqueuePending(item.action, item.data);
+      if(kept) toast('⚠️ サーバー書き込み失敗（後で再送します）','err'); else wrToastLong_(WR_UNSAVED_MSG);
     })
     .finally(()=>{
       _writeSending = false;
@@ -2898,11 +3122,21 @@ function _writeDrain(){
       _writeDrain(); // 次の書き込み（無ければ未送信キューの再送）へ
     });
 }
+const WR_UNSAVED_MSG = '⚠️ まだ保存できていません（この端末の空きが足りません）。この画面を閉じずに、電波の届く所でお待ちください';
+/* 記録の保存の知らせ。端末に書けた時だけ「保存しました」と出す。書けなかった時は、サーバーへ送り終わるまで閉じないよう知らせる（2026-12-23） */
+/* 読み終わる前に消えないよう、長い知らせは8秒出す */
+function wrToastLong_(m){ toast(m, 'err'); clearTimeout(toast._t); toast._t = setTimeout(()=>{ $('#toast').classList.remove('on'); }, 8000); }
+function wrSavedToast_(ok, msg){
+  if(ok){ toast(msg, 'ok'); return; }
+  if(wrSyncOn_()) wrToastLong_('⚠️ この端末の空きが足りず、端末に残せませんでした。サーバーへ送っています。終わるまで画面を閉じないでください', 'err');
+}
 function apiPush(action, data){
   if(!wrSyncOn_()) return;
   /* 削除には「誰が」を添える（GAS が「削除の記録」シートへ残す・監査10月版 #7）。添えるのは積んだ時点の人 */
   if((action === 'delRecord' || action === 'delResident') && data && data.by == null) data = Object.assign({}, data, { by: wrWho_() });
-  _writeQ.push({ action, data: data || {}, _at: Date.now() });   // _at＝積んだ時刻。成功時の古い未送信掃除の境界に使う
+  if(action === 'delRecord' && data && data.id != null) wrPqDropDeleted_(data.id);
+  if(action === 'saveRecord' && data && data.record) _wrDelIds.delete(String(data.record.id));
+  _writeQ.push({ action, data: data || {}, _at: Date.now(), _nl: !_lastSaveOk });   // _at＝積んだ時刻。成功時の古い未送信掃除の境界に使う
   _writeDrain();
 }
 /* ページ離脱時、メモリ上の送信待ち（送信中の1件を含む）を永続キューへ同期退避する。
@@ -2916,7 +3150,10 @@ function _drainWriteQueueSync(){
 }
 (function installWriteQueueLifecycle(){
   window.addEventListener('pagehide', _drainWriteQueueSync);
-  window.addEventListener('beforeunload', _drainWriteQueueSync);
+  window.addEventListener('beforeunload', (e)=>{
+    _drainWriteQueueSync();
+    if(_pqMem && _pqMem.length){ e.preventDefault(); e.returnValue = ''; }   /* 端末に書けなかった未送信が残っている時だけ、閉じる前に確かめる */
+  });
   // bfcache 復帰時は退避分を再送し、中断された送信中フラグの取り残しも解除する
   window.addEventListener('pageshow', ()=>{
     _writeSending = false; _writeInFlight = null;
@@ -2940,7 +3177,8 @@ function loadUI(){
 function saveUI(patch){
   const cur = loadUI();
   Object.assign(cur, patch);
-  localStorage.setItem(LS_UI, JSON.stringify(cur));
+  if(patch && patch.inMonth !== undefined) cur.inMonthOn = dNow();   /* 対象月を選んだ日。日が変わったら前の対象月を戻さない（2026-12-23） */
+  try{ localStorage.setItem(LS_UI, JSON.stringify(cur)); }catch(e){ /* 捨ててよい: 開いていた画面の控えだけ。端末がいっぱいでも、記録の保存を止めない */ }
 }
 const UI = loadUI();
 
@@ -3238,7 +3476,12 @@ var SU_DEVICE_KEY = 'su_device_role';
 var wrShowNonTargets = false;
 function suNormName(s){ return String(s==null?'':s).replace(/\s+/g,'').trim(); }
 /* 体重記録の対象者か（targetWeight===false のみ対象外。未設定/true は対象＝no-op安全） */
-function isWeightTarget(r){ return !r || r.targetWeight !== false; }
+function isWeightTarget(r){ return !r || (r.targetWeight !== false && !(typeof wrEventOff_ === 'function' && wrEventOff_(r))); }
+/* 出来事（入院）の「体重」を事務所が確定した方（2026-12-23 本人指示・番号 → true・メモリだけ・su-res-event.js が読んだ時に入れる）。
+   入院の印が付いている間だけ外す＝印が外れれば、退院の確定を待たずに量る対象へ戻る（量り漏れを作らない側に倒す）。
+   現場の端末・読めない時は空＝今までどおり全員が対象 */
+var wrEvOffIds_ = {};
+function wrEventOff_(r){ return !!r && r.hospitalized === true && r.masterId != null && wrEvOffIds_[String(r.masterId)] === true; }
 /* 共有名簿の身長（cm・文字列）を数値へ。
    マスタ側は自由入力のため "150.5" / "150.5cm" の両方がありうる → 最初の数値を採る。
    入力欄と同じ 80〜220cm の範囲外・数値なし（"不明" 等）は採用しない＝
@@ -3844,8 +4087,8 @@ function wrFieldDeny(){
    （GAS は知らない項目を列として足すので、古い GAS でも新しい GAS でもそのまま残る）。
    削除（delRecord・delResident）は apiPush で by を添え、GAS が「削除の記録」シートへ、誰が・いつ・何を消したかを残す。
    ★誰が＝ログイン中（su-auth で ok）なら「表示名（メールの @ より前）」。表示名が無ければ @ より前だけ。
-     未ログイン・確かめられない時は端末の役割（事務所PC／現場端末）。端末ごとの呼び名は作らない（本人決定 2b）。
-   ★ログインの確認は起動後に裏で1回だけ（表示と保存を待たせない）。確かめ終わる前の保存は役割の名前になる。
+     確かめ終わる前・確かめられない時は、この端末のログインの控えのメール（wrSessionEmail_）。ログインしていない端末は見るだけ（2026-12-17）。
+   ★ログインの確認は起動後に裏で1回だけ（表示と保存を待たせない）。
      ログインの控えが無い端末（現場のタブレット等）では部品を読み込まない（su-weight-shadow.js と同じ条件）。
    ★記録した人は記録の中に持たせる（未送信の再送は記録を DB.records の最新で差し替えるため、キュー側に持つと消える）。
    ★取込・見本データの記録には入れない（その端末の人が記録したものではないため）。 */
@@ -3856,7 +4099,24 @@ function wrHasSession_(){
   return false;
 }
 var wrWhoAcct_ = '';   // var＝起動の途中で呼ばれても参照できるように
-function wrWho_(){ return wrWhoAcct_ || '未確認'; }   // 2026-10-13: ログイン中はメール全体・それ以外は「未確認」（正本は GAS が確かめた値）
+function wrWho_(){ return wrWhoAcct_ || wrSessionEmail_() || '未確認'; }   // 2026-10-13: ログイン中はメール全体・それ以外は「未確認」（正本は GAS が確かめた値）
+/* この端末のログインの控えにあるメール（2026-12-17 本人指示「記録者は常にログインのアカウント」）。
+   ログインの確かめ（SUAuth.check）が終わる前・通信が切れて確かめられない間も、記録した人をログインのアカウントにする。
+   ログインしていない端末は見るだけ（wrLoginDeny）なので、ここが空のまま記録を作ることはない。正本はサーバーがログインの証明で決める値。
+   読めない・形が違う時は ''（例外は外へ出さない） */
+function wrSessionEmail_(){
+  try{
+    for(var i = 0; i < localStorage.length; i++){
+      var k = localStorage.key(i) || '';
+      if(!WR_SESSION_RE.test(k)) continue;
+      var j = JSON.parse(localStorage.getItem(k) || 'null');
+      var u = j && (j.user || (j.currentSession && j.currentSession.user));
+      var em = u && typeof u.email === 'string' ? u.email.trim().toLowerCase() : '';
+      if(em && em.length <= 120 && /^[^@\s]+@[^@\s]+$/.test(em)) return em;
+    }
+  }catch(e){}
+  return '';
+}
 /* 2段階の6桁がまだの管理者（mfa_verify・mfa_enroll）も、Google で本人と分かっているのでアカウントで残す
    （体重の画面には6桁を入れる場所が無い）。許可リスト外（denied）・エラーは役割の名前に落とす */
 function wrWhoLabel_(st){
@@ -3900,7 +4160,21 @@ var wrWhoGen_ = 0;
 /* ログインしていない端末に帯を出す（2026-10-28 本人指示）。ログインの控えが無い時と、確かめて「ログインしていない」
    「使えないアカウント」と分かった時だけ出す。通信の失敗などで確かめられない時は消す（ログインしている端末に誤って残さない・同日の本人指示） */
 function wrNoLoginBand_(show){
+  wrViewOnly_ = !!show;   /* 帯を出す時＝見るだけ（2026-12-17 本人指示）。帯と同じ判定で、書き込みの入口を止める */
   try{ const el = document.getElementById('wrNoLogin'); if(el) el.hidden = !show; }catch(e){}
+  try{ document.body.classList.toggle('wr-view-only', !!show); }catch(e){}
+}
+/* ログインしていない端末は見るだけ（2026-12-17 本人指示「体重を入れる画面はログインしていない端末では保存できないようにし（見るだけにする）」）。
+   見るだけになるのは帯と同じ時（ログインの控えが無い・確かめて「ログインしていない」「使えないアカウント」と分かった時）。
+   通信の失敗で確かめられない時は止めない（帯も出さない）。控えのメールが読めない時は記録した人をアカウントにできないので止める。
+   書き込みの入口（人が押す保存・直す・取消・入居者の保存・基準値・確認の印・取込・見本・復元）の先頭で wrSyncDeny の前に呼ぶ。
+   接続先の設定・この端末の中だけの全データ削除・書き出し・読むだけの操作は止めない。データベースもログインしていない書き込みを断る（守りの正本） */
+var wrViewOnly_ = false;   // var＝起動の途中で呼ばれても参照できるように
+function wrLoginDeny(){
+  if(!wrViewOnly_ && wrHasSession_() && (wrWhoAcct_ || wrSessionEmail_())) return false;
+  if(!wrViewOnly_){ try{ wrResolveWho_(); }catch(e){} }
+  try{ toast('この端末はログインしていないため、見るだけです。メニューの『ログイン』からログインしてください', 'err'); }catch(e){}
+  return true;
 }
 function wrResolveWho_(){
   const gen = ++wrWhoGen_;
@@ -3967,6 +4241,7 @@ function applyWeightDeviceGuard(){
   var field = wrIsField();
   document.documentElement.classList.toggle('wr-field', field);
   if(field && document.querySelector('.scr[data-sc="cfg"].on')) goto('list');
+  if(field){ try{ wwMeal = { gen: wwMeal.gen + 1, st:'idle', key:'', by:null, why:'' }; wwHands = []; if(listFilter === 'watch') renderList(); }catch(e){ /* 起動の途中は一覧の描画に任せる */ } }   /* 体重の見張りの摂取の数と渡す相手を捨てる */
   var nb = document.getElementById('wrNoApi');
   if(nb) nb.hidden = !(field && !wrSyncOn_());   /* 現場端末は接続先を直せないので、無い時は帯で知らせ続ける */
   var csl = document.getElementById('apiCsLink');
@@ -4134,11 +4409,12 @@ function goto(sc){
 /* ============================================================
    Header date
    ============================================================ */
-(function(){
+function wrPaintToday_(){
   const d = new Date();
   const wd = ['日','月','火','水','木','金','土'][d.getDay()];
   $('#hdrDate').textContent = `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}(${wd})`;
-})();
+}
+wrPaintToday_();
 
 /* ============================================================
    1) List screen
@@ -4506,6 +4782,14 @@ function wrSparkSvg(rid, endYm){
 function wrMissingCount(residents, ym){
   return (residents || []).filter(r => r && !getRecord(r.id, ym)).length;
 }
+/* メニューの「今日の数字」の控え（2026-12-25）。今月の体重がまだの人数と数えた日だけ（氏名・番号は残さない・現場の端末では書かない・今月を見ている時だけ） */
+function wrMissMenuWrite_(residents, n){
+  if(wrIsField() || listMonth !== ymNow() || !residents.length) return;
+  try{
+    const v = JSON.stringify({ v:1, at:dNow(), ym:listMonth, n:n });
+    if(localStorage.getItem('wt_miss_due') !== v) localStorage.setItem('wt_miss_due', v);
+  }catch(e){ try{ if(window.SUErrors) SUErrors.note('今月の体重の控え', e, 'weight:miss'); }catch(_){ /* 記録できなくても一覧は止めない */ } }
+}
 function wrPaintMissingCount(residents){
   const btn = document.querySelector('#listFilter [data-f="missing"]');
   if(!btn) return;
@@ -4513,6 +4797,7 @@ function wrPaintMissingCount(residents){
   let span = btn.querySelector('.fc-n');
   if(!span){ span = document.createElement('span'); span.className = 'fc-n'; btn.appendChild(span); }
   span.textContent = n ? `${n}名` : '';
+  wrMissMenuWrite_(residents, n);
   const late = n > 0 && listMonth === ymNow() && new Date().getDate() >= 20;
   btn.classList.toggle('is-late', late);
   btn.setAttribute('aria-label', n ? `未入力 ${n}名${late ? '（月の後半です）' : ''}` : '未入力 0名');
@@ -4534,6 +4819,10 @@ function wrMissAgoHtml(rid, ym){
 }
 function renderList(){
   const body = $('#listBody');
+  /* 体重の見張り（2026-12-18）は事務所の端末だけ。現場の端末で選ばれていたら全員へ戻す */
+  if(listFilter === 'watch' && !wwOn_()){ listFilter = 'all'; $$('#listFilter button').forEach(x=> x.classList.toggle('on', x.dataset.f==='all')); }
+  const wwShow = listFilter === 'watch';
+  try{ $('#wwBox').hidden = !wwShow; $('#listTableWrap').style.display = wwShow ? 'none' : ''; }catch(e){ /* 箱が無くても一覧は描く */ }
   // 退去者は一覧から除外（履歴は個別画面・設定画面から参照可能）
   const residents = sortedResidents();
   body.innerHTML = '';
@@ -4552,6 +4841,7 @@ function renderList(){
     if(listFilter==='alert' && (!a || a.level==='none') && !rkHigh) continue;
     if(listFilter==='missing' && cur) continue;
     if(listFilter==='risk' && !(rk && (rk.level === 'mid' || rk.level === 'high'))) continue;
+    if(wwShow) continue;   /* 見張りは上の箱（wwRender_）に出す */
 
     const tr = document.createElement('tr');
     tr.className = 'clk ' + (shown%2 ? 'ev' : '') + ((a && a.level==='ng') || rkHigh ? ' alert-ng' : a && a.level==='w' ? ' alert-w' : '');
@@ -4606,7 +4896,7 @@ function renderList(){
                                           : '<span class="eb eb-m">—</span>') + (rkChip ? `${a && a.level !== 'none' ? '<br>' : ''}${rkChip}` : '');
 
     tr.innerHTML = `
-      <td class="nm c-nm"><span class="nm-link" data-go-input-rid="${escapeHtml(r.id)}" title="${escapeHtml(r.name)}さんの入力画面を開く">${escapeHtml(r.name)}</span><div class="ls-sub"><span class="rm">${r.room?`室 ${escapeHtml(r.room)}`:''}</span>${hasMf ? `${r.room ? ' · ' : ''}${mfHtml}` : ''}</div></td>
+      <td class="nm c-nm"><span class="nm-link" tabindex="0" role="button" data-go-input-rid="${escapeHtml(r.id)}" title="${escapeHtml(r.name)}さんの入力画面を開く">${escapeHtml(r.name)}</span><div class="ls-sub"><span class="rm">${r.room?`室 ${escapeHtml(r.room)}`:''}</span>${hasMf ? `${r.room ? ' · ' : ''}${mfHtml}` : ''}</div></td>
       <td class="c-sp">${wrSparkSvg(r.id, listMonth)}</td>
       <td class="c-wt">${wtHtml}</td>
       <td class="c-d1" data-l="前月比">${a ? diffHtml(a.diff1, a.pct1) + ((a.diff1==null && a.prev3 !== undefined && (a.prev3 || a.prev6)) ? '<div class="ls-sub">前月の記録なし</div>' : '') : '—'}</td>
@@ -4620,14 +4910,422 @@ function renderList(){
   if(shown===0){
     body.innerHTML = `<tr><td colspan="6" class="empty">該当する入居者がいません</td></tr>`;
   }
-  $('#listCount').textContent = `${ymFmt(listMonth)} / 表示 ${shown} 名 / 登録 ${DB.residents.length} 名`;
+  $('#listCount').textContent = wwShow ? `${ymFmt(listMonth)} / 見張りは下の箱 / 登録 ${DB.residents.length} 名` : `${ymFmt(listMonth)} / 表示 ${shown} 名 / 登録 ${DB.residents.length} 名`;
   try{ wrPaintMissingCount(residents); }catch(e){ /* 件数の表示に失敗しても一覧は止めない */ }
+  try{ wwAfterList_(residents, wwShow); }catch(e){ try{ if(window.SUErrors) SUErrors.note('体重の見張り', e, 'weight:ww'); }catch(_){ /* 記録できなくても一覧は止めない */ } }
 
   updateAlertBadge();
 }
 
+/* ============================================================
+   体重の見張り（2026-12-18 本人指示・目安の既定・文・位置・摂取低下の日数は仮置き）
+   ------------------------------------------------------------
+   ・入居者ごとに直近1か月・3か月・6か月の体重の減り（％・analyze と同じ暦の月の比べ方）と BMI を出し、
+     施設情報の weightWatch の目安（既定 5%・7.5%・10%・BMI 18.5 未満）に当たった方を「見張り」の箱に並べる（weight-watch-calc.js）
+   ・判定は一覧の月の記録で行い、その月の記録が無い方は前月の記録で行う（月の初めに全員が抜けないように）
+   ・申送ビューアの食事摂取の記録（measures の meals）から直近 n 日の摂取低下の日数を同じ箱に並べる。読むのは事務所の端末だけで、
+     読んだ記録はメモリで日数に数えたら捨てる（端末に残さない）。氏名で寄せ、同じ名前の方が2人以上いれば「—」
+   ・［担当者会議の議題へ］［受診連絡の手紙へ］は、入居者マスタの番号のある方だけ。新しいタブを開き、タブどうしの受け渡し（postMessage・
+     同じサイトの開いたタブだけ・1回だけ）で番号・月・数字だけを渡す（氏名・居室・文は渡さない・URL は番号と from=weight だけ・端末に置かない）。
+     受け取った画面は確かめ直し、人が押した時だけ議題の案・手紙の本文へ入れる。外部の AI へは送らない
+   ・メニューの札の控え wr_watch_due は、事務所の端末で事務所・管理者のログインを確かめた時だけ、今月（無ければ前月）の人数と日付だけを書く
+   ・現場の端末では箱も絞り込みも出さず、読まない・書かない
+   ・手当てと経過（2026-12-22 本人指示・語は本人指示・経過の区切り・見る月・文と位置は仮置き）:
+     当たった方ごとに取った手当て（決まった6つの語と日付）を共通 DB（統合 0244 の ww_act_put）へ記録し、手当ての月の体重をもとに
+     1か月後・3か月後の体重の変化を並べて「戻った・変わらない・減り続けている」を出す（判定は weight-watch-calc.js の outcomeOf）。
+     送るのは入居者マスタの番号・語・日付だけ（氏名は送らない・画面の中だけ）。読んだ手当てはメモリだけで端末に残さない。
+     減り続けている方は箱の上に並べ、メニューの札（控えに人数だけ）と担当者会議の議題の候補（渡す物に語・日付・％を足す）に上げる。
+     月ごとの見張りの人数と、その月に記録した手当ての経過ごとの人数を表にする。口がまだ無い時は手当ての欄を「まだ使えません」で出す
+   ============================================================ */
+const WW_DUE_KEY = 'wr_watch_due';
+let wwAct = { gen:0, st:'idle', rows:[], at:0, busy:false };   // 手当ての記録（共通 DB から読んだ {id, act, date}・メモリだけ）
+let wwActOpen = '';      // 手当てを記録する欄を開いている方（体重管理の番号）
+let wwActBusy = false;   // 記録・取消を送っている間
+let wwMonOpen = false;   // 月ごとの表を出しているか
+let wwMeal = { gen:0, st:'idle', key:'', by:null, why:'' };   // 摂取低下の日数（メモリだけ）
+let wwHands = [];       // 渡す相手のタブ {win, body, kind, at} の並び（窓ごと・メモリだけ・続けて押しても先のタブの分を消さない）
+let wwSynced = false;    // サーバーから読めた後だけメニューの札の控えを書く（手元の古い控えで「今日の人数」を書かない）
+let wwDueLast = '';     // このタブで最後に書いた控え（同じ物を書き直さない）
+function wwOn_(){ return !wrIsField() && !!window.WeightWatchCalc; }
+function wwTh_(){
+  let sec = null;
+  try{ sec = (window.SUFacility && typeof SUFacility.section === 'function') ? SUFacility.section('weightWatch') : null; }catch(e){ sec = null; /* 読めなければ既定の目安 */ }
+  return WeightWatchCalc.thresholdsOf(sec);
+}
+/* 1人分の数（判定した月・体重・減り・BMI）。その月と前月の記録が無い方は null */
+function wwOf_(r, ym){
+  let use = ym, cur = getRecord(r.id, ym);
+  if(!cur || !wrWeightOk(cur)){ use = ymPrev(ym, 1); cur = getRecord(r.id, use); if(!cur || !wrWeightOk(cur)) return null; }
+  const a = analyze(r.id, use); if(!a) return null;
+  const loss = v => (typeof v === 'number' && isFinite(v)) ? -v : null;   // pct は (今−前)/前。減りを正にする
+  return { ym: use, prior: use !== ym, kg: cur.weight, loss1: loss(a.pct1), loss3: loss(a.pct3), loss6: loss(a.pct6),
+           bmi: bmiOf(cur.weight, r.heightCm), a };
+}
+function wwActive_(){ return (DB.residents || []).filter(r => r && typeof r === 'object' && !isDischarged(r) && isWeightTarget(r)); }
+function wwHits_(list, ym, th){
+  const out = [];
+  list.forEach(r => { const w = wwOf_(r, ym); if(!w) return; const j = WeightWatchCalc.judge(w, th); if(j.hit) out.push({ r, w, hits: j.hits }); });
+  return out;
+}
+function wwAfterList_(residents, show){
+  if(!wwOn_()){ const b = $('#wwBox'); if(b) b.innerHTML = ''; return; }
+  const th = wwTh_();
+  wwActEnsure_(false);   /* 描く前に、手当ての記録の状態（読み込み中・ログインなし）を決める */
+  if(show){ wwRender_(residents, th); wwMealEnsure_(th); }
+  wwSaveDue_(th);
+}
+/* ── 手当てと経過 ── */
+/* 共通 DB の口を呼ぶ。答えは口の返した物（{ok:…}）。通信・権限の失敗は code つきの例外 */
+function wwActRpc_(fn, args){
+  const call = wrAuthLoad_().then(() => {
+    if(!window.SUAuth || typeof SUAuth.client !== 'function') throw new Error('load');
+    return SUAuth.client().rpc(fn, args || {});
+  }).then(r => {
+    if(r && r.error){ const e = new Error('rpc'); e.code = String(r.error.code || ''); throw e; }
+    return r ? r.data : null;
+  });
+  return Promise.race([call, new Promise((ok, ng) => setTimeout(() => { const e = new Error('timeout'); e.code = 'timeout'; ng(e); }, 20000))]);
+}
+/* 手当ての記録を読む（事務所の端末でログインの控えがある時だけ・5分は読み直さない）。読んだら見張りの箱と札の控えを描き直す */
+function wwActEnsure_(force){
+  if(!wwOn_()) return;
+  if(!wrHasSession_()){ wwAct = { gen: wwAct.gen + 1, st:'nologin', rows:[], at: Date.now(), busy:false }; return; }
+  if(wwAct.busy && !force) return;
+  if(!force && (wwAct.st === 'none' || ((wwAct.st === 'ok' || wwAct.st === 'denied' || wwAct.st === 'ng') && Date.now() - wwAct.at < 5 * 60000))) return;
+  const gen = wwAct.gen + 1;
+  /* 前に読めた記録がある間の読み直しは、欄をそのまま出して裏で読む（開いている欄・選びかけの値を消さない） */
+  wwAct = { gen: gen, st: wwAct.st === 'ok' ? 'ok' : 'loading', rows: wwAct.rows, at: Date.now(), busy: true };
+  wwActRpc_('ww_act_list').then(d => {
+    if(gen !== wwAct.gen || !wwOn_()) return;
+    if(!d || d.ok !== true || !Array.isArray(d.rows)) throw new Error('shape');
+    wwAct = { gen: gen, st:'ok', rows: WeightWatchCalc.actRowsOf(d.rows), at: Date.now(), busy:false };
+  }).catch(e => {
+    if(gen !== wwAct.gen) return;
+    const c = String(e && e.code || '');
+    wwAct = { gen: gen, st: (c === 'PGRST202' || c === '42883') ? 'none' : (c === '42501' ? 'denied' : 'ng'), rows:[], at: Date.now(), busy:false };
+  }).then(() => {
+    if(gen !== wwAct.gen || !wwOn_()) return;
+    try{ const th = wwTh_(); if(listFilter === 'watch') wwRender_(sortedResidents(), th); wwSaveDue_(th); }catch(e){ /* 描けなくても一覧は止めない */ }
+  });
+}
+/* その方の月ごとの体重（{ 'YYYY-MM': kg }・月の代表は一覧と同じ getRecordsOf） */
+function wwWeights_(r){
+  const o = {};
+  (getRecordsOf(r.id) || []).forEach(x => { if(x && wrYmOk(x.yearMonth) && wrWeightOk(x)) o[x.yearMonth] = x.weight; });
+  return o;
+}
+function wwActsOf_(r){
+  if(wwAct.st !== 'ok' || !wrHasMid(r)) return [];
+  const id = String(r.masterId);
+  return wwAct.rows.filter(x => x.id === id);
+}
+/* その方の今の経過（いちばん新しい日の手当て）。手当ての記録を読めていない・紐づいていない・手当てが無い時は null */
+function wwStateOf_(r, th){
+  const acts = wwActsOf_(r); if(!acts.length) return null;
+  return WeightWatchCalc.personState(acts, wwWeights_(r), th.outcome, dNow());
+}
+/* 手当ての後も減り続けている方（在籍・対象の方） */
+function wwDownList_(th){
+  if(wwAct.st !== 'ok') return [];
+  const out = [];
+  wwActive_().forEach(r => { const st = wwStateOf_(r, th); if(st && st.down) out.push({ r, st }); });
+  return out;
+}
+function wwSigned_(v){ return (v > 0 ? '+' : (v < 0 ? '−' : '±')) + Math.abs(v).toFixed(1) + '%'; }
+function wwAfterTxt_(k, a, m0){   /* その月がまだ終わっていない時は「記録待ち」、過ぎたのに無い時は「記録なし」 */
+  return k + 'か月後 ' + (a ? Number(a.kg).toFixed(1) + 'kg（' + wwSigned_(a.pct) + '）' : (m0 && WeightWatchCalc.ymAdd(m0, k) >= ymNow() ? '記録待ち' : '記録なし'));
+}
+/* 手当てと経過の欄（1人分） */
+function wwActCell_(r, th){
+  if(wwAct.st === 'loading' || wwAct.st === 'idle') return '<td class="ww-ac"><span class="ww-sub">読み込み中…</span></td>';
+  if(wwAct.st === 'none') return '<td class="ww-ac">—<span class="ww-sub">手当ての記録はまだ使えません（準備中です）</span></td>';
+  if(wwAct.st === 'nologin') return '<td class="ww-ac">—<span class="ww-sub">ログインすると手当てを記録できます</span></td>';
+  if(wwAct.st === 'denied') return '<td class="ww-ac">—<span class="ww-sub">事務所・管理者としてログインすると手当てを記録できます</span></td>';
+  if(wwAct.st !== 'ok') return '<td class="ww-ac">—<span class="ww-sub">手当ての記録を読めませんでした</span><button type="button" class="bn bsm" data-ww-act="actreload">もう一度読む</button></td>';
+  if(!wrHasMid(r)) return '<td class="ww-ac">—<span class="ww-sub">入居者マスタと紐づいていないため記録できません</span></td>';
+  const rid = escapeHtml(r.id), nm = escapeHtml(r.name || ''), today = dNow();
+  const weights = wwWeights_(r), stNow = WeightWatchCalc.personState(wwActsOf_(r), weights, th.outcome, today);
+  /* 新しい3日分と、今の経過のもとになっている日の手当て（古くても出す＝枠に上がる根拠を見せ、取り消せるように） */
+  const groups = WeightWatchCalc.actGroups(wwActsOf_(r), today).filter((g, i) => i < 3 || (stNow && g.date === stNow.date));
+  const MARK = { up:'▲ ', same:'＝ ', down:'▼ ', wait:'', nobase:'', nodata:'' };
+  const minDay = WeightWatchCalc.addDays(today, -800);   /* 一覧に出るのは800日前まで（共通 DB と同じ） */
+  let h = '<td class="ww-ac">';
+  groups.forEach(g => {
+    const o = WeightWatchCalc.outcomeOf(g.date, weights, th.outcome, today); if(!o) return;
+    h += '<div class="ww-ac-g"><b>' + escapeHtml(WeightWatchCalc.mdLabel(g.date)) + '</b>（' + escapeHtml(g.date.slice(0, 4)) + '年） '
+      + g.acts.map(k => escapeHtml(WeightWatchCalc.actLabel(k)) + '<button type="button" class="bn bsm ww-ac-x" data-ww-act="actvoid" data-rid="' + rid + '" data-ak="' + escapeHtml(k) + '" data-ad="' + escapeHtml(g.date) + '" aria-label="' + nm + 'さんの' + escapeHtml(g.date) + 'の手当て「' + escapeHtml(WeightWatchCalc.actLabel(k)) + '」を取り消す">取消</button>').join(' ');
+    if(o.st === 'nobase') h += '<span class="ww-sub">手当ての月と前月の体重の記録が無いため、比べられません</span>';
+    else h += '<span class="ww-sub">もと ' + escapeHtml(Number(o.base).toFixed(1)) + 'kg（' + escapeHtml(ymFmt(o.baseYm)) + '） → ' + escapeHtml(wwAfterTxt_(1, o.a1, o.m0)) + '・' + escapeHtml(wwAfterTxt_(3, o.a3, o.m0)) + '</span>'
+      + '<span class="ww-ac-o ' + (o.st === 'up' || o.st === 'same' || o.st === 'down' ? o.st : 'wait') + '">' + MARK[o.st] + escapeHtml(WeightWatchCalc.outcomeLabel(o.st)) + (o.at ? '（' + o.at + 'か月後）' : (o.st === 'nodata' ? '' : '（1か月後の体重の記録を待っています）')) + '</span>';
+    h += '</div>';
+  });
+  if(wwActOpen === r.id){
+    h += '<div class="ww-ac-f"><select id="wwActSel" data-rid="' + rid + '" aria-label="' + nm + 'さんに取った手当て">'
+      + WeightWatchCalc.ACTS.map(a => '<option value="' + escapeHtml(a.key) + '">' + escapeHtml(a.label) + '</option>').join('') + '</select>'
+      + '<input type="date" id="wwActDate" value="' + escapeHtml(today) + '" min="' + escapeHtml(minDay) + '" max="' + escapeHtml(today) + '" aria-label="手当てを取った日">'
+      + '<button type="button" class="bn bp bsm" data-ww-act="actsave" data-rid="' + rid + '"' + (wwActBusy ? ' disabled' : '') + '>記録する</button>'
+      + '<button type="button" class="bn bsm" data-ww-act="actclose">やめる</button></div>';
+  } else {
+    h += '<button type="button" class="bn bsm" data-ww-act="actopen" data-rid="' + rid + '" aria-label="' + nm + 'さんに取った手当てを記録する">手当てを記録</button>';
+  }
+  return h + '</td>';
+}
+/* 手当てを1つ記録する・取り消す（共通 DB へ番号・語・日付だけ）。書けた時だけ「記録しました」と出す */
+function wwActPut_(rid, act, date, isVoid){
+  if(!wwOn_()) return;
+  if(wwActBusy){ toast('前の記録を送っている途中です。少し待ってからもう一度押してください', 'err'); return; }
+  if(wrLoginDeny()) return;
+  const r = residentById(rid);
+  if(!r || !wrHasMid(r)){ toast('入居者マスタと紐づいていないため記録できません', 'err'); return; }
+  if(!WeightWatchCalc.actLabel(act)){ toast('手当てを選んでください', 'err'); return; }
+  if(!WeightWatchCalc.ymdOk(date) || date > dNow() || date < WeightWatchCalc.addDays(dNow(), -800)){ toast('日付を確かめてください（今日より後の日・800日より前の日は記録できません）', 'err'); return; }
+  wwActBusy = true;
+  wwActRpc_('ww_act_put', { p_id: String(r.masterId), p_act: act, p_date: date, p_void: !!isVoid }).then(d => {
+    if(!d || d.ok !== true){ const e = new Error('ng'); e.code = String(d && d.error || ''); throw e; }
+    wwActBusy = false; if(wwActOpen === rid) wwActOpen = '';   /* 送っている間に開いた別の方の欄は閉じない */
+    toast(isVoid ? '手当ての記録を取り消しました' : '手当てを記録しました');
+    wwActEnsure_(true);
+  }).catch(e => {
+    wwActBusy = false;
+    const c = String(e && e.code || '');
+    toast(c === 'baddate' ? '日付を確かめてください（今日より後の日・800日より前の日は記録できません）'
+      : c === 'badid' ? 'この方の入居者マスタの番号では記録できません。入居者マスタとの紐づけを確かめてください'
+      : c === '42501' ? '事務所・管理者としてログインしている時だけ記録できます'
+      : (c === 'PGRST202' || c === '42883') ? '手当ての記録はまだ使えません（準備中です）'
+      : (isVoid ? '取り消せませんでした' : '記録できませんでした') + '。通信を確かめて、もう一度お試しください', 'err');
+    try{ if(listFilter === 'watch') wwRender_(sortedResidents(), wwTh_()); }catch(_){ /* 描けなくても止めない */ }
+  });
+  try{ if(listFilter === 'watch') wwRender_(sortedResidents(), wwTh_()); }catch(_){ /* 描けなくても止めない */ }
+}
+/* 月ごとの表（直近12か月・今の在籍の方で数える） */
+function wwMonHtml_(th){
+  if(!wwMonOpen) return '<div class="ww-mon"><button type="button" class="bn bsm" data-ww-act="mon" aria-expanded="false">月ごとの見張りと手当ての経過の表を出す</button></div>';
+  const act = wwActive_(), months = [], hitN = {};
+  for(let k = 0; k < 12; k++) months.push(ymPrev(ymNow(), k));
+  months.forEach(ym => { hitN[ym] = wwHits_(act, ym, th).length; });
+  const people = act.map(r => ({ acts: wwActsOf_(r), weights: wwWeights_(r) })).filter(p => p.acts.length);
+  const rows = WeightWatchCalc.monthTable(months, hitN, people, th.outcome, dNow());
+  let h = '<div class="ww-mon"><button type="button" class="bn bsm" data-ww-act="mon" aria-expanded="true">月ごとの表を閉じる</button>'
+    + '<div class="ww-w"><table class="ww-t"><caption class="ww-note">月ごとの見張りの人数と、その月に記録した手当ての経過（直近12か月・今の在籍の方で数えています。経過は手当ての3か月後、無ければ1か月後の体重で見ています）</caption>'
+    + '<thead><tr><th scope="col">月</th><th scope="col">見張りの人数</th><th scope="col">手当てを記録した方</th><th scope="col">戻った</th><th scope="col">変わらない</th><th scope="col">減り続けている</th><th scope="col">まだ分からない</th></tr></thead><tbody>';
+  rows.forEach(x => {
+    h += '<tr><th scope="row">' + escapeHtml(ymFmt(x.ym)) + '</th><td>' + x.hit + '人</td>'
+      + (wwAct.st === 'ok' ? '<td>' + x.acted + '人</td><td>' + x.up + '人</td><td>' + x.same + '人</td><td' + (x.down ? ' class="ww-hit"' : '') + '>' + (x.down ? '▼ ' : '') + x.down + '人</td><td>' + x.wait + '人</td>'
+        : '<td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>') + '</tr>';
+  });
+  return h + '</tbody></table></div></div>';
+}
+function wwPct_(v, hit, note){
+  if(v === null || v === undefined) return '<td>—</td>';
+  const t = v >= 0 ? v.toFixed(1) + '%減' : (-v).toFixed(1) + '%増';
+  return '<td' + (hit ? ' class="ww-hit"' : '') + '>' + (hit ? '▼ ' : '') + escapeHtml(t) + (note ? '<span class="ww-sub">' + escapeHtml(note) + '</span>' : '') + '</td>';
+}
+function wwMealCell_(r){
+  const m = wwMeal;
+  if(m.st === 'loading' || m.st === 'idle') return '<td><span class="ww-sub">読み込み中…</span></td>';
+  if(m.st !== 'ok' || !m.by) return '<td>—</td>';
+  const x = m.by[r.id];
+  if(!x || x.state === 'none') return '<td>—<span class="ww-sub">記録なし</span></td>';
+  if(x.state === 'dup') return '<td>—<span class="ww-sub">同じ名前の方がいるため出せません</span></td>';
+  const low = Number(x.low) || 0, rec = Number(x.rec) || 0;
+  return '<td' + (low > 0 ? ' class="ww-hit"' : '') + '>' + (low > 0 ? '▼ ' : '') + low + '日<span class="ww-sub">記録のある日 ' + rec + '日</span></td>';
+}
+function wwRender_(residents, th){
+  const box = $('#wwBox'); if(!box) return;
+  let list = residents.filter(r => r && !isDischarged(r) && isWeightTarget(r));   /* 札・摂取の数えと同じ対象の方だけ（対象外も表示の時も） */
+  if(listSearch) list = list.filter(r => (r.name + ' ' + (r.room || '')).toLowerCase().includes(listSearch));
+  const hits = wwHits_(list, listMonth, th);
+  /* 目安からは外れたが、手当ての経過を見ている方（手当ての月から3か月後まで・減り続けている間）も同じ表に並べる */
+  /* 経過と減り続けているは今日が基準なので、今月を見ている時だけ並べる（過去の月の表に今の経過を混ぜない）。
+     その月と前月の体重が無い方も並べる（数の欄は「—」・手当ての記録と取消ができるように） */
+  const hitIds = new Set(hits.map(x => x.r.id)), follow = [], nowView = listMonth === ymNow();
+  if(wwAct.st === 'ok' && nowView) list.forEach(r => {
+    if(hitIds.has(r.id)) return;
+    const st = wwStateOf_(r, th); if(!st || !st.follow) return;
+    follow.push({ r, w: wwOf_(r, listMonth), hits: [], follow: true, down: st.down });
+  });
+  const downs = nowView ? wwDownList_(th) : [];
+  const days = Number(th.mealDays);
+  let st = '';
+  if(wwMeal.st === 'loading' || wwMeal.st === 'idle') st = '<p class="ww-st" role="status">申し送りの食事摂取の記録を読んでいます…</p>';
+  else if(wwMeal.st === 'nocfg') st = '<p class="ww-st" role="status">この端末には申し送りの接続先が無いため、摂取低下は「—」で出しています（申送ビューアを使っている事務所PCで開くと出ます）。<button type="button" class="bn bsm" data-ww-act="reload">もう一度読む</button></p>';
+  else if(wwMeal.st === 'ng') st = '<p class="ww-st ng" role="alert">⚠ 申し送りの食事摂取の記録を読めませんでした（' + escapeHtml(wwMeal.why || '通信を確かめてください') + '）。<button type="button" class="bn bsm" data-ww-act="reload">もう一度読む</button></p>';
+  let h = '<p class="ww-hd">体重の見張り（' + escapeHtml(ymFmt(listMonth)) + '・' + hits.length + '名）</p>'
+    + '<p class="ww-note">目安：1か月' + escapeHtml(th.loss1) + '%・3か月' + escapeHtml(th.loss3) + '%・6か月' + escapeHtml(th.loss6) + '%の減り、BMI ' + escapeHtml(th.bmi) + ' 未満（どれか1つに当たった方・▼が当たった所）。その月の記録が無い方は前月の記録で見ています。'
+    + '摂取低下は申送ビューアの食事摂取の記録で、直近' + days + '日のうち1日に2食以上が主食と副食を合わせて半分以下だった日の数です。</p>' + st;
+  if(downs.length){
+    h += '<div class="ww-down" role="status"><b>▼ 手当ての後も体重が減り続けている方（' + downs.length + '名）</b>：看護職が確かめ、担当者会議の議題の候補に上げてください。新しい手当ての後の体重で「戻った・変わらない」になると、ここから外れます。<ul>'
+      + downs.map(x => { const nm2 = escapeHtml(x.r.name || ''), last = x.st.o.a3 || x.st.o.a1;
+          return '<li><span><b>' + nm2 + '</b>さん（' + escapeHtml(WeightWatchCalc.mdLabel(x.st.date)) + ' ' + x.st.acts.map(k => escapeHtml(WeightWatchCalc.actLabel(k))).join('、') + ' → ' + x.st.o.at + 'か月後 ' + escapeHtml(wwSigned_(last.pct)) + (x.st.newer ? '・' + escapeHtml(WeightWatchCalc.mdLabel(x.st.newer)) + 'の手当ての経過を待っています' : '') + '）</span>'
+            + '<button type="button" class="bn bsm" data-ww-act="meeting" data-rid="' + escapeHtml(x.r.id) + '" aria-label="' + nm2 + 'さんを担当者会議の議題の候補に渡す">担当者会議の議題へ</button></li>'; }).join('')
+      + '</ul></div>';
+  }
+  if(!hits.length && !follow.length){
+    h += '<p class="ww-empty">目安に当たった方はいません。</p>';
+  } else {
+    h += '<div class="ww-w"><table class="ww-t"><thead><tr><th scope="col">入居者</th><th scope="col">1か月</th><th scope="col">3か月</th><th scope="col">6か月</th><th scope="col">BMI</th>'
+      + '<th scope="col">摂取低下<span class="ww-sub">直近' + days + '日</span></th><th scope="col">手当てと経過</th><th scope="col">渡す</th></tr></thead><tbody>';
+    hits.concat(follow).forEach(x => {
+      const r = x.r, w = x.w, hs = x.hits, has = wrHasMid(r), nm = escapeHtml(r.name || ''), rid = escapeHtml(r.id);
+      const dis = has ? '' : ' disabled';
+      if(!w){   /* 経過を見ている方で、この月と前月の体重が無い */
+        h += '<tr><td class="ww-nm"><b>' + nm + '</b><span class="ww-sub">' + (r.room ? '室 ' + escapeHtml(r.room) + ' · ' : '') + 'この月と前月の体重の記録がありません</span><span class="ww-sub">手当ての経過を見ています</span></td>'
+          + '<td>—</td><td>—</td><td>—</td><td>—</td>' + wwMealCell_(r) + wwActCell_(r, th)
+          + '<td><div class="ww-act">' + (x.down ? '<button type="button" class="bn bsm" data-ww-act="meeting" data-rid="' + rid + '" aria-label="' + nm + 'さんを担当者会議の議題の候補に渡す">担当者会議の議題へ</button>' : '') + '</div></td></tr>';
+        return;
+      }
+      h += '<tr><td class="ww-nm"><b>' + nm + '</b><span class="ww-sub">' + (r.room ? '室 ' + escapeHtml(r.room) + ' · ' : '') + escapeHtml(Number(w.kg).toFixed(1)) + 'kg（' + escapeHtml(ymFmt(w.ym)) + (w.prior ? '・前月の記録' : '') + '）</span>' + (x.follow ? '<span class="ww-sub">今は目安から外れています（手当ての経過を見ています）</span>' : '') + '</td>'
+        + wwPct_(w.loss1, hs.indexOf('loss1') >= 0, '')
+        + wwPct_(w.loss3, hs.indexOf('loss3') >= 0, wrCmpNote(w.a.prev3, 3, w.ym))
+        + wwPct_(w.loss6, hs.indexOf('loss6') >= 0, wrCmpNote(w.a.prev6, 6, w.ym))
+        + (w.bmi == null ? '<td>—<span class="ww-sub">身長が無い</span></td>' : '<td' + (hs.indexOf('bmi') >= 0 ? ' class="ww-hit"' : '') + '>' + (hs.indexOf('bmi') >= 0 ? '▼ ' : '') + escapeHtml(Number(w.bmi).toFixed(1)) + '</td>')
+        + wwMealCell_(r)
+        + wwActCell_(r, th)
+        + (x.follow   /* 目安から外れた方は、減り続けている時の議題だけ（手紙の文は目安に当たった方の文なので出さない） */
+          ? '<td><div class="ww-act">' + (x.down ? '<button type="button" class="bn bsm" data-ww-act="meeting" data-rid="' + rid + '" aria-label="' + nm + 'さんを担当者会議の議題の候補に渡す">担当者会議の議題へ</button>' : '') + '</div></td></tr>'
+          : '<td><div class="ww-act"><button type="button" class="bn bsm" data-ww-act="meeting" data-rid="' + rid + '"' + dis + ' aria-label="' + nm + 'さんの見張りを担当者会議の議題の候補に渡す">担当者会議の議題へ</button>'
+        + '<button type="button" class="bn bsm" data-ww-act="letter" data-rid="' + rid + '"' + dis + ' aria-label="' + nm + 'さんの見張りを受診連絡の手紙の下書きに渡す">受診連絡の手紙へ</button>'
+        + (has ? '' : '<span class="ww-sub">入居者マスタと紐づいていないため渡せません</span>') + '</div></td></tr>');
+    });
+    h += '</tbody></table></div>';
+  }
+  h += wwMonHtml_(th);
+  /* 手当ての欄を開いたまま描き直しても、選びかけの語と日付を失わない */
+  const sel0 = $('#wwActSel'), dt0 = $('#wwActDate'), keep = (sel0 && dt0) ? { rid: sel0.getAttribute('data-rid'), a: sel0.value, d: dt0.value } : null;
+  box.innerHTML = h;
+  if(keep){ const sel1 = $('#wwActSel'), dt1 = $('#wwActDate'); if(sel1 && dt1 && sel1.getAttribute('data-rid') === keep.rid){ sel1.value = keep.a; dt1.value = keep.d; } }   /* 同じ方の欄の時だけ戻す */
+}
+/* 申し送りの接続先（配った値が先・無ければ申送ビューアがこの端末に入れた値）。読むだけ */
+function wwMoushiCfg_(){
+  try{ const d = window.SUDevCfg && SUDevCfg.get('moushi'); if(d && d.url && d.token) return { url: String(d.url), token: String(d.token) }; }catch(e){ /* 部品が無い時は端末の値 */ }
+  try{ const o = JSON.parse(localStorage.getItem('msk_cfg') || '{}'); if(o && o.url && o.token) return { url: String(o.url), token: String(o.token) }; }catch(e){ /* 読めなければ無し */ }
+  return null;
+}
+/* 申送ビューアと同じ形で Google の受け口から読む（POST・text/plain・redirect:'follow'・合言葉は本文） */
+function wwGasRead_(from, to){
+  const c = wwMoushiCfg_();
+  if(!c) return Promise.reject(new Error('NO_CFG'));
+  const ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+  const tm = setTimeout(() => { if(ctl) ctl.abort(); }, 25000);
+  const opt = { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify({ action:'measures', from: from, to: to, token: c.token }), redirect:'follow' };
+  if(ctl) opt.signal = ctl.signal;
+  return fetch(c.url, opt).then(r => r.text()).then(txt => {
+    clearTimeout(tm);
+    const s = String(txt || '').trim();
+    if(s.charAt(0) !== '{') throw new Error('GAS_BAD_RESPONSE');
+    const o = JSON.parse(s);
+    if(o && o.error) throw new Error('API');
+    return o;
+  }, e => { clearTimeout(tm); throw e; });
+}
+function wwMealEnsure_(th, force){
+  const rg = WeightWatchCalc.mealRange(dNow(), th.mealDays); if(!rg) return;
+  const key = rg.from + '|' + rg.to;
+  if(!force && wwMeal.key === key && (wwMeal.st === 'ok' || wwMeal.st === 'loading' || wwMeal.st === 'ng' || (wwMeal.st === 'nocfg' && Date.now() - (wwMeal.at || 0) < 60000))) return;   /* 接続先が無かった時は1分たてば読み直す（配った接続先が後から届くため） */
+  const gen = wwMeal.gen + 1;
+  wwMeal = { gen: gen, st:'loading', key: key, by:null, why:'', at: Date.now() };
+  const people = wwActive_().map(r => ({ key: r.id, name: r.name }));
+  const hasCfg = !!wwMoushiCfg_();
+  const read = () => (window.SUHoRead && typeof SUHoRead.call === 'function')
+    ? wrAuthLoad_().catch(() => null).then(() => SUHoRead.call('measures', { from: rg.from, to: rg.to }, () => wwGasRead_(rg.from, rg.to), { noGas: !hasCfg }))
+    : wwGasRead_(rg.from, rg.to);
+  read().then(res => {
+    if(gen !== wwMeal.gen || !wwOn_()) return;
+    if(!res || !Array.isArray(res.meals)) throw new Error('GAS_BAD_RESPONSE');
+    wwMeal.by = WeightWatchCalc.mealByPerson(res.meals, people, rg.from, rg.to);   // 記録の行は数えたら捨てる
+    wwMeal.st = 'ok';
+  }).catch(e => {
+    if(gen !== wwMeal.gen) return;
+    const m = String(e && e.message || '');
+    if(m === 'NO_CFG' || (!hasCfg && !/abort/i.test(m))){ wwMeal.st = 'nocfg'; wwMeal.at = Date.now(); return; }   /* 接続先の無い端末で新しい保存先からも読めなかった時は、通信の失敗ではなく接続先が無いと出す */
+    wwMeal.st = 'ng';
+    wwMeal.why = /abort/i.test(m) ? '時間内に返事がありませんでした' : (m === 'GAS_BAD_RESPONSE' || m === 'API') ? '申し送りの受け口から思っていた形と違う返事が届きました' : '通信を確かめてください';
+  }).then(() => {
+    if(gen !== wwMeal.gen || listFilter !== 'watch' || !wwOn_()) return;
+    try{ wwRender_(sortedResidents(), wwTh_()); }catch(e){ /* 描けなくても一覧は止めない */ }
+  });
+}
+/* メニューの札の控え（人数と日付だけ）。事務所の端末で事務所・管理者のログインを確かめた時だけ書く */
+function wwSaveDue_(th){
+  if(!wwOn_() || !wwSynced || !wrHasSession_()) return;
+  if(window.SUFacility && typeof SUFacility.ready === 'function' && !SUFacility.ready()) return;   /* 施設情報の目安を読めるまで数えない */
+  if(window.SUFacility && typeof SUFacility.sectionKnown === 'function' && !SUFacility.sectionKnown('weightWatch')) return;   /* 前の版の部品の控え（この節を知らない）で数えない */
+  if(wwAct.busy || wwAct.st === 'idle' || wwAct.st === 'loading' || wwAct.st === 'ng' || wwAct.st === 'denied') return;   /* 手当ての記録を読んでいる間・読めなかった時は書き換えない（減り続けている人数を札から落とさない） */
+  const d = WeightWatchCalc.dueRecord(wwHits_(wwActive_(), ymNow(), th).length, dNow(), wwAct.st === 'ok' ? wwDownList_(th).length : undefined); if(!d) return;   /* 手当ての後も減り続けている方の人数は、手当ての記録を読めた時だけ足す */
+  const raw = JSON.stringify(d); if(raw === wwDueLast) return;
+  wrAuthLoad_().then(() => (window.SUAuth ? SUAuth.check() : null)).then(st => {
+    if(!wwOn_()) return;
+    if(!(st && st.status === SUAuth.STATUS.OK && (st.role === 'admin' || st.role === 'office'))) return;
+    localStorage.setItem(WW_DUE_KEY, raw); wwDueLast = raw;
+  }).catch(() => { /* 残せなくても画面は動く */ });
+}
+/* 渡す（担当者会議の議題の候補・受診連絡の手紙の下書き） */
+function wwHandTo_(kind, rid){
+  if(!wwOn_()) return;
+  const r = residentById(rid);
+  if(!r || !wrHasMid(r)){ toast('入居者マスタと紐づいていないため渡せません', 'err'); return; }
+  const th = wwTh_(), act = (listMonth === ymNow()) ? WeightWatchCalc.actPayload(wwStateOf_(r, th)) : null;
+  const w = wwOf_(r, listMonth) || (act && kind === 'meeting' ? { ym: ymNow(), loss1: null, loss3: null, loss6: null, bmi: null, kg: null } : null);   /* 減り続けている方は、この月の体重が無くても議題へ渡せる */
+  if(!w){ toast('判定できる記録がありません', 'err'); return; }
+  const hit = WeightWatchCalc.judge(w, th).hit;
+  if(kind === 'letter' && !hit){ toast('今は目安に当たっていないため、手紙の下書きは渡せません', 'err'); return; }
+  const m = (wwMeal.st === 'ok' && wwMeal.by) ? wwMeal.by[r.id] : null;
+  const body = WeightWatchCalc.payload({ id: String(r.masterId), ym: w.ym, loss1: w.loss1, loss3: w.loss3, loss6: w.loss6, bmi: w.bmi, kg: w.kg,
+    meal: m, mealDays: (m && m.state === 'ok') ? th.mealDays : null, th: hit ? th : null,   /* 目安の文は当たった方だけ */
+    act: act });   /* 手当ての後も減り続けている時だけ、語・日付・％を足す（氏名・文は渡さない） */
+  if(!body){ toast('渡せる形にできませんでした', 'err'); return; }
+  const url = (kind === 'meeting' ? 'care-meeting.html' : 'hospital-visit.html') + '?resident=' + encodeURIComponent(body.id) + '&from=weight';
+  let win = null;
+  try{ win = window.open(url, '_blank'); }catch(e){ win = null; }
+  if(!win){ toast('新しいタブを開けませんでした。ブラウザが新しいタブを止めていないか確かめてください', 'err'); return; }
+  const now = Date.now();
+  wwHands = wwHands.filter(x => now - x.at <= 10 * 60000 && x.win !== win).slice(-9);   // 10分を過ぎた分を掃除し、10タブまで覚える
+  wwHands.push({ win: win, body: body, kind: kind, at: now });
+  toast(kind === 'meeting' ? '担当者会議を開きました。そのタブで議題に足すかを選んでください' : '受診連絡を開きました。そのタブで手紙に入れるかを選んでください');
+}
+function wwOnMsg_(ev){
+  if(!ev || ev.origin !== location.origin || !wwHands.length) return;
+  const i = wwHands.findIndex(x => x.win === ev.source);
+  if(i < 0) return;
+  const d = ev.data;
+  if(!d || d.type !== 'su-ww-ready') return;
+  const h = wwHands[i];
+  wwHands.splice(i, 1);   // 1回だけ渡す
+  if(Date.now() - h.at > 10 * 60000) return;   // 10分を過ぎた求めには答えない
+  try{ h.win.postMessage({ type:'su-ww', kind: h.kind, body: h.body }, location.origin); }catch(e){ /* 渡せなければ相手は何も入れない */ }
+}
+window.addEventListener('message', wwOnMsg_);
+$('#wwBox').addEventListener('click', e => {
+  const b = e.target.closest('[data-ww-act]'); if(!b || b.disabled) return;
+  const a = b.getAttribute('data-ww-act');
+  if(a === 'reload'){ wwMealEnsure_(wwTh_(), true); renderList(); }
+  else if(a === 'meeting' || a === 'letter') wwHandTo_(a, b.getAttribute('data-rid'));
+  else if(a === 'actreload'){ wwActEnsure_(true); renderList(); }
+  else if(a === 'mon'){ wwMonOpen = !wwMonOpen; renderList(); }
+  else if(a === 'actopen'){ if(wrLoginDeny()) return; wwActOpen = b.getAttribute('data-rid') || ''; renderList(); }
+  else if(a === 'actclose'){ wwActOpen = ''; renderList(); }
+  else if(a === 'actsave'){
+    const sel = $('#wwActSel'), dt = $('#wwActDate');
+    wwActPut_(b.getAttribute('data-rid'), sel ? sel.value : '', dt ? dt.value : '', false);
+  }
+  else if(a === 'actvoid'){
+    const rid = b.getAttribute('data-rid'), k = b.getAttribute('data-ak'), d = b.getAttribute('data-ad');
+    if(wrLoginDeny()) return;
+    SUDialog.confirm('この手当ての記録（' + d + ' ' + WeightWatchCalc.actLabel(k) + '）を取り消しますか？\n\n取り消したことは記録に残ります。').then(ok => { if(ok) wwActPut_(rid, k, d, true); });
+  }
+});
+
+
 /* Delegation: name-link click → input screen for that resident.
    stopPropagation prevents the row click (which goes to individual screen). */
+$('#listBody').addEventListener('keydown', e=>{   /* キーボードと読み上げでも開けるように（2026-12-23） */
+  if((e.key !== 'Enter' && e.key !== ' ') || e.isComposing) return;
+  const link = e.target.closest('[data-go-input-rid]');
+  if(!link) return;
+  e.preventDefault();
+  link.click();
+  const f = $(inMode === 'chair' ? '#inRaw' : '#inWeight'); if(f) f.focus();   /* 開いた先の入力欄へ移す（位置が画面の先頭に戻っていた） */
+});
 $('#listBody').addEventListener('click', e=>{
   const link = e.target.closest('[data-go-input-rid]');
   if(!link) return;
@@ -4646,6 +5344,51 @@ $('#gridMonth').addEventListener('change', e=>{ gridMonth = e.target.value || ym
 $('#gridMonthPrev').addEventListener('click', ()=>{ gridMonth = ymPrev(gridMonth, 1);  $('#gridMonth').value = gridMonth; renderGrid(); });
 $('#gridMonthNext').addEventListener('click', ()=>{ gridMonth = ymPrev(gridMonth, -1); $('#gridMonth').value = gridMonth; renderGrid(); });
 $('#gridMonthNow').addEventListener('click',  ()=>{ gridMonth = ymNow();               $('#gridMonth').value = gridMonth; renderGrid(); });
+
+/* 画面を開いたまま日付が変わった時（2026-12-23）。見出しの日付を今日にし、一覧と集計は「前の今月」を見ている時だけ今の今月へ送る
+   （人が選んだほかの月は動かさない）。入力欄は書きかけを守るためここでは動かさず、保存の前に月の食い違いを確かめる */
+let _wrDay = dNow();
+/* 測定日の欄に画面が入れた今日（人が選んだ日・記録の直しでは空）。日が変わった時、書きかけが無ければ今日へ進め、
+   書きかけがあれば保存の前に「前の日のまま」を確かめる（前の日の測定として残るため・2026-12-23） */
+let _wrInAuto = '', _wrInTouched = false, _wrBulkAuto = '', _wrStaleOk = '';
+['#inWeight','#inRaw','#inChair','#inNote'].forEach(q=>{ const el = $(q); if(el) el.addEventListener('input', ()=>{ _wrInTouched = true; }); });
+$$('.wt-step button, .wm-b').forEach(b=> b.addEventListener('click', ()=>{ _wrInTouched = true; }));   /* ±のボタンと測定方法の切り替えも「書きかけ」に数える */
+function wrDayRollInputs_(){
+  const today = dNow();
+  if(_wrInAuto && _wrInAuto !== today && !_wrInTouched && !editingRecordId && $('#inDate').value === _wrInAuto){
+    if($('#inMonth').value === _wrInAuto.slice(0,7)) $('#inMonth').value = today.slice(0,7);
+    $('#inDate').value = today; _wrInAuto = today;
+    if($('#inResident').value) syncInputFromExisting();
+  }
+  if(_wrBulkAuto && _wrBulkAuto !== today && $('#bulkMk').classList.contains('on') && $('#bulkDate').value === _wrBulkAuto
+     && ![...document.querySelectorAll('#bulkList .bk-row input')].some(x=> x.value !== '')){
+    if($('#bulkMonth').value === _wrBulkAuto.slice(0,7)) $('#bulkMonth').value = today.slice(0,7);
+    $('#bulkDate').value = today; _wrBulkAuto = today; renderBulkList();
+  }
+}
+async function wrStaleDay_(d, auto){
+  const today = dNow();
+  if(!auto || d !== auto || auto === today || _wrStaleOk === d + '|' + today) return true;
+  const jp = x=> `${Number(x.slice(5,7))}月${Number(x.slice(8,10))}日`;
+  const ok = await SUDialog.confirm(`画面を開いた後に日付が変わりました。測定日は ${jp(d)} のままです（今日は ${jp(today)}）。\n\nOK＝${jp(d)} の測定として保存する\nキャンセル＝保存せずに戻り、測定日を直す`);
+  _wrSaveQuietUntil = Date.now() + WR_SAVE_QUIET_MS;
+  if(ok) _wrStaleOk = d + '|' + today;
+  return ok;
+}
+function wrDayRoll_(){
+  const today = dNow();
+  if(today === _wrDay) return;
+  const oldYm = _wrDay.slice(0,7), nowYm = ymNow();
+  _wrDay = today;
+  wrPaintToday_();
+  wrDayRollInputs_();
+  if(oldYm === nowYm) return;
+  if(listMonth === oldYm){ listMonth = nowYm; $('#listMonth').value = nowYm; if(document.querySelector('.scr[data-sc="list"].on')) renderList(); }
+  if(gridMonth === oldYm){ gridMonth = nowYm; $('#gridMonth').value = nowYm; if(document.querySelector('.scr[data-sc="grid"].on')) renderGrid(); }
+}
+setInterval(()=>{ if(!document.hidden) wrDayRoll_(); }, 60000);
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) wrDayRoll_(); });
+window.addEventListener('pageshow', e=>{ if(e && e.persisted) wrDayRoll_(); });
 
 /* Build a list of yyyy-mm strings going back `span` months from baseYm (inclusive of baseYm).
    Oldest first. */
@@ -4851,7 +5594,7 @@ function openInputForNew(rid, ym){
   editingRecordId = null;
   $('#inResident').value = rid;
   $('#inMonth').value    = ym || ymNow();
-  $('#inDate').value     = dNow();
+  $('#inDate').value     = _wrInAuto = dNow();
   goto('input');
 }
 
@@ -4886,8 +5629,9 @@ $('#bulkSave').addEventListener('click', bulkSave);
 function closeBulkInput(){ $('#bulkMk').classList.remove('on'); }
 function openBulkInput(){
   const today = dNow();
-  $('#bulkDate').value  = today;
+  $('#bulkDate').value  = _wrBulkAuto = today;
   $('#bulkMonth').value = today.slice(0,7);
+  $('#bulkList').textContent = '';   /* 開く時は前の打ちかけを引き継がない */
   renderBulkList();
   $('#bulkMk').classList.add('on');
 }
@@ -4897,6 +5641,9 @@ function openBulkInput(){
    the chosen date (so the user sees that saving will overwrite). */
 function renderBulkList(){
   const box = $('#bulkList');
+  /* 測定日・対象月を直して描き直しても、まだ保存していない打ちかけを消さない（保存済みの行は引き継がない・2026-12-23） */
+  const typed = new Map();
+  $$('.bk-row', box).forEach(r=>{ const v = r.querySelector('input').value; if(v !== '' && !r.querySelector('.bk-save.is-saved')) typed.set(r.dataset.rid, v); });
   const date = $('#bulkDate').value || dNow();
   const ym   = $('#bulkMonth').value || date.slice(0,7);
   const residents = sortedResidents();
@@ -4980,6 +5727,7 @@ function renderBulkList(){
   $$('.bk-row .bk-save', box).forEach(btn=>{
     btn.addEventListener('click', ()=> saveSingleBulkRow(btn.closest('.bk-row')));
   });
+  if(typed.size) $$('.bk-row', box).forEach(r=>{ if(typed.has(r.dataset.rid)){ const i = r.querySelector('input'); i.value = typed.get(r.dataset.rid); i.dispatchEvent(new Event('input')); } });
   updateBulkSummary();
 }
 function updateBulkSummary(){
@@ -4990,7 +5738,7 @@ function updateBulkSummary(){
 }
 
 async function bulkSave(){
-  if(wrSyncDeny()) return;
+  if(wrLoginDeny() || wrSyncDeny()) return;
   const date = $('#bulkDate').value || dNow();
   const ym   = $('#bulkMonth').value || date.slice(0,7);
   if(!date){ toast('測定日を入力してください','err'); return; }
@@ -4998,6 +5746,7 @@ async function bulkSave(){
   const rows = [...document.querySelectorAll('#bulkList .bk-row')]
     .filter(r=> r.classList.contains('filled'));
   if(rows.length===0){ toast('入力された行がありません','err'); return; }
+  if(!(await wrStaleDay_(date, _wrBulkAuto))) return;
 
   const nowIso = new Date().toISOString();
   const saved = [];
@@ -5097,12 +5846,12 @@ async function bulkSave(){
     toast(`有効な入力がありませんでした${errors?`（エラー ${errors}件）`:''}`, 'err');
     return;
   }
-  save();
+  const okLocal = save();
   // cloud sync (fire and forget; retry queue handles failures)
   saved.forEach(rec=> apiPush('saveRecord', { record: rec }));
   chairResChanged.forEach(rid=> pushResidentFields_(residentById(rid), ['wheelchairKg', 'wheelchairLog']));
 
-  toast(`${saved.length}名の記録を保存しました${errors?`（エラー ${errors}件）`:''}`, 'ok');
+  wrSavedToast_(okLocal, `${saved.length}名の記録を保存しました${errors?`（エラー ${errors}件）`:''}`);
   closeBulkInput();
   // refresh all views that depend on records
   if(typeof renderList  === 'function') renderList();
@@ -5124,7 +5873,7 @@ async function bulkSave(){
    ============================================================ */
 async function saveSingleBulkRow(row){
   if(!row) return;
-  if(wrSyncDeny()) return;
+  if(wrLoginDeny() || wrSyncDeny()) return;
   const date = $('#bulkDate').value || dNow();
   const ym   = $('#bulkMonth').value || date.slice(0,7);
   if(!date){ toast('測定日を入力してください','err'); return; }
@@ -5135,6 +5884,7 @@ async function saveSingleBulkRow(row){
   const inp   = row.querySelector('input');
   const v     = Number(inp && inp.value);
   if(!rid || !v || v<20 || v>200){ toast('体重を正しく入力してください（20〜200kg）','err'); return; }
+  if(!(await wrStaleDay_(date, _wrBulkAuto))) return;
   const resident = residentById(rid);
   if(!resident){ toast('入居者が見つかりません','err'); return; }
 
@@ -5205,19 +5955,19 @@ async function saveSingleBulkRow(row){
   else if(rec.recheck && prevWRc != null && prevWRc !== rec.weight) rec.recheck = null;   // 値を直したら前の印は外す
   normalizeRecord(rec);
   const chairResChanged = wcNoteBulkRec_(rid, rec);   // bulkSave と同じ規則で車椅子の変更履歴に照らす
-  save();
+  const okLocal = save();
   apiPush('saveRecord', { record: rec });
   if(chairResChanged) pushResidentFields_(resident, ['wheelchairKg', 'wheelchairLog']);
 
   // ── フィードバック ──
   const btn = row.querySelector('.bk-save');
-  if(btn){
+  if(btn && okLocal){   /* 端末に書けなかった時は「保存済み」にしない（もう一度押せるまま残す） */
     btn.classList.add('is-saved');
     btn.textContent = '✓ 保存済み';
   }
   row.classList.add('filled');
   updateBulkSummary();
-  toast(`${resident.name} を保存しました`, 'ok');
+  wrSavedToast_(okLocal, `${resident.name} を保存しました`);
 
   // 背後のビューを更新（モーダルの入力欄には影響しない）
   if(typeof renderList  === 'function') renderList();
@@ -5490,6 +6240,8 @@ $('#inResident').addEventListener('change', ()=>{
 });
 $('#inMonth').addEventListener('change', ()=>{
   saveUI({inMonth: $('#inMonth').value});
+  /* 打った後に対象月・測定日を直しても、打った体重とメモを前回の値で上書きしない（確かめの窓の案内どおりに直すと消えていた・2026-12-23） */
+  if(_wrInTouched && !editingRecordId){ updateEditBanner(); renderInputExistingList(); updateWeightHint(); return; }
   syncInputFromExisting();
 });
 $('#inDate').addEventListener('change', refreshCarryWeight);
@@ -5499,6 +6251,7 @@ $('#inDate').addEventListener('change', refreshCarryWeight);
    editing so the user's in-progress values aren't overwritten. */
 function refreshCarryWeight(){
   if(editingRecordId) return;
+  if(_wrInTouched){ updateWeightHint(); return; }
   const rid = $('#inResident').value;
   const ym  = $('#inMonth').value;
   if(!rid || !ym) return;
@@ -5723,7 +6476,7 @@ function wcAffectedRecs_(rid, log){
 }
 /* 確認してから、実測値 − 正しい車椅子重量 で体重を計算し直す（キャンセルなら記録には触らない） */
 async function wcRecalcAsk_(rid, log){
-  if(wrSyncDeny()) return;
+  if(wrLoginDeny() || wrSyncDeny()) return;
   const recs = wcAffectedRecs_(rid, log);
   if(!recs.length) return;
   const lbl = x=> x.measuredOn || ymFmt(x.yearMonth);
@@ -5810,6 +6563,7 @@ function loadRecordIntoForm(rec){
   $('#inResident').value = rec.residentId;
   $('#inMonth').value = rec.yearMonth;
   $('#inDate').value = rec.measuredOn || dNow();
+  _wrInAuto = ''; _wrInTouched = false;
   inStaple = rec.stapleForm || null;
   setStapleAmountUI(inStaple, rec.stapleAmount != null ? Number(rec.stapleAmount) : null);
   inSide = rec.sideForm || null;
@@ -5854,7 +6608,7 @@ function clearInputForm(){
     setStapleAmountUI(null, null);
     TOGGLES.forEach(t=> inToggles[t.k] = false);
   }
-  $('#inDate').value = dNow();
+  $('#inDate').value = _wrInAuto = dNow(); _wrInTouched = false;
   $('#inNote').value = '';
   // carry-forward the absolute latest measurement as the starting value.
   // This reflects "the most recent weight on record" regardless of the
@@ -5885,8 +6639,10 @@ function clearInputForm(){
 
 function renderInput(){
   populateResidentSelect($('#inResident'), {preferId: UI.inRes});
-  if(!$('#inMonth').value) $('#inMonth').value = UI.inMonth || ymNow();
-  if(!$('#inDate').value)  $('#inDate').value = dNow();
+  /* 前に選んだ対象月は、その日のうちに開き直した時だけ戻す。日が変わった後まで戻すと、測定日だけ今日になり、
+     年明けに量った体重が12月分として入っていた（2026-12-23） */
+  if(!$('#inMonth').value) $('#inMonth').value = (UI.inMonth && UI.inMonthOn === dNow()) ? UI.inMonth : ymNow();
+  if(!$('#inDate').value)  $('#inDate').value = _wrInAuto = dNow();
   if(editingRecordId){
     const rec = getRecordById(editingRecordId);
     if(rec){ loadRecordIntoForm(rec); renderInputMealDisplay(); return; }
@@ -5967,7 +6723,7 @@ function renderInputExistingList(){
       <div class="iex-w"><b>${wrWeightOk(r) ? r.weight.toFixed(1) : '—'}</b><small>kg</small>${badge}</div>
       <div class="iex-act">
         <button type="button" class="bn bo bsm" data-iex-edit="${escapeHtml(r.id)}">編集</button>
-        <button type="button" class="bn br bsm" data-iex-del="${escapeHtml(r.id)}">削除</button>
+        <button type="button" class="bn br bsm" data-iex-del="${escapeHtml(r.id)}">取消</button>
       </div>
     </div>`;
   }).join('');
@@ -5987,8 +6743,32 @@ function renderInputExistingList(){
   });
 }
 
+/* 確かめの窓の OK を2回たたくと、2回目が閉じた窓の真下の「記録を保存」に当たり、保存の後に戻った入力欄（今日の日付＋直前の体重）を
+   確かめなしで保存していた（2026-12-17）。窓が閉じた直後と保存の処理の途中は、このボタンの押下を受けない */
+let _wrSaveBusy = false, _wrSaveQuietUntil = 0;
+const WR_SAVE_QUIET_MS = 700;
+/* 測定日の月と対象月が違う時は、保存の前に確かめる（2026-12-23）。月末に測って翌月分にする運用があるので、黙って直さない。
+   同じ組み合わせで一度「このまま」と答えたら、その日は聞き直さない。前からその組み合わせだった記録の直しでも聞かない */
+let _wrMonthOk = '';
+async function wrYmConfirm_(d, ym){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d || '') || !ym || d.slice(0,7) === ym) return true;
+  const ed = editingRecordId ? getRecordById(editingRecordId) : null;
+  if(ed && ed.measuredOn === d && ed.yearMonth === ym) return true;
+  const key = d + '|' + ym;
+  if(_wrMonthOk === key) return true;
+  const ok = await SUDialog.confirm(`測定日は ${Number(d.slice(0,4))}年${Number(d.slice(5,7))}月${Number(d.slice(8,10))}日ですが、対象月は ${ymFmt(ym)} です。\n\nOK＝${ymFmt(ym)}分として保存する\nキャンセル＝保存せずに戻り、対象月か測定日を直す`);
+  _wrSaveQuietUntil = Date.now() + WR_SAVE_QUIET_MS;
+  if(ok) _wrMonthOk = key;
+  return ok;
+}
 $('#inSave').addEventListener('click', async ()=>{
-  if(wrSyncDeny()) return;
+  if(_wrSaveBusy || Date.now() < _wrSaveQuietUntil) return;
+  _wrSaveBusy = true;
+  try{ await wrInSave_(); }
+  finally{ _wrSaveBusy = false; }
+});
+async function wrInSave_(){
+  if(wrLoginDeny() || wrSyncDeny()) return;
   const rid = $('#inResident').value;
   const ym  = $('#inMonth').value;
   const d   = $('#inDate').value;
@@ -6008,11 +6788,13 @@ $('#inSave').addEventListener('click', async ()=>{
     if(!w || w < 20 || w > 150){ toast('体重を正しく入力してください','err'); return; }
   }
 
+  if(!editingRecordId && !(await wrStaleDay_(d, _wrInAuto))) return;
+  if(!(await wrYmConfirm_(d, ym))) return;
   /* 測り直しの促し（2026-10-17）：前回の測定から 5%以上か 2.5kg以上 変わっていたら、保存の前に確かめる */
   let recheckOk = false;
   {
     const info = wrRecheckInfo(rid, d, ym, Math.round(w*10)/10, editingRecordId);
-    if(info){ if(!(await wrRecheckConfirm([wrRecheckDesc(info)]))) return; recheckOk = true; }
+    if(info){ const okR = await wrRecheckConfirm([wrRecheckDesc(info)]); _wrSaveQuietUntil = Date.now() + WR_SAVE_QUIET_MS; if(!okR) return; recheckOk = true; }
   }
   const mode = inMode;
   // 第一優先：明示的な編集モード（編集ボタンから入った状態）
@@ -6099,10 +6881,10 @@ $('#inSave').addEventListener('click', async ()=>{
     if(next && wcLogApply_(r, next)){ chairLogNew = wcLogStored_(r); chairResUpdated = r; }
   }
   const chairAsk = chairChangeLine_(savedRec);
-  save();
+  const okLocal = save();
   const name = residentById(rid)?.name || '';
   const dateLabel = savedRec.measuredOn || ymFmt(ym);
-  toast(`${name} ${dateLabel} を保存しました`, 'ok');
+  wrSavedToast_(okLocal, `${name} ${dateLabel} を保存しました`);
   // sync to server
   apiPush('saveRecord', { record: savedRec });
   /* 記録保存のついでに動くのは車椅子重量だけ。氏名・居室・食事形態まで送ると、
@@ -6118,28 +6900,51 @@ $('#inSave').addEventListener('click', async ()=>{
   if(typeof renderGrid === 'function' && document.querySelector('.scr[data-sc="grid"].on')) renderGrid();
   if(chairLogNew) await wcRecalcAsk_(rid, chairLogNew);
   await alertChairChange_([chairAsk]);
-});
+  _wrSaveQuietUntil = Date.now() + WR_SAVE_QUIET_MS;
+}
 
+/* 取消の理由を聞く（2026-12-17）。前後の空白を外して1〜200字。空なら聞き直す（3回まで）。キャンセルは null */
+const WR_CANCEL_REASON_MAX = 200;
+async function wrAskCancelReason_(lead){
+  let msg = lead + '\n取り消す理由を入れてください（例：別の方の体重を入れた・同じ記録を2回入れた）。';
+  for(let n = 0; n < 3; n++){
+    const v = await SUDialog.prompt(msg, '');
+    _wrSaveQuietUntil = Date.now() + WR_SAVE_QUIET_MS;   /* 取消の理由の窓を閉じた直後も「記録を保存」を受けない（取消の後は入力欄が今日の日付＋直前の体重に戻るため） */
+    if(v == null) return null;
+    const t = String(v).replace(/\s+/g, ' ').trim();
+    if(t && t.length <= WR_CANCEL_REASON_MAX) return t;
+    msg = lead + (t ? `\n理由は${WR_CANCEL_REASON_MAX}字までで入れてください。` : '\n理由が空です。取り消す理由を入れてください。');
+  }
+  return null;
+}
 async function deleteRecordById(id){
-  if(wrSyncDeny()) return;
+  if(wrLoginDeny() || wrSyncDeny()) return;
   const rec = getRecordById(id);
   if(!rec) return;
   const resident = residentById(rec.residentId);
   const dateLabel = rec.measuredOn || ymFmt(rec.yearMonth);
-  if(!(await SUDialog.confirm(`${resident?.name || ''} ${dateLabel} の記録を削除します。よろしいですか？`))) return;
+  /* 取消（2026-12-17 本人指示）: 行は消さず、サーバーが「取消の印（だれが＝ログインのアカウント・いつ・理由）」を付けて残す。
+     管理者が「設定」の「取り消した記録」から戻せる。理由は必ず入れてもらう（空・キャンセルなら何もしない） */
+  const reason = await wrAskCancelReason_(`${resident?.name || ''} ${dateLabel} の記録を取り消します。`);
+  if(reason == null) return;
+  if(wrLoginDeny() || wrSyncDeny()) return;   /* 理由を入れている間にログアウト・同期が始まった時 */
+  const recNow = getRecordById(id);
+  if(!recNow) return;                          /* 理由を入れている間に同期で消えていた時 */
+  const resNow = residentById(recNow.residentId);   /* 同期で入れ替わった後の行で直す */
   DB.records = DB.records.filter(r=> r.id !== id);
   if(editingRecordId === id){ editingRecordId = null; clearInputForm(); }
   /* この記録から作った車椅子の変更履歴の行も消す（打ち間違いの重さがその後の計測に使われ続けないように） */
   let wcRes = null;
-  if(resident){
-    const st = wcLogStored_(resident);
-    const kept = wcLogUnlinkRec_(st, resident.id, String(id));
-    if(JSON.stringify(kept) !== JSON.stringify(st) && wcLogApply_(resident, kept)) wcRes = resident;
+  if(resNow){
+    const st = wcLogStored_(resNow);
+    const kept = wcLogUnlinkRec_(st, resNow.id, String(id));
+    if(JSON.stringify(kept) !== JSON.stringify(st) && wcLogApply_(resNow, kept)) wcRes = resNow;
   }
   save();
-  apiPush('delRecord', { id });
+  apiPush('delRecord', { id, reason });
   if(wcRes) pushResidentFields_(wcRes, ['wheelchairKg', 'wheelchairLog']);
-  toast('記録を削除しました','ok');
+  /* 管理者が戻せるのは新しい保存先へ切り替えた後だけ（Google だけの間は Google が行を消す） */
+  toast((window.SUWeightLive && SUWeightLive.readFromSupabase && SUWeightLive.readFromSupabase()) ? '記録を取り消しました（管理者が戻せます）' : '記録を取り消しました', 'ok');
   renderInputExistingList();
   updateAlertBadge();
   if(typeof renderList === 'function') renderList();
@@ -7160,9 +7965,9 @@ function renderAlerts(){
       div.querySelector('.al-body').appendChild(act);
       act.addEventListener('click', e=>{
         e.stopPropagation();
-        if(e.target.closest('[data-al-undo]')){ if(wrSyncDeny()) return; wrSetAck(resident, ym, dir, null); renderAlerts(); return; }
+        if(e.target.closest('[data-al-undo]')){ if(wrLoginDeny() || wrSyncDeny()) return; wrSetAck(resident, ym, dir, null); renderAlerts(); return; }
         if(!e.target.closest('[data-al-ack]') || div.querySelector('.al-ack-f')) return;
-        if(wrSyncDeny()) return;   /* 同期中は確認の欄を開かない（同期の終わりの描き直しで、書きかけの欄が消えるため） */
+        if(wrLoginDeny() || wrSyncDeny()) return;   /* 同期中は確認の欄を開かない（同期の終わりの描き直しで、書きかけの欄が消えるため） */
         const f = document.createElement('div');
         f.className = 'al-ack-f';
         f.innerHTML = `<label class="sr-only" for="alAct_${escapeHtml(resident.id)}_${dir}">対応</label>`
@@ -7174,7 +7979,7 @@ function renderAlerts(){
           ev.stopPropagation();
           if(ev.target.closest('[data-al-cancel]')){ f.remove(); return; }
           if(ev.target.closest('[data-al-save]')){
-            if(wrSyncDeny()) return;
+            if(wrLoginDeny() || wrSyncDeny()) return;
             wrSetAck(resident, ym, dir, { lv: a.level, by: wrWho_(), at: new Date().toISOString(), act: f.querySelector('select').value, note: f.querySelector('input').value.trim().slice(0, 200) });
             toast('確認を残しました', 'ok');
             renderAlerts();
@@ -7491,7 +8296,7 @@ function renderStorageDiag(){
 $('#sdRefresh')?.addEventListener('click', renderStorageDiag);
 $('#sdRecover')?.addEventListener('click', async ()=>{
   if(wrFieldDeny()) return;   /* 現場端末では止める（管理用の操作） */
-  if(wrSyncDeny()) return;
+  if(wrLoginDeny() || wrSyncDeny()) return;
   const bak1 = _readDbFromKey(LS_BAK);
   const bak2 = _readDbFromKey(LS_BAK2);
   const cand = bak1 || bak2;
@@ -7587,6 +8392,7 @@ function wrDownloadDbJson(prefix){
    opts.silent: 確認画面と控えの保存を出さない（試験用） */
 async function wrMergeResidents(keepId, dropIds, opts){
   if(wrFieldDeny()) return false;
+  if(wrLoginDeny()) return false;   /* ログインしていない端末は見るだけ（2026-12-17） */
   const silent = !!(opts && opts.silent);
   const keep = residentById(keepId);
   if(!keep){ toast('残す行が見つかりません。画面を開き直してください', 'err'); return false; }
@@ -7640,6 +8446,7 @@ async function wrMergeResidents(keepId, dropIds, opts){
    接続先がある端末では同期に成功した時だけ進める。合わせた結果、行が無くなっていたら止める */
 async function wrMergeAfterSync(keepId, dropIds, opts){
   if(wrFieldDeny()) return false;
+  if(wrLoginDeny()) return false;   /* ログインしていない端末は見るだけ（2026-12-17） */
   if(wrSyncOn_()){
     let ok = false;
     try{ ok = await syncFromAPI(true); }catch(e){ ok = false; }
@@ -7679,6 +8486,7 @@ function wrOrphanRecordGroups(){
 /* 持ち主のいない記録を、選んだ入居者へ付け替える（同期してから） */
 async function wrAdoptOrphans(oldRid, keepId){
   if(wrFieldDeny()) return false;
+  if(wrLoginDeny()) return false;   /* ログインしていない端末は見るだけ（2026-12-17） */
   if(wrSyncOn_()){
     let ok = false;
     try{ ok = await syncFromAPI(true); }catch(e){ ok = false; }
@@ -7705,6 +8513,7 @@ async function wrAdoptOrphans(oldRid, keepId){
    確認と JSON の控えつき。サーバーからも消す */
 async function wrClearOrphans(oldRid){
   if(wrFieldDeny()) return false;
+  if(wrLoginDeny()) return false;   /* ログインしていない端末は見るだけ（2026-12-17） */
   if(wrSyncOn_()){
     let ok = false;
     try{ ok = await syncFromAPI(true); }catch(e){ ok = false; }
@@ -7720,7 +8529,7 @@ async function wrClearOrphans(oldRid){
   const ids = new Set(recs.map(x => String(x.id)));
   DB.records = DB.records.filter(x => !(x && ids.has(String(x.id))));
   save();
-  recs.forEach(x => { if(x.id != null) apiPush('delRecord', { id: x.id }); });
+  recs.forEach(x => { if(x.id != null) apiPush('delRecord', { id: x.id, reason: '持ち主のいない記録を消した（設定の画面）' }); });   /* 取消の理由（2026-12-17） */
   try{ renderCfg(); }catch(e){}
   try{ wrRefreshViews(); }catch(e){}
   toast(`持ち主のいない記録 ${recs.length} 件を消しました`, 'ok');
@@ -7729,6 +8538,7 @@ async function wrClearOrphans(oldRid){
 /* 作るのを見送ったマスタの人を、選んだ行へ紐づける（その行にマスタの番号を付けてサーバーにも書く） */
 async function wrLinkSkippedMaster(masterId, residentId){
   if(wrFieldDeny()) return false;
+  if(wrLoginDeny()) return false;   /* ログインしていない端末は見るだけ（2026-12-17） */
   if(wrSyncOn_()){
     let ok = false;
     try{ ok = await syncFromAPI(true); }catch(e){ ok = false; }
@@ -7752,6 +8562,7 @@ async function wrLinkSkippedMaster(masterId, residentId){
 /* 作るのを見送ったマスタの人を、新しい入居者として作る（番号はマスタの番号から決まる） */
 async function wrCreateSkippedMaster(entry){
   if(wrFieldDeny() || !entry) return false;
+  if(wrLoginDeny()) return false;   /* ログインしていない端末は見るだけ（2026-12-17） */
   if(wrSyncOn_()){
     let ok = false;
     try{ ok = await syncFromAPI(true); }catch(e){ ok = false; }
@@ -7777,7 +8588,7 @@ async function wrCreateSkippedMaster(entry){
 /* 記録の無い、氏名の無い行を消す */
 async function wrDeleteEmptyResident(id){
   if(wrFieldDeny()) return false;
-  if(wrSyncDeny()) return false;
+  if(wrLoginDeny() || wrSyncDeny()) return false;
   const r = residentById(id);
   if(!r || wrRecCountOf(id) > 0) return false;
   if(!(await SUDialog.confirm('氏名の無い行（記録 0 件）を消します。元には戻せません。よろしいですか？'))) return false;
@@ -8032,7 +8843,7 @@ function renderThrEditor(){
     inp.addEventListener('change', ()=>{
       if(wrFieldDeny()) return;   /* 現場端末では止める（管理用の操作） */
       const [k, field] = inp.dataset.thr.split('.');
-      if(wrSyncDeny()){ inp.value = THR[k][field]; return; }   /* 同期中は保存せず、欄を保存済みの値に戻す */
+      if(wrLoginDeny() || wrSyncDeny()){ inp.value = THR[k][field]; return; }   /* 同期中は保存せず、欄を保存済みの値に戻す */
       const v = Math.max(0, Number(inp.value) || 0);
       THR[k][field] = v;
       inp.value = v;
@@ -8066,7 +8877,7 @@ function renderRuleDesc(){
 }
 $('#thrReset')?.addEventListener('click', async ()=>{
   if(wrFieldDeny()) return;   /* 現場端末では止める（管理用の操作） */
-  if(wrSyncDeny()) return;
+  if(wrLoginDeny() || wrSyncDeny()) return;
   if(!(await SUDialog.confirm('アラート検知ルールを初期値に戻しますか？'))) return;
   THR = cloneThr(DEFAULT_THR);
   saveThr(THR);
@@ -8384,7 +9195,7 @@ $('#mdChair').addEventListener('change', mdChairReconcile_);
 
 $('#mdSave').addEventListener('click', async ()=>{
   if(wrFieldDeny()) return;   /* 現場端末では止める（管理用の操作） */
-  if(wrSyncDeny()) return;
+  if(wrLoginDeny() || wrSyncDeny()) return;
   const name = $('#mdName').value.trim();
   if(!name){ toast('お名前を入力してください','err'); return; }
   const hv = Number($('#mdHeight').value);
@@ -8444,7 +9255,7 @@ $('#mdSave').addEventListener('click', async ()=>{
    - 体重記録は一切削除しない（退去後も履歴アクセス可能）。 */
 $('#mdDischarge').addEventListener('click', async ()=>{
   if(wrFieldDeny()) return;   /* 現場端末では止める（管理用の操作） */
-  if(wrSyncDeny()) return;
+  if(wrLoginDeny() || wrSyncDeny()) return;
   if(!editingId) return;
   const r = residentById(editingId);
   if(!r){ toast('入居者が見つかりません','err'); return; }
@@ -8489,7 +9300,7 @@ $('#mdDischarge').addEventListener('click', async ()=>{
 
 $('#mdDel').addEventListener('click', async ()=>{
   if(wrFieldDeny()) return;   /* 現場端末では止める（管理用の操作） */
-  if(wrSyncDeny()) return;
+  if(wrLoginDeny() || wrSyncDeny()) return;
   if(!editingId) return;
   const r = residentById(editingId);
   const n = DB.records.filter(x=>x.residentId===editingId).length;
@@ -8502,7 +9313,7 @@ $('#mdDel').addEventListener('click', async ()=>{
   save();
   apiPush('delResident', { id: editingId });
   // cascade: tell server to drop related records too (server may also do this server-side)
-  for(const rid of relatedIds) apiPush('delRecord', { id: rid });
+  for(const rid of relatedIds) apiPush('delRecord', { id: rid, reason: '入居者を削除した時にまとめて取り消した' });   /* 取消の理由（2026-12-17・氏名は入れない） */
   $('#mdResident').classList.remove('on');
   renderCfg();
   if(typeof renderList === 'function') renderList();
@@ -8522,10 +9333,10 @@ $('#cfgExport').addEventListener('click', ()=>{
   a.href = url; a.download = `weight-record-${new Date().toISOString().slice(0,10)}.json`;
   a.click(); URL.revokeObjectURL(url);
 });
-$('#cfgImport').addEventListener('click', ()=>{ if(wrFieldDeny()) return; if(wrSyncDeny()) return; $('#cfgFile').click(); });
+$('#cfgImport').addEventListener('click', ()=>{ if(wrFieldDeny()) return; if(wrLoginDeny() || wrSyncDeny()) return; $('#cfgFile').click(); });
 $('#cfgFile').addEventListener('change', async e=>{
   if(wrFieldDeny()) return;   /* 現場端末では止める（管理用の操作） */
-  if(wrSyncDeny()) return;
+  if(wrLoginDeny() || wrSyncDeny()) return;
   const f = e.target.files[0]; if(!f) return;
   try{
     const text = await f.text();
@@ -8615,13 +9426,88 @@ $('#cfgClear').addEventListener('click', async ()=>{
   toast('全データを削除しました' + (keepUrl ? '（共有の接続先の URL は残しました）' : ''));
 });
 
+/* ── 取り消した記録（2026-12-17 本人指示「管理者が戻せるように」・統合 0228）──
+   データベースの口（weight_canceled_list・weight_restore・weight_purge）を su-weight-live.js から呼ぶ。だれが使えるかはデータベースが決め
+   （管理者＋2段階認証だけ）、断られた時は職員向けの文を窓に出すだけ。一覧は窓の中のメモリだけで、端末には残さない。
+   入居者の氏名はこの端末の名簿から付ける（サーバーは番号だけを返す）。現場の端末では開かない。画面だけで印刷しない */
+let cxGen_ = 0, cxRows_ = [];
+function cxFmtAt_(v){
+  const d = new Date(v);
+  if(isNaN(d.getTime())) return '';
+  return d.toLocaleString('ja-JP', { year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' });
+}
+function cxHead_(x){
+  const r = (x && x.data) || {};
+  const res = r.residentId != null ? residentById(r.residentId) : null;
+  const name = res ? res.name : '（名簿に無い方）';
+  const day = r.measuredOn || (wrYmOk(r.yearMonth) ? ymFmt(r.yearMonth) : '日付なし');
+  const w = (typeof r.weight === 'number' && isFinite(r.weight)) ? r.weight.toFixed(1) + 'kg' : '—';
+  return { name, day, w };
+}
+function cxRowHtml_(x){
+  const h = cxHead_(x);
+  return `<div class="cx-row">
+    <div class="cx-h">${escapeHtml(h.name)}　${escapeHtml(h.day)}　${escapeHtml(h.w)}</div>
+    <div class="cx-s">取り消した人：${escapeHtml(x.deletedBy || '—')}　取り消した時刻：${escapeHtml(cxFmtAt_(x.deletedAt) || '—')}</div>
+    <div class="cx-s">理由：${escapeHtml(x.reason || '（理由なし）')}</div>
+    <div class="cx-a">
+      <button type="button" class="bn bp bsm" data-cx-restore="${escapeHtml(x.id)}">戻す</button>
+      <button type="button" class="bn br bsm" data-cx-purge="${escapeHtml(x.id)}">完全に消す</button>
+    </div>
+  </div>`;
+}
+async function cxLoad_(){
+  const gen = ++cxGen_;
+  const msg = $('#cxMsg'), box = $('#cxList');
+  msg.classList.remove('err'); msg.textContent = '読み込んでいます…'; box.innerHTML = '';
+  const r = await SUWeightLive.canceledList();
+  if(gen !== cxGen_) return;   /* 閉じた・開き直した後に届いた答えは捨てる */
+  if(!r || !r.ok){ msg.classList.add('err'); msg.textContent = (r && r.error) || '読み込めませんでした'; return; }
+  cxRows_ = r.rows;
+  msg.textContent = r.rows.length ? `取り消した記録 ${r.rows.length} 件（新しい順・400日以内・300件まで）` : '取り消した記録はありません。';
+  box.innerHTML = r.rows.map(cxRowHtml_).join('');
+}
+function cxClose_(){ cxGen_++; cxRows_ = []; $('#cxList').innerHTML = ''; $('#cxMk').classList.remove('on'); }
+$('#cxOpen')?.addEventListener('click', ()=>{
+  if(wrFieldDeny()) return;
+  if(typeof SUWeightLive === 'undefined' || typeof SUWeightLive.canceledList !== 'function'){ toast('この画面では使えません（部品を読み込めませんでした）。読み込み直してください', 'err'); return; }
+  $('#cxMk').classList.add('on');
+  cxLoad_();
+});
+$('#cxClose')?.addEventListener('click', cxClose_);
+$('#cxMk')?.addEventListener('click', e=>{
+  if(e.target.id === 'cxMk'){ cxClose_(); return; }
+  const rb = e.target.closest('[data-cx-restore]'), pb = e.target.closest('[data-cx-purge]');
+  if(!rb && !pb) return;
+  const id = (rb || pb).getAttribute(rb ? 'data-cx-restore' : 'data-cx-purge');
+  const row = cxRows_.find(x => x.id === id);
+  if(!row) return;
+  (async ()=>{
+    if(wrSyncDeny()) return;
+    const h = cxHead_(row);
+    if(rb){
+      if(!(await SUDialog.confirm(`${h.name} ${h.day} の記録を戻します。よろしいですか？`))) return;
+      const r = await SUWeightLive.restore(id);
+      if(!r || !r.ok){ toast('⚠️ ' + ((r && r.error) || '戻せませんでした'), 'err'); return; }
+      toast('記録を戻しました', 'ok');
+      try{ syncFromAPI(false); }catch(e2){}
+    }else{
+      if(!(await SUDialog.confirm(`${h.name} ${h.day} の記録を完全に消します。\n完全に消すと、もう戻せません。よろしいですか？`))) return;
+      const r = await SUWeightLive.purge(id);
+      if(!r || !r.ok){ toast('⚠️ ' + ((r && r.error) || '消せませんでした'), 'err'); return; }
+      toast('記録を完全に消しました', 'ok');
+    }
+    if($('#cxMk').classList.contains('on')) cxLoad_();
+  })().catch(()=>{ try{ toast('⚠️ 操作できませんでした', 'err'); }catch(_){} });
+});
+
 /* sample data */
 /* 「サンプル投入」は架空の6名を今の名簿に入れて保存する。名簿が空でも必ず確かめる（2026-11-12） */
 const WR_SAMPLE_MSG = '架空の6名と12か月分の体重を、この名簿に入れて保存します。本番の名簿では使わないでください。入れますか？';
 function wrSampleConfirm(){ return SUDialog.confirm(WR_SAMPLE_MSG); }
 $('#cfgSample').addEventListener('click', async ()=>{
   if(wrFieldDeny()) return;   /* 現場端末では止める（管理用の操作） */
-  if(wrSyncDeny()) return;
+  if(wrLoginDeny() || wrSyncDeny()) return;
   if(!(await wrSampleConfirm())) return;
   const names = [
     {name:'山田 花子', room:'101', sex:'f', heightCm:148.5, m:'normal',    s:'normal', soupThick:false,sauceThick:false,lowSalt:false},
@@ -9010,6 +9896,7 @@ function wrSetFromMasterBar(state,name,mid){
   /* 入居者マスタからも、ほかの画面の「この方の画面：」からも来るので、来た元の名前は書かない（代表者の決定 2026-11-02 案A） */
   const msg = state==='ok'       ? `<b>${escapeHtml(name||'')}</b>さんを開いています`
             : state==='nontarget'? `<b>${escapeHtml(name||'')}</b>さんは体重管理の対象外です（一覧を表示しています）`
+            : state==='evoff'    ? `<b>${escapeHtml(name||'')}</b>さんは入院中のため、量る対象から外しています（「対象外も表示」を入れると前の記録を見られます）`
             :                      `この方を開こうとしましたが、<b>この方は体重管理に登録されていません</b>（一覧を表示しています）`;
   /* 同じ方の別の画面へ移るボタン（su-resident-hop.js・同じタブで移る）。その方を開けた時だけ並べる */
   const hop=(state==='ok'&&typeof SUResHop==='object'&&SUResHop)?SUResHop.html('weight-record.html',mid,name):'';
@@ -9025,7 +9912,7 @@ function wrApplyMasterIdParam(isRetry){
   const r=(DB.residents||[]).find(x=>x.masterId!=null&&String(x.masterId)===String(mid));
   if(!r){ wrMasterPending=mid; goto('list'); wrSetFromMasterBar('fail'); return; }   // 名簿待ちの可能性を残す
   wrMasterPending=null;
-  if(!isWeightTarget(r)){ goto('list'); wrSetFromMasterBar('nontarget', r.name); return; }
+  if(!isWeightTarget(r)){ goto('list'); wrSetFromMasterBar(r.targetWeight !== false ? 'evoff' : 'nontarget', r.name); return; }
   openIndivFor(r.id);
   /* ★選択が本当にその方になったかを確認する。対象外・退去などで選択肢に無いと
      前回の別人や一覧先頭へフォールバックし、バーだけが正しく見えてしまう。 */
@@ -9063,11 +9950,41 @@ $('#mdResident').addEventListener('click', e=>{
   if(e.target.id==='mdResident') $('#mdResident').classList.remove('on');
 });
 </script>
+<!-- 出来事から届いた変更（2026-12-23 本人指示・共通 DB 統合 0249）。入居者マスタで入れた入院・退院の変更の候補を帯で出す。事務所の端末だけ・画面だけ（印刷しない） -->
+<script src="res-event-calc.js?v=2026-12-23.5"></script>
+<script src="su-res-event.js?v=2026-12-23.4"></script>
+<script>
+(function () {
+  if (!window.SUResEvent) return;
+  /* 体重管理の確定は記録だけ。確定した方を、入院の印が付いている間、一覧・未入力の数・測定用紙・見張りの対象から外す（体重の記録は変えない） */
+  function find(rid) { var h = null; ((DB && DB.residents) || []).forEach(function (r) { if (r && r.masterId != null && String(r.masterId) === rid) h = r; }); return h; }
+  SUResEvent.mount({
+    page: 'weight-record', after: document.querySelector('.topbar'), auth: wrAuthLoad_,
+    who: function (rid) { var r = find(rid); return r ? { name: r.name, room: r.room } : null; },
+    adapters: { weight: {
+      state: function (ev) {
+        var r = find(ev.rid);
+        if (!r) return { now: '体重管理に登録がありません', want: '変える物はありません', same: true };
+        if (r.targetWeight === false) return { now: 'もともと量る対象ではありません', want: '変える物はありません', same: true };
+        if (ev.kind === 'in') return { now: wrEventOff_(r) ? '量る対象から外れています' : '量る対象に入っています', want: '一覧・未入力の数・測定用紙から外す' + (r.hospitalized ? '（退院で戻ります）' : '（入院の印が付いてから外れます）') };
+        return { now: wrEventOff_(r) ? '量る対象から外れています' : '量る対象に入っています', want: '量る対象に戻す（退院後の体重を早めに量る）', same: !wrEventOff_(r) };
+      },
+      apply: function () { return Promise.resolve({ ok: true }); }
+    } },
+    onList: function (list) {
+      var ids = list ? ResEventCalc.weightOff(list) : {};
+      if (JSON.stringify(Object.keys(ids).sort()) === JSON.stringify(Object.keys(wrEvOffIds_).sort())) return;
+      wrEvOffIds_ = ids;
+      renderList();
+    }
+  });
+})();
+</script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
-<script src="su-intro.js?v=2026-11-18"></script>
+<script src="su-intro.js?v=2026-12-06"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
-<script src="su-report.js?v=2026-11-23.2" data-tool="体重管理システム"></script>
+<script src="su-report.js?v=2026-12-06.2" data-tool="体重管理システム"></script>
 </body>
 </html>

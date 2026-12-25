@@ -6,7 +6,7 @@
  * 答えない（0136 より前の本番）時は印を付けない。取得した写し・端末の控えに csAppVer が紛れていても、取り込み・次の送信に持ち回さない。
  * 場面:
  *   1 口が無い（0136 より前・kv_put は印を除かずに保存する）・予約あり … 送った本文に印が無い（答えを最大3秒待ってから印なしで送る）
- *   2 口がある・予約あり … 送った本文に印（2026112701）が付く
+ *   2 口がある・予約あり … 送った本文に印（2026120501）が付く
  *   3 口が無い・取得した写しに csAppVer がある … 取得の答え・端末の控えの読み取りに印が無く、次の送信にも無い
  *   4 口が無い・予約なし … 答えを待たずに送り、本文に印が無い
  *   5〜7 送る時にまだ確かめていない（確かめの答えが遅れる）: 0.8秒遅れ・予約あり … 答えを待って印が付く／6秒遅れ・予約あり … 約3秒で打ち切って印なしで送り、
@@ -113,14 +113,14 @@ async function scene({ title, gate, withPlan, dirty, delay = 0 }) {
     const sent = st.kv.log;
     if (delay) {
       const late = delay > 3000;
-      const want = (withPlan && !late) ? 2026112701 : null;
+      const want = (withPlan && !late) ? 2026120501 : null;
       t('送った本文の版の印は ' + (want === null ? '無い' : want) + '（' + sent.length + '本）', sent.length === 1 && sent[0].ver === want, sent);
       if (withPlan && !late) t('答えを待ってから送る（' + r.ms + 'ミリ秒・遅れの ' + delay + 'ミリ秒以上）・保存が通る', r.ms >= delay - 50 && r.putOk === true && sent[0].result === 'ok', [r.ms, r.p]);
       if (withPlan && late) t('3秒で打ち切って印なしで送る（' + r.ms + 'ミリ秒）・門が oldapp で断る', r.ms >= 2900 && r.ms < 4500 && sent.length === 1 && sent[0].result === 'oldapp' && r.p && r.p.error === 'oldapp', [r.ms, r.p]);
       if (!withPlan) t('予約なしの時は答えを待たずに送る（' + r.ms + 'ミリ秒・遅れの ' + delay + 'ミリ秒より短い）・保存が通る', r.ms < delay - 200 && r.putOk === true, [r.ms, r.p]);
       return;
     }
-    const want = gate ? 2026112701 : null;
+    const want = gate ? 2026120501 : null;
     t('取得の答えに版の印が無い', r.getHas === false, r);
     if (dirty) t('端末の控えの読み取り（loadLocal）にも版の印が無い', r.localHas === false, r);
     t('送った本文の版の印は ' + (want === null ? '無い' : want) + '（' + sent.length + '本）', sent.length === 1 && sent[0].ver === want, sent);
@@ -218,15 +218,15 @@ async function saverScene({ title, delay = 0, gateNone = false, forceOld = false
     const log = st.kv.log.slice(n0);
     const srvMe = st.kv.data.residents.find((x) => x.id === r.rid);
     if (delay && forceOld) {
-      t('送信はちょうど2本: 印なしで oldapp → 印つき（2026112701）でも oldapp（3本目は送らない）', log.length === 2 && log[0].ver === null && log[0].result === 'oldapp' && log[1].ver === 2026112701 && log[1].result === 'oldapp', log);
+      t('送信はちょうど2本: 印なしで oldapp → 印つき（2026120501）でも oldapp（3本目は送らない）', log.length === 2 && log[0].ver === null && log[0].result === 'oldapp' && log[1].ver === 2026120501 && log[1].result === 'oldapp', log);
       t('止めて知らせる（「この画面は古い版です。読み込み直してください」・変更を取り消す）・サーバーは変わらない', r.toasts.some((x) => /保存できませんでした。?.*この画面は古い版です。読み込み直してください/.test(x)) && !!srvMe && !!srvMe.lunchMed !== r.want, { toasts: r.toasts, srv: srvMe && srvMe.lunchMed });
     } else if (delay) {
-      t('送信はちょうど2本: 印なしで oldapp → 印つき（2026112701）で通る', log.length === 2 && log[0].ver === null && log[0].result === 'oldapp' && log[1].ver === 2026112701 && log[1].result === 'ok', log);
+      t('送信はちょうど2本: 印なしで oldapp → 印つき（2026120501）で通る', log.length === 2 && log[0].ver === null && log[0].result === 'oldapp' && log[1].ver === 2026120501 && log[1].result === 'ok', log);
       t('口の確かめは送信の間に1本だけ（確かめの最中の答えを待つ）', st.gateCalls - g0 === 1, st.gateCalls - g0);
       t('保存が通り（' + r.ms + 'ミリ秒）、サーバーに昼食薬の印が入る・未送信が残らない', !!srvMe && !!srvMe.lunchMed === r.want && r.pending === 0 && !Object.prototype.hasOwnProperty.call(st.kv.data, 'csAppVer'), { r, srv: srvMe && srvMe.lunchMed });
       t('「保存しました」が出て、取り消しの知らせは出ない', r.toasts.some((x) => /を保存しました/.test(x)) && !r.toasts.some((x) => /保存できませんでした|古い版/.test(x)), r.toasts);
     } else {
-      const wantVer = forceOld ? 2026112701 : null;
+      const wantVer = forceOld ? 2026120501 : null;
       t('送信は1本だけ（版の印は ' + (wantVer === null ? '無い' : wantVer) + '・oldapp）・送り直さない', log.length === 1 && log[0].ver === wantVer && log[0].result === 'oldapp', log);
       if (forceOld) t('印つきで断られた時は口を確かめ直さない', st.gateCalls === g0, [g0, st.gateCalls]);
       else t('口が「なし」の時は、5分の間でも1回確かめ直す', st.gateCalls - g0 === 1, [g0, st.gateCalls]);

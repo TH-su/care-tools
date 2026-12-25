@@ -2,7 +2,26 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-0KrDtzkH/O70eLqZwkMaoP8xjyA5GOXai0db77UOgnM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Gpr13zexw1o+Bv2cdpxc359ipQlvHUtKhLAEudUJUKM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-17">
+<link rel="preload" as="script" href="su-print.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
+<link rel="preload" as="script" href="accident-report-calc.js?v=2026-12-18.2">
+<link rel="preload" as="script" href="su-export.js?v=2026-12-13">
+<link rel="preload" as="script" href="accident-hy.js?v=2026-12-18">
+<link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
+<link rel="preload" as="script" href="fam-contact-pick.js?v=2026-12-13">
+<link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
+<link rel="preload" as="script" href="su-res-event.js?v=2026-12-23.4">
+<link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<!-- /su-preload -->
 <!-- 拡大縮小を禁止しない（弱視の職員が読めなくなるため。HIG/WCAG準拠） -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
@@ -11,14 +30,21 @@
 <meta name="referrer" content="no-referrer">
 <title>事故報告書</title>
 <!-- 画面が黙って壊れないようにする共通部品（いちばん先に読む）→ 速さの記録 → ログインの役割の確かめ → 施設情報 → 入居者マスタの読み取り → 印刷 → 窓 → 事故報告書の計算 -->
-<script src="su-errors.js?v=2026-11-21"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
-<script src="su-app-gate.js?v=2026-11-28.2"></script>
-<script src="su-facility.js?v=2026-11-28"></script>
-<script src="su-res-read.js?v=2026-11-21"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
+<script src="su-perf.js?v=2026-12-06.2"></script>
+<script src="su-app-gate.js?v=2026-12-23"></script>
+<script src="su-facility.js?v=2026-12-23"></script>
+<script src="su-res-read.js?v=2026-12-17"></script>
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="su-dialog.js?v=2026-11-14.2"></script>
-<script src="accident-report-calc.js?v=2026-11-28.3"></script>
+<script src="su-dialog.js?v=2026-12-17"></script>
+<script src="accident-report-calc.js?v=2026-12-18.2"></script>
+<script src="su-export.js?v=2026-12-13"></script>
+<script src="accident-hy.js?v=2026-12-18"></script>
+<script src="fam-contact-calc.js?v=2026-12-13.2"></script>
+<script src="fam-contact-pick.js?v=2026-12-13"></script>
+<!-- 出来事から届いた変更（2026-12-23 本人指示・共通 DB 統合 0249）。入居者マスタで入れた入院・退院の変更の候補を帯で出す。事務所の端末だけ・画面だけ（印刷しない） -->
+<script src="res-event-calc.js?v=2026-12-23.5"></script>
+<script src="su-res-event.js?v=2026-12-23.4"></script>
 <style>
 /* 事故報告書（2026-11-28 本人指示）。画面は「つむぐケアの型」（su-theme.css の藍と生成り）でライト固定。
    文字は 17px・押せる所は 44px 以上・フォーカスは 3px の枠。塗りのボタンは「保存する」の1つだけ。
@@ -81,7 +107,7 @@ input:focus,textarea:focus{border-color:var(--ink)}
 .home h2{font-size:1.25rem; margin:0 0 4px}
 .panel{background:var(--surf); border:1px solid var(--line); border-radius:var(--r); padding:18px}
 .search{width:min(440px,100%)}
-.res-list{display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:8px; margin:12px 0 0; padding:0; list-style:none}
+.res-list{display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:8px; margin:12px 0 0; padding:0; list-style:none; align-content:start}
 .res-list button{width:100%; height:100%; min-height:52px; text-align:left; border:1px solid var(--line); background:var(--surf); border-radius:10px; padding:6px 12px;
   display:flex; gap:10px; align-items:baseline}
 .res-list button:hover{border-color:var(--ink); background:var(--sel)}
@@ -96,6 +122,7 @@ input:focus,textarea:focus{border-color:var(--ink)}
 .recent .nm{font-weight:700}
 .tag{display:inline-block; border:1.5px solid var(--ink); border-radius:999px; padding:0 10px; font-size:.9375rem; font-weight:700; white-space:nowrap; background:#fff}
 .tag.final{background:var(--ink); color:#fff}
+.tag.tcity{border-color:var(--ng); color:var(--ng)}
 .empty{color:var(--ink2); padding:12px 4px}
 
 /* ── 入居者を選んだ後：左＝過去の報告／中＝入力／右＝紙 ── */
@@ -140,6 +167,16 @@ input:focus,textarea:focus{border-color:var(--ink)}
 .bar .no{width:4.6em}
 .bar .date{display:flex; gap:6px; align-items:center}
 .bar .date input{width:11em}
+.bar .sent{display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 4px; font-weight:700; cursor:pointer}
+.bar .sent input{width:22px; height:22px; margin:0; accent-color:var(--ink)}
+.bar .sent-rec{display:flex; flex-wrap:wrap; gap:10px 14px; align-items:flex-end; width:100%; order:8; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff}
+.bar .sent-rec[hidden]{display:none}
+@media print{ #a-sent-rec{display:none!important} }
+.bar .sent-rec select,.bar .sent-rec .rc{min-height:44px; border:1.5px solid var(--line2); border-radius:8px; background:#fff; padding:8px 10px}
+.bar .sent-rec .rc{width:18em; max-width:100%}
+.bar .sent-rec .hint{font-size:.9375rem; color:var(--ink2); width:100%}
+.due-ngrow{display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px}
+.due-ngrow .due-ng{margin:0}
 .bar .acts{display:flex; gap:8px; align-items:center; margin-left:auto; flex-wrap:wrap}
 .bar .state{font-size:.9375rem; color:var(--ink2); width:100%; order:9}
 .bar .state.dirty{color:var(--ink); font-weight:700}
@@ -151,6 +188,19 @@ input:focus,textarea:focus{border-color:var(--ink)}
 .card > h2 .miss{font-size:.9375rem; font-weight:700; color:var(--ink2); border:1px solid var(--line2); border-radius:999px; padding:0 10px}
 .card > h2 .miss:empty{display:none}
 .card > h2 .tool{margin-left:auto}
+.card > h2 .tool + .tool{margin-left:8px}
+.imp-rest{border:1px solid var(--line,#ccc); border-radius:8px; padding:10px 12px; margin:0 0 12px; background:#fff}
+/* 市への報告の下書き（2026-12-13・画面だけ・印刷には出さない） */
+.city{border:1.5px solid var(--line2); border-radius:10px; padding:10px 14px; margin:0 0 12px; background:var(--surf)}
+.city h2{font-size:1rem; margin:0 0 6px}
+.city p{margin:4px 0; font-size:.9375rem; color:var(--ink2)}
+.city .need{font-weight:700; color:var(--ng)}
+.city .noneed{font-weight:700; color:var(--ink)}
+.city .stale{font-weight:700; color:var(--ng)}
+.city .acts{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}
+@media print{ .city{display:none} }
+.imp-rest pre{white-space:pre-wrap; word-break:break-all; font-family:inherit; font-size:1rem; margin:6px 0 8px; max-height:16em; overflow:auto}
+@media print{ .imp-rest{display:none!important} }
 .fld{margin:0 0 14px}
 .fld:last-child{margin-bottom:0}
 .fld > .lb{display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; font-size:.9375rem; font-weight:700; color:var(--ink2); margin:0 0 6px}
@@ -194,6 +244,29 @@ input:focus,textarea:focus{border-color:var(--ink)}
 body.sur-has-fab main{padding-bottom:96px}
 
 /* ── 幅で並びを変える（PC 3列 → 中くらい 2列＋入力／紙の切り替え → iPad 縦・iPhone 1列） ── */
+/* ── ヒヤリハット（2026-12-08・accident-hy.js） ── */
+.hy-wrap{display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:24px; align-items:start; max-width:1400px}
+#a-hy h2{font-size:1.25rem; margin:0 0 4px}
+.hy-row{display:flex; flex-wrap:wrap; gap:12px 16px}
+.hy-f{margin:0 0 14px}
+.hy-f .lb{display:block; font-weight:700; margin:0 0 6px}
+.hy-row .hy-f input[type=date]{width:auto; min-width:11em}
+.hy-f select{min-height:44px; border:1.5px solid var(--line2); border-radius:8px; background:#fff; padding:8px 10px; min-width:9em}
+.hy-send{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+.hy-note{margin:0 0 8px}
+.hy-list{list-style:none; margin:8px 0 0; padding:0}
+.hy-item{padding:10px 4px}
+.hy-item + .hy-item{border-top:1px solid var(--line)}
+.hy-done{margin:12px 0 0}
+.hy-done > summary{cursor:pointer; min-height:44px; display:flex; align-items:center; font-weight:600}
+.hy-hd{display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center}
+.hy-hd .dt{font-weight:700; font-variant-numeric:tabular-nums}
+.hy-who{color:var(--ink2); font-size:.9375rem}
+.hy-meta,.hy-txt{margin:4px 0 0; white-space:pre-wrap}
+.hy-meta{color:var(--ink2); font-size:.9375rem}
+.hy-btns{display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 0}
+@media (max-width:899px){ .hy-wrap{grid-template-columns:minmax(0,1fr)} }
+@media print{ #a-hy,#a-hy-office{display:none!important} }
 @media (max-width:1279px){
   .work{grid-template-columns:200px minmax(0,1fr)}
   .panes{display:flex}
@@ -223,6 +296,115 @@ body.sur-has-fab main{padding-bottom:96px}
   .recent button{grid-template-columns:1fr auto}
   .recent .dt{grid-column:1 / -1}
   .bar .acts{margin-left:0}
+}
+
+/* ── 提出の期限の見張り・月ごとの集計（2026-12-06 本人指示・画面だけ。型の名前は due-・as-・stats-） ── */
+.home-side{display:grid; gap:24px; align-content:start; min-width:0}
+.ph{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; justify-content:space-between; margin:0 0 4px}
+.ph h2{margin:0}
+.due-list{list-style:none; margin:8px 0 0; padding:0}
+.due-list li + li{border-top:1px solid var(--line)}
+.due-list button{width:100%; min-height:52px; display:grid; grid-template-columns:8.6em minmax(0,1fr); gap:2px 12px; align-items:center;
+  text-align:left; border:0; background:transparent; padding:8px 6px; border-radius:8px; color:var(--ink)}
+.due-list button:hover{background:var(--sel)}
+.due-list .dt{color:var(--ink2); font-variant-numeric:tabular-nums; font-size:.9375rem}
+.due-list .nm{font-weight:700}
+.due-list .wl{grid-column:2; display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; font-size:.9375rem; color:var(--ink2); font-variant-numeric:tabular-nums}
+.due-d{color:var(--ink)}
+.due-d.soon{font-weight:700}
+.due-d.over{color:var(--ng); font-weight:700}
+.due-none{color:var(--ink2); padding:12px 4px; margin:0}
+.due-ng{color:var(--ng); font-weight:700; padding:12px 4px; margin:0}
+.due-rule{margin:12px 0 0; padding:10px 4px 0; border-top:1px solid var(--line); font-size:.9375rem; color:var(--ink2)}
+.due-rule p{margin:0}
+.due-sub{font-size:1rem; margin:16px 0 0; padding:12px 4px 0; border-top:1px solid var(--line)}
+.due-sub:first-child{margin-top:0; padding-top:0; border-top:0}
+.due-list .mt{grid-column:2; font-size:.9375rem; color:var(--ink); overflow-wrap:anywhere}
+.eff-m{margin:10px 4px 2px; font-size:.9375rem; font-weight:700; color:var(--ink)}
+.eff-note{font-size:.9375rem}
+/* ── 再発防止策の実施の記録（2026-12-07 本人指示・画面だけ。紙には出さない。型の名前は ms-） ── */
+.ms-box{margin:14px 0 0; padding:12px 0 0; border-top:1px solid var(--line)}
+.ms-box > h3{font-size:1rem; margin:0 0 4px}
+.ms-box > .hint{display:block; margin:0 0 10px}
+.ms-list{list-style:none; margin:0; padding:0; display:grid; gap:12px}
+.ms-i{border:1px solid var(--line2); border-radius:10px; padding:10px 12px; background:#fff}
+.ms-hd{display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; justify-content:space-between; margin:0 0 8px}
+.ms-hd b{font-size:1rem}
+.ms-st{font-size:.9375rem; font-weight:700; color:var(--ink2)}
+.ms-st.over,.ms-st.review{color:var(--ng)}
+.ms-i textarea,.ms-i input[type=text]{width:100%}
+.ms-i .fld{margin:0 0 10px}
+.ms-add{margin:12px 0 0}
+.ms-note{color:var(--ink2); font-size:.9375rem; margin:12px 0 0}
+@media print{ .ms-box{display:none!important} }
+.recent .wt{display:block; font-size:.9375rem; font-weight:600; color:var(--ink2)}
+.recent .wt.over{color:var(--ng); font-weight:700}
+.stats-bar{display:flex; flex-wrap:wrap; gap:10px 14px; align-items:flex-end; padding:4px 0 12px; border-bottom:1px solid var(--line); margin:0 0 16px}
+.stats-bar .sgrp{display:flex; flex-direction:column; gap:4px}
+.stats-bar .lb{font-size:.9375rem; font-weight:700; color:var(--ink2)}
+.stats-bar .srow{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.stats-bar .spr{margin-left:auto}
+.stats-bar .per-l{font-size:.9375rem; color:var(--ink2)}
+/* 期間のまとめ（2026-12-09・画面。紙は #a-stats-print の中で別に決める） */
+.ap-key{margin:0 0 14px; font-weight:700; font-size:1rem}
+.ap-pt{display:inline-block}
+.ap-sep{margin:0 .4em}
+.ap-t{margin:0 0 20px}
+.ap-t thead th.ap-g{text-align:center; border-bottom:1px solid var(--line2)}
+.ap-t .ap-gh{border-left:1.5px solid var(--line2)}
+.ap-t tbody td:nth-child(5){border-left:1.5px solid var(--line2)}
+.ap-sub{margin:-12px 0 20px; color:var(--ink2); font-size:.9375rem}
+.ap-m,.ap-city,.ap-eff{max-width:640px; margin:0 0 8px}
+.ap-root .as-t .as-n{width:auto; min-width:4.6em}
+.ap-wrap{margin:0 0 20px}
+.ap-t{table-layout:fixed}
+.ap-t thead tr:first-child th:first-child{width:15em}
+.ap-wrap .ap-t{margin:0}
+/* 狭い幅では7列の表を横に送る（項目の名前を1字ずつ折らない）。紙は #a-stats-print の中の決まりのまま */
+@media (max-width:700px){
+  .ap-wrap{overflow-x:auto}
+  .ap-wrap .ap-t{min-width:640px}
+  .ap-wrap .ap-t .as-l{min-width:8em}
+}
+input[type=month]{min-height:44px; border:1.5px solid var(--line2); border-radius:8px; padding:6px 10px; background:#fff; color:var(--ink); font:inherit}
+input[type=month]:focus{border-color:var(--ink)}
+.stats-body{background:var(--surf); border:1px solid var(--line); border-radius:var(--r); padding:18px}
+.as-title{font-size:1.25rem; margin:0 0 2px}
+.as-period{margin:0 0 12px; color:var(--ink2); font-size:.9375rem}
+.as-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px 28px; margin:16px 0 0; align-items:start}
+.as-t{width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums}
+.as-cap{text-align:left; font-weight:700; padding:0 0 4px}
+.as-multi{font-weight:400; font-size:.9375rem; color:var(--ink2)}
+.as-t th,.as-t td{padding:5px 8px; border-bottom:1px solid var(--line); text-align:left; font-weight:400}
+.as-t thead th{border-bottom:1.5px solid var(--ink); font-size:.9375rem; color:var(--ink2); font-weight:700}
+.as-t .as-n{text-align:right; width:5.4em; white-space:nowrap}
+.as-t td.as-z{color:var(--ink3)}
+.as-sum tbody th,.as-sum tbody td{font-weight:700}
+.as-notes{margin:16px 0 0; padding:0 0 0 1.2em; color:var(--ink2); font-size:.9375rem}
+.as-none{color:var(--ink2); margin:0}
+/* ヒヤリハットの比と、場所×時間帯の重なり（2026-12-08）。★と「事・ヒ」の字で示し、色だけに頼らない */
+.as-hy{margin:20px 0 0}
+.as-hyh{font-size:1.125rem; margin:0 0 8px; padding:0}
+.as-hyr{max-width:640px; margin:0 0 16px}
+.as-ov{margin:4px 0 0}
+.as-ov .as-n{width:auto}
+.as-ov .as-ovh{font-size:.875rem}
+.as-ovc .as-a,.as-ovc .as-h{display:block; line-height:1.3}
+.as-ovc.as-both{background:var(--sel); font-weight:700; outline:1.5px solid var(--ink); outline-offset:-2px}
+.as-star{display:block; font-size:.875rem}
+.as-both-t{margin:10px 0 0; font-weight:700}
+.as-hy .as-ovwrap{overflow-x:auto}
+@media (max-width:899px){
+  .as-grid{grid-template-columns:1fr}
+  .stats-bar .spr{margin-left:0}
+}
+@media (max-width:700px){
+  .due-list button{grid-template-columns:1fr}
+  .due-list .wl, .due-list .mt{grid-column:1}
+  .stats-body{padding:12px}
+  .as-t th,.as-t td{padding:5px 4px}
+  .as-t .as-n{width:3.4em}
+  .as-t thead .as-n{white-space:normal}
 }
 
 /* ═══ 紙（画面の見本と印刷で同じ組み・寸法は accident-report-calc.js の様式の写真から取った値） ═══ */
@@ -305,12 +487,54 @@ body.sur-has-fab main{padding-bottom:96px}
   body.su-print-accident #a-print{display:block}
   #a-print .ar-o{cursor:auto}
 }
+/* ── 月ごとの集計の紙（A4 縦・SUPrint の 'accstats'・2026-12-06）。ふだんは出さない。
+   紙の根（#a-stats-print）は「印刷する」を押した時だけ中身を作り、印刷の後に空にする。文字の大きさは su-print が --as-fs で収める（zoom・transform は使わない） ── */
+#a-stats-print{display:none}
+@media print{
+  body.su-print-accstats{background:#fff !important}
+  body.su-print-accstats #a-stats-print{display:block; font-size:var(--as-fs,12px)}
+  #a-stats-print .as-root{color:#000; line-height:1.35}
+  #a-stats-print .as-hd{min-height:1.6em}
+  #a-stats-print .as-title{font-size:1.5em; margin:0 0 .2em; letter-spacing:.04em}
+  #a-stats-print .as-period,#a-stats-print .as-multi,#a-stats-print .as-notes{color:#000; font-size:.9em}
+  #a-stats-print .as-fac{font-size:10px}
+  /* 2026-12-07: 策の実施率と同じ種類の再発の表を足して1枚に収まらなくなったので、紙では表を2列に並べる（画面は今のまま） */
+  #a-stats-print .as-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 6mm; align-items:start; margin:.6em 0 0}
+  #a-stats-print .as-t{margin:0 0 .7em; font-size:1em; break-inside:avoid}
+  #a-stats-print .as-cap{color:#000; padding:0 0 .2em}
+  #a-stats-print .as-t th,#a-stats-print .as-t td{padding:.15em .4em; border-bottom:1px solid #999; color:#000}
+  #a-stats-print .as-t thead th{border-bottom:1px solid #000; font-size:1em}
+  #a-stats-print .as-t td.as-z{color:#555}
+  #a-stats-print .as-t .as-n{width:4.2em}
+  #a-stats-print .as-grid .as-t thead .as-n{white-space:normal}
+  #a-stats-print .as-notes{margin:.6em 0 0}
+  /* 2026-12-08: ヒヤリハットは場所が全部そろうと1枚目に入らないので、いつも2枚目の頭から刷る（枚数が中身で変わらないように・仮置き） */
+  #a-stats-print .as-hy{margin:0; break-before:page; break-inside:avoid}
+  #a-stats-print .as-hyh{font-size:1.1em; margin:0 0 .3em; color:#000}
+  #a-stats-print .as-hyr{max-width:none; width:60%; margin:0 0 .5em}
+  #a-stats-print .as-ov th,#a-stats-print .as-ov td{padding:.1em .25em; font-size:.92em}
+  #a-stats-print .as-ov .as-n{width:auto}
+  #a-stats-print .as-ovc.as-both{background:#e6e6e6; outline:1px solid #000}
+  #a-stats-print .as-both-t{margin:.3em 0 0; font-size:.9em}
+  /* 期間のまとめの紙（2026-12-09・A4 縦 1〜2枚・事故とヒヤリを1つの表に並べる。.as-hy の改ページは使わない） */
+  #a-stats-print .ap-key{font-weight:700; margin:.2em 0 .5em}
+  #a-stats-print .ap-wrap{margin:0 0 .7em; overflow:visible}
+  #a-stats-print .ap-t{width:100%; margin:0; min-width:0; table-layout:fixed}
+  #a-stats-print .ap-t thead tr:first-child th:first-child{width:13em}
+  #a-stats-print .ap-t .as-n{width:auto}
+  #a-stats-print .ap-t thead th.ap-g{text-align:center}
+  #a-stats-print .ap-t .ap-gh,#a-stats-print .ap-t tbody td:nth-child(5){border-left:1px solid #000}
+  #a-stats-print .ap-sub{margin:-.4em 0 .6em; font-size:.9em}
+  #a-stats-print .ap-m,#a-stats-print .ap-city,#a-stats-print .ap-eff{width:60%}
+}
 </style>
-<link rel="stylesheet" href="su-theme.css?v=2026-11-27">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
 <!-- ログインの役割の確かめの覆い（su-app-gate.js が後から読む型）を先に読み、覆いが出る時に画面がずれないようにする -->
 <link rel="stylesheet" href="su-app-gate.css?v=2026-11-27">
+<link rel="stylesheet" href="fam-contact-pick.css?v=2026-12-13">
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
-<link rel="stylesheet" href="su-shell.css?v=2026-11-13">
+<link rel="stylesheet" href="su-shell.css?v=2026-12-23">
+<link rel="stylesheet" href="su-res-event.css?v=2026-12-23.4">
 </head>
 <body>
 
@@ -323,6 +547,22 @@ body.sur-has-fab main{padding-bottom:96px}
 
 <main id="a-main">
   <div class="gate" id="a-gate" hidden></div>
+
+  <!-- ヒヤリハットを書く画面（2026-12-08・現場の端末と ?view=hiyari）。事故報告書・名簿は読まない（accident-hy.js） -->
+  <section id="a-hy" aria-labelledby="a-hy-title" hidden>
+    <div class="hy-wrap">
+      <section class="panel">
+        <h2 id="a-hy-title">ヒヤリハットを書く</h2>
+        <p class="sub">事故にならなかったけれど、ひやっとしたこと・はっとしたことを短く書きます。事務所が確かめて、月ごとの集計に使います。</p>
+        <div id="a-hy-form"></div>
+      </section>
+      <section class="panel" aria-labelledby="a-hy-mine-h">
+        <h2 id="a-hy-mine-h">自分が書いたヒヤリ（この<span id="a-hy-back">62</span>日）</h2>
+        <p class="sub">あなたのログインで書いたヒヤリだけが出ます。事務所が確かめる前なら取り消せます。</p>
+        <div id="a-hy-mine"></div>
+      </section>
+    </div>
+  </section>
 
   <section id="a-app" hidden>
     <div class="who-bar">
@@ -339,11 +579,56 @@ body.sur-has-fab main{padding-bottom:96px}
         <input type="search" class="search" id="a-q" maxlength="40" autocomplete="off" placeholder="例：はなこ・203" aria-label="入居者を探す（名前・ふりがな・居室の番号）">
         <ul class="res-list" id="a-res"></ul>
       </section>
-      <section class="panel" aria-labelledby="a-recent-h">
-        <h2 id="a-recent-h">最近の事故報告書</h2>
-        <ul class="recent" id="a-recent"></ul>
-      </section>
+      <div class="home-side">
+        <!-- 提出の期限（施設情報の accidentReport.deadlines がある時だけ数える・2026-12-06）と、再発防止策の期限切れ・見直しの時期（2026-12-07） -->
+        <section class="panel" aria-labelledby="a-due-h">
+          <h2 id="a-due-h">提出の期限・再発防止策</h2>
+          <div id="a-due"></div>
+        </section>
+        <!-- ヒヤリハットの確かめ（2026-12-08）。確かめた分を月ごとの集計に事故と並べて出す -->
+        <section class="panel" aria-labelledby="a-hyo-h">
+          <div class="ph"><h2 id="a-hyo-h">ヒヤリハット（確かめ待ち）</h2>
+            <a class="btn sm" href="accident-report.html?view=hiyari">ヒヤリハットを書く</a></div>
+          <div id="a-hy-office"></div>
+        </section>
+        <section class="panel" aria-labelledby="a-recent-h">
+          <div class="ph"><h2 id="a-recent-h">最近の事故報告書</h2>
+            <button type="button" class="btn sm" data-act="stats">月ごとの集計（委員会の資料）</button></div>
+          <ul class="recent" id="a-recent"></ul>
+        </section>
+      </div>
     </div>
+
+    <!-- 月ごとの集計（委員会の資料・2026-12-06）。氏名・番号・自由記述は出さず、選択肢の名前と件数だけ -->
+    <section class="stats" id="a-stats" aria-label="月ごとの集計" hidden>
+      <div class="stats-bar">
+        <!-- まとめ方（1か月ごと／期間を選ぶ・2026-12-09 本人指示・文と位置は仮置き）。期間のまとめも氏名・居室・自由記述は出さない -->
+        <div class="sgrp"><span class="lb" id="a-stats-mode-l">まとめ方</span>
+          <div class="seg" role="group" aria-labelledby="a-stats-mode-l">
+            <button type="button" data-act="stats-mode" data-mode="month" aria-pressed="true">1か月ごと</button>
+            <button type="button" data-act="stats-mode" data-mode="period" aria-pressed="false">期間を選ぶ</button>
+          </div></div>
+        <div class="sgrp" id="a-per-grp" hidden><span class="lb">期間（12か月まで・前の期間と比べる）</span>
+          <div class="srow">
+            <label class="per-l" for="a-per-from">開始月</label><input type="month" id="a-per-from" min="2000-01" max="2099-12">
+            <span aria-hidden="true">〜</span>
+            <label class="per-l" for="a-per-to">終了月</label><input type="month" id="a-per-to" min="2000-01" max="2099-12">
+          </div>
+          <div class="srow">
+            <button type="button" class="btn sm" data-act="per-n" data-n="3">直近3か月</button>
+            <button type="button" class="btn sm" data-act="per-n" data-n="6">直近6か月</button>
+            <button type="button" class="btn sm" data-act="per-n" data-n="12">直近12か月</button>
+          </div></div>
+        <div class="sgrp" id="a-stats-mgrp"><label class="lb" for="a-stats-ym">集計する月</label>
+          <div class="srow">
+            <button type="button" class="btn sm" data-act="stats-prev">← 前の月</button>
+            <input type="month" id="a-stats-ym" min="2000-01" max="2099-12">
+            <button type="button" class="btn sm" data-act="stats-next">次の月 →</button>
+          </div></div>
+        <button type="button" class="btn pri spr" data-act="stats-print" id="a-stats-print-btn">印刷する（A4 縦）</button>
+      </div>
+      <div class="stats-body" id="a-stats-body"></div>
+    </section>
 
     <!-- 入居者を選んだ後 -->
     <div class="work" id="a-work" data-pane="form" hidden>
@@ -368,6 +653,14 @@ body.sur-has-fab main{padding-bottom:96px}
             <button type="button" class="btn sm" data-act="follow-final">この報告を写して最終報告を作る</button></div></div>
           <div class="grp" id="a-no-grp" hidden><label class="lb" for="a-no">第何報</label><input type="number" class="no" id="a-no" min="2" max="99" inputmode="numeric"></div>
           <div class="grp"><label class="lb" for="a-submit">提出日</label><div class="date"><input type="date" id="a-submit"><button type="button" class="btn sm" data-act="today-submit">今日</button></div></div>
+          <div class="grp"><label class="sent" for="a-sent"><input type="checkbox" id="a-sent"><span>この報告を市へ出した</span></label></div>
+          <!-- 市へ出した記録（2026-12-16・本人指示・画面だけ・紙には出さない）: 出した日・方法・受付の控え -->
+          <div class="sent-rec" id="a-sent-rec" hidden>
+            <div class="grp"><label class="lb" for="a-sent-on">市へ出した日</label><div class="date"><input type="date" id="a-sent-on"><button type="button" class="btn sm" data-act="today-sent">今日</button></div></div>
+            <div class="grp"><label class="lb" for="a-sent-how">出した方法</label><select id="a-sent-how"><option value="">（選ぶ）</option></select></div>
+            <div class="grp"><label class="lb" for="a-sent-note">受付の控え（受付番号や受けた担当の名前）</label><input type="text" class="rc" id="a-sent-note" maxlength="60" autocomplete="off"></div>
+            <p class="hint">この記録は紙には出ません。出した日で、期限までに出したかを数えます。</p>
+          </div>
           <div class="acts">
             <button type="button" class="btn" data-act="print">印刷</button>
             <button type="button" class="btn pri" data-act="save" id="a-save">保存する</button>
@@ -381,6 +674,11 @@ body.sur-has-fab main{padding-bottom:96px}
           </div>
         </nav>
         <p class="msg" id="a-dmsg" role="alert"></p>
+        <div class="imp-rest" id="a-imp-rest" hidden><p class="lb">控えのファイルの中で、入れる欄の無かった文（入れていません。必要なら手で写してください）</p><pre id="a-imp-text"></pre><button type="button" class="btn sm" data-act="imp-rest-close">閉じる</button></div>
+        <section class="city" id="a-city" aria-labelledby="a-city-h"><h2 id="a-city-h">市への報告の下書き</h2><div id="a-city-body"></div>
+          <div class="acts"><button type="button" class="btn sm" data-act="docx" id="a-docx">Word で書き出す（下書き）</button>
+          <button type="button" class="btn sm" data-act="print">PDF にする（印刷の画面で「PDFに保存」）</button></div></section>
+        <input type="file" id="a-imp" accept=".txt,text/plain" hidden aria-label="控えのファイルを選ぶ">
         <div class="form" id="a-form"></div>
         <div class="endzone" id="a-endzone" hidden>
           <p>この報告を出さないことにした時だけ使います。取り消した報告は一覧から消え、直せなくなります（記録としては残ります）。</p>
@@ -406,18 +704,21 @@ body.sur-has-fab main{padding-bottom:96px}
 <div id="toast" role="status" aria-live="polite"></div>
 <!-- 印刷する紙（印刷の時だけ中身を作る・画面には出さない） -->
 <div id="a-print"></div>
+<!-- 月ごとの集計の紙（印刷の時だけ中身を作る・画面には出さない） -->
+<div id="a-stats-print"></div>
 
 <script>
 'use strict';
 /* 事故報告書（2026-11-28 本人指示）。
    ・保存先は共通 DB だけ（統合 0141 の acc_*）。Google（GAS）は使わない。入居者の名簿と1人分の基本の欄は入居者マスタから
      SUResRead で読む（新しい保存先へ切り替えた後・事務所・管理者のログイン）。読んだ中身は端末に残さない
-   ・端末に残すのは狭い幅の「入力／紙の見た目」の切り替えだけ（acc_pane・決まった値だけ）
+   ・端末に残すのは狭い幅の「入力／紙の見た目」の切り替え（acc_pane）と、入居者を選ぶ前の画面が一覧か月ごとの集計か（acc_view・'home'・'stats' だけ）と、
+     メニューの札の控え（acc_menu_due・期限の日付と期限なしの件数と数えた日だけ・氏名と番号なし）。報告の中身・氏名は残さない（2026-12-06）
    ・入居者を切り替えた瞬間に世代（gen）を上げ、遅れて届いた応答は捨てる（取り違えの守り・CLAUDE.md §2-5）
    ・保存済みの報告を開いた時は、入居者マスタの今の値で上書きしない（「入居者マスタから入れ直す」を押した時だけ入れる）
    ・外部の AI へは何も送らない */
 var C=window.AccidentReportCalc;
-var DEVICE_KEY='su_device_role', LS_PANE='acc_pane';
+var DEVICE_KEY='su_device_role', LS_PANE='acc_pane', LS_VIEW='acc_view';
 var gen=0, view='boot', dbState='loading';
 var roster=[], recent=[], hospitals=[];
 var cur=null;          // 選んでいる方 {id,name,kana,room}（メモリだけ）
@@ -428,6 +729,15 @@ var autoKeys={};       // 自動で入れた欄 → 'm'（入居者マスタか�
 var touched={};        // 手で直した事業所番号・所在地（事業所を選び直しても上書きしない）
 var over={};           // 紙で最小の大きさでも収まらず別紙へ回した欄
 var pane='form', printOn=false, saving=false, loading=false;
+/* 提出の期限の見張りと月ごとの集計（2026-12-06）。読んだ行はメモリだけ（端末に残さない） */
+var sub='home';          // 'home'（入居者を選ぶ前）・'stats'（月ごとの集計・期間のまとめ＝statsMode）・'work'（報告を書く）
+var chainRows=[], chainState='loading', chainCapped=false, chains=[], watch=[], mwatch=[], meff=[], dlInfo=null;
+var chainRead='loading';   // 期限の材料の読み取りそのもの（'loading'・'ok'・'ng'）。chainState はこれと一覧から applyChains_ が決める
+var chainSeq=0, listSeq=0;  // 読み直しの番号（いちばん新しい読み直しの応答だけ使う）
+var chainPending=false;     // いちばん新しい期限の材料の読み取りがまだ返っていない間は真（0件の守りを当てない）
+var statsYm='', statsPrintOn=false;
+/* 期間のまとめ（2026-12-09）: まとめ方（'month'・'period'）と期間（'YYYY-MM'）。期間はメモリだけ・まとめ方は acc_view の 'period' で残す */
+var statsMode='month', perFrom='', perTo='';
 
 function $(id){return document.getElementById(id)}
 var esc=C.esc;
@@ -439,12 +749,13 @@ function getDeviceRole(){try{return localStorage.getItem(DEVICE_KEY)||'office'}c
 function isField(){return getDeviceRole()==='field'}
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){/* 私用モードなど */}}
+function lsDel(k){try{localStorage.removeItem(k)}catch(e){/* 私用モードなど */}}
 function confirm_(m){ return (window.SUDialog&&typeof window.SUDialog.confirm==='function')?window.SUDialog.confirm(m):Promise.resolve(window.confirm(m)); }
 /* 事故報告書の紙だけの事業所名・所在地の書き方（施設情報の accidentReport・鍵ごとに calc が確かめる・代表者の決定 2026-11-28） */
 function fac_(){ try{ var F=window.SUFacility; return C.facOf(F?F.get():null,(F&&typeof F.section==='function')?F.section('accidentReport'):null); }catch(e){ return C.facOf(null); } }
 function today_(){ return C.todayJST(); }
 
-/* データベースの窓口。通信は rpc_ だけを通す */
+/* データベースの窓口。通信は rpc_（acc_list・acc_save・acc_cancel）と、期限の見張り・集計のための表の読み取り（readChains_・読むだけ）だけを通す */
 function db_(){ return window.SUAuth.client(); }
 function rpc_(name,args){
   return Promise.resolve().then(function(){ return db_().rpc(name,args||{}); }).then(function(r){
@@ -452,12 +763,70 @@ function rpc_(name,args){
     return r?r.data:null;
   });
 }
+/* 期限の見張りと月ごとの集計の材料（2026-12-06）。表 acc_reports を直接読む（読むだけ）。data は kind・place・careLevel・occurHour・sent・measures の6つの鍵と、
+   市への報告が要るかを決める severity・consult・diag・deathDate の4つ（2026-12-13・calc の cityNeed）だけ
+   （自由記述・その他（　）の中は読まない。measures（再発防止策の実施の記録・2026-12-07）の策の文と担当は、一覧の画面の「再発防止策」の行にだけ使い、
+   メニューの控えと集計には日付と件数しか出さない＝calc の menuDue・monthStats）。取り消した報告も cancelled_at つきで読む（途中の報告を取り消しても鎖をつなぐため。数えるのは calc の chainsOf が取り消していない行だけ）。
+   新しい方から1000件ずつ読み、返った行が1000件未満なら止める。全部で5000件まで（達したら capped） */
+var ACC_CAP=5000, ACC_PAGE=1000;
+var ACC_SEL='id,resident_id,resident_name,occurred_on,report_kind,report_no,submit_date,prev_id,updated_at,cancelled_at,kind:data->kind,place:data->place,careLevel:data->careLevel,occurHour:data->occurHour,sent:data->sent,sentOn:data->sentOn,measures:data->measures,severity:data->severity,consult:data->consult,diag:data->diag,deathDate:data->deathDate';
+function readChains_(){
+  var rows=[];
+  var page=function(from){
+    return Promise.resolve().then(function(){
+      return db_().from('acc_reports').select(ACC_SEL).order('occurred_on',{ascending:false,nullsFirst:false}).order('id',{ascending:true}).range(from,from+ACC_PAGE-1);
+    }).then(function(r){
+      if(r&&r.error) throw r.error;
+      if(!r||!Array.isArray(r.data)) throw {accText:'期限を数えられませんでした。'};
+      rows=rows.concat(r.data);
+      if(r.data.length<ACC_PAGE) return {rows:rows,capped:false};
+      if(rows.length>=ACC_CAP) return {rows:rows.slice(0,ACC_CAP),capped:true};
+      return page(from+ACC_PAGE);
+    });
+  };
+  return page(0);
+}
+/* 期限の材料だけを読む（一覧・名簿とは別に走る）。keep が真なら、読めない時は前の材料と控えのまま（保存・取り消しの後の読み直し） */
+function loadChains_(keep){
+  var my=gen, seq=++chainSeq;
+  chainPending=true;
+  if(!(keep&&chainRead==='ok')){ chainRead='loading'; applyChains_(); }
+  return readChains_().then(function(res){
+    if(my!==gen||seq!==chainSeq) return;
+    chainPending=false;
+    chainRows=res.rows; chainCapped=res.capped; chainRead='ok';
+    applyChains_();
+  },function(e){
+    if(my!==gen||seq!==chainSeq) return;
+    chainPending=false;
+    note_(keep?'期限の材料の読み直し':'期限の材料',e);
+    if(keep&&chainRead==='ok') return;
+    chainRead='ng'; chainRows=[]; chainCapped=false;
+    applyChains_();
+  });
+}
+/* 期限の材料と一覧のどちらが届いた時も呼ぶ（届く順に依らない）。一覧（acc_list）が1件以上あるのに表の読み取りが0件の時は、読めていないとみなす
+   （権限で0件に見える時に「期限の近い報告はありません」と偽らない・仮置き）。一覧がまだの間の0件は、読み込み中のまま待つ。
+   保存の後の読み直しで一覧が先に届いた時は、表の読み直しが返るまで守りを当てず、札の控えも書かない（前の0件と新しい一覧を比べて偽の「読めない」を出さない） */
+function applyChains_(){
+  var st=chainRead;
+  if(st==='ok'&&chainRows.length===0){
+    if(dbState==='loading') st='loading';
+    else if(dbState==='ok'&&recent.length>0&&!chainPending){ st='ng'; if(chainState!=='ng') note_('期限の材料',{message:'acc_reports 0 rows while acc_list has rows'}); }
+  }
+  chainState=st;
+  takeChains_();
+  if(dbState==='ok'&&!chainPending) saveMenuDue_();   /* 一覧が読めた後・表の読み直しが返った後だけ（0件の守りが当たる前の空の札を書かない） */
+  if(view!=='app') return;
+  if(sub!=='work') paintHome_();
+  if(sub==='stats') paintStats_();
+}
 function noDb_(e){ var c=e&&e.code; return c==='42P01'||c==='PGRST205'||c==='PGRST202'; }
 /* データベースの断りを職員に分かる言葉にする（コード・技術用語を出さない） */
 function friendly_(e){
   var code=e&&e.code, m=String(e&&e.message||e||'');
   if(e&&e.accText) return e.accText;
-  if(code==='42501'||/permission denied|row-level security/i.test(m)) return 'この操作をする権限がありません。事務所・管理者のアカウントでログインしているか確かめてください。';
+  if(code==='42501'||/permission denied|row-level security/i.test(m)) return 'この操作をする権限がありません。管理者に確かめてください。';
   if(code==='23514') return '入れた文字が長すぎるか、値の形が違います。入れた値を確かめてください。';
   if(code==='22007'||code==='22008') return '日付の形が違います。日付を選び直してください。';
   if(noDb_(e)) return '共通のデータベースに事故報告書の仕組みがまだありません（データベースの更新が必要です）。管理者に知らせてください。';
@@ -470,25 +839,73 @@ function ngText_(where,d){ var c=d&&typeof d.error==='string'?d.error:''; note_(
 
 /* 入居者マスタの読み取り（SUResRead）。新しい保存先へ切り替えた後に、ログインした事務所・管理者が読む。
    Google の読み取りの道は使わない（この画面は Google の接続先を持たない）ので、Google へ回る時は断りの文にする */
+/* ログインの役割（'admin'・'office'・'field'・分からない時は ''）。強制でない確かめに相乗りし、1回だけ聞いてメモリに持つ
+   （2026-12-18 から現場のアカウントも事故報告書を開くので、入居者マスタの詳細・家族の欄を読むかを役割でも決める・反証レビュー） */
+var acctRole_='';
+function roleOf_(){
+  if(!roleOf_.p) roleOf_.p=Promise.resolve().then(function(){ return window.SUAuth&&typeof window.SUAuth.check==='function'?window.SUAuth.check():null; })
+    .then(function(st){ acctRole_=st&&st.role?String(st.role):''; return acctRole_; },function(e){ note_('ログインの役割',e); return ''; });
+  return roleOf_.p;
+}
+/* 現場の端末か現場のアカウントか（入居者マスタの詳細・家族の欄を読まない側） */
+function fieldSide_(){ return isField()||acctRole_==='field'; }
 function resRead_(body){
-  var noGas=function(){ var e=new Error('nogas'); e.accText='入居者マスタを読めませんでした。事務所・管理者のアカウントでログインしているか確かめてください（入居者マスタを新しい保存先へ切り替えた後に使えます）。'; return Promise.reject(e); };
+  /* 現場の端末・現場のアカウントは入居者マスタの詳細を読まない（CLAUDE.md §2-5・2026-12-18 から事故報告書は現場でも開く） */
+  var noGas=function(){ var e=new Error('nogas'); e.accText=isField()?'現場の端末では入居者マスタを読みません。':acctRole_==='field'?'現場のアカウントでは入居者マスタを読みません。':'入居者マスタを読めませんでした。事務所・管理者のアカウントでログインしているか確かめてください（入居者マスタを新しい保存先へ切り替えた後に使えます）。'; return Promise.reject(e); };
   if(!window.SUResRead) return noGas();
+  /* 現場の端末・現場のアカウントでは名簿（getRoster）のほかは読まない（入居者マスタの詳細・家族の欄。SUResRead.call は端末の用途で止めず、
+     現場のアカウントには一部の項目だけが返って「読めた」扱いになる＝保険者を施設の市で上書きしうるため、ここで止める） */
+  if(isField()&&!(body&&body.action==='getRoster')) return noGas();
+  if(!(body&&body.action==='getRoster')) return roleOf_().then(function(r){ if(r==='field') return noGas(); return resRead2_(body,noGas); });
+  return resRead2_(body,noGas);
+}
+function resRead2_(body,noGas){
   /* 切り替えスイッチ（su-backend.json）を、この画面を開いて最初の読み取りの前に1回だけ読む（ほかの画面を開いていない端末でも、
      スイッチの控えが無いまま Google の道と判定しないように） */
   if(!resRead_.flags) resRead_.flags=Promise.resolve().then(function(){ return typeof window.SUResRead.refreshFlags==='function'?window.SUResRead.refreshFlags():null; }).then(null,function(e){ note_('切り替えスイッチ',e); });
-  return resRead_.flags.then(function(){ return window.SUResRead.call(body,noGas,{screen:'accident-report'}); });
+  return resRead_.flags.then(function(){ return window.SUResRead.call(body,noGas,{screen:'accident-report'}); })
+    .then(function(r){ if(!r||r.ok===false) resRead_.flags=null; return r; },function(e){ resRead_.flags=null; throw e; });   /* 読めなかった時は、次の読み取りでスイッチを読み直す */
 }
 
 /* ═══════════ 起動・端末の用途・ログインの役割 ═══════════ */
-function showFieldOnly_(){
-  view='field';
+/* ヒヤリハットの部品（accident-hy.js）へ渡す入口。通信は共通 DB の hy_* だけ（事故報告書の口は渡さない） */
+window.AccHyHost={
+  db:function(){ return db_(); }, today:function(){ return today_(); }, toast:function(m){ toast(m); }, note:function(w,e){ note_(w,e); },
+  friendly:function(e){ return friendly_(e); }, confirm:function(m){ return confirm_(m); },
+  changed:function(){ if(view==='app'&&sub==='stats') paintStats_(); }
+};
+/* ?view=hiyari（メニューの「ヒヤリハット」）の時は、ヒヤリを書く画面だけを開く（2026-12-18 から現場の端末でも ?view が無ければ事故報告書を開く） */
+function hyView_(){ try{ return new URLSearchParams(location.search).get('view')==='hiyari'; }catch(e){ return false; } }
+/* ヒヤリハットを書く画面（?view=hiyari・2026-12-08）。ログインの役割は su-app-gate の hiyari（既定は現場も開ける）で確かめ、
+   事故報告書・入居者の名簿・期限の材料は読まない（startApp_ を通らない） */
+function bootHy_(){
+  view='hy-gate';
   $('a-app').hidden=true;
-  var g=$('a-gate'); g.hidden=false;
-  g.innerHTML='<h2>この画面は事務所のパソコンで使います</h2><p>この端末は「現場」として設定されているため、事故報告書は開きません。</p><p><a class="btn" href="index.html">メニューへ戻る</a></p>';
+  try{ document.title='ヒヤリハット'; var h1=document.querySelector('.hdr h1'); if(h1) h1.textContent='ヒヤリハット'; }catch(e){ note_('見出し',e); }
+  if(!window.SUAppGate||!window.AccHy){
+    var g=$('a-gate'); g.hidden=false; g.textContent='ログインを確かめる部品を読み込めませんでした。ページを読み込み直してください。';
+    return Promise.resolve('nogate');
+  }
+  return window.SUAppGate.run('hiyari',{dirty:function(){ return window.AccHy.dirty(); }}).then(function(ok){
+    if(!ok){ view='gate'; return 'gate'; }
+    view='hy'; $('a-gate').hidden=true;
+    var bk=$('a-hy-back'); if(bk) bk.textContent=String(C.HY_BACK);
+    /* iPhone の Safari では beforeunload を当てにできないので、書く画面の見出しのリンク（← メニュー・使い方）は押した時に書きかけを確かめる */
+    document.addEventListener('click',function(ev){
+      if(view!=='hy') return;
+      var a=ev.target&&ev.target.closest?ev.target.closest('header a[href]'):null;
+      if(!a||!window.AccHy.dirty()) return;
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      confirm_('送っていないヒヤリがあります。書いた文を捨てて移りますか？').then(function(ok){ if(ok){ window.AccHy.discard(); location.href=a.href; } });
+    },true);
+    window.AccHy.startField();
+    try{ if(window.SUPerf) window.SUPerf.ready(); }catch(e){ note_('速さの記録', e); }
+    return 'hy';
+  });
 }
 function boot_(){
   gen++;
-  if(isField()){ showFieldOnly_(); return Promise.resolve('field'); }
+  if(hyView_()) return bootHy_();
   /* ログインの役割の確かめ（su-app-gate.js）。端末の用途の止めの後・記録を読む前に確かめる。開けない時は何も読まない */
   if(!window.SUAppGate){
     document.body.textContent='';
@@ -496,35 +913,57 @@ function boot_(){
     document.body.appendChild(gp);
     return Promise.resolve('nogate');
   }
-  return window.SUAppGate.run('accident-report',{dirty:function(){ return isDirty_(); }}).then(function(ok){
+  /* 現場のアカウントで事故報告書を開いた時（事務所の用途の端末でメニューの「ヒヤリハット」からログインして戻った時など）は、
+     断りの代わりにヒヤリを書く画面へ回す（ログインの戻り先はファイル名だけなので ?view が落ちる・構造の検品 2026-12-08） */
+  var toHy=function(d){ if(d&&d.why==='role'&&d.role==='field'){ location.replace('accident-report.html?view=hiyari'); return true; } return false; };
+  return window.SUAppGate.run('accident-report',{dirty:function(){ return isDirty_(); },onDeny:toHy}).then(function(ok){
     if(!ok){ view='gate'; return 'gate'; }
     return startApp_();
   });
 }
+/* 出来事の帯を1回だけ付ける */
+var resEvOn_=false, resEvBand_=null;
+function resEventMount_(){
+  if(resEvOn_||!window.SUResEvent) return; resEvOn_=true;
+  /* 出来事から届いた変更（2026-12-23）。役割の確かめ（SUAppGate）を通った後にだけ読む。この画面の確定は「確かめた」の記録だけ（書きかけ・記録は変えない）。氏名は画面の名簿（メモリ）から番号で引く */
+  resEvBand_=SUResEvent.mount({ page: 'accident-report', after: document.querySelector('header.hdr'), jump: true,
+    who: function (rid) { var h = null; (roster || []).forEach(function (r) { if (r && String(r.id) === rid) h = r; }); return h ? { name: h.name, room: h.room } : null; } });
+}
 function startApp_(){
   view='app';
+  try{ resEventMount_(); }catch(e){ note_('出来事の変更',e); }
+  roleOf_();
   definePrint_();
   $('a-gate').hidden=true; $('a-app').hidden=false;
   pane=C.pickPane(lsGet(LS_PANE));
+  definePrintStats_();
+  /* 再読み込みで現在地を失わない: 入居者を選ぶ前の画面が月ごとの集計だった時は集計を開く（acc_view は 'home'・'stats'・'period' だけ。
+     'period' は集計を期間のまとめで開く・期間は残さず既定の直近3か月・2026-12-09） */
+  var v0=C.pickView(lsGet(LS_VIEW));
+  dlInfo=C.deadlinesOf(facAr_()).dl;   /* 読み込みの前から「期限は見ていません」と偽らないように、施設情報の期限だけ先に読む */
   showHome_();
+  if(v0==='stats') showStats_();
+  else if(v0==='period'){ statsMode='period'; showStats_(); }
   try{ if(window.SUPerf) window.SUPerf.ready(); }catch(e){ note_('速さの記録', e); }
   return loadHome_().then(function(){ openFromUrl_(); return 'app'; });
 }
 /* 入居者マスタからの受け渡し（?resident=<利用者No>）。番号は形を確かめ、名簿にいる方だけを開く。名前は URL から受けない */
+var rosterOk=false;   /* 名簿を一度でも読めたか */
 function openFromUrl_(){
   var id='';
   try{ id=new URLSearchParams(location.search).get('resident')||''; }catch(e){ id=''; }
   if(!/^[0-9A-Za-z_-]{1,32}$/.test(id)) return;
   var hit=false; roster.forEach(function(r){ if(r.id===id) hit=true; });
-  if(!hit){ setMsg('a-msg','入居者マスタから渡された方が名簿に見つかりませんでした。下の一覧から選んでください。'); return; }
+  if(!hit){ if(rosterOk) setMsg('a-msg','入居者マスタから渡された方が名簿に見つかりませんでした。下の一覧から選んでください。'); return; }   /* 名簿を読めなかった時は、読めない理由の文を残す（2026-12-23） */
   pickResident_(id);
 }
 /* 名簿と最近の事故報告書（医療機関の候補も）を読む */
 function loadHome_(){
   var my=gen;
   dbState='loading'; setSync('読み込んでいます…'); setMsg('a-msg','');
+  var lseq=++listSeq;
   var pList=rpc_('acc_list',{p_resident:null}).then(function(d){
-    if(my!==gen) return;
+    if(my!==gen||lseq!==listSeq) return;
     if(!d||d.ok!==true) throw {accText:'事故報告書の一覧を読めませんでした。読み直してください。'};
     recent=Array.isArray(d.reports)?d.reports:[]; takeHosp_(d); dbState='ok';
   });
@@ -532,16 +971,49 @@ function loadHome_(){
     if(my!==gen) return;
     roster=(d&&Array.isArray(d.roster)?d.roster:[]).filter(function(r){ return r&&r.active!==false; })
       .map(function(r){ return {id:String(r.id),name:String(r.name||''),kana:String(r.kana||''),room:String(r.room||''),active:true}; });
+    rosterOk=true;
+    try{ if(resEvBand_) resEvBand_.repaint(); }catch(e){ note_('出来事の変更',e); }   /* 名簿が届いたら氏名を出し直す */
   });
-  return Promise.all([pList.then(function(){return null},function(e){ if(my===gen){ dbState='ng'; note_('一覧',e); } return e; }),
+  /* 期限の見張り・集計の材料は一覧・名簿を待たずに別に走らせる（届いたら applyChains_ が描き直す）。読めなくても一覧と保存は止めない（dbState は変えない）。
+     断りは期限の欄と集計の画面にだけ出す */
+  loadChains_(false);
+  /* ヒヤリハットの確かめの欄（共通 DB 0187）も一覧・名簿を待たずに読む。読めなくても事故報告書は止めない */
+  try{ if(window.AccHy) window.AccHy.loadOffice(); }catch(e){ note_('ヒヤリの確かめ',e); }
+  return Promise.all([pList.then(function(){return null},function(e){ if(my===gen&&lseq===listSeq){ dbState='ng'; note_('一覧',e); } return e; }),
                       pRos.then(function(){return null},function(e){ if(my===gen) note_('名簿',e); return e; })])
     .then(function(errs){
       if(my!==gen) return;
       var e=errs.filter(Boolean)[0];
       setSync('');
       if(e) setMsg('a-msg',friendly_(e));
+      applyChains_();   /* 一覧が届いた後に0件の守りを当て、描き直す（期限の材料が先に届いていても当たる） */
       paintHome_();
     });
+}
+/* 施設情報が読めているか（読めない時は期限を数えられない・2026-12-06） */
+function facOk_(){ try{ var F=window.SUFacility; return !!(F&&typeof F.ready==='function'&&F.ready()); }catch(e){ note_('施設情報',e); return false; } }
+/* 施設情報の事故報告の期限（accidentReport.deadlines）と、読んだ行から鎖・見張りを作る */
+function facAr_(){ try{ var F=window.SUFacility; return (F&&typeof F.section==='function')?F.section('accidentReport'):null; }catch(e){ note_('施設情報',e); return null; } }
+function takeChains_(){
+  var t=today_();
+  dlInfo=C.deadlinesOf(facAr_()).dl;
+  chains=chainState==='ok'?C.chainsOf(chainRows,t):[];
+  watch=chainState==='ok'?C.watchList(chains,dlInfo,t):[];
+  mwatch=chainState==='ok'?C.measureWatch(chains,t):[];
+  /* 策の効き目の「見直す」（2026-12-18・減らなかった策だけ・氏名と策の文はこの画面の一覧にだけ使う） */
+  meff=chainState==='ok'?C.measureEffect(chains,t,{cap:chainCapped?ACC_CAP:0}).filter(function(x){ return x.review; }):[];
+}
+/* メニューの札の控え（acc_menu_due）。読み込めた時だけ、提出の期限（施設情報に期限がある時だけ）と再発防止策の日付を書き（同じ値なら書かない）、
+   書く物が何も無い時（施設情報に期限が無く、策の日付も無い）は消す（2026-12-07・策は施設情報の期限に関わらず数える）。
+   施設情報が読めていない時と、期限の材料を読めなかった時は書きも消しもしない */
+function saveMenuDue_(){
+  if(isField()) return;   /* 現場の端末では一覧の控えを書かない（CLAUDE.md §2-5・メニューも現場の端末では札を読まない） */
+  var F=window.SUFacility;
+  try{ if(!F||typeof F.ready!=='function'||!F.ready()) return; }catch(e){ note_('施設情報',e); return; }
+  if(chainState!=='ok') return;
+  var v=C.menuDue(dlInfo?watch:[],today_(),chains,dlInfo,{cap:chainCapped?ACC_CAP:0}); if(!v) return;
+  if(!dlInfo&&!C.menuDueHas(v)){ if(lsGet(C.MENU_DUE_KEY)!==null) lsDel(C.MENU_DUE_KEY); return; }
+  if(lsGet(C.MENU_DUE_KEY)!==v) lsSet(C.MENU_DUE_KEY,v);
 }
 function takeHosp_(d){
   hospitals=C.hospitalChoices(d&&d.hospitals);
@@ -554,8 +1026,10 @@ function takeHosp_(d){
 function showHome_(){
   clearConflict_(); closeBig_();
   cur=null; master=null; reports=[]; draft=null; base=null; autoKeys={}; touched={}; over={};
-  setLoading_(false);
-  $('a-home').hidden=false; $('a-work').hidden=true; $('a-home-btn').hidden=true;
+  setLoading_(false); clearImpRest_();
+  $('a-home').hidden=false; $('a-work').hidden=true; $('a-home-btn').hidden=true; $('a-stats').hidden=true;
+  sub='home'; lsSet(LS_VIEW,'home');
+  statsMode='month';   /* 一覧の「月ごとの集計」は月ごとの集計で開く（期間のまとめは集計の画面で選び直す・2026-12-09） */
   $('a-who').textContent=''; var b=document.createElement('b'); b.textContent='入居者を選んでください'; $('a-who').appendChild(b);
   paintHome_();
 }
@@ -565,11 +1039,196 @@ function paintHome_(){
   $('a-res').innerHTML=list.length?list.map(function(r){
     return '<li><button type="button" data-act="pick" data-id="'+esc(r.id)+'"><span class="rm">'+esc(r.room)+'</span><span class="nm">'+esc(r.name)+'</span></button></li>';
   }).join(''):'<li class="empty">'+(roster.length?'見つかりません。名前・ふりがな・居室の番号で探してください。':'入居者の名簿を読めていません。')+'</li>';
-  var rows=C.sortReports(recent).slice(0,30);
+  var rows=C.sortReports(recent).slice(0,30), wOf=watchOfRow_();
   $('a-recent').innerHTML=rows.length?rows.map(function(r){
     return '<li><button type="button" data-act="open-recent" data-rid="'+esc(r.resident_id)+'" data-aid="'+esc(r.id)+'">'+
-      '<span class="dt">'+esc(C.mdw(r.occurred_on)||'発生日なし')+'</span><span class="nm">'+esc(r.resident_name||'（名前なし）')+'</span>'+kindTag_(r)+'</button></li>';
+      '<span class="dt">'+esc(C.mdw(r.occurred_on)||'発生日なし')+'</span><span class="nm">'+esc(r.resident_name||'（名前なし）')+watchTag_(wOf[String(r.id)])+'</span>'+kindTag_(r)+'</button></li>';
   }).join(''):'<li class="empty">まだ事故報告書はありません。左で入居者を選ぶと書き始められます。</li>';
+  paintDue_();
+}
+/* 行の id → その行の事故（鎖）の見張り。見張りに入っていない行は無い */
+function watchOfRow_(){
+  var byRoot={}, out={};
+  watch.forEach(function(w){ byRoot[w.rootId]=w; });
+  chains.forEach(function(c){ var w=byRoot[c.rootId]; if(w) c.rowIds.forEach(function(id){ out[id]=w; }); });
+  return out;
+}
+function stageLabel_(w){ return w.stage==='first'?'第1報':'最終報告'; }
+function dueMd_(iso){ var p=C.ymd(iso); return p.m?p.m+'/'+p.d:''; }
+/* 「最近の事故報告書」の行の短い札（例「最終報告 あと3日」） */
+function watchTag_(w){
+  if(!w) return '';
+  return '<span class="wt'+(w.days!=null&&w.days<0?' over':'')+'">'+esc(stageLabel_(w)+' '+(w.noDate?'発生日なし':(w.due?C.daysText(w.days):'まだ')))+'</span>';
+}
+/* 提出の期限の欄（施設情報に期限がある時だけ数える。押すとその事故のいちばん新しい報告を開く＝最近の事故報告書と同じ動き） */
+function paintDue_(){
+  var box=$('a-due'); if(!box) return;
+  var h='';
+  if(!facOk_()) h='<p class="due-ng">施設情報を読めないため、期限を数えられません。ページを読み込み直してください。</p>';
+  else if(!dlInfo) h='<p class="due-none">施設情報に事故報告の期限が書かれていないため、期限は見ていません。</p>';
+  else if(chainState==='loading') h='<p class="due-none">読み込んでいます…</p>';
+  else if(chainState!=='ok') h='<div class="due-ngrow"><p class="due-ng">期限を数えられませんでした。読み直してください。</p><button type="button" class="btn sm" data-act="due-reload">読み直す</button></div>';
+  else if(!watch.length) h='<p class="due-none">期限の近い報告はありません。</p>';
+  else h='<ul class="due-list">'+watch.map(function(w){
+    var cls=w.days==null?'':(w.days<0?' over':(w.days<=2?' soon':''));
+    return '<li><button type="button" data-act="open-recent" data-rid="'+esc(w.resident_id)+'" data-aid="'+esc(w.latestId)+'">'+
+      '<span class="dt">'+esc(w.noDate?'発生日なし':C.mdw(w.occurred_on))+'</span><span class="nm">'+esc(w.resident_name||'（名前なし）')+'</span>'+
+      '<span class="wl"><span class="tag'+(w.stage==='final'?' final':'')+'">'+esc(stageLabel_(w))+'</span>'+(w.city?'<span class="tag tcity">市への報告が要る</span>':'')+
+      '<span>'+esc(w.noDate?'発生日なし・期限を数えられません':(w.due?'期限 '+dueMd_(w.due):'期限の日数なし'))+'</span>'+
+      (w.due?'<span class="due-d'+cls+'">'+esc(C.daysText(w.days))+'</span>':'')+'</span></button></li>';
+  }).join('')+'</ul>';
+  if(dlInfo){
+    var ck=C.ymd(dlInfo.checkedOn);
+    h+='<div class="due-rule">'+
+      '<p>'+esc('第1報：発生日の翌日から数えて'+dlInfo.firstDays+'日目まで'+(dlInfo.firstNote?'（'+dlInfo.firstNote+'）':''))+'</p>'+
+      '<p>'+esc('最終報告：'+(dlInfo.finalDays?'発生日の翌日から数えて'+dlInfo.finalDays+'日目まで'+(dlInfo.finalNote?'（'+dlInfo.finalNote+'）':''):'日数が施設情報に無いため、まだの件数だけ出します'))+'</p>'+
+      '<p><a href="'+esc(dlInfo.sourceUrl)+'" target="_blank" rel="noopener noreferrer">出典</a>'+esc('（確かめた日 '+ck.y+'/'+ck.m+'/'+ck.d+'）')+'</p></div>';
+  }
+  box.innerHTML=h+measuresHtml_()+effectHtml_();
+}
+/* 再発防止策の期限切れ・見直しの時期（2026-12-07）。施設情報の期限に関わらず出す。押すとその事故のいちばん新しい報告（最終報告）を開く */
+function measuresHtml_(){
+  var h='<h3 class="due-sub">再発防止策（期限切れ・見直しの時期）</h3>';
+  if(chainState==='loading') return h+'<p class="due-none">読み込んでいます…</p>';
+  if(chainState!=='ok') return h+((facOk_()&&dlInfo)?'<p class="due-ng">再発防止策を数えられませんでした。上の「読み直す」を押してください。</p>':'<div class="due-ngrow"><p class="due-ng">再発防止策を数えられませんでした。読み直してください。</p><button type="button" class="btn sm" data-act="due-reload">読み直す</button></div>');
+  if(!mwatch.length) return h+'<p class="due-none">期限切れ・見直しの時期の策はありません（最終報告に担当・期限を入れた策を数えます）。</p>';
+  return h+'<ul class="due-list">'+mwatch.map(function(w){
+    var lab=w.state==='over'?'期限切れ（期限 '+dueMd_(w.date)+'・'+C.daysText(w.days)+'）':'見直しの時期（'+dueMd_(w.date)+'から）';
+    return '<li><button type="button" data-act="open-recent" data-rid="'+esc(w.resident_id)+'" data-aid="'+esc(w.latestId)+'">'+
+      '<span class="dt">'+esc(w.state==='over'?'期限切れ':'見直し')+'</span><span class="nm">'+esc(w.resident_name||'（名前なし）')+'</span>'+
+      '<span class="mt">'+esc('策：'+(w.text||'（策の文なし）'))+'</span>'+
+      '<span class="wl"><span class="due-d over">'+esc(lab)+'</span>'+(w.owner?'<span>'+esc('担当 '+w.owner)+'</span>':'')+'</span></button></li>';
+  }).join('')+'</ul>';
+}
+
+/* 見直す策（事故防止委員会の議題の候補・2026-12-18 本人指示・文と位置は仮置き）。策を始めて3か月の同じ方の同じ種類の事故が、前の3か月より減らなかった策を
+   判定の月（3か月たった月）ごとに新しい順に出す。画面だけ（印刷・控え・集計には氏名と策の文を入れない）。押すとその事故のいちばん新しい報告を開く。
+   判定の日の後に「委員会で見直した日」（策の effOn・1か月後の見直しの欄とは別）を入れた策は消える */
+function effectHtml_(){
+  var h='<h3 class="due-sub">見直す策（事故防止委員会の議題の候補）</h3>';
+  if(chainState==='loading') return h+'<p class="due-none">読み込んでいます…</p>';
+  if(chainState!=='ok') return h+'<p class="due-ng">策の効き目を数えられませんでした。上の「読み直す」を押してください。</p>';
+  var note='<p class="due-none eff-note">策を始めた日（実施した日）から3か月の、同じ方の同じ種類の事故を、その前の3か月（策を決めた事故を含む）と比べ、減らなかった策を出します。委員会で見直したら、その事故の最終報告のその策に「委員会で見直した日」を入れてください。ヒヤリハットは入居者を記録しないため数えていません。'+(chainCapped?'報告書が多いため、古い分を読み切れていない策は出していません。':'')+'</p>';
+  if(!meff.length) return h+'<p class="due-none">見直す策はありません。</p>'+note;
+  var by={}, months=[];
+  meff.forEach(function(x){ var m=x.judgeOn.slice(0,7); if(!by[m]){ by[m]=[]; months.push(m); } by[m].push(x); });
+  return h+months.map(function(m){
+    return '<p class="eff-m">'+esc(C.ymText(m)+'に3か月たった策（'+by[m].length+'件）')+'</p><ul class="due-list">'+by[m].map(function(x){
+      var kinds=x.kinds.map(function(k){ var o=C.optOf('kind',k); return o?String(o.label).replace(/\n/g,''):''; }).filter(Boolean).join('・');
+      return '<li><button type="button" data-act="open-recent" data-rid="'+esc(x.resident_id)+'" data-aid="'+esc(x.latestId)+'">'+
+        '<span class="dt">'+esc(C.EFFECT_LABEL[x.state]||'')+'</span><span class="nm">'+esc(x.resident_name||'（名前なし）')+'</span>'+
+        '<span class="mt">'+esc('策：'+(x.text||'（策の文なし）'))+'</span>'+
+        '<span class="wl"><span class="due-d over">'+esc(kinds+'　前の3か月 '+x.before+'件 → 始めてから3か月 '+x.after+'件')+'</span>'+
+        '<span>'+esc('始めた日 '+dueMd_(x.start))+'</span>'+(x.owner?'<span>'+esc('担当 '+x.owner)+'</span>':'')+'</span></button></li>';
+    }).join('')+'</ul>';
+  }).join('')+note;
+}
+
+/* ═══════════ 月ごとの集計（委員会の資料・2026-12-06） ═══════════ */
+function showStats_(){
+  if(view!=='app') return;
+  closeBig_();
+  sub='stats'; lsSet(LS_VIEW,'stats');
+  $('a-home').hidden=true; $('a-work').hidden=true; $('a-stats').hidden=false; $('a-home-btn').hidden=false;
+  $('a-who').textContent=''; var b=document.createElement('b'); b.textContent='月ごとの集計（委員会の資料）'; $('a-who').appendChild(b);
+  if(!C.isYm(statsYm)) statsYm=C.addMonths(today_().slice(0,7),-1);   /* 既定は前の月 */
+  if(!C.periodOf(perFrom,perTo)) perLast_(3);                          /* 期間の既定は前の月までの3か月（仮置き） */
+  if(statsMode==='period') lsSet(LS_VIEW,'period');
+  paintStats_();
+  try{ window.scrollTo(0,0); }catch(_){}
+}
+function paintStats_(){
+  var per=statsMode==='period';
+  var wb=$('a-who').querySelector('b'); if(wb) wb.textContent=per?'期間のまとめ（委員会の資料）':'月ごとの集計（委員会の資料）';
+  $('a-stats-mgrp').hidden=per; $('a-per-grp').hidden=!per;
+  Array.prototype.forEach.call(document.querySelectorAll('#a-stats [data-act="stats-mode"]'),function(b){ b.setAttribute('aria-pressed',String(b.getAttribute('data-mode')===statsMode)); });
+  var inp=$('a-stats-ym'); if(inp&&inp.value!==statsYm) inp.value=statsYm;
+  var pf=$('a-per-from'), pt=$('a-per-to'), tym=today_().slice(0,7);
+  if(pf){ if(pf.value!==perFrom) pf.value=perFrom; pf.max=tym; }
+  if(pt){ if(pt.value!==perTo) pt.value=perTo; pt.max=tym; }
+  var body=$('a-stats-body'), pb=$('a-stats-print-btn');
+  if(pb) pb.disabled=chainState!=='ok'||(per&&!C.periodOf(perFrom,perTo));
+  /* 上限に当たった時の注記は集計の HTML（画面と紙で同じ）の注記に入る（statsOpts_） */
+  if(chainState==='loading'){ body.innerHTML='<p class="as-none">読み込んでいます…</p>'; return; }
+  if(chainState!=='ok'){ body.innerHTML='<div class="due-ngrow"><p class="due-ng">事故報告書を読めなかったため、集計できません。読み直してください。</p><button type="button" class="btn sm" data-act="due-reload">読み直す</button></div>'; return; }
+  if(per){ body.innerHTML=C.periodHtml(C.periodStats(chains,perFrom,perTo,statsOpts_())); return; }
+  body.innerHTML=C.statsHtml(C.monthStats(chains,statsYm,statsOpts_()));
+}
+/* 期間のまとめ（2026-12-09・本人指示・期間の単位と既定は仮置き） */
+function setStatsMode_(m){
+  if(view!=='app'||sub!=='stats') return;
+  statsMode=m==='period'?'period':'month';
+  if(statsMode==='period') lsSet(LS_VIEW,'period'); else lsSet(LS_VIEW,'stats');
+  paintStats_();
+}
+/* 前の月までの n か月（今月は途中なので入れない） */
+function perLast_(n){ var to=C.addMonths(today_().slice(0,7),-1), fr=C.addMonths(to,-(n-1)); if(C.periodOf(fr,to)){ perFrom=fr; perTo=to; } }
+/* 開始月・終了月を選んだ時: 逆になれば相手をそろえ、12か月を超えれば相手を寄せる（形の違う値は元に戻す） */
+function perPick_(which,v){
+  if(!C.isYm(v)) return false;
+  var f=perFrom, t=perTo, n=C.PERIOD_MAX;
+  if(which==='from'){ f=v; if(!C.isYm(t)||t<f) t=f; if(!C.periodOf(f,t)) t=C.addMonths(f,n-1); }
+  else { t=v; if(!C.isYm(f)||f>t) f=t; if(!C.periodOf(f,t)) f=C.addMonths(t,-(n-1)); }
+  if(!C.periodOf(f,t)) return false;
+  perFrom=f; perTo=t; return true;
+}
+function statsOpts_(){ return {cap:chainCapped?ACC_CAP:0,today:today_(),dl:dlInfo,hy:window.AccHy?window.AccHy.officeData():{state:'ng'}}; }
+function statsMove_(n){ var v=C.addMonths(statsYm,n); if(v){ statsYm=v; paintStats_(); } }
+/* 「この報告を市へ出した」（印 sent・期限の見張りの「出した」に使う・紙には出さない） */
+document.addEventListener('change',function(ev){
+  var t=ev.target; if(!t||t.id!=='a-sent'||view!=='app'||!draft) return;
+  draft.data.sent=t.checked===true;
+  if(draft.data.sent&&!C.isIso(draft.data.sentOn)) draft.data.sentOn=today_();   /* 付けた時は今日を入れておく（違えば直す） */
+  /* 外した時は出した記録を空にする（隠れた欄に前の日付・受けた担当の名前を残さない・付け直した時に前の日付が黙って残らない・反証レビュー 2026-12-16） */
+  if(!draft.data.sent){ draft.data.sentOn=''; draft.data.sentHow=''; draft.data.sentNote=''; }
+  changed_();
+});
+/* 市へ出した記録（出した日・方法・受付の控え・2026-12-16） */
+document.addEventListener('change',function(ev){
+  var t=ev.target; if(!t||view!=='app'||!draft) return;
+  if(t.id==='a-sent-on'){ draft.data.sentOn=t.value||''; changed_(); }
+  else if(t.id==='a-sent-how'){ draft.data.sentHow=C.sentHowLabel(t.value)?t.value:''; changed_(); }
+});
+document.addEventListener('change',function(ev){
+  var t=ev.target; if(!t||(t.id!=='a-per-from'&&t.id!=='a-per-to')||view!=='app'||sub!=='stats') return;
+  perPick_(t.id==='a-per-from'?'from':'to',t.value);
+  paintStats_();   /* 形の違う値・選べない値は元の期間に戻して描く */
+});
+document.addEventListener('change',function(ev){
+  var t=ev.target; if(!t||t.id!=='a-stats-ym'||view!=='app'||sub!=='stats') return;
+  if(C.isYm(t.value)){ statsYm=t.value; paintStats_(); } else t.value=statsYm;
+});
+/* 集計の紙（A4 縦・SUPrint の 'accstats'）。紙の右上に施設名と印刷日の印（su-print.js が埋める）。事故報告書の紙（'accident'）とは別の旗で動かす */
+function statsPrintHtml_(){
+  return '<div class="as-hd su-print-head-host"><span class="su-print-head su-print-head-abs as-fac" data-su-print-head="name date"></span></div>'+
+    (statsMode==='period'?C.periodHtml(C.periodStats(chains,perFrom,perTo,statsOpts_())):C.statsHtml(C.monthStats(chains,statsYm,statsOpts_())));
+}
+function definePrintStats_(){
+  if(!window.SUPrint||definePrintStats_.done) return;
+  definePrintStats_.done=true;
+  window.SUPrint.define('accstats',{label:'事故の集計',paper:'A4 portrait',margin:10,root:'#a-stats-print',pages:2,
+    fit:{mode:'height',cssVar:'--as-fs',base:12,min:9,step:0.25,minFallback:'base'},
+    when:function(){ return statsPrintOn&&view==='app'&&sub==='stats'; },
+    before:function(){ var p=$('a-stats-print'); if(p) p.innerHTML=statsPrintHtml_(); },
+    after:function(){ var p=$('a-stats-print'); if(p) p.innerHTML=''; statsPrintOn=false; }});
+}
+function statsPrint_(){
+  if(view!=='app'||sub!=='stats') return;
+  if(!window.SUPrint){ toast('印刷の部品を読み込めていません。ページを読み込み直してください'); return; }
+  if(chainState!=='ok'){ toast('集計を読めていないため印刷しません。読み直してください'); return; }
+  if(statsMode==='period'&&!C.periodOf(perFrom,perTo)){ toast('期間を選んでから印刷してください'); return; }
+  /* ヒヤリを読み込んでいる間は刷らない（委員会の紙に「読み込んでいます…」を載せない・構造の検品 2026-12-08） */
+  if(window.AccHy&&window.AccHy.officeData().state==='loading'){ toast('ヒヤリハットを読み込んでいます。少し待ってから印刷してください'); return; }
+  var go=function(){
+    if(view!=='app'||sub!=='stats') return;
+    statsPrintOn=true;
+    try{ window.SUPrint.print('accstats'); }catch(e){ note_('集計の印刷', e); }
+    /* 準備できなかった時（例外・中止）は印を残さない（後の Cmd/Ctrl+P で紙が化けないように） */
+    if(!document.body.classList.contains('su-printing')) statsPrintOn=false;
+  };
+  /* 紙の見出しに施設名を刷るので、施設情報を最大3秒待ち、読めなければ刷らない（su-print.js の facGate） */
+  if(!window.SUPrint.facGate){ go(); return; }
+  window.SUPrint.facGate(go,function(msg){ toast(msg); });
 }
 
 /* ═══════════ 入居者を選ぶ ═══════════ */
@@ -577,10 +1236,12 @@ function pickResident_(id,openId){
   var go=function(){
     var r=null; roster.forEach(function(x){ if(x.id===String(id)) r=x; });
     if(!r){ recent.forEach(function(v){ if(!r&&String(v.resident_id)===String(id)) r={id:String(v.resident_id),name:String(v.resident_name||''),room:''}; }); }
+    /* 期限の欄の行は、名簿にも最近の一覧にも無い方（退去した方・古い事故）でも、その行の方の番号と名前で開く */
+    if(!r){ watch.concat(chains).forEach(function(v){ if(!r&&v&&String(v.resident_id)!==''&&String(v.resident_id)===String(id)) r={id:String(v.resident_id),name:String(v.resident_name||''),room:''}; }); }
     if(!r) return;
     gen++; var my=gen;
-    clearConflict_(); closeBig_(); cur=r; master=null; reports=[]; draft=null; base=null; autoKeys={}; touched={}; over={};
-    $('a-home').hidden=true; $('a-work').hidden=false; $('a-home-btn').hidden=false;
+    clearConflict_(); closeBig_(); clearImpRest_(); cur=r; master=null; reports=[]; draft=null; base=null; autoKeys={}; touched={}; over={};
+    $('a-home').hidden=true; $('a-work').hidden=false; $('a-home-btn').hidden=false; $('a-stats').hidden=true; sub='work';
     paintWho_(); setMsg('a-msg',''); setMsg('a-dmsg','');
     $('a-form').innerHTML='<p class="empty">読み込んでいます…</p>'; $('a-past').innerHTML=''; $('a-pv').innerHTML='';
     setLoading_(true); setSync('読み込んでいます…');
@@ -676,7 +1337,10 @@ function choice_(g,label,opt){
 function card_(n,title,body,tool){
   return '<section class="card" aria-labelledby="sec-'+n+'"><h2 id="sec-'+n+'">'+n+'　'+esc(title)+'<span class="miss" data-miss="'+n+'"></span>'+(tool||'')+'</h2>'+body+'</section>';
 }
+/* 控えの残りの文を消す（別の方・別の報告に出したままにしない） */
+function clearImpRest_(){ var ir=$('a-imp-rest'); if(ir){ ir.hidden=true; $('a-imp-text').textContent=''; } }
 function buildForm_(){
+  clearImpRest_();   /* 前の報告の控えの残りを、別の報告に出したままにしない */
   if(!draft){ $('a-form').innerHTML=''; return; }
   var h='';
   h+=card_(1,'事故状況',
@@ -705,7 +1369,8 @@ function buildForm_(){
     choice_('place','発生場所',{multi:true,after:other_('place','other','その他の場所')})+
     choice_('kind','事故の種別',{multi:true,after:other_('kind','other','その他の種別')})+
     txt_('detail','発生時状況、事故内容の詳細',{area:true,rows:6})+
-    txt_('special','その他 特記すべき事項',{area:true,rows:2}));
+    txt_('special','その他 特記すべき事項',{area:true,rows:2}),
+    '<button type="button" class="btn sm tool" data-act="imp">控えのファイル（.txt）から入れる</button>');
   h+=card_(5,'事故発生時の対応',
     txt_('response','発生時の対応',{area:true,rows:5})+
     choice_('consult','受診方法',{multi:true,after:other_('consult','other','その他の方法')})+
@@ -715,6 +1380,7 @@ function buildForm_(){
     txt_('treatment','検査、処置等の概要',{area:true,rows:3}));
   h+=card_(6,'事故発生後の状況',
     txt_('status','利用者の状況',{area:true,rows:5})+
+    '<div id="a-famc"></div>'+
     choice_('familyRel','家族等への報告　報告した家族等の続柄',{multi:true,after:other_('familyRel','other','その他の続柄')})+
     '<div class="g2">'+date_('familyDate','家族等への報告年月日',{today:true})+'<div></div></div>'+
     choice_('agencies','連絡した関係機関（連絡した場合のみ）',{multi:true,after:'<div class="agency">'+C.OPTS.agencies.opts.map(function(o){
@@ -722,10 +1388,38 @@ function buildForm_(){
     }).join('')+'</div>'})+
     txt_('followup','本人、家族、関係先等への追加対応予定',{area:true,rows:3}));
   h+=card_(7,'事故の原因分析',txt_('cause','本人要因、職員要因、環境要因の分析',{area:true,rows:6,hint:'できるだけ具体的に'}));
-  h+=card_(8,'再発防止策',txt_('prevention','手順変更、環境変更、その他の対応、再発防止策の評価時期および結果等',{area:true,rows:6,hint:'できるだけ具体的に'}));
+  h+=card_(8,'再発防止策',txt_('prevention','手順変更、環境変更、その他の対応、再発防止策の評価時期および結果等',{area:true,rows:6,hint:'できるだけ具体的に'})+
+    '<div class="ms-box" id="a-meas"></div>');
   h+=card_(9,'その他',txt_('note','特記すべき事項',{area:true,rows:3}));
   $('a-form').innerHTML=h;
+  famcMount_();
   syncForm_();
+}
+/* 「家族等への報告」の上の、入居者マスタの家族の連絡の順番の候補（fam-contact-pick.js・2026-12-13 本人指示・文と位置は仮置き）。
+   押した時だけ家族の欄を読み、電話番号は候補の箱の中だけに出す。選ぶと続柄の丸（と「その他」の続柄）・報告の年月日（空の時だけ今日）を入れる。
+   報告（data）に入るのは様式の欄だけで、氏名・電話番号は入れない */
+function famcMount_(){
+  var box=$('a-famc'); if(!box) return;
+  if(!window.FamContactPick||!window.FamContactCalc){ box.hidden=true; return; }
+  window.FamContactPick.mount(box,{
+    read:function(body){ return resRead_(body); },
+    residentId:function(){ return draft&&cur&&String(draft.resident_id)===String(cur.id)?String(cur.id):''; },
+    field:function(){ return fieldSide_(); },
+    note:function(w,e){ note_(w,e); },
+    pickLabel:'この方に報告した',
+    onPick:function(c){ famPick_(c); }
+  });
+}
+function famPick_(c){
+  if(!draft||view!=='app'||loading||!c) return;
+  var k=window.FamContactCalc.relKind(c.relation);
+  var on=Array.isArray(draft.data.familyRel)&&draft.data.familyRel.indexOf(k)>=0;
+  if(!on) draft.data=C.toggle(draft.data,'familyRel',k);
+  if(k==='other'&&c.relation&&!String(draft.data.familyOther||'').trim()) draft.data.familyOther=String(c.relation).slice(0,C.TEXT_MAX.familyOther||40);
+  if(!draft.data.familyDate){ draft.data.familyDate=today_(); delete autoKeys.familyDate; }
+  delete autoKeys.familyRel; touched.familyRel=1;
+  changed_();
+  toast('続柄（'+(c.relation||'その他')+'）に丸を付けました。報告の年月日を確かめてください');
 }
 /* 書いている報告（draft）の値を入力の画面へ映す（描き直さない＝打っている欄の焦点と文字の位置を動かさない） */
 function syncForm_(){
@@ -750,11 +1444,86 @@ function syncForm_(){
   $('a-no-grp').hidden=draft.report_kind!=='nth';
   if($('a-no').value!==String(draft.report_no||'')) $('a-no').value=String(draft.report_no||'');
   if($('a-submit').value!==draft.submit_date) $('a-submit').value=draft.submit_date||'';
+  var sn=$('a-sent'); if(sn&&sn.checked!==(d.sent===true)) sn.checked=d.sent===true;
+  paintSentRec_(d);
+  paintMeasures_();
   paintMissing_();
 }
+/* 市へ出した記録の欄（印を付けた時だけ見せる・値は data の sentOn・sentHow・sentNote） */
+function paintSentRec_(d){
+  var box=$('a-sent-rec'); if(!box) return;
+  box.hidden=d.sent!==true;
+  var how=$('a-sent-how');
+  if(how&&how.options.length<=1) C.SENT_HOW.forEach(function(o){ var op=document.createElement('option'); op.value=o.id; op.textContent=o.label; how.appendChild(op); });
+  var on=$('a-sent-on'); if(on&&on.value!==(d.sentOn||'')) on.value=d.sentOn||'';
+  if(how&&how.value!==(d.sentHow||'')) how.value=d.sentHow||'';
+  var nt=$('a-sent-note'); if(nt&&document.activeElement!==nt&&nt.value!==(d.sentNote||'')) nt.value=d.sentNote||'';
+}
+/* ═══════════ 再発防止策の実施の記録（2026-12-07・本人指示・画面だけ・紙には出さない） ═══════════
+   最終報告の時だけ書く（メニューの札と集計に数えるのは、事故のいちばん新しい最終報告の策だけ）。入力欄は data-k を使わず data-m（策の番号）と data-mk（項目）で持つ。
+   描き直すのは区分か策の数が変わった時だけ（打っている欄の焦点を動かさない） */
+var MS_LABEL={text:'策',owner:'担当',due:'期限',doneOn:'実施した日',reviewedOn:'見直した日',review:'見直しの結果',effOn:'委員会で見直した日（3か月の効き目）'};
+function msList_(){ if(!draft) return []; if(!Array.isArray(draft.data.measures)) draft.data.measures=[]; return draft.data.measures; }
+function msStateText_(m){
+  var s=C.measureState(m,today_()), t=today_();
+  if(s.state==='nodue') return {cls:'',text:'期限が入っていません'};
+  if(s.state==='over') return {cls:'over',text:'期限切れ（期限 '+dueMd_(s.date)+'・'+C.daysText(C.daysBetween(t,s.date))+'）'};
+  if(s.state==='open') return {cls:'',text:'期限 '+dueMd_(s.date)+'（'+C.daysText(C.daysBetween(t,s.date))+'）'};
+  if(s.state==='review') return {cls:'review',text:'見直しの時期です（'+dueMd_(s.date)+'から）'};
+  if(s.state==='wait') return {cls:'',text:'実施済み・見直しは '+dueMd_(s.date)+'（'+C.daysText(C.daysBetween(t,s.date))+'）'};
+  return {cls:'',text:'見直し済み（'+dueMd_(s.date)+'）'};
+}
+function msField_(i,k,kind){
+  var id='m-'+k+'-'+i, lab='<label class="lb" for="'+id+'">'+esc(MS_LABEL[k])+'</label>';
+  if(kind==='date') return '<div class="fld">'+lab+'<div class="row"><input type="date" id="'+id+'" data-m="'+i+'" data-mk="'+k+'" class="grow">'+
+    (k==='due'?'':'<button type="button" class="btn sm" data-act="m-today" data-mi="'+i+'" data-mk="'+k+'" aria-label="'+esc(MS_LABEL[k]+'に今日を入れる（策'+(i+1)+'）')+'">今日</button>')+'</div></div>';
+  if(kind==='area') return '<div class="fld">'+lab+'<textarea id="'+id+'" data-m="'+i+'" data-mk="'+k+'" rows="2" maxlength="'+C.M_TEXT[k]+'"></textarea></div>';
+  return '<div class="fld">'+lab+'<input type="text" id="'+id+'" data-m="'+i+'" data-mk="'+k+'" maxlength="'+C.M_TEXT[k]+'"></div>';
+}
+function paintMeasures_(){
+  var box=$('a-meas'); if(!box||!draft) return;
+  var fin=draft.report_kind==='final', ms=msList_(), sig=(fin?'f':'x')+ms.length;
+  if(box.getAttribute('data-sig')!==sig){
+    box.setAttribute('data-sig',sig);
+    var h='<h3>決めた策の実施の記録（担当・期限・実施した日・1か月後の見直し）</h3>';
+    if(!fin) h+='<p class="ms-note">担当・期限を持たせる策は、最終報告で書きます（メニューの札と月ごとの集計に数えるのは、最終報告の策だけです）。この記録は紙には出ません。</p>';
+    else {
+      h+='<span class="hint">1つの策ごとに書きます。見直しの時期は、実施した日の1か月後です。この記録は紙には出ません。</span><ol class="ms-list">'+ms.map(function(m,i){
+        return '<li class="ms-i" data-mi="'+i+'"><div class="ms-hd"><b>策 '+(i+1)+'</b><span class="ms-st" data-mst="'+i+'" role="status"></span>'+
+          '<button type="button" class="btn sm" data-act="m-del" data-mi="'+i+'">この策を消す</button></div>'+
+          msField_(i,'text','area')+'<div class="g3">'+msField_(i,'owner','text')+msField_(i,'due','date')+msField_(i,'doneOn','date')+'</div>'+
+          '<div class="g2">'+msField_(i,'reviewedOn','date')+msField_(i,'review','text')+'</div>'+
+          '<div class="g2">'+msField_(i,'effOn','date')+'<p class="ms-note">実施した日から3か月たって同じ方の同じ種類の事故が減らなかった策は「見直す策」に出ます。事故防止委員会で見直したら、この日を入れると一覧から外れます。</p></div></li>';
+      }).join('')+'</ol>'+(ms.length<C.M_MAX?'<button type="button" class="btn ms-add" data-act="m-add">＋ 策を足す</button>':'<p class="ms-note">策は '+C.M_MAX+' までです。</p>');
+    }
+    box.innerHTML=h;
+  }
+  if(!fin) return;
+  ms.forEach(function(m,i){
+    Object.keys(MS_LABEL).forEach(function(k){
+      var el=$('m-'+k+'-'+i); if(!el) return;
+      var v=m&&m[k]!=null?String(m[k]):''; if(el.value!==v) el.value=v;
+    });
+    var st=box.querySelector('[data-mst="'+i+'"]'); if(st){ var x=msStateText_(m); st.textContent=x.text; st.className='ms-st'+(x.cls?' '+x.cls:''); }
+  });
+}
 function grow_(ta){ try{ ta.style.height='auto'; ta.style.height=Math.max(96,ta.scrollHeight+4)+'px'; }catch(_){} }
+/* 市への報告の下書きの欄（2026-12-13・本人指示・決まった語と文は仮置き）。記録の選択肢だけで決め、外へは送らない */
+function paintCity_(){
+  var b=$('a-city-body'); if(!b||!draft) return;
+  var cn=C.cityNeed(draft.data), fo=C.formOf(facAr_(),today_()).f, fl=C.formLine(fo,today_()), dl=dlInfo, h='';
+  h+=cn.need?'<p class="need">'+esc('市への報告が要る事故です（'+cn.reasons.join('・')+'）')+'</p>'
+    :'<p class="noneed">記録の選択肢は、市への報告が要る決まった語（受診・入院・死亡・救急搬送・骨折・誤薬・誤嚥）に当たりません。けががなくても報告が要る事故もあるので、出典の決まりで確かめてください。</p>';
+  h+='<p>'+esc(fl.text)+(fo?'　<a href="'+esc(fo.sourceUrl)+'" target="_blank" rel="noopener noreferrer">出典（市の公開の頁）</a>':'')+'</p>';
+  if(fl.stale) h+='<p class="stale">'+esc('様式の版を確かめてから'+fl.days+'日たちました。出典の頁で新しい様式が出ていないか確かめてください。')+'</p>';
+  if(dl&&draft.report_kind==='first'&&C.isIso(draft.data.occurDate)){ var due=C.addDays(draft.data.occurDate,dl.firstDays); h+='<p>'+esc('第1報の期限：'+C.jpDate(due)+'（'+C.daysText(C.daysBetween(today_(),due))+'）')+'</p>'; }
+  var ms=C.cityMissing(draft.data);
+  h+='<p>'+esc(ms.length?'第1報で書く1〜6のうち、まだの欄（'+ms.length+'）：'+ms.join('・'):'第1報で書く1〜6の欄はそろっています。')+'</p>';
+  b.innerHTML=h;
+}
 function paintMissing_(){
   if(!draft) return;
+  paintCity_();
   var m=C.missing(draft.data);
   Array.prototype.forEach.call(document.querySelectorAll('[data-miss]'),function(el){ var n=m[el.getAttribute('data-miss')]||0; el.textContent=n?'未記入 '+n:''; });
 }
@@ -890,12 +1659,21 @@ document.addEventListener('click',function(ev){
   if(t.hasAttribute('data-pane')&&!t.hasAttribute('data-act')){ pane=C.pickPane(t.getAttribute('data-pane')); lsSet(LS_PANE,pane); paintPane_(); if(pane==='paper') paintPaper_(); return; }
   var a=t.getAttribute('data-act');
   /* 取り消しの通信中は、報告を開く・保存・写す・印刷などを止める（応答が来るまで） */
-  if(cancelling&&/^(pick|open-recent|home|new|open|follow-nth|follow-final|save|print|cancel-report|reload-report|refill)$/.test(a)) return;
+  if(cancelling&&/^(pick|open-recent|home|new|open|follow-nth|follow-final|save|print|cancel-report|reload-report|refill|imp)$/.test(a)) return;
   if(a==='big-open') return openBig_();
   if(a==='big-close') return closeBig_();
   if(a==='past-tog'){ var sd=$('a-side'), op=!sd.classList.contains('open'); sd.classList.toggle('open',op); t.setAttribute('aria-expanded',String(op)); return; }
   if(a==='pick') return pickResident_(t.getAttribute('data-id'));
   if(a==='open-recent') return pickResident_(t.getAttribute('data-rid'),t.getAttribute('data-aid'));
+  if(a==='stats') return showStats_();
+  if(a==='stats-prev') return statsMove_(-1);
+  if(a==='stats-next') return statsMove_(1);
+  if(a==='stats-print') return statsPrint_();
+  if(a==='stats-mode') return setStatsMode_(t.getAttribute('data-mode'));
+  if(a==='per-n'){ if(view==='app'&&sub==='stats'){ perLast_(+t.getAttribute('data-n')||3); paintStats_(); } return; }
+  if(a==='due-reload') return loadChains_(false);
+  /* 集計から一覧へ戻る時は読み込みをやり直さない（書く画面から戻る時は今までどおり読み直す） */
+  if(a==='home'&&sub==='stats'){ showHome_(); setMsg('a-msg',''); return; }
   if(a==='home'){ var back=function(){ gen++; showHome_(); setMsg('a-msg',''); loadHome_(); }; if(isDirty_()) return confirm_('保存していない書きかけがあります。保存せずに一覧へ戻りますか？').then(function(ok){ if(ok) back(); }); return back(); }
   if(a==='new'||a==='open'||a==='follow-nth'||a==='follow-final'){
     var aid=t.getAttribute('data-aid');
@@ -915,6 +1693,7 @@ document.addEventListener('click',function(ev){
   }
   if(a==='save') return save_();
   if(a==='print') return print_();
+  if(a==='docx') return docx_();
   if(a==='cancel-report') return cancelReport_();
   if(a==='reload-report'){
     var row=showConflict_.row;
@@ -924,7 +1703,20 @@ document.addEventListener('click',function(ev){
   }
   if(a==='today'){ var k=t.getAttribute('data-k'); if(!draft||!k) return; setDate_(k,today_()); return; }
   if(a==='today-submit'){ if(!draft) return; draft.submit_date=today_(); changed_(); return; }
+  if(a==='today-sent'){ if(!draft) return; draft.data.sentOn=today_(); changed_(); return; }
+  if(a==='m-add'){ if(!draft||draft.report_kind!=='final') return; var ml=msList_(); if(ml.length>=C.M_MAX) return; ml.push(C.blankMeasure()); changed_();
+    var nt=$('m-text-'+(ml.length-1)); if(nt) try{ nt.focus(); }catch(_){} return; }
+  if(a==='m-del'||a==='m-today'){
+    if(!draft) return; var mi=Number(t.getAttribute('data-mi')), mls=msList_(); if(!(mi>=0&&mi<mls.length)) return;
+    if(a==='m-today'){ var mk=t.getAttribute('data-mk'); if(mk!=='doneOn'&&mk!=='reviewedOn'&&mk!=='effOn') return; mls[mi][mk]=today_(); changed_(); return; }
+    var target=mls[mi], drop=function(){ var cl=msList_(), at=cl.indexOf(target); if(draft&&at>=0){ cl.splice(at,1); changed_(); } };
+    var has=target&&Object.keys(MS_LABEL).some(function(k){ return String(target[k]||'').trim()!==''; });
+    if(has) return confirm_('策 '+(mi+1)+' を消しますか？（保存を押すまでは、保存した報告は変わりません）').then(function(ok){ if(ok) drop(); });
+    return drop();
+  }
   if(a==='now'){ if(!draft) return; var n=C.nowJST(); setDate_('occurDate',n.date); draft.data.occurHour=n.hour; draft.data.occurMin=n.min; changed_(); return; }
+  if(a==='imp'){ if(!draft||loading||saving) return; var fi=$('a-imp'); if(fi){ fi.value=''; fi.click(); } return; }
+  if(a==='imp-rest-close'){ $('a-imp-rest').hidden=true; $('a-imp-text').textContent=''; return; }
   if(a==='refill'){
     if(!draft) return;
     if(!master||master.missing){ setMsg('a-dmsg',(master&&master.text)||'入居者マスタを読めていないため、入れ直せません。画面を読み込み直してください。'); return; }
@@ -932,6 +1724,38 @@ document.addEventListener('click',function(ev){
     relabelOffices_();   /* 入れ直しで事業所の名前の写しが今の名前に変わった時、チップの文字も合わせる */
     toast('入居者マスタと施設情報から入れ直しました'); changed_(); return;
   }
+});
+/* 控えのファイル（.txt）から文字の欄へ入れる（2026-12-05・文と位置は仮置き）。
+   読んだ文字はメモリだけ（端末に残さない・外部の AI へ送らない）。入れるだけで保存はしない（人が見て「保存」を押す）。
+   読んでいる間に別の報告へ移った・閉じた時は捨てる。文字の入っている欄を変える時は先に確かめる */
+document.addEventListener('change',function(ev){
+  var t=ev.target; if(!t||t.id!=='a-imp') return;
+  var f=t.files&&t.files[0]; t.value=''; if(!f||!draft||view!=='app') return;
+  var my=draft, g=gen;
+  if(Number(f.size)>160000){ setMsg('a-dmsg','ファイルが大きすぎます。1通の報告の控えを選んでください。'); return; }
+  var rd=typeof f.text==='function'?Promise.resolve().then(function(){ return f.text(); }):new Promise(function(ok,ng){ var r=new FileReader(); r.onload=function(){ ok(String(r.result||'')); }; r.onerror=function(){ ng(new Error('read')); }; r.readAsText(f,'utf-8'); });
+  rd.then(function(text){
+    if(draft!==my||gen!==g||view!=='app') return;
+    if(/\uFFFD/.test(text)){ setMsg('a-dmsg','ファイルの文字が読めません（UTF-8 で保存したファイルを選んでください）。'); return; }
+    var r=C.parseImport(text), tr=C.importTimeReset(draft.data,r.fields), fields=tr.fields, keys=Object.keys(fields);
+    /* 控えから日付だけが入る時は、前の時刻を黙って残さず時・分を空にする（上書きの確かめに出る） */
+    if(tr.cleared) r.warns.push('控えから発生の時刻が入らないため、時・分の欄は空にします。手で入れてください。');
+    var rest=[]; if(r.preamble) rest.push(r.preamble); r.unknown.forEach(function(u){ rest.push('◆'+u); });
+    var showRest=function(){ $('a-imp-text').textContent=rest.join('\n\n'); $('a-imp-rest').hidden=!rest.length; };
+    if(!keys.length){ setMsg('a-dmsg',r.warns.join(' ')); showRest(); return; }
+    var over=C.importOverwrites(draft.data,fields);
+    var go=over.length?confirm_('次の欄は、控えの文に置き換わります：'+over.join('・')+'。置き換えますか？'):Promise.resolve(true);
+    return go.then(function(ok){
+      if(!ok||draft!==my||gen!==g) return;
+      /* 発生日が変わる時は、日付の欄・「今」と同じく年齢を数え直す（手で直した年齢は上書きしない） */
+      if(fields.occurDate&&master&&!master.missing){ draft.data.age=C.ageAfterDateChange(draft.data.age,master.birthDate,draft.data.occurDate,fields.occurDate,today_()); }
+      draft.data=C.applyImport(draft.data,fields);
+      keys.forEach(function(k){ delete autoKeys[k]; touched[k]=1; });
+      setMsg('a-dmsg',r.warns.join(' ')); showRest();
+      toast(Object.keys(r.fields).length+'つの欄に入れました。確かめてから保存してください');   /* 空にした時・分は数えない */
+      changed_();
+    });
+  }).catch(function(e){ note_('控えのファイル',e); if(draft===my) setMsg('a-dmsg','ファイルを読めませんでした。もう一度選んでください。'); });
 });
 /* 日付を入れた時（発生日は年齢を数え直す。手で直した年齢は上書きしない） */
 function setDate_(k,v){
@@ -945,6 +1769,15 @@ document.addEventListener('input',function(ev){
   if(!draft||view!=='app') return;
   if(t.id==='a-no'){ draft.report_no=String(t.value||'').replace(/\D/g,'').slice(0,2); paintState_(); paperSoon_(); return; }
   if(t.id==='a-submit'){ draft.submit_date=t.value||''; paintState_(); paperSoon_(); return; }
+  if(t.id==='a-sent-note'){ draft.data.sentNote=String(t.value||'').slice(0,C.SENT_NOTE_MAX); paintState_(); return; }
+  if(t.getAttribute&&t.hasAttribute('data-m')){
+    var mi=Number(t.getAttribute('data-m')), mk=t.getAttribute('data-mk'), ml=msList_();
+    if(!(mi>=0&&mi<ml.length)||!Object.prototype.hasOwnProperty.call(MS_LABEL,mk)) return;
+    ml[mi][mk]=t.type==='date'?(t.value||''):String(t.value==null?'':t.value).slice(0,C.M_TEXT[mk]||200);
+    var st=document.querySelector('[data-mst="'+mi+'"]'); if(st){ var x=msStateText_(ml[mi]); st.textContent=x.text; st.className='ms-st'+(x.cls?' '+x.cls:''); }
+    if(t.tagName==='TEXTAREA') grow_(t);
+    paintState_(); return;
+  }
   var k=t.getAttribute&&t.getAttribute('data-k'); if(!k) return;
   if(t.type==='date'){ if(k==='occurDate'&&master&&!master.missing) { draft.data.age=C.ageAfterDateChange(draft.data.age,master.birthDate,draft.data.occurDate,t.value,today_()); var ag=$('f-age'); if(ag&&ag.value!==draft.data.age) ag.value=draft.data.age; }
     draft.data[k]=t.value||''; }
@@ -963,13 +1796,17 @@ document.addEventListener('keydown',function(ev){
 });
 window.addEventListener('resize',function(){ if(view==='app'&&draft){ paintPane_(); paperSoon_(); } });
 /* 別のタブで端末の用途が「現場」に変わったら、読み込み直して起動の止めに任せる（CLAUDE.md §2-5） */
-window.addEventListener('storage',function(ev){ if(ev.key===DEVICE_KEY&&isField()&&view!=='field'){ try{ location.reload(); }catch(e){ note_('用途の切り替え',e); } } });
-window.addEventListener('beforeunload',function(ev){ if(isDirty_()){ ev.preventDefault(); ev.returnValue=''; } });
+/* 2026-12-18 から事故報告書は現場の端末でも開くので、書きかけがある時は読み込み直さず、読んだ入居者マスタの値だけを捨てて知らせる（家族の候補の箱は押すたびに用途を見て、遅れた答えも捨てる）
+   （iPhone では閉じる前の確かめが効かず、書きかけが黙って消えるため・反証レビュー） */
+window.addEventListener('storage',function(ev){ if(ev.key===DEVICE_KEY&&isField()&&view!=='hy'&&view!=='hy-gate'){
+  if(view==='app'&&isDirty_()){ if(master) master={missing:true,text:'現場の端末では入居者マスタを読みません。'}; setMsg('a-dmsg','この端末の用途が「現場」に変わりました。書きかけを保存してから、ページを読み込み直してください。'); return; }
+  try{ location.reload(); }catch(e){ note_('用途の切り替え',e); } } });
+window.addEventListener('beforeunload',function(ev){ if(isDirty_()||(window.AccHy&&(view==='hy')&&window.AccHy.dirty())){ ev.preventDefault(); ev.returnValue=''; } });
 
 /* ═══════════ 保存・取り消し ═══════════ */
 function save_(){
   if(saving||!draft||!cur) return Promise.resolve(false);
-  var errs=C.checkReport(draft);
+  var errs=C.checkReport(draft,today_());
   if(errs.length){ setMsg('a-dmsg',errs.join(' ')); return Promise.resolve(false); }
   if(String(draft.resident_id)!==String(cur.id)){ setMsg('a-dmsg','書いている報告と選んでいる方が合いません。読み直してください。'); return Promise.resolve(false); }
   saving=true; lockSave_(); setMsg('a-dmsg',''); setSync('保存しています…');
@@ -1011,8 +1848,12 @@ function showConflict_(row){
 /* 競合の読み直しを外す（方・報告を替えた時・保存できた時）。別の方の行を開けるボタンを残さない */
 function clearConflict_(){ showConflict_.row=null; var rb=$('a-reload'); if(rb) rb.remove(); }
 function refreshRecent_(){
-  var my=gen;
-  rpc_('acc_list',{p_resident:null}).then(function(d){ if(my!==gen||!d||d.ok!==true) return; recent=Array.isArray(d.reports)?d.reports:[]; takeHosp_(d); }).catch(function(e){ note_('一覧の読み直し',e); });
+  var my=gen, seq=++listSeq;
+  /* 読み直しに番号を振り、いちばん新しい読み直しの応答だけ使う。届いたら 0件の守りを当て直す（applyChains_） */
+  rpc_('acc_list',{p_resident:null}).then(function(d){ if(my!==gen||seq!==listSeq||!d||d.ok!==true) return; recent=Array.isArray(d.reports)?d.reports:[]; takeHosp_(d); dbState='ok'; applyChains_(); }).catch(function(e){ note_('一覧の読み直し',e); });
+  /* 保存・取り消しの後に期限の材料も読み直し、メニューの札の控えを今の状態にそろえる（保存してすぐメニューへ戻った時に古い札を残さない）。
+     読めない時は前の材料と控えのまま（消さない） */
+  loadChains_(true);
 }
 function cancelReport_(){
   if(!draft||!draft.id) return;
@@ -1073,6 +1914,34 @@ function print_(){
   gate();
 }
 
+/* Word で書き出す（2026-12-13）。保存した記録を様式の欄に当てはめた下書きを、この端末にファイルとして保存させるだけ（送らない・端末の控えに残さない）。
+   保存していない時は先に保存する（保存できなければ書き出さない）。施設情報が読めるまで印刷と同じく待つ */
+function docx_(){
+  if(view!=='app'||!draft) return;
+  if(!window.SUExport||typeof window.SUExport.zip!=='function'){ toast('書き出しの部品を読み込めていません。ページを読み込み直してください'); return; }
+  var d0=draft;
+  var go=function(){
+    if(view!=='app'||!draft) return;
+    /* 押した後に別の報告へ移った・保存の後に書き換えた時は、保存した記録と違うので書き出さない（反証レビュー 2026-12-13） */
+    if(draft!==d0||!draft.id||isDirty_()){ toast('書き出す前に報告が替わったか書き換えられたため、書き出しませんでした。保存してからもう一度押してください'); return; }
+    var url='';
+    try{
+      var m=paperModel_(), bytes=window.SUExport.zip(C.docxFiles(C.cityDraft(m)));
+      var blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+      url=URL.createObjectURL(blob);
+      var a=document.createElement('a'); a.href=url; a.download=C.docxName(m); a.hidden=true; document.body.appendChild(a); a.click(); a.remove();
+      toast('Word の下書きを書き出しました。中身を確かめてから市へ出してください');
+    }catch(e){ note_('Word の書き出し',e); toast('Word の下書きを書き出せませんでした。もう一度試してください'); }
+    if(url) setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(_){} },60000);
+  };
+  var gate=function(){ if(!window.SUPrint||!window.SUPrint.facGate){ go(); return; } window.SUPrint.facGate(go,function(msg){ toast(msg); }); };
+  if(!draft.id||isDirty_()){
+    if(loading||saving||dbState!=='ok'){ setMsg('a-dmsg','保存できない状態のため書き出しません。読み込み直してから試してください。'); return; }
+    return save_().then(function(ok){ if(ok) gate(); });
+  }
+  gate();
+}
+
 function init_(){
   var go=function(){ boot_().catch(function(e){ note_('起動',e); var g=$('a-gate'); g.hidden=false; g.textContent='事故報告書を開けませんでした。ページを読み込み直してください。'; }); };
   if(window.SUFacility&&typeof window.SUFacility.onReady==='function') window.SUFacility.onReady(go); else go();
@@ -1080,9 +1949,9 @@ function init_(){
 init_();
 </script>
 <!-- 見出しの「使い方」と役割の札・インターネットにつながっていない時の帯（画面だけ・通信と保存には触れない） -->
-<script src="su-shell.js?v=2026-11-28.2"></script>
+<script src="su-shell.js?v=2026-12-23"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通）。画面の動き・保存・印刷には触れない -->
-<script src="su-report.js?v=2026-11-23.2" data-tool="事故報告書"></script>
+<script src="su-report.js?v=2026-12-06.2" data-tool="事故報告書"></script>
 </body>
 </html>

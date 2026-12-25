@@ -41,7 +41,7 @@ jobs:
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
       go: ${{ steps.head.outputs.go }}
@@ -50,7 +50,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
     steps:
       - name: リポジトリを取り出す（試験に合格した版）
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
@@ -90,13 +90,15 @@ jobs:
 
       - name: Pages の設定を読む
         if: steps.head.outputs.go == '1'
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: 配る中身を渡す
         if: steps.head.outputs.go == '1'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ runner.temp }}/site
+          # v4 から点で始まるファイル（.nojekyll など）を既定で載せなくなった。公開の中身を前と同じに保つ（2026-12-16）
+          include-hidden-files: true
 
       # 2026-11-25: 渡した中身が GitHub の一覧に出る前（0.5秒後）に取りに行き「中身が0件」で3回続けて落ちた（中身は API で見るとあった・稼働状況は正常）。
       #   1回目で落ちた時だけ、少し待ってもう一度配る。2回目も落ちれば実行は失敗のまま（前に配った版が公開され続ける）
@@ -104,7 +106,7 @@ jobs:
         if: steps.head.outputs.go == '1'
         id: deploy
         continue-on-error: true
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
       - name: 1回目が落ちた時は、渡した中身が一覧に出るまで少し待つ
         if: steps.head.outputs.go == '1' && steps.deploy.outcome == 'failure'
@@ -115,5 +117,5 @@ jobs:
       - name: 配る（もう一度）
         if: steps.head.outputs.go == '1' && steps.deploy.outcome == 'failure'
         id: deploy2
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 

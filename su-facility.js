@@ -9,6 +9,7 @@
  *   SUFacility.ready()            … 設定を読めているか（端末の控え・ファイルのどちらかから）
  *   SUFacility.onReady(fn)        … 読めたら（または読めないと分かったら）fn() を呼ぶ。読めた後なら直ちに呼ぶ
  *   SUFacility.office('通所')     … {kind, name, formalName, type, officeNo, address, tel, aliases[]}（無ければ空の器）
+ *   SUFacility.has('通所')        … その事業所がこの施設にあるか（施設情報の offices に書いていない訪問・通所だけ false・読めていない時は true）（2026-12-13）
  *   SUFacility.officeName('通所') … 事業所の呼び名（未設定なら「通所介護」などの一般名）
  *   SUFacility.aliases()          … {呼び名: '施設'|'訪問'|'通所'}（名前・正式名・別名）
  *   SUFacility.get()              … 設定全体の写し（書き換えても元は変わらない）
@@ -26,6 +27,7 @@
  *   SUFacility.support()          … 困った時の問い合わせ先 {contactName, contactTel, hours, emergency, replyTarget}（文字列だけ・未設定なら空文字）（2026-10-26 本人指示）
  *   SUFacility.section(name)      … 画面ごとの設定の塊の写し（name は SECTIONS の名前だけ）。書いていなければ null。中身の形は読む画面が確かめる（2026-11-02）
  *   SUFacility.invoiceNo()        … 適格請求書発行事業者の登録番号（T と13桁の数字・facility-profile.json の invoiceNo）。書いていない・形が違えば空（2026-11-13 第6段 SP-03）
+ *   SUFacility.bankTransfer()     … 振込先 {bankName, branchName, accountType, accountNo, holder}（facility-profile.json の bankTransfer）。5つそろって形が合う時だけ、無ければ null（2026-12-08 本人指示）
  *
  * 端末の控え:
  *   読めた設定を localStorage（su_facility_json_v1）に控え、次の起動ではまず控えを使う（通信できなくても表示が崩れない）。
@@ -34,6 +36,8 @@
  */
 (function () {
   'use strict';
+  // 印 data-su-idle の画面（全支援 週間俯瞰の左右比較の盤面＝左右の枠を並べるだけの窓）では何もしない（読み込まなかったのと同じ・2026-12-06 本人指示）
+  try { if (document.documentElement.hasAttribute('data-su-idle')) return; } catch (e) { /* 確かめられない時は今までどおり動く */ }
   if (window.SUFacility) return;
 
   var URL_JSON = 'facility-profile.json';
@@ -51,10 +55,16 @@
     mealForms: function (p) { return p.mealForms; },                                                   /* 体重管理の食事形態の表示名 */
     daycareNotes: function (p) { return p.daycareNotes; },                                             /* デイ利用表の昼食場所・備考の文（2026-11-02 便10） */
     daycareOutside: function (p) { return p.daycareOutside; },                                         /* デイ利用表の外部の利用者の区画（併設でないデイ・2026-11-17 D-02） */
+    daycareTransport: function (p) { return p.daycareTransport; },                                     /* デイ利用表の送迎表を使うか（{ use: false } で送迎なし・2026-12-08） */
     residenceFees: function (p) { return p.residenceFees; },                                           /* 入居者マスタの収支の見通しの施設の利用料（介護度ごとの月額・2026-11-07） */
     patchCalendar: function (p) { return p.patchCalendar; },                                           /* 貼り薬カレンダーの薬の名前と貼る場所（2026-11-13） */
     rateDefaults: function (p) { return p.rateDefaults; },                                             /* 週間計画の単位単価の既定（地域区分の単価・端末に保存の無い時だけ・2026-11-13） */
     accidentReport: function (p) { return p.accidentReport; },                                         /* 事故報告書の紙だけの事業所名・所在地の書き方（2026-11-28） */
+    trainingKasan: function (p) { return p.trainingKasan; },                                           /* 個別機能訓練計画書の「加算の要件」の要件の中身と出典（読み方は tp-kasan-calc.js の reqsOf・2026-12-12 本人指示） */
+    equipSubsidies: function (p) { return p.equipSubsidies; },                                         /* 設備の更新の予算案の補助金の候補（名前・締め切り・対象の設備の種類・読み方は equip-calc.js の subsidiesOf・2026-12-15 本人指示） */
+    recordComplete: function (p) { return p.recordComplete; },
+    weightWatch: function (p) { return p.weightWatch; },                                               /* 体重管理の見張りの目安（loss1・loss3・loss6・bmi・mealDays・読み方は weight-watch-calc.js の thresholdsOf・2026-12-18 本人指示） */                                         /* 入居者マスタの記録の完成度で数える項目（items・extra・読み方は rec-complete-calc.js の itemsOf・2026-12-17 本人指示） */
+    voiceNote: function (p) { return p.voiceNote; },                                                   /* 「話して残す」の録音と下書きの保管の日数（audioDays・draftDays・読み方は su-voice-calc.js の policyOf・2026-12-23 本人指示） */
     daycareDays: function (p) {                                                                        /* デイ利用表の曜日の列（通所の事業所の営業曜日 days・2026-11-14 第6段 K5） */
       for (var i = 0; i < p.offices.length; i++) if (p.offices[i] && p.offices[i].kind === '通所') return p.offices[i].days;
       return null;
@@ -66,17 +76,36 @@
 
   function str(v) { return (typeof v === 'string') ? v : ''; }
 
+  /* 振込先（2026-12-08 本人指示）。消耗品管理の明細の「お振込先」に出す。銀行名・支店名（各40字まで）・種類（普通・当座・貯蓄）・
+     口座番号（空白・ハイフンを除き、全角の数字を半角に直して7桁）・名義（60字まで）の5つがそろって形が合う時だけ持ち、それ以外は null（書き損じを紙に出さない）。
+     ★貼る前の確かめ（check/facility-secret-check.mjs の bankTransfer）と同じ読み方。片方を変えたら両方を同じにする */
+  function bankOf(b) {
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
+    var bank = str(b.bankName).trim(), branch = str(b.branchName).trim(), type = str(b.accountType).trim(), holder = str(b.holder).trim();
+    var no = str(b.accountNo).replace(/[\s\-‐－−]/g, '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
+    if (!bank || bank.length > 40 || !branch || branch.length > 40) return null;
+    if (type !== '普通' && type !== '当座' && type !== '貯蓄') return null;
+    if (!/^[0-9]{7}$/.test(no) || !holder || holder.length > 60) return null;
+    return { bankName: bank, branchName: branch, accountType: type, accountNo: no, holder: holder };
+  }
+
   /* 受け取った設定を信じない（形の崩れた値は捨て、足りない所は空で埋める） */
   function norm(p) {
     if (!p || typeof p !== 'object' || !Array.isArray(p.offices)) return null;
-    var out = { version: 1, corpName: str(p.corpName), facilityName: str(p.facilityName), municipality: str(p.municipality), invoiceNo: '', offices: [], floors: [], roomPlan: null,
+    var out = { version: 1, corpName: str(p.corpName), facilityName: str(p.facilityName), municipality: str(p.municipality), invoiceNo: '', bankTransfer: null, offices: [], floors: [], roomPlan: null,
                 corpSettings: { homeGuidelineName: '', homeGuidelineUrl: '' }, apps: null, visitingClinics: [],
-                support: { contactName: '', contactTel: '', hours: '', emergency: '', replyTarget: '' }, sections: {} };
+                support: { contactName: '', contactTel: '', hours: '', emergency: '', replyTarget: '' }, sections: {}, secKeys: [], secUnknown: {}, absent: [] };
+    /* 端末の控え（norm 済みの形）が前の版で作られ、その後に足した塊の名前を知らない時は、その塊を「まだ分からない」とする
+       （控えには生の値が無いので、読めないのを「書いていない」と取り違えない。新しく読めた設定で消える・2026-12-08 反証レビュー） */
+    var fromCache = !!(p.sections && typeof p.sections === 'object');
+    var knewKeys = fromCache && Array.isArray(p.secKeys) ? p.secKeys : null;
     for (var sn in SECTIONS) {
       if (!Object.prototype.hasOwnProperty.call(SECTIONS, sn)) continue;
       var sv = null;
       /* 端末の控え（norm 済みの形）から読む時は sections の中にある */
       try { sv = (p.sections && typeof p.sections === 'object' && Object.prototype.hasOwnProperty.call(p.sections, sn)) ? p.sections[sn] : SECTIONS[sn](p); } catch (e) { sv = null; }
+      if (fromCache && !Object.prototype.hasOwnProperty.call(p.sections, sn) && !(knewKeys && knewKeys.indexOf(sn) >= 0)) out.secUnknown[sn] = true;
+      else out.secKeys.push(sn);
       if (!sv || typeof sv !== 'object') continue;
       var sj = '';
       try { sj = JSON.stringify(sv); } catch (e) { sj = ''; }
@@ -87,6 +116,7 @@
        ★貼る前の確かめ（check/facility-secret-check.mjs の invoiceNo）と同じ読み方。片方を変えたら両方を同じにする */
     var inv = str(p.invoiceNo).replace(/[\s\-‐－−]/g, '').replace(/[Ａ-Ｚａ-ｚ０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
     out.invoiceNo = /^T[0-9]{13}$/.test(inv) ? inv : '';
+    out.bankTransfer = bankOf(p.bankTransfer);
     /* 訪問診療の医療機関（2026-10-14）。name は1〜40字、aliases は1〜40字の文字列だけ（空の名前・空の別名は捨てる＝空文字は何にでも当たるため） */
     if (Array.isArray(p.visitingClinics)) {
       for (var vc = 0; vc < p.visitingClinics.length && out.visitingClinics.length < 20; vc++) {
@@ -132,6 +162,18 @@
         if (!p.roomPlan[pk] || !Array.isArray(p.roomPlan[pk].cells)) { okPlan = false; break; }
       }
       if (okPlan && anyFloor) out.roomPlan = JSON.parse(JSON.stringify(p.roomPlan));
+    }
+    /* 施設に無い事業所（訪問・通所だけ・2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）。
+       offices の器は今までどおり3つとも作り（無い事業所は空の器）、無いことは absent に持つ。
+       端末の控え（norm 済みの形）は3つとも器があるので、控えの absent をそのまま読む。前の版の控え（absent が無い）は「全部ある」＝今までの動き */
+    if (fromCache) {
+      if (Array.isArray(p.absent)) for (var ab = 0; ab < p.absent.length; ab++) { if ((p.absent[ab] === '訪問' || p.absent[ab] === '通所') && out.absent.indexOf(p.absent[ab]) < 0) out.absent.push(p.absent[ab]); }
+    } else {
+      ['訪問', '通所'].forEach(function (kd) {
+        var found = false;
+        for (var i = 0; i < p.offices.length; i++) if (p.offices[i] && p.offices[i].kind === kd) found = true;
+        if (!found) out.absent.push(kd);
+      });
     }
     for (var k = 0; k < KINDS.length; k++) {
       var src = null;
@@ -186,12 +228,16 @@
 
   window.SUFacility = {
     ready: function () { return !!data; },
+    /* 塊がこの版の決まりで読めているか（前の版の端末の控えだけで、その塊を知らない時は false・読めた設定が届けば true） */
+    sectionKnown: function (name) { var n = String(name == null ? '' : name); return !!data && Object.prototype.hasOwnProperty.call(SECTIONS, n) && !(data.secUnknown && data.secUnknown[n]); },
     onReady: function (fn) {
       if (typeof fn !== 'function') return;
       if (settled) { try { fn(); } catch (e) {} } else waiters.push(fn);
     },
     get: function () { return data ? JSON.parse(JSON.stringify(data)) : null; },
     office: office,
+    /* その事業所がこの施設にあるか（2026-12-13）。施設情報に書いていない訪問・通所だけ false。読めていない時・前の版の控えの時は true（今までどおり出す） */
+    has: function (kind) { return !(data && data.absent && data.absent.indexOf(kind) >= 0); },
     officeName: function (kind) { return office(kind).name || GENERIC[kind] || ''; },
     fill: function (text) {
       return String(text == null ? '' : text).replace(/\{\{(施設名|施設|訪問|通所)\}\}/g, function (a, k) {
@@ -223,6 +269,7 @@
     roomPlan: function () { return (data && data.roomPlan) ? JSON.parse(JSON.stringify(data.roomPlan)) : null; },
     municipality: function () { return (data && data.municipality) || ''; },
     invoiceNo: function () { return (data && data.invoiceNo) || ''; },
+    bankTransfer: function () { var b = data && data.bankTransfer; return b ? { bankName: b.bankName, branchName: b.branchName, accountType: b.accountType, accountNo: b.accountNo, holder: b.holder } : null; },
     apps: function () { return (data && data.apps) ? data.apps.slice() : null; },
     visitingClinics: function () {
       return (data && data.visitingClinics) ? data.visitingClinics.map(function (c) { return { name: c.name, aliases: c.aliases.slice() }; }) : [];

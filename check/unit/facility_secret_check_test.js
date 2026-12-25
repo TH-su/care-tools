@@ -55,10 +55,22 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
   const frag = ng('support の部分だけを貼った', JSON.stringify(good().support), /corpName：ありません/);
   t('一部分だけの時は offices も無いと出す', has(frag, /^offices：ありません/), frag.errors);
   ng('一覧（[ ]）を貼った', [good()], /1つのかたまりではありません/);
+  /* 事業所の種類（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」で、通所が無い時の NG を OK に変えた）:
+     施設はちょうど1つ必須・訪問と通所は0か1つ・ほかの種類は NG */
   const noDay = good(); noDay.offices = noDay.offices.filter(o => o.kind !== '通所');
-  ng('通所が無い', noDay, /施設・訪問・通所 の3つがそろっていません/);
+  t('通所が無い施設は OK（2026-12-13）', run(noDay).ok, run(noDay).errors);
+  const noVisit = good(); noVisit.offices = noVisit.offices.filter(o => o.kind !== '訪問');
+  t('訪問が無い施設は OK（2026-12-13）', run(noVisit).ok, run(noVisit).errors);
+  const onlyFac = good(); onlyFac.offices = onlyFac.offices.filter(o => o.kind === '施設');
+  t('施設だけの施設は OK（2026-12-13）', run(onlyFac).ok && /事業所 1 つ/.test(run(onlyFac).summary), run(onlyFac));
+  const noFac = good(); noFac.offices = noFac.offices.filter(o => o.kind !== '施設');
+  ng('施設が無い', noFac, /施設（kind が 施設）を1つ書いてください/);
   const dup = good(); dup.offices[2].kind = '施設';
-  ng('同じ種類が2つ', dup, /そろっていません/);
+  ng('施設が2つ', dup, /施設（kind が 施設）を1つ書いてください/);
+  const dupDay = good(); dupDay.offices.push(JSON.parse(JSON.stringify(dupDay.offices.find(o => o.kind === '通所'))));
+  ng('通所が2つ', dupDay, /通所 は1つだけ書いてください/);
+  const otherKind = good(); otherKind.offices.push({ kind: '居宅', name: '試験の丘居宅' });
+  ng('施設・訪問・通所のほかの種類', otherKind, /kind は 施設・訪問・通所 のどれか/);
   const noName = good(); noName.facilityName = '';
   ng('施設名が空', noName, /^facilityName：文字が入っていません/);
   const numName = good(); numName.corpName = 123;
@@ -103,6 +115,29 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
     const cases = ['T0000000000001', 'Ｔ０００-0000 00000１', 'T000000000001', 't0000000000001', 'T0000000000001X', ' T0000-0000-00001 '];
     const bad = cases.filter(v => run(inv(v)).ok !== (read(v) !== ''));
     t('確かめる道具と読む部品で同じ判定（6通り）', bad.length === 0, bad);
+  }
+
+  /* 振込先（2026-12-08 本人指示）: 書き損じは止める・読む部品と同じ読み方・値を出さない（架空の口座） */
+  {
+    const B = { bankName: '見本銀行', branchName: '見本支店', accountType: '普通', accountNo: '0000001', holder: 'ミホン（カ' };
+    const rf = (v) => { const x = good(); x.residenceFees = { monthly: { '要介護1': 1 }, absentStop: v }; return x; };
+    ng('入院中に止まる額が片方だけ', rf({ meal: 100 }), /^residenceFees\.absentStop：/);
+    ng('入院中に止まる額が崩れている', rf({ meal: -1, utility: 1 }), /^residenceFees\.absentStop：/);
+    const bt = (o) => { const x = good(); x.bankTransfer = o; return x; };
+    t('振込先がそろっていれば OK・空の5つも OK（紙に出さないだけ）', run(bt(B)).ok && run(bt({ bankName: '', branchName: '', accountType: '', accountNo: '', holder: '' })).ok, run(bt(B)).errors);
+    const ngNo = ng('口座番号の桁が違う', bt(Object.assign({}, B, { accountNo: '000000123' })), /^bankTransfer\.accountNo：7桁/);
+    t('口座番号の NG の文に番号そのものを出さない', ngNo.errors.every(e => e.indexOf('000000123') < 0), ngNo.errors);
+    ng('種類が普通・当座・貯蓄でない', bt(Object.assign({}, B, { accountType: '総合' })), /^bankTransfer\.accountType：/);
+    ng('名義が無い', bt(Object.assign({}, B, { holder: '' })), /^bankTransfer\.holder：/);
+    ng('振込先がかたまりでない', bt('見本銀行'), /^bankTransfer：/);
+    const vm = require('vm');
+    const read = (o) => { const store = { su_facility_json_v1: JSON.stringify(bt(o)) }; const win = {};
+      const ctx = { window: win, localStorage: { getItem: k => (k in store ? store[k] : null), setItem() {} }, JSON, Math, String, Array, Object, parseInt };
+      vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'su-facility.js'), 'utf8'), ctx); return win.SUFacility.bankTransfer(); };
+    const cases = [B, Object.assign({}, B, { accountNo: '０００-0001' }), Object.assign({}, B, { accountNo: '000001' }), Object.assign({}, B, { accountType: '当座' }), Object.assign({}, B, { accountType: '総合' }),
+      Object.assign({}, B, { holder: ' ' }), Object.assign({}, B, { bankName: 'x'.repeat(41) })];
+    const bad = cases.filter(o => run(bt(o)).ok !== (read(o) !== null));
+    t('確かめる道具と読む部品で同じ判定（7通り）', bad.length === 0, bad);
   }
 
   console.log('— C. 値を出さない —');
@@ -215,7 +250,82 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
     t('offices に無い kind の鍵は NG', (() => { const p = good(); p.offices = p.offices.filter((o) => o.kind !== '通所'); p.accidentReport = { officeNames: { 通所: '見本デイ事業所' } }; const r = run(p); return has(r, /^accidentReport\.officeNames\.通所：.*offices にありません/); })());
     t('鍵と値を取り違えても NG の文に名前を出さない', (() => { const r = withAr({ officeNames: { '試験の丘ホーム': '施設' }, ['試験の丘']: {} }); return !r.ok && leaks(r.errors).length === 0 && r.errors.length === 2; })(), (() => { const r = withAr({ officeNames: { '試験の丘ホーム': '施設' }, ['試験の丘']: {} }); return r.errors.length; })());
     t('NG の文に値を出さない', (() => { const r = withAr({ officeNames: { 施設: '試験の丘' + 'あ'.repeat(60) } }); return !r.ok && leaks(r.errors).length === 0; })());
+    /* 提出の期限（deadlines・2026-12-06 本人指示）: 画面と同じ deadlinesOf で確かめ、崩れた所は値を出さずに NG */
+    const DLOK = { firstDays: 5, sourceUrl: 'https://example.jp/accident', checkedOn: '2026-12-06' };
+    t('OK: 提出の期限（必須の3つ・任意の注記と最終報告の日数）', withAr({ deadlines: DLOK }).ok && withAr({ deadlines: Object.assign({ firstNote: '見本の注記', finalDays: 30, finalNote: '見本' }, DLOK) }).ok);
+    t('OK: 期限と事業所名を一緒に書ける（officeNames の決まりは deadlines を知らない項目にしない）', withAr({ officeNames: { 施設: '見本ホーム事業所' }, deadlines: DLOK }).ok);
+    for (const [n, v, re] of [
+      ['期限の日数が31', Object.assign({}, DLOK, { firstDays: 31 }), /^accidentReport\.deadlines\.firstDays：/],
+      ['URL が https でない', Object.assign({}, DLOK, { sourceUrl: 'http://example.jp/a' }), /^accidentReport\.deadlines\.sourceUrl：/],
+      ['確かめた日が無い日', Object.assign({}, DLOK, { checkedOn: '2026-02-30' }), /^accidentReport\.deadlines\.checkedOn：/],
+      ['期限に知らない項目', Object.assign({}, DLOK, { tel: '000' }), /^accidentReport\.deadlines：知らない項目/],
+      ['任意の最終報告の日数だけ崩れた', Object.assign({}, DLOK, { finalDays: 400 }), /^accidentReport\.deadlines\.finalDays：/],
+      ['期限が塊でない', '5日', /^accidentReport\.deadlines：/]
+    ]) { const r = withAr({ deadlines: v }); t('NG: ' + n, !r.ok && has(r, re), r.errors); }
+    t('期限の NG の文に値を出さない', (() => { const r = withAr({ deadlines: Object.assign({}, DLOK, { firstNote: '試験の丘' + 'あ'.repeat(80) }) }); return !r.ok && leaks(r.errors).length === 0; })());
     t('見本（facility-profile.sample.json）に accidentReport を書いていない時も今までどおり', !('accidentReport' in JSON.parse(SAMPLE_SRC)) && run(good()).ok);
+  }
+
+  console.log('— H. デイ利用表の送迎の有無（daycareTransport）は {use: 真偽} だけを通す（本人指示 2026-12-08） —');
+  {
+    const withTr = (v) => { const p = good(); p.daycareTransport = v; return run(p); };
+    for (const v of [{ use: false }, { use: true }]) { const r = withTr(v); t('OK: ' + JSON.stringify(v), r.ok, r.errors); }
+    for (const v of [{ use: 'no' }, {}, [1], null, 'false', { use: false, memo: 'x' }]) { const r = withTr(v); t('NG: ' + JSON.stringify(v), !r.ok && has(r, /^daycareTransport/), r.errors); }
+    t('書いていない設定は今までどおり OK', run(good()).ok);
+  }
+
+  console.log('— G. 設備の予算案の補助金の候補 equipSubsidies（2026-12-15 本人指示・読み方は equip-calc.js の subsidiesOf と同じ） —');
+  {
+    const withSb = (v) => { const p = good(); p.equipSubsidies = v; return check(JSON.stringify(p), SAMPLE_SRC); };
+    const hasSb = (r) => r.errors.some((e) => /equipSubsidies/.test(e));
+    const ok1 = withSb({ items: [{ name: '試験の丘の補助', deadline: '2099-01-31', categories: ['aircon', 'fire'], url: 'https://example.invalid/a', note: '架空' }] });
+    t('正しい候補では止めない', !hasSb(ok1), ok1.errors);
+    const past = withSb({ items: [{ name: '架空の過ぎた補助', deadline: '2000-01-31', categories: ['aircon'] }] });
+    t('締め切りを過ぎた候補は崩れではないので止めない', !hasSb(past), past.errors);
+    const bad = withSb({ items: [{ name: '試験の丘の補助', deadline: '2099/01/31', categories: ['spaceship'] }] });
+    t('崩れた候補（日付の形・知らない種類）は止める・場所は items[0]', hasSb(bad) && bad.errors.some((e) => /equipSubsidies\.items\[0\]/.test(e)), bad.errors);
+    t('崩れの知らせに候補の名前（値）を出さない', !bad.errors.some((e) => e.includes('試験の丘')), bad.errors);
+    t('塊でない・null も止める', hasSb(withSb('x')) && hasSb(withSb(null)));
+    const none = check(JSON.stringify(good()), SAMPLE_SRC);
+    t('書いていなければ何も言わない', !hasSb(none));
+  }
+
+  console.log('— H. 入居者マスタの記録の完成度の項目 recordComplete（2026-12-17 本人指示・読み方は rec-complete-calc.js の checkSection と同じ） —');
+  {
+    const withRc = (v) => { const p = good(); p.recordComplete = v; return check(JSON.stringify(p), SAMPLE_SRC); };
+    const hasRc = (r) => r.errors.some((e) => /recordComplete/.test(e));
+    const ok1 = withRc({ items: ['cert', 'meds', 'disclosure'], extra: [{ field: 'bloodType', label: '血液型' }] });
+    t('正しい塊では止めない', !hasRc(ok1), ok1.errors);
+    t('items だけ・extra だけでも止めない', !hasRc(withRc({ items: [] })) && !hasRc(withRc({ extra: [] })));
+    const bad = withRc({ items: ['cert', 'spaceship', 'cert'], extra: [{ field: 'name', label: '試験の丘の欄' }, { field: 'phone', label: '' }] });
+    t('知らない項目・重なり・使えない欄・名前の無い欄は止める・場所を出す', hasRc(bad) && ['items[1]', 'items[2]', 'extra[0].field', 'extra[1].label'].every((w) => bad.errors.some((e) => e.includes('recordComplete.' + w))), bad.errors);
+    t('崩れの知らせに名前（値）を出さない', !bad.errors.some((e) => e.includes('試験の丘') || e.includes('spaceship')), bad.errors);
+    t('塊でない・null・一覧でない items も止める', hasRc(withRc('x')) && hasRc(withRc(null)) && hasRc(withRc({ items: 'cert' })));
+    t('書いていなければ何も言わない', !hasRc(check(JSON.stringify(good()), SAMPLE_SRC)));
+  }
+
+  console.log('— I. 体重管理の見張りの目安 weightWatch（2026-12-18 本人指示・読み方は weight-watch-calc.js の checkSection と同じ） —');
+  {
+    const withWw = (v) => { const p = good(); p.weightWatch = v; return check(JSON.stringify(p), SAMPLE_SRC); };
+    const hasWw = (r) => r.errors.some((e) => /weightWatch/.test(e));
+    t('正しい塊では止めない', !hasWw(withWw({ loss1: 5, loss3: 7.5, loss6: 10, bmi: 18.5, mealDays: 14 })));
+    t('一部だけ・空の塊でも止めない', !hasWw(withWw({ bmi: 20 })) && !hasWw(withWw({})));
+    const bad = withWw({ loss1: 0, loss3: '7.5', bmi: 99, mealDays: 7.5, spaceship: 1 });
+    t('崩れた欄・知らない項目は止めて場所を出す', ['loss1', 'loss3', 'bmi', 'mealDays', 'spaceship'].every((w) => bad.errors.some((e) => e.includes('weightWatch.' + w))), bad.errors);
+    t('崩れの知らせに値を出さない', !bad.errors.some((e) => e.includes('99')), bad.errors);
+    t('塊でない・null・一覧も止める', hasWw(withWw('x')) && hasWw(withWw(null)) && hasWw(withWw([1])));
+    t('書いていなければ何も言わない', !hasWw(check(JSON.stringify(good()), SAMPLE_SRC)));
+  }
+
+  console.log('— J. 話して残すの保管の日数 voiceNote（2026-12-23 本人指示・読み方は su-voice-calc.js の checkSection と同じ） —');
+  {
+    const withVn = (v) => { const p = good(); p.voiceNote = v; return check(JSON.stringify(p), SAMPLE_SRC); };
+    const hasVn = (r) => r.errors.some((e) => /voiceNote/.test(e));
+    t('正しい塊・一部だけでは止めない', !hasVn(withVn({ audioDays: 0, draftDays: 60 })) && !hasVn(withVn({ audioDays: 3 })));
+    const bad = withVn({ audioDays: 31, draftDays: '14', spaceship: 1 });
+    t('崩れた欄・知らない項目は止めて場所を出す・値は出さない', ['audioDays', 'draftDays', 'spaceship'].every((w) => bad.errors.some((e) => e.includes('voiceNote.' + w))) && !bad.errors.some((e) => e.includes('31')), bad.errors);
+    t('塊でない・null・一覧も止める', hasVn(withVn('x')) && hasVn(withVn(null)) && hasVn(withVn([1])));
+    t('書いていなければ何も言わない', !hasVn(check(JSON.stringify(good()), SAMPLE_SRC)));
   }
 
   console.log('— E. 公開の手順も同じ道具を呼ぶ —');

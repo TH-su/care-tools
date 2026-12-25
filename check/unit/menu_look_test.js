@@ -61,8 +61,10 @@ for (const fg of ['navy', 'ink2']) for (const [bgName, bg] of [['白地', '#FFFF
 }
 
 console.log('4 絵の地の色の分野');
-t('4a 業務ツールの区分（設定・困った時以外）で、毬の部品がある時だけ data-fam を付ける',
-  /if \(s\.id !== 'sec-setup' && s\.id !== 'sec-help' && window\.SUItomari && typeof SUItomari\.familyOf === 'function'\) \{ var fam = SUItomari\.familyOf\(t\.href\); if \(fam >= 0 && fam <= 4\) a\.setAttribute\('data-fam', String\(fam\)\); \}/.test(HTML), '');
+// 2026-12-08 本人指示（よく使うの段）: 写しは元の区分（srcSec）で決めるので、区分の id を home に置き換えた（判定そのものは同じ）
+t('4a 業務ツールの区分（設定・困った時以外）で、毬の部品がある時だけ data-fam を付ける（よく使うの写しは元の区分で決める）',
+  /var home = \(s\.id === 'sec-freq' && typeof t\.srcSec === 'string'\) \? t\.srcSec : s\.id;/.test(HTML) &&
+  /if \(home !== 'sec-setup' && home !== 'sec-help' && window\.SUItomari && typeof SUItomari\.familyOf === 'function'\) \{ var fam = SUItomari\.familyOf\(t\.href\); if \(fam >= 0 && fam <= 4\) a\.setAttribute\('data-fam', String\(fam\)\); \}/.test(HTML), '');
 t('4b 5つの分野それぞれに地の色がある（PC だけ）', [0, 1, 2, 3, 4].every((n) => new RegExp('\\.tile\\[data-fam="' + n + '"\\] \\.ic \\{ background: #').test(wide || '')), '');
 t('4c 狭い画面では絵の箱の大きさ・地の色を変えない（ボタンの高さを今のままにする）', !/\.tile[^{]*\.ic \{/.test(scr || ''), '');
 

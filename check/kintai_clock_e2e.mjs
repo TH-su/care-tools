@@ -12,6 +12,11 @@
  *   E. 検品の直し（2026-11-27）: 名前の行が1字だけ折れない・氏名の札が名前の途中で折れない・番号で打刻のボタン 280×48 以上・「やめる」はほかのボタンと 16px 以上・完了の画面の字 15px 以上と差 4.5:1 以上（iPad 横・iPhone・暗い表示）
  *   D. 覆い（ログインしていない時の SUAppGate の覆い）は全画面を覆い、下の画面を押せない。打刻の画面と勤怠管理の画面で、
  *      覆いの絵が直す前の決まり（.sug）と同じ（覆いの見え方が変わっていない）
+ *   G. 氏名の並び（2026-12-23 本人指示）: いつもは入職順（左から右・上から下）。「五十音順」で あ行・か行…に分ける（いない行は出さない・ふりがな無しは「その他」）。
+ *      事業所の絞り込みは両方で効く・待受へ戻ると入職順・端末に残さない・順番の無い名簿では今までの名前順でボタンを出さない・36人が 1210×710・1194×700 で両方の並びとも送らずに入る
+ *   J. 5分触らなければ画面を消す（2026-12-25 本人指示）: 4分50秒では消えない・触ると数え直す・5分で真っ黒の覆いになり Wake Lock を放す・押した1回は戻すだけ（出勤に当たらない）・
+ *      送信待ちの打刻がある間は放さず、送り終えたら放す・本体が点いて戻った時は押さなくても戻る・キーは戻すだけ
+ *   K. 打刻を捨てない（2026-12-26）: サーバーの不調でも控えて自動で送る・新しい版が出たら自分で読み込み直す・起動の時に通信できなくても自分で開く
  * --old-css: 直す前の覆いの決まり（裸の .sug）を出して回す。A が落ちることを確かめる時だけ使う。
  * ★架空データだけ（職員の名前は「見本 …」・本物の Supabase へは出ない）。
  */
@@ -35,7 +40,12 @@ const STAFF = [['s1', '見本 一郎', 'facility'], ['s2', '見本 二美', 'fac
 /* 31人の架空の名簿（「見本 …」の形・名の長さは1〜3字。1210×710・1194×700 の iPad 横で、氏名を選ぶ画面に送らずに入る決まり 83699af を確かめる） */
 const GIVEN = ['甲', '甲一', '甲四己', '乙', '乙二', '乙五庚', '丙', '丙三', '丙六辛', '丁', '丁四', '丁七壬', '戊', '戊五', '戊八癸', '己', '己六', '己九甲', '庚', '庚七', '庚十乙', '辛', '辛八', '辛一丙', '壬九', '癸十', '甲二', '乙三', '壬二丁', '癸三戊', '甲四庚'];   /* 記号の漢字だけで作った架空の名（十干＋数の漢字・1〜3字）。実在の名前に当たらないように */
 const STAFF31 = GIVEN.map((g, i) => ['m' + (i + 1), '見本 ' + g, ['facility', 'visit', 'day'][i % 3]]);
+/* 36人の架空の名簿（順番つき）。入職順は配列と逆向き・五十音の行の人数は あ9 か4 さ4 た6 な4 は4 ま3 ら1 その他1（や・わ は無し） */
+const ROW_N = [9, 4, 4, 6, 4, 4, 3, 0, 1, 0], ROW_OF = ROW_N.flatMap((n, i) => Array(n).fill(i)).concat([null]);
+const STAFF36 = GIVEN.concat(['甲五', '乙六', '丙七', '丁八', '戊九']).map((g, i) => ['m' + (i + 1), '見本 ' + g, ['facility', 'visit', 'day'][i % 3], 36 - i, i + 1, ROW_OF[i]]);
 const CODES = { '1234': 's1', '2345': 's2', '5678': 's5' };   /* s2 は今日 08:58 に出勤済み（勤務中） */
+/* 誕生日の4桁（統合 0255）の場面の架空の番号: 一郎と二美は同じ誕生日（0405）・三太は職員マスタに誕生日が無く今までの番号（0103）・四子は 1130 */
+const BD = { s1: ['0405', true], s2: ['0405', true], s3: ['0103', false], s4: ['1130', true], s5: ['ab12cd', false] };
 const RECENT = [['in', '見本 二美', '08:58'], ['in', '見本 三太', '08:51'], ['out', '見本 四子', '08:30']];
 /* 直した覆いの決まり（:where(#su-app-gate).sug）を、直す前の形（裸の .sug）へ戻したもの。覆いの絵の見比べと --old-css に使う */
 const CSS_NEW = fs.readFileSync(path.join(ROOT, 'su-app-gate.css'), 'utf8');
@@ -61,7 +71,23 @@ async function open(vp, o = {}) {
     let p = {}; try { p = JSON.parse(req.postData() || '{}'); } catch (e) { p = {}; }
     const json = (v) => route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(v) });
     const who = (sid) => { const s = STAFF.find((x) => x[0] === sid); return { name: s[1], state: sid === 's2' ? 'in' : null, last_at: sid === 's2' ? at('08:58') : null }; };
-    if (name === 'roster') return json({ ok: true, staff: (o.roster || STAFF).map(([id, nm, off]) => ({ id, name: nm, office: off })) });
+    if (st.down5 && (name === 'check' || name === 'punch' || name === 'lookup')) { if (name === 'punch') st.punches.push(p); return route.fulfill({ status: 503, contentType: 'application/json', headers: cors, body: JSON.stringify({ code: 'PGRST002', message: 'Could not query the database for the schema cache. Retrying.', details: null, hint: null }) }); }
+    if (name === 'roster') return json({ ok: true, staff: (o.roster || STAFF).map(([id, nm, off, hire, kana, row]) => Object.assign({ id, name: nm, office: off }, hire === undefined ? {} : { hire_order: hire, kana_order: kana, kana_row: row }, o.bd && BD[id] ? { bd: BD[id][1] } : {})) });
+    if (o.bd) {
+      /* 0255 の後のデータベースの答えのまね: 照合・記録は「選んだ人の番号か」・番号だけは当てはまる人が1人の時だけ */
+      const hit = Object.keys(BD).filter((k) => BD[k][0] === String(p.p_code).toLowerCase());
+      if (name === 'check') { st.checks.push(p); return json(hit.includes(p.p_staff_id) ? { ok: true, staff: who(p.p_staff_id) } : { ok: false, error: 'notfound' }); }
+      if (name === 'lookup' && st.down) return route.abort('internetdisconnected');
+      if (name === 'lookup') return json(hit.length === 1 ? { ok: true, staff: who(hit[0]) } : { ok: false, error: hit.length ? 'many' : 'notfound' });
+      if (name === 'punch') {
+        st.punches.push(p);
+        if (st.offline) return route.abort('internetdisconnected');
+        if (p.p_staff_id && !hit.includes(p.p_staff_id)) return json({ ok: false, error: 'mismatch' });
+        if (!p.p_staff_id && hit.length !== 1) return json({ ok: false, error: hit.length ? 'many' : 'notfound' });
+        const sid = p.p_staff_id || hit[0];
+        return json({ ok: true, name: STAFF.find((x) => x[0] === sid)[1], at: FIXED.toISOString(), dup: false });
+      }
+    }
     if (name === 'check') { st.checks.push(p); return json(CODES[p.p_code] === p.p_staff_id ? { ok: true, staff: who(p.p_staff_id) } : { ok: false, error: 'notfound' }); }
     if (name === 'lookup') return json(CODES[p.p_code] ? { ok: true, staff: who(CODES[p.p_code]) } : { ok: false, error: 'notfound' });
     if (name === 'punch') {
@@ -72,6 +98,13 @@ async function open(vp, o = {}) {
     }
     if (name === 'recent') return json({ ok: true, items: RECENT.map(([k, n, tm]) => ({ kind: k, name: n, at: at(tm) })) });
     return json({ ok: false, error: 'format' });
+  });
+  if (o.kinds) await ctx.route(/\/rest\/v1\/rpc\/kintai_pass_kinds_get$/, async (route) => {
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+    const [code, body, ms] = o.kinds(st.kinds = (st.kinds || 0) + 1);
+    if (ms) await new Promise((r) => setTimeout(r, ms));
+    return route.fulfill({ status: code, contentType: 'application/json', headers: h, body: JSON.stringify(body) })['catch'](() => {});
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -84,7 +117,7 @@ async function open(vp, o = {}) {
   return { ctx, page, st, errors };
 }
 /* 指で押すのと同じく、ボタンの真ん中の位置を押す（重なった別の物があれば、それが押される） */
-const tap = async (page, sel) => { await page.waitForTimeout(900); const b = await page.$(sel); await b.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(100); const r = await b.boundingBox();   /* 真ん中へ送ってから押す（iPhone の幅では右下の「不具合を報告」が下の段に重なるため） */ await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await page.waitForTimeout(500); };
+const tap = async (page, sel) => { await page.clock.fastForward(900); await page.waitForTimeout(150);   /* 二度押しの止め（画面の時計で 0.4秒）は時計を送って外す。本物の待ちは描き終わりの分だけ */ const b = await page.$(sel); await b.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(100); const r = await b.boundingBox();   /* 真ん中へ送ってから押す（iPhone の幅では右下の「不具合を報告」が下の段に重なるため） */ await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await page.waitForTimeout(500); };
 const keys = async (page, s) => { for (const c of s) { await page.click('#k-panel [data-k="' + c + '"]'); await page.waitForTimeout(60); } };
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); };
 const byCode = async (page, code) => { await tap(page, '#k-panel [data-k="bycode"]'); await keys(page, code); await tap(page, '#k-panel [data-k="ok"]'); await page.waitForTimeout(500); };
@@ -257,6 +290,318 @@ try {
     await shot(o.page, 'clock-pick31-' + vp.width);
     await o.ctx.close();
   }
+
+  console.log('\n— G. 氏名の並び（入職順・五十音順） —');
+  /* 目で読む順（上の段から・同じ段は左から）に並べた札の id */
+  const seen = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#k-panel .nm')).map((e) => { const r = e.getBoundingClientRect(); return { id: e.dataset.sid, x: Math.round(r.left), y: Math.round(r.top) }; }).sort((a, b) => (Math.abs(a.y - b.y) > 3 ? a.y - b.y : a.x - b.x)).map((e) => e.id));
+  const groups = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#k-panel .kr')).map((g) => ({ h: document.getElementById(g.getAttribute('aria-labelledby')).textContent, ids: Array.from(g.querySelectorAll('.nm')).map((e) => e.dataset.sid) })));
+  const box = (page) => page.evaluate(() => { const q = (s) => Array.from(document.querySelectorAll('#k-panel ' + s)).map((e) => e.getBoundingClientRect()), nm = q('.nm'), so = q('.so'), top = q('.off').concat(so, q('.pk-no'));
+    return { n: nm.length, last: Math.round(Math.max(...nm.map((r) => r.bottom))), vh: innerHeight, over: document.documentElement.scrollWidth - innerWidth, minH: Math.round(Math.min(...nm.concat(top).map((r) => r.height))), right: Math.round(Math.max(...nm.concat(top).map((r) => r.right))), vw: innerWidth,
+      cut: Array.from(document.querySelectorAll('#k-panel .nm,#k-panel .so,#k-panel .kr-h')).filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).length }; });
+  const on = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#k-panel .so')).map((b) => b.textContent + ':' + b.getAttribute('aria-pressed')).join(' '));
+  const byHire = (l) => l.slice().sort((a, b) => a[3] - b[3]).map((x) => x[0]);
+  await Promise.all([[1210, 710], [1194, 700], [1024, 768], [820, 1180], [390, 844], [1194, 700, 1]].map(async ([width, height, dark]) => {
+    const vn = width + '×' + height + (dark ? '（暗い表示）' : '');
+    const o = await open({ width, height }, { roster: STAFF36, dark });
+    await tap(o.page, '[data-g="in"]'); await o.page.waitForSelector('#k-panel .srt');
+    let b = await box(o.page), ids = await seen(o.page);
+    t('G ' + vn + ': 開いた時は入職順（左から右・上から下）で、「入職順」が選ばれている', JSON.stringify(ids) === JSON.stringify(byHire(STAFF36)) && await on(o.page) === '入職順:true 五十音順:false', ids);
+    const ok = (x) => x.n === 36 && x.over <= 0 && x.right <= x.vw && x.minH >= 44 && x.cut === 0 && (width < 1100 || x.last <= x.vh);
+    t('G ' + vn + ': 入職順: 横はみ出し・文字切れ 0・押す所 44px 以上' + (width >= 1100 ? '・36人が送らずに1画面' : ''), ok(b), b);
+    await shot(o.page, 'clock-hire-' + width + (dark ? 'd' : ''));
+    await tap(o.page, '#k-panel [data-s="kana"]');
+    const g = await groups(o.page); b = await box(o.page);
+    t('G ' + vn + ': 五十音順は行ごとに分かれ、行の中も五十音順（いない行は出さない・最後は「その他」）', g.map((x) => x.h + x.ids.length).join(' ') === 'あ行9 か行4 さ行4 た行6 な行4 は行4 ま行3 ら行1 その他1' && g.flatMap((x) => x.ids).join() === STAFF36.map((x) => x[0]).join() && await on(o.page) === '入職順:false 五十音順:true', g);
+    t('G ' + vn + ': 五十音順: 横はみ出し・文字切れ 0・押す所 44px 以上' + (width >= 1100 ? '・36人が送らずに1画面' : ''), ok(b), b);
+    t('G ' + vn + ': 切り替えた後も、押したボタンに焦点が残る', await o.page.evaluate(() => document.activeElement && document.activeElement.dataset.s) === 'kana');
+    await shot(o.page, 'clock-kana-' + width + (dark ? 'd' : ''));
+    await tap(o.page, '#k-panel [data-o="visit"]');
+    const gv = await groups(o.page), want = STAFF36.filter((x) => x[2] === 'visit');
+    t('G ' + vn + ': 五十音順のまま事業所で絞れる', gv.flatMap((x) => x.ids).join() === want.map((x) => x[0]).join() && gv.every((x) => x.ids.length > 0), gv);
+    await tap(o.page, '#k-panel [data-s="hire"]');
+    t('G ' + vn + ': 絞ったまま入職順へ戻せる', (await seen(o.page)).join() === byHire(want).join());
+    await tap(o.page, '#k-panel [data-s="kana"]'); await tap(o.page, '#k-panel [data-k="home"]'); await tap(o.page, '[data-g="out"]'); await o.page.waitForSelector('#k-panel .srt');
+    t('G ' + vn + ': 待受へ戻って開き直すと入職順', await on(o.page) === '入職順:true 五十音順:false' && !(await o.page.$('#k-panel .kr')));
+    t('G ' + vn + ': 並びの選び方・名簿を端末に残さない・画面の例外 0', await o.page.evaluate(() => !/hire|kana|五十音|見本/.test(JSON.stringify(localStorage) + JSON.stringify(sessionStorage))) && o.errors.length === 0, o.errors);
+    await o.ctx.close();
+  }));
+  {
+    /* 五十音順で選んだ人が、そのまま打刻まで進む */
+    const o = await open({ width: 1194, height: 700 }, { roster: STAFF.map((x, i) => x.concat([5 - i, i + 1, i])) });
+    await tap(o.page, '[data-g="in"]'); await tap(o.page, '#k-panel [data-s="kana"]'); await tap(o.page, '#k-panel [data-sid="s1"]');
+    await keys(o.page, '1234'); await tap(o.page, '#k-panel [data-k="ok"]'); await o.page.waitForTimeout(800);
+    t('G: 五十音順で選んだ人の出勤が、その人の職員ID で記録される', o.st.checks.length === 1 && o.st.checks[0].p_staff_id === 's1' && o.st.punches.length === 1 && o.st.punches[0].p_kind === 'in', o.st);
+    await o.ctx.close();
+  }
+  for (const [width, height] of [[1210, 710], [1194, 700]]) {
+    /* 人が増えても、いちばん新しい人（入職順の最後）が画面の下に隠れない（反証レビュー 2026-12-23） */
+    const o = await open({ width, height }, { roster: STAFF36.concat(['癸甲', '癸乙', '癸丙', '癸丁', '癸戊', '癸己庚'].map((g, i) => ['n' + i, '見本 ' + g, 'day', 37 + i, 37 + i, 9])) });
+    await tap(o.page, '[data-g="in"]'); await o.page.waitForSelector('#k-panel .srt');
+    const b = await box(o.page);
+    t('G ' + width + '×' + height + ': 42人でも入職順は送らずに1画面に入る', b.n === 42 && b.last <= b.vh && b.cut === 0 && b.over <= 0, b);
+    await o.ctx.close();
+  }
+  for (const [vn, roster] of [['順番の無い名簿（0251 の前）', STAFF36.map((x) => x.slice(0, 3))], ['1人だけ順番が崩れた名簿', STAFF36.map((x, i) => (i === 3 ? [x[0], x[1], x[2], 'x', null, 'z'] : x))]]) {
+    const o = await open({ width: 1194, height: 700 }, { roster });
+    await tap(o.page, '[data-g="in"]'); await o.page.waitForSelector('#k-panel .nm');
+    const names = await o.page.evaluate(() => Array.from(document.querySelectorAll('#k-panel .nm')).map((e) => e.textContent));
+    t('G ' + vn + ': 今までの名前順で全員を出し、並びのボタンを出さない', names.length === 36 && names.join() === names.slice().sort((a, b) => a.localeCompare(b, 'ja')).join() && !(await o.page.$('#k-panel .srt')) && o.errors.length === 0, names);
+    await o.ctx.close();
+  }
+
+  console.log('\n— H. パスコード（はじめは誕生日の4桁・本人が決めた英数字・統合 0255・0256） —');
+  const panel = (page) => page.evaluate(() => { const p = document.getElementById('k-panel'); return p.textContent.replace(/\s+/g, ' '); });
+  /* 案内の文が枠に収まっているか・決定のボタンまで画面に入るか（送らずに押せるか） */
+  const fit = (page) => page.evaluate(() => { const p = document.getElementById('k-panel'), ok = p.querySelector('.k-ok').getBoundingClientRect(), l = document.getElementById('k-lbl'), r = l.getBoundingClientRect();
+    return { over: document.documentElement.scrollWidth - innerWidth, okBottom: Math.round(ok.bottom), vh: innerHeight, cut: l.scrollWidth > l.clientWidth + 1, lblH: Math.round(r.height), lh: Math.round(parseFloat(getComputedStyle(l).lineHeight) || 0) }; });
+  await Promise.all([[1210, 710], [1194, 700], [820, 1180], [390, 844]].map(async ([width, height]) => {
+    const vn = width + '×' + height, o = await open({ width, height }, { bd: true }), pg = o.page;
+    await tap(pg, '[data-g="in"]'); await tap(pg, '#k-panel [data-sid="s1"]');
+    let f = await fit(pg);
+    const noBd = async () => !/誕生日|0405/.test(await panel(pg));
+    t('H ' + vn + ': 名前を選ぶと「パスコードを入れてください」「4〜6桁の番号」と出て、誕生日の案内は出ない・横はみ出し 0・文字切れ 0' + (width > 1100 ? '・決定まで1画面に入る' : ''), /パスコードを入れてください/.test(await panel(pg)) && /4〜6桁の番号/.test(await panel(pg)) && await noBd() && f.over <= 0 && !f.cut && (width < 1100 || f.okBottom <= f.vh), f);
+    await shot(pg, 'clock-pass-' + width);
+    await tap(pg, '#k-panel [data-k="abc"]'); f = await fit(pg);
+    const ab = await pg.evaluate(() => { const b = Array.from(document.querySelectorAll('#k-panel .keys button')).map((x) => x.getBoundingClientRect()); return { n: b.length, w: Math.floor(Math.min(...b.map((x) => x.width))), h: Math.floor(Math.min(...b.map((x) => x.height))) }; });
+    t('H ' + vn + ': 「英字も入れる」で数字と A〜Z が並ぶ（38個・44px 以上・はみ出し 0' + (width > 1100 ? '・1画面に入る' : '') + '）', ab.n === 38 && ab.w >= 44 && ab.h >= 44 && f.over <= 0 && (width < 1100 || f.okBottom <= f.vh), { ab, f });
+    await shot(pg, 'clock-abc-' + width);
+    await tap(pg, '#k-panel [data-k="abc"]');
+    await keys(pg, '0406'); await tap(pg, '#k-panel [data-k="ok"]'); f = await fit(pg);
+    t('H ' + vn + ': 違うパスコードでは打刻できず、入れ直すよう案内する（誕生日とは言わない）', o.st.punches.length === 0 && o.st.checks.length === 1 && /パスコードが違います。もう一度入れてください（あと 2 回）/.test(await panel(pg)) && await noBd() && f.over <= 0 && (width < 1100 || f.okBottom <= f.vh), f);
+    await shot(pg, 'clock-ng-' + width);
+    await keys(pg, '0405'); await tap(pg, '#k-panel [data-k="ok"]'); await pg.waitForTimeout(600);
+    t('H ' + vn + ': 同じ誕生日の人がいても、選んだ人（s1）の打刻として記録される', o.st.punches.length === 1 && o.st.punches[0].p_staff_id === 's1' && /見本 一郎/.test(await panel(pg)) && !/見本 二美/.test(await panel(pg)), o.st.punches);
+    t('H ' + vn + ': 記録の後、端末にパスコードが残らない・画面の例外 0', await pg.evaluate(() => !/0405/.test(JSON.stringify(localStorage) + JSON.stringify(sessionStorage))) && o.errors.length === 0, o.errors);
+    await o.ctx.close();
+  }));
+  {
+    const o = await open({ width: 1194, height: 700 }, { bd: true }), pg = o.page;
+    await tap(pg, '[data-g="out"]'); await tap(pg, '#k-panel [data-sid="s5"]'); await tap(pg, '#k-panel [data-k="abc"]');
+    await keys(pg, 'AB12CD'); const dots = await pg.textContent('#k-code');
+    await tap(pg, '#k-panel [data-k="ok"]'); await pg.waitForTimeout(600);
+    t('H: 本人が決めた英字まじりの6文字で打刻できる・画面には●だけ・端末に残らない', dots === '●●●●●●' && o.st.punches.length === 1 && o.st.punches[0].p_staff_id === 's5' && o.st.punches[0].p_code === 'AB12CD' && await pg.evaluate(() => !/AB12CD/i.test(JSON.stringify(localStorage))), { dots, p: o.st.punches });
+    o.st.punches.length = 0; await tap(pg, '#k-panel'); await pg.waitForSelector('main[data-v="home"]');
+    await tap(pg, '[data-g="in"]'); await tap(pg, '#k-panel [data-sid="s1"]');
+    t('H: 次の人の画面では、英字のボタンは閉じている', await pg.evaluate(() => document.querySelectorAll('#k-panel .keys button').length) === 12);
+    await pg.keyboard.type('ab1'); t('H: キーボードの英字も入る', await pg.textContent('#k-code') === '●●●');
+    await tap(pg, '#k-panel [data-k="home"]');
+    await tap(pg, '#k-panel [data-k="bycode"]');
+    let f = await fit(pg);
+    t('H: 番号だけの打刻の画面にも誕生日の案内が出ない・決定まで1画面に入る', /打刻の番号を入れてください/.test(await panel(pg)) && /4〜6桁の番号/.test(await panel(pg)) && !/誕生日|0405/.test(await panel(pg)) && f.okBottom <= f.vh && f.over <= 0, f);
+    await keys(pg, '0405'); await tap(pg, '#k-panel [data-k="ok"]'); await pg.waitForTimeout(500); f = await fit(pg);
+    t('H: 番号だけの打刻で同じ誕生日の人が2人いる時は、名前を選ぶよう案内して記録しない', o.st.punches.length === 0 && /同じ番号の人が2人以上います。最初の画面へ戻り、名前を選んで打刻してください/.test(await panel(pg)) && f.over <= 0, f);
+    await shot(pg, 'clock-bd-many');
+    t('H: … その案内が出ていても決定まで1画面に入る', f.okBottom <= f.vh, f);
+    await keys(pg, '1130'); await tap(pg, '#k-panel [data-k="ok"]'); await pg.waitForTimeout(500); await tap(pg, '#k-panel [data-p="in"]'); await pg.waitForTimeout(500);
+    t('H: 番号だけの打刻でも、当てはまる人が1人なら記録される', o.st.punches.length === 1 && o.st.punches[0].p_code === '1130' && !o.st.punches[0].p_staff_id && /見本 四子/.test(await panel(pg)), o.st.punches);
+    await o.ctx.close();
+  }
+  {
+    /* 通信が切れた後の送り直しと、合わなかった控えの一覧（番号を出さない・残さない） */
+    const o = await open({ width: 1194, height: 700 }, { bd: true }), pg = o.page;
+    o.st.offline = true;
+    await tap(pg, '[data-g="in"]'); await tap(pg, '#k-panel [data-sid="s4"]'); await keys(pg, '1130'); await tap(pg, '#k-panel [data-k="ok"]'); await pg.waitForTimeout(600);
+    const q = await pg.evaluate(() => JSON.parse(localStorage.getItem('kintai_clock_queue') || '[]'));
+    t('H: 通信が切れた時の控えは、番号・種類・控えの番号・時刻・選んだ人の職員ID だけ（名前なし）', q.length === 1 && Object.keys(q[0]).sort().join() === 'at,code,id,kind,sid' && q[0].sid === 's4', q);
+    await pg.evaluate(() => { const l = JSON.parse(localStorage.getItem('kintai_clock_queue')); l[0].code = '0001'; localStorage.setItem('kintai_clock_queue', JSON.stringify(l)); });   /* 切り替えの前に、今までの番号で控えた打刻のまね */
+    o.st.offline = false;
+    await pg.reload(); await pg.waitForSelector('#k-body:not([hidden])'); await pg.waitForTimeout(1500);
+    const s = await pg.evaluate(() => ({ q: JSON.parse(localStorage.getItem('kintai_clock_queue') || '[]'), f: JSON.parse(localStorage.getItem('kintai_clock_failed') || '[]') }));
+    t('H: 今までの番号のまま控えた打刻は、ほかの人の打刻にならず「送れなかった打刻」へ移り、番号を残さない', s.q.length === 0 && s.f.length === 1 && s.f[0].sid === 's4' && s.f[0].code === '0000', s);
+    await pg.click('#k-foot button'); await pg.waitForTimeout(500);
+    t('H: 送れなかった打刻の一覧に、選んだ名前・種類・時刻・理由が出て、番号は出ない', /選んだ名前 見本 四子/.test(await panel(pg)) && /パスコードが選んだ名前と合わない/.test(await panel(pg)) && !/0000|0001|1130/.test(await panel(pg)), await panel(pg));
+    await shot(pg, 'clock-bd-fail');
+    await tap(pg, '#k-panel [data-k="back"]'); o.st.down = true;
+    if (await pg.$('#k-panel [data-k="home"]')) await tap(pg, '#k-panel [data-k="home"]');
+    await tap(pg, '#k-panel [data-k="bycode"]'); await keys(pg, '0405'); await tap(pg, '#k-panel [data-k="ok"]'); await pg.waitForTimeout(500);
+    t('H: 番号だけの打刻で通信が切れた時は、同じ番号の人がいると記録されないことと、名前を選ぶ道を知らせる（入れた番号は出さない）', /通信できません。/.test(await panel(pg)) && !/0405/.test(await panel(pg)) && /同じ番号の人がほかにいる時は記録されません。名前が出る人は、最初の画面へ戻って名前を選んでください。/.test(await panel(pg)) && await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, await panel(pg));
+    await shot(pg, 'clock-bd-offcode');
+    await o.ctx.close();
+  }
+  {
+    /* 事務所の「職員と番号」の表と、番号の表の印刷 */
+    const o = await open({ width: 1440, height: 900 }, { page: 'kintai.html' }), pg = o.page;
+    await pg.waitForSelector('[data-tab="staff"]', { timeout: 15000 }); await pg.waitForTimeout(1500);
+    await pg.evaluate(() => document.querySelector('[data-tab="staff"]').click()); await pg.waitForTimeout(1500);
+    const r = await pg.evaluate(() => ({ td: Array.from(document.querySelectorAll('.kl-pin tbody tr')).map((x) => x.children[2].textContent), pr: Array.from(document.querySelectorAll('.print-only tbody tr')).map((x) => x.textContent), re: document.querySelectorAll('[data-act="recode"]').length, over: document.documentElement.scrollWidth - innerWidth }));
+    t('H: 「職員と番号」の表と番号の表の印刷は、誕生日の人に「誕生日の4桁」とだけ出し、同じ番号の人がいる印を付ける（値は出さない）', r.td.length === 3 && r.td.every((x) => /^誕生日の4桁/.test(x)) && r.td.filter((x) => /同じ番号の人あり/.test(x)).length === 2 && r.pr.every((x) => /^誕生日の4桁/.test(x)) && r.re === 0 && r.over <= 0 && o.errors.length === 0, r);
+    await shot(pg, 'kintai-staff-bd');
+    await o.ctx.close();
+  }
+
+  /* 「職員と番号」の番号の欄の出し方（種類の答えごと）。架空の3人は職員No の番号（0001〜0003） */
+  const kd = (...x) => [200, { ok: true, staff: x.map(([bd, many, own], i) => ({ id: 'sK0' + (i + 1), bd, many, own: !!own })) }];
+  const toStaff = async (o) => {
+    const pg = o.page;
+    await pg.waitForSelector('[data-tab="staff"]', { timeout: 15000 }); await pg.waitForFunction(() => /読み込みました/.test(document.body.textContent), null, { timeout: 15000 });
+    await pg.evaluate(() => { window.__pr = 0; window.print = () => { window.__pr++; }; document.querySelector('[data-tab="staff"]').click(); });
+  };
+  const cells = (pg) => pg.evaluate(() => ({ td: Array.from(document.querySelectorAll('.kl-pin tbody tr')).map((x) => x.children[2].textContent), help: Array.from(document.querySelectorAll('#g-main .help')).map((x) => x.textContent).join(' '), band: Array.from(document.querySelectorAll('#g-main .band')).map((x) => x.textContent).join(' '), pr: window.__pr }));
+  const pr = (pg) => pg.evaluate(() => document.querySelector('[data-act="print"]').click());
+  await Promise.all([
+    async () => {
+      const o = await open({ width: 1440, height: 900 }, { page: 'kintai.html', kinds: () => kd([true, false], [false, false], [true, true]) }), pg = o.page;
+      await toStaff(o); await pg.waitForFunction(() => /誕生日の4桁/.test((document.querySelector('.kl-pin tbody') || {}).textContent || ''));
+      const c = await cells(pg);
+      t('H: 誕生日の無い人だけ今までの番号と理由を出す', c.td[0] === '誕生日の4桁' && c.td[1] === '0002職員マスタに誕生日なし' && c.td[2] === '誕生日の4桁同じ番号の人あり' && !/タブレットではこの番号を入れて/.test(c.help), c);
+      await pr(pg); t('H: 読み終えていれば番号の表を印刷できる', (await cells(pg)).pr === 1);
+      const dlg = async (sid) => { await pg.evaluate((s) => document.querySelector('[data-act="m-vis"][data-sid="' + s + '"]').click(), sid); await pg.waitForTimeout(200); const x = await pg.evaluate(() => document.getElementById('g-dlg').textContent); await pg.evaluate(() => document.getElementById('g-dlg').close()); return x; };
+      const has = await pg.evaluate(() => !!document.querySelector('[data-act="m-vis"]'));
+      const a = has ? await dlg('sK01') : '', b = has ? await dlg('sK03') : '';
+      t('H: 「打刻画面に出さない」の窓: 同じ番号の人がいる人にだけ「打刻できなくなります」と出し、「今までどおり使えます」とは出さない', /番号で打刻する時は使えます/.test(a) && !/打刻できなくなります/.test(a) && /打刻できなくなります/.test(b) && !/番号で打刻する時は使えます/.test(b), { a, b });
+      await o.ctx.close();
+    },
+    async () => {
+      /* 0256: 本人が決めた人は値を出さず、理由つきではじめの物へ戻せる */
+      const o = await open({ width: 1440, height: 900 }, { page: 'kintai.html', kinds: () => kd([false, false, true], [true, false], [false, false]) }), pg = o.page, sent = [];
+      await o.ctx.route(/\/rest\/v1\/rpc\/kintai_pass_reset$/, (route) => { const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+        sent.push(JSON.parse(route.request().postData())); return route.fulfill({ status: 200, contentType: 'application/json', headers: h, body: '{"ok":true}' }); });
+      await toStaff(o); await pg.waitForFunction(() => /本人が決めた/.test((document.querySelector('.kl-pin tbody') || {}).textContent || ''));
+      const c = await cells(pg);
+      t('H: 本人が決めた人は「本人が決めたパスコード」とだけ出し、今までの番号を出さない・「はじめのパスコードに戻す」はその人だけ', c.td[0] === '本人が決めたパスコード' && c.td[1] === '誕生日の4桁' && await pg.evaluate(() => Array.from(document.querySelectorAll('[data-act="pass-back"]')).map((x) => x.getAttribute('data-sid')).join()) === 'sK01', c);
+      await shot(pg, 'kintai-staff-own');
+      await pg.click('[data-act="pass-back"]'); await pg.waitForSelector('#g-dlg[open]'); await shot(pg, 'kintai-pass-back');
+      await pg.click('#g-dlg [data-act="pass-back-go"]'); await pg.waitForTimeout(200); const n0 = sent.length;
+      await pg.evaluate(() => { const x = document.querySelector('#g-dlg textarea, #g-dlg input[type="text"], #g-dlg #e-reason'); x.value = '見本の理由'; x.dispatchEvent(new Event('input', { bubbles: true })); });
+      await pg.click('#g-dlg [data-act="pass-back-go"]'); await pg.waitForTimeout(800);
+      t('H: 理由が無い間は送らず、理由つきで1回だけ送って窓を閉じる', n0 === 0 && sent.length === 1 && sent[0].p_staff_id === 'sK01' && sent[0].p_reason === '見本の理由' && !(await pg.$('#g-dlg[open]')) && o.errors.length === 0, { n0, sent, e: o.errors });
+      await o.ctx.close();
+    },
+    async () => {
+      const o = await open({ width: 1440, height: 900 }, { page: 'kintai.html', kinds: (n) => (n === 1 ? [500, { message: 'x' }] : kd([true, false], [true, false], [true, false])) }), pg = o.page;
+      await toStaff(o); await pg.waitForFunction(() => /読めませんでした。もう一度読む/.test(document.getElementById('g-main').textContent));
+      const c = await cells(pg); await pr(pg); const c2 = await cells(pg);
+      t('H: 種類を読めない時は、番号を出さずに「もう一度読む」を出し、番号の表を刷らない・読みに行くのは1回', c.td.every((x) => x === '確かめられません') && c2.pr === 0 && o.st.kinds === 1, { c, k: o.st.kinds });
+      await shot(pg, 'kintai-staff-err');
+      await pg.evaluate(() => document.querySelector('#g-main .band [data-act="m-reload"]').click()); await pg.waitForFunction(() => /誕生日の4桁/.test((document.querySelector('.kl-pin tbody') || {}).textContent || ''));
+      t('H: 「もう一度読む」で読み直せる', (await cells(pg)).td.every((x) => x === '誕生日の4桁') && o.st.kinds === 2, o.st.kinds);
+      await o.ctx.close();
+    },
+    ...[['口がまだ無い時（0255 の前）', () => [404, { code: 'PGRST202', message: 'x' }]], ['誕生日の人が1人もいない時（戻した後）', () => kd([false, false], [false, false], [false, false])]].map(([nm, kinds]) => async () => {
+      const o = await open({ width: 1440, height: 900 }, { page: 'kintai.html', kinds }), pg = o.page;
+      await toStaff(o); await pg.waitForFunction(() => /0001/.test((document.querySelector('.kl-pin tbody') || {}).textContent || ''));
+      const c = await cells(pg); await pr(pg);
+      t('H: ' + nm + 'は、今までどおり番号と今までの説明を出し、印刷できる', c.td.join() === '0001,0002,0003' && !/誕生日/.test(c.help) && /タブレットではこの番号を入れて打刻します/.test(c.help) && (await cells(pg)).pr === 1, c);
+      await o.ctx.close();
+    }),
+    async () => {
+      const o = await open({ width: 1440, height: 900 }, { page: 'kintai.html', kinds: () => kd([true, false], [true, false], [true, false]).concat([2500]) }), pg = o.page;
+      await toStaff(o); await pg.waitForFunction(() => /確かめています/.test((document.querySelector('.kl-pin tbody') || {}).textContent || ''));
+      await pr(pg); const c = await cells(pg);
+      await pg.waitForFunction(() => /誕生日の4桁/.test((document.querySelector('.kl-pin tbody') || {}).textContent || '')); await pr(pg);
+      t('H: 種類が届く前は番号の表を刷らず、届いたら刷れる', c.pr === 0 && (await cells(pg)).pr === 1, c);
+      await o.ctx.close();
+    },
+  ].map((f) => f()));
+
+  console.log('\n— J. 5分触らなければ画面を消す —');
+  /* 本体の「画面を消さない」（Wake Lock）の偽物: 今いくつ持っているかだけを数える */
+  const fakeWake = (page) => page.evaluate(() => {
+    window.__held = 0;
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { window.__held++; let on = true; const f = []; return { addEventListener: (n, g) => f.push(g), release: async () => { if (on) { on = false; window.__held--; f.forEach((g) => g()); } } }; } } });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const restAt = (page) => page.evaluate(() => { const r = document.getElementById('k-rest'), b = r.getBoundingClientRect(), h = document.elementFromPoint(innerWidth / 3, innerHeight / 3); return { on: !r.hidden && getComputedStyle(r).display !== 'none', full: b.left === 0 && b.top === 0 && Math.round(b.width) === innerWidth && Math.round(b.height) === innerHeight, bg: getComputedStyle(r).backgroundColor, top: h === r, held: window.__held, v: document.getElementById('k-main').dataset.v }; });
+  const ff = async (page, s) => { await page.clock.fastForward(s * 1000); await page.waitForTimeout(150); };
+  for (const [vn, vp] of [['iPad 横', { width: 1194, height: 700 }], ['iPad 縦（指）', { width: 820, height: 1180 }]]) {
+    const o = await open(vp), pg = o.page; await fakeWake(pg); await pg.waitForTimeout(100);
+    /* 指の端末では本物の指の動き（touchstart → touchend → click）で押す */
+    const press = async (x, y) => { if (vp.width < 900) await pg.touchscreen.tap(x, y); else await pg.mouse.click(x, y); await pg.waitForTimeout(150); };
+    let r = await restAt(pg);
+    t('J ' + vn + ': 開いた時は消えていない・本体の画面を点けたままにしている', !r.on && r.held === 1, r);
+    await ff(pg, 285); r = await restAt(pg);
+    t('J ' + vn + ': 4分45秒では消えない', !r.on && r.held === 1, r);
+    await press(3, vp.height - 3); await ff(pg, 285); r = await restAt(pg);
+    t('J ' + vn + ': 途中で触ると5分を数え直す（ボタンでない所でも）', !r.on, r);
+    await ff(pg, 20); r = await restAt(pg);
+    t('J ' + vn + ': 触らずに5分で、全画面が真っ黒の覆いになり、本体が眠れるようにする', r.on && r.full && r.top && r.bg === 'rgb(0, 0, 0)' && r.held === 0, r);
+    await shot(pg, 'clock-rest-' + vp.width);
+    const g = await pg.evaluate(() => { const b = document.querySelector('[data-g="in"]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+    await press(...g); r = await restAt(pg);
+    t('J ' + vn + ': 出勤のボタンの位置を押しても、戻るだけで出勤に進まない・点けたままに戻る', !r.on && r.v === 'home' && r.held === 1 && o.st.punches.length === 0, r);
+    await ff(pg, 305); await pg.evaluate(() => { document.getElementById('k-rest').click(); document.querySelector('.hdr-btn').click(); }); await pg.waitForTimeout(400);
+    t('J ' + vn + ': 黒い画面を続けて2回押しても「← メニュー」へ移らない', /kintai-clock/.test(pg.url()) && !(await restAt(pg)).on);
+    await pg.waitForTimeout(500); await press(...g);
+    t('J ' + vn + ': 続けて押すと、いつもどおり氏名の画面へ進む', (await restAt(pg)).v === 'pick');
+    await pg.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__vis || 'visible' }); window.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); });
+    await pg.clock.setSystemTime(new Date(await pg.evaluate(() => Date.now()) + 3600000));   /* 本体が眠っていた間: 時計だけ進み、タイマーは止まる */
+    const v0 = (await restAt(pg)).v;
+    await pg.evaluate(() => { window.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); }); await pg.waitForTimeout(150);
+    t('J ' + vn + ': 名前の画面のまま本体が消えて1時間後に点いた時は、前の人の画面を残さず待受', v0 === 'pick' && (await restAt(pg)).v === 'home', v0);
+    await pg.waitForTimeout(500); await press(...g);
+    await ff(pg, 295); r = await restAt(pg);
+    t('J ' + vn + ': 氏名の画面で離れた時は、30秒で待受へ戻り、最後に触ってから5分で消える', !r.on && r.v === 'home', r);
+    await ff(pg, 10); t('J ' + vn + ': …5分で消える', (await restAt(pg)).on);
+    await pg.keyboard.press('Enter'); await pg.waitForTimeout(150); r = await restAt(pg);
+    t('J ' + vn + ': キーでも戻る（戻すだけ）', !r.on && r.v === 'home', r);
+    await ff(pg, 305); await pg.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await pg.waitForTimeout(150); r = await restAt(pg);
+    t('J ' + vn + ': 本体が点いて画面が戻った時は、押さなくても待受が出る', !r.on && r.held === 1, r);
+    t('J ' + vn + ': 画面の例外 0', o.errors.length === 0, o.errors);
+    await o.ctx.close();
+  }
+  {
+    /* 送れない間（通信が切れた）は眠らせない。つながって送り終えたら眠れる */
+    const o = await open({ width: 1194, height: 700 }, { bd: true }), pg = o.page; await fakeWake(pg);
+    o.st.offline = true;
+    await tap(pg, '[data-g="in"]'); await tap(pg, '#k-panel [data-sid="s1"]'); await pg.waitForTimeout(500); await keys(pg, '0405'); await tap(pg, '#k-panel [data-k="ok"]');
+    await pg.waitForFunction(() => /控えました/.test(document.getElementById('k-panel').textContent), null, { timeout: 15000 });
+    await ff(pg, 10); await ff(pg, 300); let r = await restAt(pg);
+    const n = () => pg.evaluate(() => JSON.parse(localStorage.getItem('kintai_clock_queue') || '[]').length);
+    t('J 送信待ちの打刻がある時: 5分で黒くなるが、本体は眠らせない（送り直しを続ける）', r.on && r.held === 1 && await n() === 1, r);
+    o.st.offline = false; await ff(pg, 31); await pg.waitForFunction(() => window.__held === 0, null, { timeout: 5000 }).catch(() => {}); r = await restAt(pg);
+    t('J 送信待ちの打刻がある時: 黒いままで送り終え、そのあと本体が眠れるようになる', r.on && r.held === 0 && await n() === 0, r);
+    await o.ctx.close();
+  }
+  {
+    /* 電源ボタンで消していた間など、黒い覆いが出ていない時も、画面が戻ったら控えをすぐ送る（30秒を待たない） */
+    const o = await open({ width: 1194, height: 700 }, { bd: true }), pg = o.page;
+    o.st.offline = true;
+    await tap(pg, '[data-g="in"]'); await tap(pg, '#k-panel [data-sid="s1"]'); await pg.waitForTimeout(500); await keys(pg, '0405'); await tap(pg, '#k-panel [data-k="ok"]');
+    await pg.waitForFunction(() => /控えました/.test(document.getElementById('k-panel').textContent), null, { timeout: 15000 });
+    o.st.offline = false; const n0 = o.st.punches.length;
+    await pg.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await pg.waitForTimeout(600);
+    t('J 画面が戻った時に、控えの打刻をすぐ送る', o.st.punches.length === n0 + 1 && await pg.evaluate(() => JSON.parse(localStorage.getItem('kintai_clock_queue') || '[]').length) === 0, [n0, o.st.punches.length]);
+    await o.ctx.close();
+  }
+
+  console.log('\n— K. 打刻を捨てない・自分で直る（2026-12-26） —');
+  await Promise.all([(async () => {
+    const { ctx, page, st, errors } = await open({ width: 1180, height: 820 });
+    const q = () => page.evaluate(() => JSON.parse(localStorage.getItem('kintai_clock_queue') || '[]'));
+    t('K 端末の印が無い端末では作る', /^[0-9a-f]{32}$/.test(await page.evaluate(() => localStorage.getItem('su_device_key') || '')));
+    st.down5 = true;
+    await tap(page, '#k-kinds [data-g="in"]'); await tap(page, '#k-panel [data-sid="s1"]'); await page.waitForTimeout(500); await keys(page, '1234'); await tap(page, '#k-panel [data-k="ok"]');
+    await page.waitForSelector('#k-panel .done'); const m1 = await page.innerText('#k-panel');
+    t('K サーバーの不調で確かめられない時も「控えました」と出て、控えに1件', /出勤を控えました/.test(m1) && (await q()).length === 1 && (await q())[0].sid === 's1', m1);
+    await shot(page, 'clock_k_hold'); await page.clock.runFor(5000);
+    st.down5 = false; await page.clock.runFor(31000); await page.waitForTimeout(500);
+    t('K 直ったら自動で送り、送信待ちが消える', (await q()).length === 0 && st.punches.slice(-1)[0].p_offline === true && !/送信待ち/.test(await page.innerText('#k-foot')), await page.innerText('#k-foot'));
+    /* 新しい版: 画面の HTML の版だけを替えて出す */
+    const html = fs.readFileSync(path.join(ROOT, 'kintai-clock.html'), 'utf8').replace(/kintai-clock\.js\?v=[0-9.-]+/g, 'kintai-clock.js?v=2099-01-01');
+    await ctx.route(/\/kintai-clock\.html/, (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
+    await page.evaluate(() => { window.__old = 1; });
+    await page.clock.fastForward(29 * 60000);   /* 29分は一気に送る（1秒ごとの時計を1740回回さない）。版の確かめが走る最後の3分だけ、1つずつ回す */ const before = await page.evaluate(() => window.__old === 1);
+    const nav = page.waitForEvent('load', { timeout: 15000 }).then(() => true, () => false);
+    await page.clock.runFor(3 * 60000); const ok = await nav;
+    await page.waitForSelector('#k-body:not([hidden])', { timeout: 15000 });
+    t('K 新しい版が出たら、だれも触っていない時に自分で読み込み直して、また打刻できる', before && ok && await page.evaluate(() => !window.__old && !!document.querySelector('script[src="kintai-clock.js?v=2099-01-01"]')), [before, ok]);
+    t('K 画面のエラー 0', errors.length === 0, errors);
+    await ctx.close();
+  })(), (async () => {
+    /* 起動の時に通信できない: 覆いが出て、つながれば自分で開く */
+    const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
+    await ctx.addInitScript((s) => { for (const k in s) localStorage.setItem(k, s[k]); }, FX.storage);
+    for (const r of FX.routes) await ctx.route(r.match, r.handle);
+    let down = true; await ctx.route(FX.URL + '/**', (route) => (down ? route.abort('internetdisconnected') : route.fallback()));
+    const page = await ctx.newPage(); await page.clock.install({ time: FIXED }); await page.clock.resume();
+    await page.goto(srv.url + '/kintai-clock.html');
+    await page.waitForFunction(() => /もう一度確かめる/.test(document.body.innerText), null, { timeout: 20000 });
+    down = false; await page.clock.runFor(21000);
+    const ok = await page.waitForSelector('#k-body:not([hidden])', { timeout: 15000 }).then(() => true, () => false);
+    t('K 起動の時に通信できなくても、つながれば押さずに開く・覆いは消える', ok && !/もう一度確かめる/.test(await page.evaluate(() => document.body.innerText)));
+    await ctx.close();
+  })()]);
 
   console.log('\n— D. 覆い（ログインしていない時） —');
   for (const pg of ['kintai-clock.html', 'kintai.html']) {

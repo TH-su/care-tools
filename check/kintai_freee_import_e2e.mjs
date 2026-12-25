@@ -11,6 +11,7 @@
  *   4. 1人の取り込みを取り消す（理由）と kintai_month_import_void・その人は要確認に戻る。同じファイルを選び直すと「取り込み直します」と出て取り込み直せる
  *   5. 締めると、kintai_month_lock に送る控えの要確認が全員 0・取り込んだ人の行の値が freee の値（総労働・所定内・法定内残業・法定外・勤務日数・有休日数）と imported
  *   6. 締めた月分では取り込みの箱にファイルの選びが無い（締めてあるため取り込み・取り消しはできない）
+ *   8. 裁量手当とは別に支給する残業（統合 0241・2026-12-21）: 法定外のある人だけに数の欄・範囲の外は送らない・入れた値は vals.sepOverMin（0 の人は鍵なし）・取り込み直しは前の値を初めの値にする
  *   7. 取り込みの箱を PC・iPhone の幅（390px）・暗い表示で撮る（check/out/kintai_freee_import/ に置く。人の目で見る）・横にはみ出さない・画面の例外 0
  * ★架空データだけ（CLAUDE.md §2-1）。
  */
@@ -32,7 +33,7 @@ const t = (n, c, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fa
 const YM = '2025-12';
 /* freee の勤怠の CSV（日本語の見出し・Shift_JIS）。9001・9002 は勤怠の職員・9099 は勤怠の職員に無い番号・9003（見本 三太）は freee に無い */
 const CSV = '従業員番号,氏名,勤務日数,総労働時間,所定内労働時間,所定外労働時間,法定内残業時間,深夜労働時間,有休日数,法定休日労働時間,欠勤日数,遅刻早退時間\r\n' +
-  '9001,見本 一郎,21,170:00,168:00,2:00,0:30,0:00,1,0:00,0,0:00\r\n' +
+  '9001,見本 一郎,21,170:00,168:00,1:30,0:30,0:00,1,0:00,0,0:00\r\n' +
   '9002,見本 二美,20,160:00,160:00,0:00,0:00,0:00,0,0:00,0,0:00\r\n' +
   '9099,見本 外部,3,24:00,24:00,0:00,0:00,0:00,0,0:00,0,0:00\r\n' +
   '"<img src=x onerror=window.__xss=1>","<script>window.__xss=2</script>",1,8:00,8:00,0:00,0:00,0:00,0,0:00,0,0:00\r\n';   /* 危険な値（番号・氏名）は文字のまま出る（CLAUDE.md §5） */
@@ -62,7 +63,10 @@ function importPut(p) {
   for (const r of p.p_rows) {
     if (ids.indexOf(r.staff_id) < 0) return { ok: false, error: 'notfound', staff_id: r.staff_id };
     const v = r.vals || {};
-    if (Object.keys(v).sort().join() !== VKEYS.slice().sort().join() || v.schedInMin + v.legalInOverMin + v.legalOverMin + v.holidayMin !== v.workMin) return { ok: false, error: 'badvalue', staff_id: r.staff_id };
+    /* 統合 0241: 任意の鍵 sepOverMin（法定外まで）・hourlyPaidMin を受ける（ある時は 0 以上の整数） */
+    const opt = ['sepOverMin', 'hourlyPaidMin'], base0 = Object.keys(v).filter((k) => opt.indexOf(k) < 0);
+    if (base0.sort().join() !== VKEYS.slice().sort().join() || v.schedInMin + v.legalInOverMin + v.legalOverMin + v.holidayMin !== v.workMin) return { ok: false, error: 'badvalue', staff_id: r.staff_id };
+    if (opt.some((k) => k in v && !(Number.isInteger(v[k]) && v[k] >= 0)) || (v.sepOverMin || 0) > v.legalOverMin) return { ok: false, error: 'badvalue', staff_id: r.staff_id };
   }
   let rep = 0;
   for (const r of p.p_rows) {
@@ -137,6 +141,13 @@ try {
   await page.check('#g-fi input[name="fi-none"]');
   await page.waitForFunction(() => /3 人を取り込む/.test((document.querySelector('[data-act="fi-go"]') || {}).textContent || ''), null, { timeout: 10000 });
   await page.fill('#fi-reason', '12月分の freee の集計（見本）');
+  /* 8. 裁量手当とは別に支給する残業の欄（法定外 90分の sK01 だけ） */
+  const sepIn = await page.$$eval('#g-fi input[name="fi-sep"]', (xs) => xs.map((x) => [x.getAttribute('data-sid'), x.getAttribute('max'), !!x.getAttribute('aria-label'), x.value]));
+  t('別に支給する残業の欄は法定外のある人（sK01・90分）だけ・上限は法定外・読み上げの名前つき・初めは空', JSON.stringify(sepIn) === JSON.stringify([['sK01', '90', true, '']]), sepIn);
+  await page.fill('#g-fi input[name="fi-sep"][data-sid="sK01"]', '91');
+  await page.click('[data-act="fi-go"]');
+  t('法定外を超える値（91）は送らず、職員に分かる文で知らせる', !sent.some((x) => x[0] === 'kintai_month_import_put') && /0 からその人の法定外の分までの整数で入れてください/.test(await page.textContent('#fi-msg')), await page.textContent('#fi-msg'));
+  await page.fill('#g-fi input[name="fi-sep"][data-sid="sK01"]', '30');
   await page.click('[data-act="fi-go"]');
   await page.waitForFunction(() => /この月分に取り込んである人（3 人）/.test(document.getElementById('g-main').textContent), null, { timeout: 15000 });
   const put = sent.find((x) => x[0] === 'kintai_month_import_put')[1];
@@ -145,6 +156,7 @@ try {
   t('送る行: 値は freee の値・勤怠なしは source none で全部 0・氏名を送らない', ['sK01', 'sK02'].every((s) => Object.keys(WANT[s]).every((k) => put.p_rows.find((r) => r.staff_id === s).vals[k] === WANT[s][k]))
     && none && none.source === 'none' && Object.values(none.vals).every((v) => v === 0) && !/見本/.test(JSON.stringify(put.p_rows)), put.p_rows);
   t('読み直すと要確認はありません', /要確認はありません/.test(await page.textContent('#g-main')));
+  t('別に支給する残業: sK01 の vals.sepOverMin は 30・ほかの人（法定外 0・勤怠なし）は鍵なし', put.p_rows.find((r) => r.staff_id === 'sK01').vals.sepOverMin === 30 && !('sepOverMin' in put.p_rows.find((r) => r.staff_id === 'sK02').vals) && !('sepOverMin' in none.vals), put.p_rows.map((r) => r.vals.sepOverMin));
   await page.screenshot({ path: path.join(OUT, 'imported_pc.png'), fullPage: false });
 
   /* 1人を取り消す → 要確認に戻る → 同じファイルで取り込み直す */
@@ -157,11 +169,13 @@ try {
   await page.setInputFiles('#fi-file', FILE);
   await page.waitForSelector('#g-fi [data-act="fi-go"]', { timeout: 15000 });
   t('同じファイルを選び直すと、取り込み済みの人に「取り込み直します」', /取り込み直します/.test(await page.textContent('#g-fi')));
+  t('取り込み直し: 別に支給する残業の欄は前の取り込みの値（30）が初めの値', (await page.inputValue('#g-fi input[name="fi-sep"][data-sid="sK01"]')) === '30');
   await page.fill('#fi-reason', '取り込み直し（見本）');
   await page.click('[data-act="fi-go"]');
   await page.waitForFunction(() => /要確認はありません/.test(document.getElementById('g-main').textContent), null, { timeout: 15000 });
   t('取り込み直すと前の取り込みは取り消しの印で残る（偽の DB の履歴: 取り消した二美・取り込み直した一郎）・効いているのは3人', history.length === 2 && Object.keys(imports).sort().join() === 'sK01,sK02,sK03', [history.length, Object.keys(imports)]);
   t('取り込み直し: 送ったのは2人（勤怠なしは選び直していない）', sent.filter((x) => x[0] === 'kintai_month_import_put')[1][1].p_rows.length === 2);
+  t('取り込み直し: 触らなければ前の値（30）のまま送る（黙って消えない）', sent.filter((x) => x[0] === 'kintai_month_import_put')[1][1].p_rows.find((r) => r.staff_id === 'sK01').vals.sepOverMin === 30);
 
   /* iPhone の幅・暗い表示（人の目で見る） */
   await page.setViewportSize({ width: 390, height: 844 });

@@ -16,7 +16,8 @@
 
   var VERSION = '2026-11-28';
   var MAX = { letter_body: 8000, result_body: 8000, result_note: 4000, added_med_note: 200, hospital_name: 80, dept: 40, doctor: 60,
-              visit_kind: 20, result1: 20, result2: 20, letter_title: 40, resident_name: 60 };
+              visit_kind: 20, result1: 20, result2: 20, letter_title: 40, resident_name: 60,
+              family_contact: 400 };
 
   /* 既定（仮置き。設定の画面から変えられる）。文は見本の手紙のまま */
   var DEFAULTS = {
@@ -205,11 +206,13 @@
     return e;
   }
   var LABEL = { letter_body: '手紙の本文', result_body: '診察内容', result_note: '備考', added_med_note: '追加薬の内容', hospital_name: '病院名',
-                dept: '受診科', doctor: '医師名', visit_kind: '受診種別', result1: '結果', result2: '結果', letter_title: '手紙の題', resident_name: '氏名' };
+                dept: '受診科', doctor: '医師名', visit_kind: '受診種別', result1: '結果', result2: '結果', letter_title: '手紙の題', resident_name: '氏名',
+                family_contact: '家族への連絡' };
 
   /* 保存する項目だけを取り出す（画面の下書き → 共通 DB へ送る形）。空文字の日付は空のまま送る（共通 DB が null にする） */
   var SAVE_KEYS = ['resident_id', 'resident_name', 'letter_date', 'visit_date', 'visit_kind', 'hospital_id', 'hospital_name', 'dept', 'doctor',
-                   'letter_title', 'letter_body', 'result_body', 'result1', 'result2', 'added_med', 'added_med_note', 'result_note', 'next_date'];
+                   'letter_title', 'letter_body', 'result_body', 'result1', 'result2', 'added_med', 'added_med_note', 'result_note', 'next_date',
+                   'family_contact'];
   function toSave(draft) {
     var o = {};
     SAVE_KEYS.forEach(function (k) { var v = draft ? draft[k] : null; o[k] = v == null ? '' : (k === 'hospital_id' ? (v || '') : String(v)); });
@@ -225,7 +228,8 @@
   function blankVisit(resident, today) {
     return { id: null, rev: null, resident_id: resident ? str(resident.id) : '', resident_name: resident ? trim(resident.name) : '',
              letter_date: today || '', visit_date: '', visit_kind: '', hospital_id: '', hospital_name: '', dept: '', doctor: '',
-             letter_title: '', letter_body: '', result_body: '', result1: '', result2: '', added_med: '', added_med_note: '', result_note: '', next_date: '' };
+             letter_title: '', letter_body: '', result_body: '', result1: '', result2: '', added_med: '', added_med_note: '', result_note: '', next_date: '',
+             family_contact: '' };
   }
   function fromRow(r) {
     var b = blankVisit(null, '');
@@ -256,13 +260,45 @@
   }
 
   /* メニューのタイルの札の中身（hv_menu_due・ほかの札と同じ形）。件数と数えた日だけ {"v":1,"at":"YYYY-MM-DD","hv":true,"wait":n}。
+     2026-12-09 本人指示で next（今日以降の受診の予定の日付の並び・日付だけ）と tbl（注意の表の確かめた日・'' は確かめがまだ）を足した。
      数えるのは一覧（取り消しを除く）のうち結果がまだの受診。氏名・利用者No・病院名は入れない。日付の形が違う・一覧が配列でない時は null（書かない） */
-  function menuDue(visits, today) {
+  function menuDue(visits, today, tbl) {
     if (!Array.isArray(visits) || !isIso(today)) return null;
     var n = 0;
     for (var i = 0; i < visits.length; i++) if (visits[i] && !hasResult(visits[i])) n++;
     if (n > 9999) n = 9999;
-    return JSON.stringify({ v: 1, at: String(today), hv: true, wait: n });
+    var o = { v: 1, at: String(today), hv: true, wait: n, next: upcoming(visits, today) };
+    /* 注意の表の確かめた日（2026-12-09 本人指示）。'' は薬剤師の確かめがまだ。渡されない・形が違う時は書かない（メニューは札を出さない） */
+    if (tbl === '' || isIso(tbl)) o.tbl = String(tbl);
+    return JSON.stringify(o);
+  }
+  /* 今日以降の受診の予定の日付（2026-12-09 本人指示・数え方は仮置き）。日付だけを返し、氏名・番号・病院名は返さない。
+     1. 次回の受診日（next_date）。同じ方・同じ病院・同じ科のほかの記録の受診日がその日以降（受診した・日を移して手紙を書いた）か、
+        後の受診で次回の受診日を決め直した（受診日がこの記録より後で、次回の受診日がある）時だけ、引き継いだとみなして数えない
+        （受診日が空の手紙だけの記録・次回の受診日の無い臨時の受診・別の科では消さない＝知らせが消える側に倒さない・反証レビュー 2026-12-09）
+     2. 手紙を書いた先の受診日（visit_date が今日以降で、結果がまだのもの）
+     同じ方の同じ日は1件にまとめる。古い順に500件まで */
+  function upcoming(visits, today) {
+    var seen = {}, out = [];
+    function push(v, d) {
+      if (!isIso(d) || d < today) return;
+      var k = str(v.resident_id) + '\n' + d;
+      if (seen[k]) return; seen[k] = 1; out.push(d);
+    }
+    visits.forEach(function (v) {
+      if (!v || typeof v !== 'object') return;
+      if (!hasResult(v)) push(v, v.visit_date);
+      if (!isIso(v.next_date)) return;
+      var mine = sortOn(v), hosp = trim(v.hospital_name), dept = trim(v.dept);
+      var done = visits.some(function (o) {
+        if (!o || o === v || str(o.resident_id) !== str(v.resident_id) || trim(o.hospital_name) !== hosp || trim(o.dept) !== dept) return false;
+        if (!isIso(o.visit_date)) return false;
+        return o.visit_date >= v.next_date || (o.visit_date > mine && isIso(o.next_date));
+      });
+      if (!done) push(v, v.next_date);
+    });
+    out.sort();
+    return out.slice(0, 500);
   }
 
   /* 画面の状態（端末に残すのは開いていたタブだけ）。決まった値だけを受ける */
@@ -275,7 +311,7 @@
     todayJST: todayJST, hasResult: hasResult, sortVisits: sortVisits, prevVisitFor: prevVisitFor, medLines: medLines, medsBlock: medsBlock,
     resultStarter: resultStarter, letterStarter: letterStarter, letterIndent: letterIndent, medDiff: medDiff, splitBeforeAfter: splitBeforeAfter,
     searchResidents: searchResidents, hospitalChoices: hospitalChoices, checkVisit: checkVisit, toSave: toSave, sameDraft: sameDraft,
-    blankVisit: blankVisit, fromRow: fromRow, letterHtml: letterHtml, pickTab: pickTab, menuDue: menuDue, MENU_DUE_KEY: 'hv_menu_due'
+    blankVisit: blankVisit, fromRow: fromRow, letterHtml: letterHtml, pickTab: pickTab, menuDue: menuDue, upcoming: upcoming, MENU_DUE_KEY: 'hv_menu_due'
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HospitalVisitCalc = api;

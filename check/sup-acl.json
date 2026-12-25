@@ -1,0 +1,6 @@
+{
+  "about": "care-backend の受け口 sup-write が写す sup-acl.js の sha256（vendor/MANIFEST.json の files と同じ値）",
+  "files": {
+    "sup-acl.js": "c1b5d42bd75372400bdceaddc8746c6b03bdd65023af734826bc3d276a7b8e4b"
+  }
+}

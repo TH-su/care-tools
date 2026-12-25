@@ -7,6 +7,7 @@
  * ・この先の予定（今日より後の使用）は「予定」として別に数える（取った日には入れない）
  * ・時間単位の有休（v5 段4・src 'hourly'）は、同じ日の1日・半日と別の行にし（hourly: true・minutes）、取った日数（takenDays）には入れず takenHourMin（分）に数える。
  *   残りは kintai-leave.js の balance のまま（時間単位の分を日数に直して引いた値）
+ * ・残りの直し（統合 0257）は、その期間に直した増減の合計を adj に出し、残りは kintai-leave.js の balance が当てた値（付与日数は変えない）
  * ・画面・印刷・通信を持たない。氏名は持たない（呼ぶ側が見出しに付ける）。試験は check/unit/kintai_ledger_test.js
  */
 (function (root) {
@@ -27,8 +28,8 @@
     return Object.keys(by).sort().map(function (k) { return by[k]; });
   }
 
-  /* o: { lots: summary の lots, uses: その人の使用（usesFromMonth で合わせたもの）, asOf: 'YYYY-MM-DD', openingDate: 移行日 or null }
-     → { rows: [{ base, kind, days, expires, until, taken: [{date, days, hourly?, minutes?}], takenDays, takenHourMin, planned: [{date, days}], remain }], takenTotal, takenHourTotal } */
+  /* o: { lots: summary の lots, uses: その人の使用（usesFromMonth で合わせたもの）, asOf: 'YYYY-MM-DD', openingDate: 移行日 or null, adjusts: その人の残りの直し（0257） }
+     → { rows: [{ base, kind, days, expires, until, taken: [{date, days, hourly?, minutes?}], takenDays, takenHourMin, planned: [{date, days}], adj, remain }], takenTotal, takenHourTotal, adjAfter（最後の期間の後に直した増減） } */
   function ledgerOf(o) {
     var asOf = o && o.asOf, rows = [], all = cleanUses(o && o.uses), open = o && L.isDate(o.openingDate) ? o.openingDate : null;
     if (!L.isDate(asOf)) return { rows: rows, takenTotal: 0, takenHourTotal: 0 };
@@ -40,7 +41,7 @@
     var bases = [];
     lots.forEach(function (g) {
       var last = bases[bases.length - 1];
-      if (last && (last.base === g.grant_date || g.kind === 'manual')) { last.days = half(last.days + (+g.days)); if (last.base === g.grant_date && g.kind === 'auto') last.kind = 'auto'; if (g.expires > last.expires) last.expires = g.expires; return; }
+      if (last && (last.base === g.grant_date || g.kind === 'manual')) { last.days = L.fine(last.days + (+g.days)); if (last.base === g.grant_date && g.kind === 'auto') last.kind = 'auto'; if (g.expires > last.expires) last.expires = g.expires; return; }
       bases.push({ base: g.grant_date, kind: g.kind || 'manual', days: +g.days, expires: g.expires || L.expiresOf(g.grant_date) });
     });
     var takenTotal = 0, takenHourTotal = 0;
@@ -57,10 +58,19 @@
       var th = taken.reduce(function (a, u) { return a + (u.hourly ? u.minutes : 0); }, 0);
       takenTotal = half(takenTotal + td); takenHourTotal += th;
       var end = until < asOf ? until : asOf;
-      var bal = L.balance(o.lots, o.uses, end, { openingDate: open });
-      rows.push({ base: b.base, kind: b.kind, days: b.days, expires: b.expires, until: until, taken: taken, takenDays: td, takenHourMin: th, planned: planned, remain: bal.remain });
+      var bal = L.balance(o.lots, o.uses, end, { openingDate: open, adjusts: o.adjusts });
+      /* この期間に直した増減（直しの当たった付与だけ・期間の終わりまでの合計から、期間の始まりの前の合計を引く） */
+      var adjSum = function (x) { return x.lots.reduce(function (a, l) { return a + l.adj; }, 0); };
+      var adj = L.fine(adjSum(bal) - (i ? adjSum(L.balance(o.lots, o.uses, L.addDays(b.base, -1), { openingDate: open, adjusts: o.adjusts })) : 0));
+      rows.push({ base: b.base, kind: b.kind, days: b.days, expires: b.expires, until: until, taken: taken, takenDays: td, takenHourMin: th, planned: planned, adj: adj, remain: bal.remain });
     });
-    return { rows: rows, takenTotal: takenTotal, takenHourTotal: takenHourTotal };
+    /* 最後の期間が終わった後に直した分（次の付与がまだ無い人）。行の残りに入らないので、別に返して紙に書き添える */
+    var last = rows[rows.length - 1], late = 0;
+    if (last && last.until < asOf) {
+      var sumAt = function (d) { return L.balance(o.lots, o.uses, d, { openingDate: open, adjusts: o.adjusts }).lots.reduce(function (a, l) { return a + l.adj; }, 0); };
+      late = L.fine(sumAt(asOf) - sumAt(last.until));
+    }
+    return { rows: rows, takenTotal: takenTotal, takenHourTotal: takenHourTotal, adjAfter: late };
   }
 
   var api = { ledgerOf: ledgerOf };

@@ -3,7 +3,7 @@
  * ・見せ方だけを受け持つ。計算・保存・確定・書き出しの動きは payroll.js のまま（ここのボタンは payroll.js の今ある操作（data-act・data-tab）を押すだけ）。
  * ・この部品が読み込めない時は、payroll.js は今の一覧のまま描く（window.PayrollList が無ければ何もしない）。
  * ・絞り込み・探す文字・件数・ページ・合計金額の開け閉めは、この画面のメモリだけに持つ（端末に残さない・月分を変えたら戻す）。
- * ・金額・氏名は描くだけで、端末に残さない・console に出さない。10分で金額を捨てるのは payroll.js の覆い（masked）がこの一覧ごと隠す。
+ * ・金額・氏名は描くだけで、端末に残さない・console に出さない。15分で金額を捨てるのは payroll.js の覆い（masked）がこの一覧ごと隠す。
  * ★純関数（filterRows・pageOf・dueDate・shiftDue・holidayFn・specialDue・salaryTax・bonusSums・honzei・diffText・taxSums・lineDiffs・ytdDiffs・pickPrevYtd）は check/unit/office_list_test.js で確かめる。
  * ・所得税徴収高計算書（2026-11-29）: 納付書の欄（俸給、給料等・賞与・年末調整の不足と超過・本税）と、休日をずらした納期限を出すだけ（書き出し・コピーは無い）。
  *   賞与の回は payroll.js がカードを開いた時に1回読み、合計（人員・課税の支給・税額・支払日）だけをメモリに持つ（c.taxBonus）。
@@ -13,9 +13,9 @@
  */
 (function () {
   'use strict';
-  var PAY_TYPE = { monthly: '月給', hourly: '時給', daily: '日給', board: '役員報酬' };
+  var PAY_TYPE = { monthly: '月給', hourly: '時給', daily: '日給', board: '役員' };
   var SIZES = [50, 100, 0];   /* 0 = 全件 */
-  var st = { q: '', f: false, pt: '', of: '', size: 50, page: 0, sum: false, rep: false, repN: 0, taxN: 0, ym: null, open: {} }, bq = '', bqKey = null, wantTax = null;
+  var st = { q: '', f: false, pt: '', of: '', size: 50, page: 0, sum: false, rep: false, repN: 0, taxN: 0, shN: 0, ym: null, open: {} }, bq = '', bqKey = null, wantTax = null, wantSh = null;
   /* 899px 以下（iPhone・iPad 縦）は今の並び: ページ送りをしない（全件） */
   function narrow() { try { return !!(window.matchMedia && window.matchMedia('(max-width:899px)').matches); } catch (_) { return false; } }
 
@@ -30,7 +30,7 @@
   function diffText(d) { if (d == null || !isFinite(d)) return ''; d = Math.round(d); return d === 0 ? '±0' : (d > 0 ? '+' : '-') + Math.abs(d).toLocaleString('ja-JP'); }
   /* 明細の行の項目ごとの差（前月比更新レポート・2026-11-29）: 同じ区分（sec）・同じ code の行どうしで比べ、片方にしか無い行は 0 と比べる。
      支給・控除は金額（amount）、勤怠は数量（qty）。同じ code の行が2つ以上ある時は足してから比べる。名前は今月の行、無ければ前月の行。
-     調整の行（code が adj: か adj_nontax: と並びの番号）は月ごとに番号が振り直されるので、調整の種類（adj・adj_nontax）と名前で組む（違う調整どうしを1行で比べない）。
+     調整の行（code が adj:・adj_nontax:・adj_commute: と並びの番号）は月ごとに番号が振り直されるので、調整の種類（adj・adj_nontax・adj_commute）と名前で組む（違う調整どうしを1行で比べない）。
      返すのは変わった行だけ: { secs: [{ sec, label, rows: [{ sec, code, name, prev, cur, d }] }], n: 変わった行の数 } */
   var DIFF_SECS = [['pay', '支給'], ['deduct', '控除'], ['att', '勤怠']];
   function lineDiffs(prevLines, curLines) {
@@ -39,7 +39,7 @@
       var m = {}, ord = [];
       function add(l, side) {
         if (!l || typeof l !== 'object' || l.sec !== s[0]) return;
-        var nm = String(l.name == null ? '' : l.name), cd = l.code == null ? '' : String(l.code), am = /^(adj(?:_nontax)?):/.exec(cd), key = cd !== '' && !am ? 'c:' + cd : 'n:' + (am ? am[1] + ':' : '') + nm;
+        var nm = String(l.name == null ? '' : l.name), cd = l.code == null ? '' : String(l.code), am = /^(adj(?:_nontax|_commute)?):/.exec(cd), key = cd !== '' && !am ? 'c:' + cd : 'n:' + (am ? am[1] + ':' : '') + nm;
         var o = m[key];
         if (!o) { o = m[key] = { sec: s[0], code: String(l.code == null ? '' : l.code), name: '', pname: '', prev: 0, cur: 0 }; ord.push(key); }
         var v = num(s[0] === 'att' ? l.qty : l.amount);
@@ -275,6 +275,9 @@
     if (!c.frozen) return '';
     wantTax = typeof c.wantTax === 'function' ? c.wantTax : null;
     if (st.open.tax && st.ym === c.ym && wantTax) wantTax(st.taxN);   /* 開いたまま描き直した時（同じ回の番号なら読み直さない・payroll.js） */
+    /* 社会保険の等級の見直し（随時改定・2026-12-26）: 部品（payroll-getsuhen.js）が無ければ札を出さない */
+    var GH = window.PayrollGetsuhen; wantSh = GH && typeof c.wantSh === 'function' ? c.wantSh : null;
+    if (st.open.sh && st.ym === c.ym && wantSh) wantSh(st.shN);
     var x = c.canExport, ts = taxSums(c.list, function (sid) { var p = c.profOf(sid); return p && p.data && p.data.resident_city && typeof p.data.resident_city === 'object' ? p.data.resident_city : null; });
     /* 期限は休日をずらした日（所得税・住民税とも・2026-11-29）。祝日の暦が無い時は土日と年末年始だけでずらし、そう添える */
     var nat = holidayFn(window.KintaiHoliday), due = shiftDue(dueDate(c.payDate()), nat);
@@ -290,6 +293,7 @@
       '<p class="help">市町村へ納める時の振込の依頼のファイル（地方税の共通納税）は、この画面にはまだありません。</p>' +
       (nat ? '' : '<p class="help">祝日の暦を読めなかったので、期限は土日と年末年始だけでずらしています。</p>') + '</div></details>';
     h += taxCard(c, due, nat);
+    if (wantSh) h += GH.cardHtml(typeof c.sh === 'function' ? c.sh() : null, !!st.open.sh);
     return h + '</div></div>';
   }
   function toolHtml(c, rows, pg) {
@@ -381,7 +385,7 @@
   }
   /* 一覧: payroll.js の details.it の形（開くと内訳と調整）を保ち、列を足す。足した列は PC だけ（899px 以下は今の並び） */
   function listHtml(c) {
-    if (st.ym !== c.ym) { st = { q: '', f: false, pt: '', of: '', size: 50, page: 0, sum: false, rep: false, repN: st.repN, taxN: st.taxN, ym: c.ym, open: {} }; }
+    if (st.ym !== c.ym) { st = { q: '', f: false, pt: '', of: '', size: 50, page: 0, sum: false, rep: false, repN: st.repN, taxN: st.taxN, shN: st.shN, ym: c.ym, open: {} }; }
     var all = rowsOf(c);
     if (st.rep && typeof c.wantPrev === 'function') c.wantPrev(st.repN);   /* 前月の確定した明細の行を読む（読んだ月分は読み直さない・読めなかった時は開き直した時だけ読み直す・payroll.js） */
     var ph = narrow(), rows = filterRows(all, ph ? { warnOnly: c.warnOnly } : { q: st.q, pt: st.pt, of: st.of, warnOnly: c.warnOnly });
@@ -446,6 +450,7 @@
       var d = e.target, k = d && d.getAttribute ? d.getAttribute('data-plo') : null; if (!k) return;
       var was = !!st.open[k]; st.open[k] = !!d.open;
       /* 所得税徴収高計算書を開いた時（閉じていた→開いた時だけ・描き直しで open のまま入れ直した時は数えない）に、賞与を1回読む（payroll.js） */
+      if (k === 'sh' && d.open && !was) { st.shN++; if (typeof wantSh === 'function') wantSh(st.shN); }
       if (k === 'tax' && d.open && !was) { st.taxN++; if (typeof wantTax === 'function') wantTax(st.taxN); }
     }, true);
     document.addEventListener('change', function (e) {

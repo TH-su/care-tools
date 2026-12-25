@@ -24,36 +24,110 @@ concurrency:
 jobs:
   flow:
     name: 業務の流れを通す試験
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30   # 給与・勤怠の8本を下の仕事（pay-kintai）へ分けたので、ふだんは15分ほど（2026-12-26・段ごとの確かめは変えない）
     steps:
       - name: リポジトリを取り出す
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Node を用意する
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
       - name: ブラウザの道具を入れる
-        working-directory: check
-        run: |
-          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.56.1
-          npx playwright install --with-deps chromium
+        run: bash check/ci-install.sh browser
 
       - name: 業務の流れを通す（check/flow_e2e.mjs）
         run: node check/flow_e2e.mjs --shots check/out/flow
 
+      - name: 試験のブラウザから本番の共通 DB と GAS へ通信が出ないことを確かめる（check/unit/live_net_guard_test.js・2026-12-05）
+        if: success() || failure()
+        run: SU_REQUIRE_BROWSER=1 node check/unit/live_net_guard_test.js
+
+      - name: ワークスケジュールの空だった catch を記録つきにした前後で動きが同じかを比べる（check/ws_catch_note_e2e.mjs・2026-12-05）
+        if: success() || failure()
+        run: node check/ws_catch_note_e2e.mjs
+
       - name: 薬情の取り込みのまとめて反映を通す（check/yakujo_bulk_e2e.mjs・2026-11-04）
         if: success() || failure()
         run: node check/yakujo_bulk_e2e.mjs --shots check/out/flow
+      - name: 入居者マスタの支援経過（自由記載）と紙の薬剤情報の脚注を通す（check/support_free_e2e.mjs・2026-12-08）
+        if: success() || failure()
+        run: node check/support_free_e2e.mjs --shots check/out/flow
+      - name: 貼り薬カレンダーの貼った印・印なしの帯・未実施の一覧の印刷・メニューの札を通す（check/patch_marks_e2e.mjs・2026-12-12）
+        if: success() || failure()
+        run: node check/patch_marks_e2e.mjs
+      - name: メニューの写しが止まっている時の札と、ログインを確かめてよい部品の一覧（現場の端末では事務所だけの札が確かめない）を通す（check/menu_sync_stale_e2e.mjs・2026-12-14）
+        if: success() || failure()
+        run: node check/menu_sync_stale_e2e.mjs
       - name: 薬情の取り込みの振り分けの画面を通す（check/yakujo_assign_e2e.mjs・2026-11-12）
         if: success() || failure()
         run: node check/yakujo_assign_e2e.mjs --shots check/out/flow
+      - name: 薬情の取り込みの一致率の注意を通す（check/yakujo_metric_e2e.mjs・2026-12-06）
+        if: success() || failure()
+        run: node check/yakujo_metric_e2e.mjs --shots check/out/flow
+      - name: 薬情よみとりの Mac の見張りの欄を通す（check/yakujo_mac_e2e.mjs・2026-12-07）
+        if: success() || failure()
+        run: node check/yakujo_mac_e2e.mjs
+      - name: 薬情の取り込みの手で入れる印を通す（check/yakujo_manual_e2e.mjs・2026-12-06）
+        if: success() || failure()
+        run: node check/yakujo_manual_e2e.mjs --shots check/out/flow
+      - name: 使い方の「困っていることから探す」を通す（check/help_find_e2e.mjs・2026-12-06）
+        if: success() || failure()
+        run: node check/help_find_e2e.mjs
+      - name: 事故報告書の再発防止策の実施の記録を通す（check/accident_measures_e2e.mjs・2026-12-07）
+        if: success() || failure()
+        run: node check/accident_measures_e2e.mjs
+      - name: 事故報告書の画面のヒヤリハット（現場は自分の分だけ・事故報告書を読まない・事務所の確かめ・集計の比と重なり）を通す（check/accident_hiyari_e2e.mjs・2026-12-08）
+        if: success() || failure()
+        run: node check/accident_hiyari_e2e.mjs
+      - name: 話して残す（偽のマイクで話す・送る・届く・直して確定する・消す・申送ビューアの帯）を通す（check/voice_note_e2e.mjs・2026-12-23）
+        if: success() || failure()
+        run: node check/voice_note_e2e.mjs
+      - name: 事故報告書の期間のまとめ（期間を選ぶ・前の期間と比べる・再読み込みで戻る・氏名を出さない・iPhone の幅）を通す（check/accident_period_e2e.mjs・2026-12-09）
+        if: success() || failure()
+        run: node check/accident_period_e2e.mjs
+      - name: 家族構成図の家族（入居者マスタの家族の欄を正本に読む・開いただけでは変えない・図で直した人を直しの候補として送る・連絡先を端末に残さない）を通す（check/genogram_fam_e2e.mjs・2026-12-12）
+        if: success() || failure()
+        run: node check/genogram_fam_e2e.mjs
+      - name: 職員マスタの勤怠の実績（締めた月の兼務比率・常勤換算・差の印・押した時だけ欄へ入れる）を通す（check/staff_actual_e2e.mjs・2026-12-08）
+        if: success() || failure()
+        run: node check/staff_actual_e2e.mjs
+      - name: メニューの「よく使う」の段（端末の中だけで数える・固定の並びに戻す・印刷に出さない）を通す（check/menu_freq_e2e.mjs・2026-12-08）
+        if: success() || failure()
+        run: node check/menu_freq_e2e.mjs --shots check/out/flow
+      - name: 接続設定のログインだけで使える系統の1行と受け取っていない端末の一覧を通す（check/cs_live_collapse_e2e.mjs・2026-12-06）
+        if: success() || failure()
+        run: node check/cs_live_collapse_e2e.mjs
+      - name: 接続設定の「接続を確かめる」（つながる・版・読む・書く・食い違いの文）を通す（check/cs_health_e2e.mjs・2026-12-12）
+        if: success() || failure()
+        run: node check/cs_health_e2e.mjs
+      - name: 接続の確かめの毎朝の自動とメニューの札を通す（check/cs_health_auto_e2e.mjs・2026-12-13）
+        if: success() || failure()
+        run: node check/cs_health_auto_e2e.mjs
+      - name: 入居者マスタの顔写真と写真つき一覧を通す（check/res_photo_e2e.mjs・2026-12-02）
+        if: success() || failure()
+        run: node check/res_photo_e2e.mjs --shots check/out/flow
+      - name: 入居者マスタの窓の部品を開いた時だけ読む形を通す（check/rm_lazy_e2e.mjs・2026-12-13）
+        if: success() || failure()
+        run: node check/rm_lazy_e2e.mjs
+
+      - name: 出来事を入れる窓と、各画面の「出来事から届いた変更」の帯・確定・見送りを通す（check/res_event_e2e.mjs・2026-12-23）
+        if: success() || failure()
+        run: node check/res_event_e2e.mjs --shots check/out/flow
 
       - name: 接続先の無い端末のデイ利用表と、合言葉の欄・端末の用途の守りを通す（check/daycare_live_e2e.mjs・2026-11-08）
         if: success() || failure()
         run: node check/daycare_live_e2e.mjs --shots check/out/flow
+
+      - name: デイ利用表の当日の変更（申し出→事務所の承認→週間計画の取り直し）を通す（check/dcr_day_e2e.mjs・2026-12-07）
+        if: success() || failure()
+        run: node check/dcr_day_e2e.mjs --shots check/out/flow
+
+      - name: デイ利用表の送迎表（便の並べ替え・保存・住所は紙だけ・送迎なしの施設）を通す（check/dcr_tr_e2e.mjs・2026-12-08）
+        if: success() || failure()
+        run: node check/dcr_tr_e2e.mjs
 
       - name: 接続先の無い端末の訪問俯瞰・全支援俯瞰をログインだけで通す（check/overview_live_e2e.mjs・2026-11-12）
         if: success() || failure()
@@ -63,8 +137,48 @@ jobs:
         if: success() || failure()
         run: node check/overview_hosp_e2e.mjs
 
-      - name: 給与の画面を通す（計算・確定・振込データ・職員の給与設定・取り込み・設定・check/payroll_e2e.mjs・2026-11-21）
+      - name: 日本語の字形と、フェイスシートの本物の PDF の文字を読む道具（poppler-utils の pdftotext）を入れる
         if: success() || failure()
+        run: bash check/ci-install.sh apt fonts-noto-cjk poppler-utils
+
+      - name: フェイスシートの渡す相手（社内用・ケアマネ用・ご家族用）の紙・渡した控え・iPhone の幅を通す（check/facesheet_aud_e2e.mjs・2026-12-20 本人指示）
+        if: success() || failure()
+        run: node check/facesheet_aud_e2e.mjs --shots check/out/flow
+
+      - name: フェイスシートの「病院・救急隊用」の紙（現場の端末から2押し・A4 1枚・端末に残さない）を通す（check/facesheet_emg_e2e.mjs・2026-12-21 本人指示）
+        if: success() || failure()
+        run: node check/facesheet_emg_e2e.mjs --shots check/out/flow
+
+      - name: 画面の写し（架空データ）を成果物として残す
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flow-shots
+          path: check/out/flow/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # 給与・勤怠の通し試験（2026-12-26 に上の仕事から分けた）。
+  # 1つの仕事に44本を順に並べていて、2週間で15分→23分に延び、GitHub の機械が遅い回は30分の上限で打ち切られた
+  # （打ち切られた時に回っていた段が「止まった」ように見えるだけで、試験は止まっていない）。上の仕事と同時に回る。
+  # ここへ通し試験を足す時も、この2つの仕事のどちらかの run: の行に書けば PR ごとの回になる（夜だけの回の道具は、このファイル全体の run: の行を読む）。
+  pay-kintai:
+    name: 業務の流れを通す試験（給与・勤怠）
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: リポジトリを取り出す
+        uses: actions/checkout@v7
+
+      - name: Node を用意する
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: ブラウザの道具を入れる
+        run: bash check/ci-install.sh browser
+
+      - name: 給与の画面を通す（計算・確定・振込データ・職員の給与設定・取り込み・設定・check/payroll_e2e.mjs・2026-11-21）
         run: node check/payroll_e2e.mjs --shots check/out/flow
 
       - name: 給与の定時決定のタブを通す（4〜6月の確定分・算定基礎届の控え・9月分からの反映・見込み・check/payroll_santei_e2e.mjs・2026-11-26）
@@ -79,11 +193,31 @@ jobs:
         if: success() || failure()
         run: node check/kintai_clock_e2e.mjs --shots check/out/flow
 
+      - name: 打刻画面の名前（出す・出さないの切り替え・名簿に無い事務所・打刻の画面への反映）を通す（check/kintai_names_e2e.mjs・2026-12-23 本人指示）
+        if: success() || failure()
+        run: node check/kintai_names_e2e.mjs
+
+      - name: 記録されていない打刻の知らせ（足す・足さない・断り・口がまだ無い時・check/kintai_rejects_e2e.mjs・2026-12-26）を通す
+        if: success() || failure()
+        run: node check/kintai_rejects_e2e.mjs
+
+      - name: 自分の勤怠（職員本人のスマホ）の登録・勤怠・有給・申請・給与明細を通す（check/kintai_self_e2e.mjs・2026-12-07 から PR ごとに回す）
+        if: success() || failure()
+        run: node check/kintai_self_e2e.mjs
+
+      - name: 自分の勤怠の守り（暗証番号の止め・取り消した鍵・退職と休止・給与明細を開いたまま2分）を通す（check/kintai_self_guard_e2e.mjs・2026-12-07 本人指示）
+        if: success() || failure()
+        run: node check/kintai_self_guard_e2e.mjs
+
+      - name: 支援の時間（外の支援の開始・終了と事務所の合計）を通す（check/kintai_visit_e2e.mjs・2026-12-10 本人指示）
+        if: success() || failure()
+        run: node check/kintai_visit_e2e.mjs
+
       - name: 画面の写し（架空データ）を成果物として残す
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: flow-shots
+          name: flow-shots-pay-kintai
           path: check/out/flow/
           retention-days: 14
           if-no-files-found: ignore
@@ -93,27 +227,28 @@ jobs:
   # ここでは回さない（週間計画・デイ利用表を直す時に手元で回す）。
   care-plan:
     name: 計画の版の通し試験
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - name: リポジトリを取り出す（古い版の画面と比べるので履歴ごと）
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Node を用意する
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
       - name: ブラウザの道具を入れる
-        working-directory: check
-        run: |
-          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.56.1
-          npx playwright install --with-deps chromium
+        run: bash check/ci-install.sh browser
 
       - name: 計画の版（予約・切替・年表・版の印の送り直し）を通す（check/care_plan_e2e.mjs）
         run: node check/care_plan_e2e.mjs --shots check/out/care-plan
+
+      - name: 担当者会議から渡された次の計画の候補を週間計画で確かめて入れる流れを通す（check/meeting_plan_e2e.mjs・2026-12-08）
+        if: success() || failure()
+        run: node check/meeting_plan_e2e.mjs --shots check/out/care-plan
 
       - name: デイ利用表が週間計画を送る時の版の印を通す（check/care_plan_daycare_e2e.mjs）
         if: success() || failure()
@@ -123,9 +258,13 @@ jobs:
         if: success() || failure()
         run: node check/care_plan_oldtab_e2e.mjs
 
+      - name: 週間計画の新しい版が公開されたら読み込み直す見張りを通す（check/cs_version_reload_e2e.mjs）
+        if: success() || failure()
+        run: node check/cs_version_reload_e2e.mjs
+
       - name: 画面の写し（架空データ）を成果物として残す
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: care-plan-shots
           path: check/out/care-plan/

@@ -8,6 +8,7 @@
  *   3. 版の食い違いは { ok:false, conflict:true, rev }（強制保存なら通す）
  *   4. 保存の前に最上位の csAppVer を取り除く
  * データはすべて架空。画面のコードは変えない。 */
+import { createRequire } from 'module';
 export const MIN_APP_VER = 2026112701;
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const genOf = (r) => { const g = isObj(r) ? r.planGen : 0; return typeof g === 'number' && isFinite(g) && g >= 0 && Math.floor(g) === g ? g : 0; };
@@ -37,6 +38,12 @@ export function staleOf(cur, next) {
   }
   return null;
 }
+/* 0138（care-backend PR 234・下書き・本番には未適用）の写し: 今の3つに planlost（予約が planGone にも載らずに消える）・planold（同じ予約の updatedAt が前より前）を足す。
+ * 決まりの正本は care-plan-calc.js の staleReason（0138 の試験 98cp-13 を写した試験 check/unit/care_plan_calc_test.js の 11 で確かめる）。
+ * 使う時: kvPut の opts.v0138 か state.v0138 を true、または環境変数 CARE_GATE_0138=1（ほかの通し試験も 0138 を流した後の門で通せる・2026-12-05） */
+const CALC_ = createRequire(import.meta.url)('../../care-plan-calc.js');
+export function staleOf0138(cur, next) { return CALC_.staleReason(cur, next); }
+const ENV_0138 = typeof process !== 'undefined' && process.env && process.env.CARE_GATE_0138 === '1';
 /* 0136 の public.cs_plan_gate の偽物（ログインしていれば役割を問わず答える）。0136 より前の本番を真似る試験では、この口を偽の rpc に入れない */
 export function csPlanGate() { return { ok: true, minAppVer: MIN_APP_VER }; }
 /* 0136 より前の本番の kv_put の偽物: 門（oldapp・planstale）が無く、最上位の csAppVer も取り除かずにそのまま保存する（版の食い違いだけ見る） */
@@ -52,12 +59,13 @@ export function kvPutPre0136(state, b) {
 }
 /* state = { data, rev, log:[] }。b は kv_put の本文（p_key・p_rev・p_data・p_force）。opts.forceOld … いつも oldapp を返す */
 export function kvPut(state, b, opts = {}) {
+  const use0138 = !!(opts.v0138 || state.v0138 || ENV_0138);
   if (b.p_key !== 'care_schedule_v2') return { ok: true, rev: 1 };
   const d = b.p_data;
   const entry = { ver: isObj(d) ? (d.csAppVer === undefined ? null : d.csAppVer) : null, force: !!b.p_force, result: '' };
   (state.log = state.log || []).push(entry);
   if (opts.forceOld || ((planInUse(state.data) || planInUse(d)) && !verOk(d))) { entry.result = 'oldapp'; return { ok: false, error: 'oldapp', rev: state.rev }; }
-  const st = staleOf(state.data, d);
+  const st = use0138 ? staleOf0138(state.data, d) : staleOf(state.data, d);
   if (st) { entry.result = 'planstale:' + st.reason; return { ok: false, error: 'planstale', rev: state.rev, rid: st.rid, reason: st.reason }; }
   if (!b.p_force && Number(b.p_rev) !== state.rev) { entry.result = 'conflict'; return { ok: false, conflict: true, rev: state.rev }; }
   const stored = Object.assign({}, d); delete stored.csAppVer;

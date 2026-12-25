@@ -5,7 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-const NAMES = ['HEADERS', '_truthy', 'FAMILY_KEYS', 'FAMILY_MAX', 'ROSTER_EXTRA', 'FACESHEET_SAFE', 'BULK_FIELDS', 'LIST_FULL_KEYS',
+const NAMES = ['HEADERS', '_truthy', 'FAMILY_KEYS', 'FAMILY_CONTACT_MAX', 'FAMILY_MAX', 'ROSTER_EXTRA', 'FACESHEET_SAFE', 'BULK_FIELDS', 'LIST_FULL_KEYS',
   '_famNorm', 'getRosterSafe', 'getRoster', '_findRow', 'getResident', 'getSection', 'getBulk', 'getListFull_', 'getMedsBulk_',
   'MEAL_FIELDS', 'MEAL_EXTRA', 'getMealList'];
 export function strip(src){

@@ -25,7 +25,7 @@ jobs:
        (github.event.action == 'labeled' && github.event.label.name == '画面の指摘')) &&
       github.event.issue.user.login == github.repository_owner &&
       github.event.issue.state == 'open'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -36,20 +36,17 @@ jobs:
       ok: ${{ steps.draw.outputs.ok }}
     steps:
       - name: リポジトリを取り出す（書く鍵は残さない）
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Node を用意する
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
       - name: 描く道具を入れる
-        working-directory: check
-        run: |
-          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.56.1
-          npx playwright install --with-deps chromium
+        run: bash check/ci-install.sh browser
 
       - name: 配置図を絵にする
         id: draw
@@ -66,7 +63,7 @@ jobs:
 
       - name: 絵を次の仕事に渡す
         if: steps.draw.outputs.ok == '1'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: annot-image
           path: ${{ runner.temp }}/img/
@@ -75,14 +72,14 @@ jobs:
   publish:
     needs: draw
     if: needs.draw.outputs.ok == '1'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: write    # ブランチ report-images に絵を置くため
       issues: write      # 絵をコメントで貼るため
     steps:
       - name: 渡された絵を受け取る
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: annot-image
           path: ${{ runner.temp }}/img
@@ -134,7 +131,7 @@ jobs:
           exit 1
 
       - name: 絵を Issue にコメントで貼る
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           SHA: ${{ steps.pub.outputs.sha }}
         with:

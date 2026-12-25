@@ -53,7 +53,8 @@ function makeEnv(opt){
     dialogs(){ return body.children.filter((c) => c.tagName === 'DIALOG'); },
     winCap: () => winCap,
     winFire(ev){ (winL[ev] || []).forEach((f) => f()); },
-    winKey(o){ const e = Object.assign({ defaultPrevented: false, imm: false, preventDefault(){ this.defaultPrevented = true; }, stopImmediatePropagation(){ this.imm = true; } }, o); (winL.keydown || []).forEach((f) => f(e)); return e; } };
+    winKey(o){ const e = Object.assign({ defaultPrevented: false, imm: false, preventDefault(){ this.defaultPrevented = true; }, stopImmediatePropagation(){ this.imm = true; } }, o); (winL.keydown || []).forEach((f) => f(e)); return e; },
+    winClick(ev, o){ const e = Object.assign({ type: ev, defaultPrevented: false, imm: false, preventDefault(){ this.defaultPrevented = true; }, stopImmediatePropagation(){ this.imm = true; } }, o); (winL[ev] || []).forEach((f) => f(e)); return e; } };
 }
 function partsOf(d){
   const inner = d.children[0];
@@ -149,6 +150,43 @@ function partsOf(d){
     await new Promise((r) => setTimeout(r, 400));
     partsOf(E2.dialogs()[0]).ok.fire('click', { detail: 1 }); await tick();
     t('少し経った後のマウスの押下は、今までどおり OK', ans2 === true);
+  }
+  {
+    /* 窓を指・マウスで閉じた押下の続き（二度押しの2回目）が、窓の消えた後ろの画面のボタンに当たらない（2026-12-17 体重管理の記録の削除で実測） */
+    const E = makeEnv(); E.load();
+    let ans = 'まだ'; E.win.SUDialog.confirm('削除しますか？').then((v) => { ans = v; });
+    await new Promise((r) => setTimeout(r, 400));
+    partsOf(E.dialogs()[0]).ok.fire('click', { detail: 1 }); await tick();
+    const g1 = E.winClick('click', { detail: 1, target: E.body });
+    const g2 = E.winClick('dblclick', { detail: 2, target: E.body });
+    t('マウスで OK を押して閉じた直後の続きの押下は、後ろの画面へ通さない（click・dblclick）', ans === true && g1.imm && g1.defaultPrevented && g2.imm);
+    const g0 = E.winClick('click', { detail: 0, target: E.body });
+    t('閉じた直後でもキーボード（detail 0）の押下は通す', !g0.imm && !g0.defaultPrevented);
+    await new Promise((r) => setTimeout(r, 400));
+    const g3 = E.winClick('click', { detail: 1, target: E.body });
+    const g4 = E.winClick('click', { detail: 2, target: E.body });
+    t('閉じてから少し経った新しい押下は通し、同じ押下の続き（detail 2）は1秒まで通さない', !g3.imm && g4.imm);
+    await new Promise((r) => setTimeout(r, 700));
+    const g5 = E.winClick('click', { detail: 2, target: E.body });
+    t('閉じてから1秒を過ぎた押下は通す', !g5.imm);
+    /* 閉じた押下の場所が分かる時（本物のブラウザ）: 同じ場所は1秒まで通さない・ほかの場所はすぐ通す */
+    const E3 = makeEnv(); E3.load();
+    let a3 = 'まだ'; E3.win.SUDialog.confirm('削除しますか？').then((v) => { a3 = v; });
+    await new Promise((r) => setTimeout(r, 400));
+    partsOf(E3.dialogs()[0]).ok.fire('click', { detail: 1, clientX: 100, clientY: 200 }); await tick();
+    const h1 = E3.winClick('click', { detail: 1, clientX: 300, clientY: 500, target: E3.body });
+    t('閉じた直後でも、ほかの場所への押下は通す', a3 === true && !h1.imm);
+    await new Promise((r) => setTimeout(r, 600));
+    const h2 = E3.winClick('click', { detail: 1, clientX: 110, clientY: 190, target: E3.body });
+    t('閉じた押下と同じ場所（24px の内）への押下は、遅い端末で間が空いても1秒まで通さない', h2.imm && h2.defaultPrevented);
+    await new Promise((r) => setTimeout(r, 500));
+    const h3 = E3.winClick('click', { detail: 1, clientX: 100, clientY: 200, target: E3.body });
+    t('閉じてから1秒を過ぎれば、同じ場所でも通す', !h3.imm);
+    const E2 = makeEnv(); E2.load();
+    let a2 = 'まだ'; E2.win.SUDialog.confirm('保存しますか？').then((v) => { a2 = v; });
+    E2.dialogs()[0] && partsOf(E2.dialogs()[0]).ok.fire('click', { detail: 0 }); await tick();
+    const k1 = E2.winClick('click', { detail: 1, target: E2.body });
+    t('Enter・Space で閉じた時は、後の押下を止めない', a2 === true && !k1.imm);
   }
   {
     /* 画面の Esc の処理の中で窓を開いた時、同じ Esc が開いたばかりの窓をすぐ閉じない（週間計画で実測した穴・部品の側で塞ぐ） */
@@ -406,7 +444,7 @@ function partsOf(d){
   console.log('\n体重管理（weight-record.html）への当て方');
   {
     const WR = fs.readFileSync(path.join(ROOT, 'weight-record.html'), 'utf8');
-    const iErr = WR.indexOf('<script src="su-errors.js'), iDlg = WR.indexOf('<script src="su-dialog.js?v=2026-11-14.2"></script>'), iInline = WR.indexOf('<script>', iErr);
+    const iErr = WR.indexOf('<script src="su-errors.js'), iDlg = WR.indexOf('<script src="su-dialog.js?v=2026-12-17"></script>'), iInline = WR.indexOf('<script>', iErr);
     t('su-dialog.js を su-errors.js の後・画面のスクリプトより前に読む', iErr > 0 && iDlg > iErr && iDlg < iInline);
     /* 部品が読めない時の受け口：ブラウザの窓に落とし、同じ約束の形で答える */
     const shimM = /if\(!window\.SUDialog\) window\.SUDialog = \{[\s\S]*?\n\};/.exec(WR);

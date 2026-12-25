@@ -95,7 +95,7 @@ console.log('\n— ④ 画面の法人設定 —');
   sb.SC = () => S;
   sb.capsHas = (n) => !!(sb.ST.caps && sb.ST.caps.indexOf(n) >= 0);
   vm.createContext(sb);
-  vm.runInContext(['corpLabel', 'corpFormError', 'corpWhy'].map(grab).join('\n'), sb);
+  vm.runInContext(['corpLabel', 'corpFormError', 'corpWhy', 'corpNow'].map(grab).join('\n'), sb);
   t('未接続: 接続先を入れるよう案内', /接続先URLと合言葉/.test(sb.corpWhy()));
   sb.cfg = { url: 'https://script.google.com/macros/s/AKfyTEST/exec', token: 'x', by: '' };
   t('接続を確かめる前: 接続テストを案内', /接続テスト/.test(sb.corpWhy()));
@@ -109,6 +109,15 @@ console.log('\n— ④ 画面の法人設定 —');
   t('保存前の確認: 兼務先が空', /兼務先/.test(sb.corpFormError({ activeSites: ['facility'], kitchenSites: {} })));
   t('保存前の確認: 整数でない', /整数/.test(sb.corpFormError({ activeSites: ['facility', 'day'], kitchenSites: { facility: 50.5, day: 49.5 } })));
   t('保存前の確認: 合計（いまの合計を出す）', /いま 110/.test(sb.corpFormError({ activeSites: ['facility', 'day'], kitchenSites: { facility: 60, day: 50 } })));
+  {
+    const S2 = freshCalc();
+    if (typeof S2.normSites === 'function') {
+      S2.setCorp({ activeSites: ['facility', 'day'], kitchenSites: { facility: 50, day: 50 }, sites: [{ code: 'facility', label: '施設' }, { code: 'day', label: '通所' }] });
+      const keepSC = sb.SC; sb.SC = () => S2;
+      t('区分の一覧が保存済みの時、旧い形では保存させない（反証レビュー 2026-12-06）', /新しい形で保存されています/.test(sb.corpFormError({ activeSites: ['facility', 'day'], kitchenSites: { facility: 60, day: 40 } })));
+      sb.SC = keepSC;
+    }
+  }
   t('保存前の確認: 正しい値は通す', sb.corpFormError({ activeSites: ['facility', 'day'], kitchenSites: { facility: 60, day: 40 } }) === '');
 }
 
@@ -185,8 +194,10 @@ console.log('\n— ⑥ つなぎ —');
   t('setCorp は受付番号を付ける書く送信', /var REQ_WRITE_ACTIONS = \[[^\]]*'setCorp'/.test(SRC));
   t('保存は expect（読み込んだ目印）と端末の名前を付けて送る', /apiPost\('setCorp', \{ corp: o, by: loadCfg\(\)\.by, expect: CORP\.at \}\)/.test(SRC));
   const init = SRC.slice(SRC.indexOf('\nfunction init()'));
-  t('起動時に欄を作って法人設定を読む', /buildCorpForm\(\);/.test(init) && /loadCorp\(\);/.test(init));
-  t('接続先が空なら案内を始める（開く画面は変えない）', /\n\s*startWizIfNew\(\);/.test(init) && !/ST\.screen = 'settings'/.test(init));
+  /* 起動の段は bootStep_('名前', 関数) で1段ずつ守る形でもよい（2026-12-14・段の順と中身は同じ） */
+  const call = (n) => new RegExp('(\\b' + n + '\\(\\);|bootStep_\\(\'' + n + '\', ' + n + '\\);)');
+  t('起動時に欄を作って法人設定を読む', call('buildCorpForm').test(init) && call('loadCorp').test(init));
+  t('接続先が空なら案内を始める（開く画面は変えない）', /\n\s*(startWizIfNew\(\);|bootStep_\('startWizIfNew', startWizIfNew\);)/.test(init) && !/ST\.screen = 'settings'/.test(init));
   t('接続設定を保存したら読み直す', /loadCommittees\(\);\n\s*loadCorp\(\);\n\s*renderWiz\(\);/.test(grab('onSaveCfg')));
   t('接続の可否が変わる時（選択肢ボタンと同じ時）に欄と案内を取り直す', /updateCorpUi\(\);[^\n]*\n\s*renderWiz\(\);/.test(grab('updateEnumBtn')));
   t('中身が変わった時だけ集計・一覧を描き直す（一括編集中は描き直さない）', /JSON\.stringify\(corpNow\(\)\) !== before/.test(grab('applyCorpResp')) && /!ST\.bulk\) renderList\(\)/.test(grab('applyCorpResp')));

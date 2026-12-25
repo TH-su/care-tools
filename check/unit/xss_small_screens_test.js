@@ -53,7 +53,7 @@ const MSK = rd('MSK_HTML', 'moushiokuri-viewer.html');
 const GENO = rd('GENO_HTML', 'genogram.html');
 const CS = rd('CS_HTML', 'connection-settings.html');
 const SO = rd('SO_HTML', 'support-overview.html');
-const VO = rd('VO_HTML', 'visit-overview.html');
+const VO = process.env.VO_HTML ? rd('VO_HTML', 'visit-overview.html') : require('./ov-view').ovFile(ROOT, 'visit-overview.html');   // 全支援俯瞰の「訪問だけ」の盤面（2026-12-05 統合）
 
 /* { } の対応を数えて関数の終わりを探す（文字列・コメントは飛ばす） */
 function scanBlock(src, from, open, close) {
@@ -332,6 +332,7 @@ function section(title, fn) {
         grabConst(SO, 'SVC_CLS'), grabConst(SO, 'SOGO_LABEL'), 'let SOGO_LABEL_NOW = SOGO_LABEL;', grabFn(SO, 'sogoLabelFrom_'), grabFn(SO, 'sogoLabelApply_'), grabConst(SO, '\\$'), 'var MASKS = { cuts: {} };',
         grabFn(SO, 'codeClass'), grabFn(SO, 'codeLabel'), grabFn(SO, 'minToLabel'),
         grabFn(SO, 'ovIsField_'), grabFn(SO, 'ovBareName_'), grabFn(SO, 'ovSplitName_'), grabFn(SO, 'ovNameLabeler_'),
+        grabFn(SO, 'soZoneName_'), grabFn(SO, 'soZoneOrder_'), grabFn(SO, 'soZoneLine_'),
         grabFn(SO, 'computeDomain'), grabFn(SO, 'computeGaps'), grabFn(SO, 'assignLayout'), grabFn(SO, 'render')
       ].join('\n'), box);
       const blk = (dow, name, code) => ({ dow, s: 540, e: 600, name, code, cls: 'oth', est: 'hi', persist: 1, n: 8, N: 8, zone: 'visit', currentlyHosp: false });

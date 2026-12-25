@@ -294,7 +294,8 @@ const altObj = (id, name, tasks, meta) => ({ id, name, board: { meta: meta || {}
       parse('#2099-01-02~alt-abcd1234') === '2099-01-02' && parse('#2099-01-02') === '2099-01-02' && parse('#2099-01-02~alt-ABCD') === null &&
       altH('#2099-01-02~alt-abcd1234') === 'abcd1234' && altH('#2099-01-02') === null);
     t('再読み込みで見ていた案へ戻る（restoreAltFromHash_ を待って呼ぶ・現場の端末では戻さない）',
-      APP.indexOf('setTimeout(function () { try { restoreAltFromHash_(); } catch (eRa) {} }, 1500);') > 0 &&
+      /* 空だった catch に足した記録の1文（2026-12-05）は外して照らす */
+      require('../ws-catch-note-strip.cjs').stripCatchNote(APP).indexOf('setTimeout(function () { try { restoreAltFromHash_(); } catch (eRa) {} }, 1500);') > 0 &&
       extractFn(APP, 'restoreAltFromHash_').indexOf('if (tries < 20 && !wsIsFieldDevice_()) { setTimeout(function () { restoreAltFromHash_(tries + 1); }, 1000); return; }') > 0);
     const av = extractFn(APP, 'altAvailable_'), pb = extractFn(APP, 'paintAltBadge_');
     t('案の印刷は見出しに「（案：名前）」。現場の端末では案を出さない。案ではロックの欄を隠す',

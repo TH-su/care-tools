@@ -3,6 +3,53 @@
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-print.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-kv.js?v=2026-12-17">
+<link rel="preload" as="script" href="shift-symbols.js?v=2026-12-01">
+<link rel="preload" as="script" href="kintai-calc.js?v=2026-12-21.2">
+<link rel="preload" as="script" href="kintai-shift-check.js?v=2026-12-25">
+<link rel="preload" as="script" href="kintai-leave.js?v=2026-12-24">
+<link rel="preload" as="script" href="kintai-ledger.js?v=2026-12-24">
+<link rel="preload" as="script" href="kintai-36.js?v=2026-11-20">
+<link rel="preload" as="script" href="kintai-monitor.js?v=2026-11-20.2">
+<link rel="preload" as="script" href="kintai-today.js?v=2026-11-27">
+<link rel="preload" as="script" href="kintai-rules.js?v=2026-11-20">
+<link rel="preload" as="script" href="kintai-freee-import.js?v=2026-12-21.2">
+<link rel="preload" as="script" href="kintai-extras.js?v=2026-11-25">
+<link rel="preload" as="script" href="kintai-allow.js?v=2026-12-23">
+<link rel="preload" as="script" href="kintai-holiday.js?v=2026-11-25">
+<link rel="preload" as="script" href="kintai-yearly.js?v=2026-11-25">
+<link rel="preload" as="script" href="kintai-views.js?v=2026-12-17">
+<link rel="preload" as="script" href="kintai-shaho.js?v=2026-12-23">
+<link rel="preload" as="script" href="kintai-cert-calc.js?v=2026-11-25">
+<link rel="preload" as="script" href="kintai-cert.js?v=2026-12-17">
+<link rel="preload" as="script" href="kintai-staffing-calc.js?v=2026-11-28">
+<link rel="preload" as="script" href="kintai-staffing.js?v=2026-11-28">
+<link rel="preload" as="script" href="su-office-look.js?v=2026-12-21">
+<link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
+<link rel="preload" as="script" href="kintai-list.js?v=2026-12-25">
+<link rel="preload" as="script" href="kintai-timecard.js?v=2026-12-25">
+<link rel="preload" as="script" href="kintai-visit-calc.js?v=2026-12-10">
+<link rel="preload" as="script" href="kintai-visits.js?v=2026-12-10">
+<link rel="preload" as="script" href="kintai-sched-hist.js?v=2026-12-17">
+<link rel="preload" as="script" href="kintai-names.js?v=2026-12-24">
+<link rel="preload" as="script" href="kintai-rejects.js?v=2026-12-26">
+<link rel="preload" as="script" href="su-xlsx.js?v=2026-12-25">
+<link rel="preload" as="script" href="kintai-freee-forms.js?v=2026-12-25">
+<link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
+<link rel="preload" as="script" href="kintai.js?v=2026-12-26.2">
+<link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-23">
+<link rel="preload" as="script" href="kintai-board.js?v=2026-11-25">
+<link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<!-- /su-preload -->
 <!-- 拡大縮小を禁止しない（弱視の職員が読めなくなるため。HIG/WCAG準拠） -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -11,34 +58,36 @@
 <meta name="referrer" content="no-referrer">
 <title>勤怠管理</title>
 <!-- 画面が黙って壊れないようにする共通部品（いちばん先に読む）→ 速さの記録 → ログインの役割の確かめ → 施設情報 → 印刷（年次有給休暇管理簿の紙だけ・v5 段4）→ シフトの読み口 → 記号の解釈 → 勤怠の計算 → 有給の計算 → 管理簿の行（v5 段4）→ 36協定の判定 → ホームの箱 → 勤務の決まりの見張り（v5 段2・3）→ freee の取り込み → 日ごとの補助項目（段A1） -->
-<script src="su-errors.js?v=2026-11-21"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
-<script src="su-app-gate.js?v=2026-11-28.2"></script>
-<script src="su-facility.js?v=2026-11-28"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
+<script src="su-perf.js?v=2026-12-06.2"></script>
+<script src="su-app-gate.js?v=2026-12-23"></script>
+<script src="su-facility.js?v=2026-12-23"></script>
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="su-kv.js?v=2026-11-16"></script>
-<script src="shift-symbols.js?v=2026-11-18"></script>
-<script src="kintai-calc.js?v=2026-11-23.1"></script>
-<script src="kintai-leave.js?v=2026-11-20.4"></script>
-<script src="kintai-ledger.js?v=2026-11-20.2"></script>
+<script src="su-kv.js?v=2026-12-17"></script>
+<script src="shift-symbols.js?v=2026-12-01"></script>
+<script src="kintai-calc.js?v=2026-12-21.2"></script>
+<script src="kintai-shift-check.js?v=2026-12-25"></script>
+<script src="kintai-leave.js?v=2026-12-24"></script>
+<script src="kintai-ledger.js?v=2026-12-24"></script>
 <script src="kintai-36.js?v=2026-11-20"></script>
 <script src="kintai-monitor.js?v=2026-11-20.2"></script>
 <script src="kintai-today.js?v=2026-11-27"></script>
 <script src="kintai-rules.js?v=2026-11-20"></script>
-<script src="kintai-freee-import.js?v=2026-11-23"></script>
+<script src="kintai-freee-import.js?v=2026-12-21.2"></script>
 <script src="kintai-extras.js?v=2026-11-25"></script>
+<script src="kintai-allow.js?v=2026-12-23"></script>
 <script src="kintai-holiday.js?v=2026-11-25"></script>
 <script src="kintai-yearly.js?v=2026-11-25"></script>
-<script src="kintai-views.js?v=2026-11-25"></script>
-<script src="kintai-shaho.js?v=2026-11-25"></script>
+<script src="kintai-views.js?v=2026-12-17"></script>
+<script src="kintai-shaho.js?v=2026-12-23"></script>
 <script src="kintai-cert-calc.js?v=2026-11-25"></script>
-<script src="kintai-cert.js?v=2026-11-25"></script>
+<script src="kintai-cert.js?v=2026-12-17"></script>
 <script src="kintai-staffing-calc.js?v=2026-11-28"></script>
 <script src="kintai-staffing.js?v=2026-11-28"></script>
-<link rel="stylesheet" href="su-theme.css?v=2026-11-27">
-<link rel="stylesheet" href="su-shell.css?v=2026-11-13">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
+<link rel="stylesheet" href="su-shell.css?v=2026-12-23">
 <link rel="stylesheet" href="su-office.css?v=2026-11-27">
-<link rel="stylesheet" href="office-list.css?v=2026-11-29">
+<link rel="stylesheet" href="office-list.css?v=2026-12-25">
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <style>
 :root{--ink:#14213d;--sub:#3d4a5c;--line:#c9d2de;--bg:#f4f6f9;--card:#fff;--ok:#0b5d2a;--ok-bg:#e3f4e8;--warn:#6b4100;--warn-bg:#fff4d6;--ng:#8a1020;--ng-bg:#fde8eb;--focus:#1f4fbf;--muted:#414b5a;
@@ -73,6 +122,7 @@ table{border-collapse:collapse;width:100%;background:var(--card)}
 th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;white-space:nowrap}
 th{background:var(--th);font-weight:600;position:sticky;top:0}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+#g-shist>h2{font-size:16px;margin:0 0 8px}#g-shist td.shh-m{white-space:normal;min-width:14em}
 .grid td{padding:4px 5px;text-align:center;font-size:13px;min-width:46px}
 .grid td.nm,.grid th.nm{text-align:left;position:sticky;left:0;background:var(--card);z-index:1}
 /* 右端の合計（出勤・総労働・要確認）は横に送っても見えるよう固定する（列の並びは変えない＝固定するのは右から3つ） */
@@ -100,8 +150,46 @@ dialog::backdrop{background:rgba(20,33,61,.35)}
 .row > label{display:flex;gap:6px;align-items:center}
 .row > label[hidden]{display:none}
 fieldset{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:8px 12px}
+#g-dlg-b fieldset{min-width:0}
 legend{font-weight:600;padding:0 6px}
 .help{color:var(--muted);font-size:13px;margin:4px 0}
+/* 記録されていない打刻の知らせ（kintai-rejects.js・2026-12-26・見た目は仮置き） */
+#g-rejects{flex:0 0 100%;order:9;min-width:0;font-weight:400}
+#g-rejects .band{margin:0}#g-rejects .kr-ok+.kr-box{margin-top:8px}
+.kr-h{margin:0;font-weight:700;font-size:17px}
+.kr-lead{margin:2px 0 8px;font-size:14px}
+.kr-list{list-style:none;margin:0;padding:0}
+.kr-list li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:10px 0;border-top:1px solid currentColor}
+.kr-tx{flex:1 1 320px;min-width:0;overflow-wrap:anywhere}
+.kr-tx b{font-size:16px}
+.kr-why,.kr-near,.kr-err{display:block;font-size:14px;margin-top:2px}
+.kr-err{color:var(--ng);font-weight:700}
+.kr-act{display:flex;flex-wrap:wrap;gap:8px}
+.kr-act .btn{min-height:44px}
+/* 打刻画面の名前（kintai-names.js・2026-12-23 本人指示・見た目は仮置き） */
+.kn-lead{margin:0 0 4px}
+.kn-bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.kn-msg{display:block;position:sticky;top:0;z-index:1;background:var(--card);min-height:24px;margin:4px 0 0;padding:4px 0;font-weight:700;color:var(--ok)}
+.kn-msg.ng{color:var(--ng)}
+.kn-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.kn-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 4px;border-bottom:1px solid var(--line)}
+.kn-list li[hidden]{display:none}
+.kn-list li.busy{opacity:.6}
+.kn-nm{min-width:0;overflow-wrap:anywhere;font-size:16px}
+.kn-nm .raw{display:block;font-size:13px}
+.kn-list li.off .kn-nm b{color:var(--muted);font-weight:400}
+.kn-sw{flex:0 0 auto;display:inline-flex;border:1px solid var(--focus);border-radius:10px;overflow:hidden}
+.kn-sw button{min-height:44px;min-width:72px;padding:0 10px;border:0;background:var(--card);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.kn-sw button[aria-pressed="true"]{background:var(--focus);color:var(--pri-tx);font-weight:700}
+.kn-sw button:focus-visible{outline:3px solid var(--ink);outline-offset:-5px}
+.kn-sw button[aria-pressed="true"]:focus-visible{outline-color:var(--pri-tx)}
+.kn-err{display:block;color:var(--ng);font-size:14px;font-weight:700}
+.kn-err[hidden]{display:none}
+#kn-h:focus{outline:0}
+.kn-only{max-width:720px}
+.kn-only h2{font-size:18px;margin:0 0 8px}
+/* 名簿に無い事務所の人: 一覧だけにする（左のメニュー・アイコンの列・月分の行は使えないので隠す。su-office-look.css の並びより強くする） */
+html.kn-only-on #g-app > :not(#g-main),html.kn-only-on .sui-band,html.kn-only-on #g-to-pay{display:none!important}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 12px;align-items:center}
 /* 日ごとのまとめの札（押すとその人だけに絞る） */
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
@@ -176,7 +264,12 @@ legend{font-weight:600;padding:0 6px}
 .sfs-no{min-width:1.6em;color:var(--muted);font-variant-numeric:tabular-nums}
 .sfs-r input[type=text]{width:10em}.sfs-r input[type=number]{width:4.5em}.sfs-r input[id^="sf-k-"]{width:10em}
 }
+/* iPhone の幅: タブは4段に折り返さず横1列（指で送る・右の端を薄くして続きがあると分かるように）。選んだタブは kintai.js が見える所へ送る（2026-12-26・仮置き） */
 @media screen and (max-width:700px){
+.tabs{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding-right:36px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:0 0 auto;white-space:nowrap}
+.tabs button:focus-visible{outline-offset:-3px}
 .tdr.tdh{display:none}
 .tdr{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;row-gap:2px;padding:8px 2px}
 /* 1行目に名前・事業所・状態、2行目に予定・出勤・退勤 */
@@ -270,6 +363,26 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
 /* v5 段4: 年次有給休暇管理簿の紙（#k-ledger）。「管理簿を印刷」を押した時だけ中身を作り、印刷の後に空にする。文字の大きさは su-print が --lg-fs で収める（zoom・transform は使わない） */
 #k-ledger{display:none}
 @media print{html:has(> body.su-print-ledger),body.su-print-ledger{background:#fff!important}body.su-print-ledger #k-ledger{display:block;font-size:var(--lg-fs,11px);color:#000}}
+/* freee と同じ形のタイムカード（A4 横）・出勤簿（A4 縦）。1人1枚（2026-12-25） */
+@media print{html:has(> body.su-print-kff-timecard),html:has(> body.su-print-kff-attendance),body.su-print-kff-timecard,body.su-print-kff-attendance{background:#fff!important}
+  body.su-print-kff-timecard #k-ledger,body.su-print-kff-attendance #k-ledger{display:block;color:#000}}
+#k-ledger .kff{break-after:page;page-break-after:always;overflow:hidden;height:193mm}
+#k-ledger .kff:has(.kff-at){height:280mm}
+#k-ledger .kff:last-child{break-after:auto;page-break-after:auto}
+#k-ledger .kff h1{font-size:13pt;line-height:7mm;text-align:center;margin:0;letter-spacing:.2em}
+#k-ledger .kff-m{display:flex;justify-content:space-between;align-items:baseline;gap:4mm;margin:0 0 1.5mm;font-size:8.5pt;line-height:5mm}
+#k-ledger .kff-m b{font-size:10.5pt}
+#k-ledger .kff table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 2mm}
+#k-ledger .kff th,#k-ledger .kff td{position:static;border:1px solid #000;padding:0 .8mm;height:4.7mm;line-height:1.05;font-size:7pt;font-weight:400;text-align:right;vertical-align:middle;white-space:normal;overflow:hidden;color:#000;background:none}
+#k-ledger .kff th{text-align:center;background:#eee}
+#k-ledger .kff-at th,#k-ledger .kff-at td{height:7mm;font-size:7.5pt}
+#k-ledger .kff-d td:nth-child(1),#k-ledger .kff-d td:nth-child(2),#k-ledger .kff-tc td:nth-child(3){text-align:center}
+#k-ledger .kff-d td:last-child{text-align:left}
+#k-ledger .kff-tc th:nth-child(1){width:7%}#k-ledger .kff-tc th:nth-child(2){width:9%}#k-ledger .kff-tc th:nth-child(4),#k-ledger .kff-tc th:nth-child(5){width:7.5%}#k-ledger .kff-tc th:last-child{width:15%}
+#k-ledger .kff-at th:nth-child(1){width:12%}#k-ledger .kff-at th:nth-child(2){width:9%}#k-ledger .kff-at th:last-child{width:15%}
+#k-ledger .kff-f{margin:0;font-size:7pt;line-height:3.4mm}
+#k-ledger .kff .sun td:first-child{color:#c00}#k-ledger .kff .sat td:first-child{color:#00c}
+#k-ledger .kff .tot td{font-weight:700;background:#f4f4f4}
 #k-ledger .lg{line-height:1.35}
 #k-ledger .lg-h{margin:0 0 .3em;min-height:1.6em;border-bottom:1px solid #000;padding-bottom:.2em}
 #k-ledger .lg-title{font-size:1.5em;font-weight:700;letter-spacing:.06em}
@@ -284,8 +397,9 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
 #k-ledger .lg-t th:nth-child(1){width:11%}#k-ledger .lg-t th:nth-child(2){width:8%}#k-ledger .lg-t th:nth-child(3){width:19%}#k-ledger .lg-t th:nth-child(5){width:8%}#k-ledger .lg-t th:nth-child(6){width:8%}#k-ledger .lg-t th:nth-child(7){width:12%}
 </style>
 <!-- 事務所の管理画面の PC の並び（左の縦のメニュー・題の帯・パンくず・丸い月の並び）と色（2026-11-27 本人指示） -->
-<link rel="stylesheet" href="su-office-look.css?v=2026-11-28.1">
-<script src="su-office-look.js?v=2026-11-27" defer></script>
+<link rel="stylesheet" href="su-office-look.css?v=2026-12-21">
+<script src="su-office-look.js?v=2026-12-21" defer></script>
+<link rel="stylesheet" href="office-dense.css?v=2026-12-02.1">
 </head>
 <body>
 <header class="hdr su-shell-hdr">
@@ -305,9 +419,11 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
     </div>
     <span id="g-period" class="raw"></span>
     <div class="su-mact">
+      <button type="button" class="btn sm" id="g-names" hidden>打刻画面の名前</button>
       <button type="button" class="btn sm" id="g-import">シフトを取り込み直す</button>
       <button type="button" class="btn sm" id="g-reload">読み直す</button>
     </div>
+    <section id="g-rejects" class="no-print" aria-label="記録されていない打刻" hidden></section>
   </div>
   <nav class="tabs no-print" role="tablist" aria-label="画面の切り替え">
     <button type="button" role="tab" data-tab="home">ホーム</button>
@@ -327,15 +443,23 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
 <div class="toast no-print" id="g-toast" role="status" aria-live="polite" hidden></div>
 <div id="k-ledger" aria-hidden="true"></div>
 <dialog id="g-dlg" aria-labelledby="g-dlg-h"><div class="dlg-h" id="g-dlg-h"></div><div class="dlg-b" id="g-dlg-b"></div><div class="dlg-f" id="g-dlg-f"></div></dialog>
-<script src="su-dialog.js?v=2026-11-14.2"></script>
-<script src="kintai-list.js?v=2026-11-28.1"></script>
+<script src="su-dialog.js?v=2026-12-17"></script>
+<script src="kintai-list.js?v=2026-12-25"></script>
+<script src="kintai-timecard.js?v=2026-12-25"></script>
+<script src="kintai-visit-calc.js?v=2026-12-10"></script>
+<script src="kintai-visits.js?v=2026-12-10"></script>
+<script src="kintai-sched-hist.js?v=2026-12-17"></script>
+<script src="kintai-names.js?v=2026-12-24"></script>
+<script src="kintai-rejects.js?v=2026-12-26"></script>
+<script src="su-xlsx.js?v=2026-12-25"></script>
+<script src="kintai-freee-forms.js?v=2026-12-25"></script>
 <script src="su-qr.js?v=2026-11-08"></script>
-<script src="kintai.js?v=2026-11-28.3"></script>
-<script src="kintai-board-calc.js?v=2026-11-25"></script>
+<script src="kintai.js?v=2026-12-26.2"></script>
+<script src="kintai-board-calc.js?v=2026-12-23"></script>
 <script src="kintai-board.js?v=2026-11-25"></script>
-<script src="su-shell.js?v=2026-11-28.2"></script>
+<script src="su-shell.js?v=2026-12-23"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
-<script src="su-intro.js?v=2026-11-18"></script>
-<script src="su-report.js?v=2026-11-23.2" data-tool="勤怠管理"></script>
+<script src="su-intro.js?v=2026-12-06"></script>
+<script src="su-report.js?v=2026-12-06.2" data-tool="勤怠管理"></script>
 </body>
 </html>

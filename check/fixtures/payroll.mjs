@@ -122,6 +122,7 @@ export function profileOk(d, sid) {
       }
     } else if (k === 'no_attendance' || k === 'exclude') { if (typeof v !== 'boolean') return false; }
     else if (k === 'freee_emp_num') { if (!(nul(v) || txtOk(v, 20) || yenOk(v, 0))) return false; }
+    else if (k === 'late_deduct') { if (!(v === 'on' || v === 'off')) return false; }   /* 統合 0235: 遅刻・早退の控除を人ごとに（文字の on・off だけ・null は断る） */
     else if (k === 'staff_id') { if (v !== sid) return false; }
     else if (k === 'name') { if (!txtOk(v, 60, 1)) return false; }
     else return false;
@@ -142,7 +143,9 @@ export function settingsOk(c) {
     else if (k === 'avg_month_days_default') { if (!numOk(v, 1, 31)) return false; }
     else if (k === 'ot_rates') { if (!isObj(v)) return false; for (const [k2, v2] of Object.entries(v)) if (!['in', 'out', 'over60', 'night', 'holiday'].includes(k2) || !numOk(v2, 0, 3)) return false; }
     else if (k === 'round') { if (!isObj(v)) return false; for (const [k2, v2] of Object.entries(v)) if (!/^[a-z_]{1,20}$/.test(k2) || !['ceil', 'floor', 'round', 'none'].includes(v2)) return false; }
-    else if (k === 'absence_deduct' || k === 'late_deduct') { if (typeof v !== 'boolean') return false; }
+    else if (k === 'absence_deduct' || k === 'late_deduct' || k === 'mid_change') { if (typeof v !== 'boolean') return false; }
+    else if (k === 'prorate_mode') { if (!['days', 'hourly8'].includes(v)) return false; }   /* 0242 */
+    else if (k === 'mid_fixed') { if (!['days', 'half'].includes(v)) return false; }   /* 0254 */
     else if (k === 'holidays') { if (!Array.isArray(v) || v.length > 500 || !v.every(dateOk)) return false; }
     else if (k === 'bank_from') {
       if (!isObj(v)) return false;
@@ -169,7 +172,7 @@ export function settingsOk(c) {
 }
 export function allowanceOk(d) {
   if (!isObj(d) || !reOk(d.code, /^[A-Za-z0-9_-]{1,40}$/) || !txtOk(d.name, 40, 1) || !['pay', 'deduct'].includes(d.sec) || !['fixed', 'count', 'hour', 'day', 'night_shift'].includes(d.calc)) return false;
-  const AT = ['income_tax', 'social_ins', 'labor_ins', 'emp_ins', 'overtime_base', 'attendance_base', 'fixed_wage', 'min_wage', 'prorate', 'includes_night_premium', 'si_as_deduct'];
+  const AT = ['income_tax', 'social_ins', 'labor_ins', 'emp_ins', 'overtime_base', 'attendance_base', 'fixed_wage', 'min_wage', 'prorate', 'includes_night_premium', 'si_as_deduct', 'wage_out'];   /* wage_out は統合 0157（2026-12-05） */
   for (const [k, v] of Object.entries(d)) {
     if (['code', 'name', 'sec', 'calc'].includes(k)) continue;
     if (k === 'unit') { if (!(nul(v) || typeof v === 'number')) return false; }
@@ -229,9 +232,13 @@ export function itemErr(x) {
   }
   if (x.adjustments != null) {
     if (!Array.isArray(x.adjustments) || x.adjustments.length > 50) return 'badshape';
+    /* pay_commute・ot_split（残業の分け方: 金額 0・分の整数だけ・1人1件まで）は統合 0254 と同じ確かめ */
+    const SPL = ['flat', 'after', 'flat_after', 'work_after'];
+    if (x.adjustments.filter((e) => isObj(e) && e.kind === 'ot_split').length > 1) return 'badshape';
     for (const e of x.adjustments) {
-      if (!isObj(e) || !['pay', 'pay_nontax', 'deduct', 'deduct_si', 'tax_adjust'].includes(e.kind) || !txtOk(e.name, 40, 1) || !yenOk(e.amount) || !txtOk(e.reason, 200, 1)
-        || Object.keys(e).some((z) => !['kind', 'name', 'amount', 'reason'].includes(z))) return 'badshape';
+      if (isObj(e) && e.kind === 'ot_split' && (e.amount !== 0 || SPL.some((z) => z in e && !(yenOk(e[z], 0) && e[z] <= 60000)))) return 'badshape';
+      if (!isObj(e) || !['pay', 'pay_nontax', 'pay_commute', 'deduct', 'deduct_si', 'tax_adjust', 'ot_split'].includes(e.kind) || !txtOk(e.name, 40, 1) || !yenOk(e.amount) || !txtOk(e.reason, 200, 1)
+        || Object.keys(e).some((z) => !['kind', 'name', 'amount', 'reason'].includes(z) && !(e.kind === 'ot_split' && SPL.includes(z)))) return 'badshape';
     }
   }
   if (it.gross !== sp || it.deduct !== sd || it.net !== it.gross - it.deduct) return 'badsum';
@@ -240,7 +247,7 @@ export function itemErr(x) {
 /* 関数ごとの引数の名前の組（統合 0102 の関数の見出しと同じ・違えば PGRST202） */
 const ARGS = {
   payroll_bootstrap: ['p_ym'], payroll_run_save: ['p_fingerprint', 'p_items', 'p_rev', 'p_ym'], payroll_run_confirm: ['p_rev', 'p_ym'], payroll_run_unconfirm: ['p_reason', 'p_ym'],
-  payroll_profile_put: ['p_data', 'p_effective_from', 'p_rev', 'p_reason', 'p_staff_id'], payroll_bank_put: ['p_accounts', 'p_reason', 'p_staff_id'], payroll_bank_export: ['p_ym'],
+  payroll_profile_put: ['p_data', 'p_effective_from', 'p_rev', 'p_reason', 'p_staff_id'], payroll_profile_hist: ['p_staff_id'], payroll_profile_mid: ['p_ym'], payroll_bank_put: ['p_accounts', 'p_reason', 'p_staff_id'], payroll_bank_export: ['p_ym'],
   payroll_settings_put: ['p_config', 'p_rev'], payroll_allowance_put: ['p_def', 'p_rev'], payroll_members_get: [], payroll_members_put: ['p_email', 'p_on'],
   payroll_export_log: ['p_kind', 'p_ym'], payroll_audit_get: ['p_from', 'p_to'], payroll_import_put: ['p_payload'],
   /* 年末調整（統合 0122・2026-11-23）。引数の名前は凍結仕様 ROOT-yearend.md の A */
@@ -460,7 +467,13 @@ function fp(db, ym) {
   const f = periodOf(ym).from, profiles = {};
   [...new Set(db.profiles.map((p) => p.staff_id))].forEach((sid) => { const p = profileAt(db, sid, f); if (p) profiles[sid] = p.effective_from + ':' + p.rev; });
   return { kintai_locked_at: db.kintai.locked_at ? String(Date.parse(db.kintai.locked_at) / 1000) : null, settings_rev: db.settings ? db.settings.rev : 0,
-    allowances: db.allowances.slice().sort((a, b) => (a.code < b.code ? -1 : 1)).map((a) => a.code + ':' + a.rev).join(','), profiles };
+    allowances: db.allowances.slice().sort((a, b) => (a.code < b.code ? -1 : 1)).map((a) => a.code + ':' + a.rev).join(','), profiles, ...midFp(db, ym) };
+}
+/* 統合 0242: 期間の途中に始まる版がある時だけ profiles_mid（無い月分は今までと同じ形） */
+function midFp(db, ym) {
+  const per = periodOf(ym), mid = db.profiles.filter((p) => p.effective_from > per.from && p.effective_from <= per.to)
+    .map((p) => p.staff_id + '@' + p.effective_from + ':' + p.rev).sort();
+  return mid.length ? { profiles_mid: mid.join(',') } : {};
 }
 const fpCore = (f) => { const o = Object.assign({}, f); delete o.rates_ver; delete o.calc_ver; delete o.pay_date; return JSON.stringify(o, Object.keys(o).sort()) + JSON.stringify(o.profiles || {}, Object.keys(o.profiles || {}).sort()); };
 function totalsOf(db, ym) { const it = db.items[ym] || []; return { count: it.length, gross: it.reduce((a, x) => a + x.gross, 0), deduct: it.reduce((a, x) => a + x.deduct, 0), net: it.reduce((a, x) => a + x.net, 0) }; }
@@ -560,6 +573,20 @@ export function routesFor(opt = {}) {
       const was = cur.status; Object.assign(cur, { status: 'draft', rev: cur.rev + 1 });
       audit('run_unconfirm', ym, null, reason);
       return ok({ rev: cur.rev, was, warning: was === 'exported' ? 'exported' : null });
+    }
+    /* 改定の履歴（統合 0243・2026-12-21）: その人の版を中身つきで新しい順に60件まで */
+    if (name === 'payroll_profile_hist') {
+      const sid = p.p_staff_id;
+      if (typeof sid !== 'string' || sid.length > 64) return ng('nostaff');
+      return ok({ staff_id: sid, versions: db.profiles.filter((q) => q.staff_id === sid).sort((a, b) => (a.effective_from < b.effective_from ? 1 : -1)).slice(0, 60)
+        .map((q) => ({ effective_from: q.effective_from, rev: q.rev, data: JSON.parse(JSON.stringify(q.data)), updated_at: q.updated_at || null, updated_by: q.updated_by || null, reason: q.reason || null })) });
+    }
+    /* 期間の途中に始まる版（統合 0242・2026-12-21） */
+    if (name === 'payroll_profile_mid') {
+      if (!ymOk(p.p_ym)) return ng('badym');
+      const per = periodOf(p.p_ym);
+      return ok({ ym: p.p_ym, period: { from: per.from, to: per.to }, versions: db.profiles.filter((q) => q.effective_from > per.from && q.effective_from <= per.to)
+        .sort((a, b) => (a.staff_id + a.effective_from < b.staff_id + b.effective_from ? -1 : 1)).map((q) => ({ staff_id: q.staff_id, effective_from: q.effective_from, rev: q.rev, data: JSON.parse(JSON.stringify(q.data)) })) });
     }
     if (name === 'payroll_profile_put') {
       const sid = p.p_staff_id, from = p.p_effective_from, d = p.p_data, reason = String(p.p_reason || '').trim();

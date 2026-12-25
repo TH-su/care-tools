@@ -131,7 +131,7 @@ var FALLBACK_LABELS = {
   siteVisit: '訪問', siteDay: '通所', siteCm: '居宅', primarySite: '主たる事業所',
   workStyle: '勤務形態', hireDate: '入職日', retireDate: '退職日', onLeave: '休職',
   careStartDate: '介護就職', qualsJson: '資格', empInsNo: '雇用保険番号', note: '備考',
-  siteRatiosJson: '兼務比率', committeesJson: '所属委員会'
+  siteRatiosJson: '兼務比率', committeesJson: '所属委員会', sitesJson: '所属（足した区分）', filesJson: '添付書類'
 };
 
 /* ── 列の型 ──────────────────────────────────────────── */
@@ -167,6 +167,8 @@ function normRow(raw) {
   r.filesJson = toArr(raw ? raw.filesJson : null);
   /* 兼務比率。所属の正は真偽4列で、こちらは表示・保存のためだけに持つ（集計には使わない） */
   r.siteRatiosJson = toRatioObj(raw ? raw.siteRatiosJson : null);
+  /* 足した区分の所属（2026-12-06）。形の違う値は落とす。受け口が古い版の時は空 */
+  r.sitesJson = toArr(raw ? raw.sitesJson : null).filter(function (c, i, a) { return typeof c === 'string' && /^x[a-z0-9]{6}$/.test(c) && a.indexOf(c) === i; });
   return r;
 }
 
@@ -179,15 +181,18 @@ function toRatioObj(v) {
     try { src = JSON.parse(src); } catch (e) { return out; }
   }
   if (!src || typeof src !== 'object' || Array.isArray(src)) return out;
-  for (i = 0; i < SITE_UI.length; i++) {
-    if (!Object.prototype.hasOwnProperty.call(src, SITE_UI[i].code)) continue;
-    n = Number(src[SITE_UI[i].code]);
+  /* 並びは SITE_UI の順、その後に欄のまだ無い足した区分（法人設定を読む前に読んだ行でも、足した区分の比率を落とさない） */
+  var codes = SITE_UI.map(function (s) { return s.code; });
+  Object.keys(src).sort().forEach(function (c) { if (/^x[a-z0-9]{6}$/.test(c) && codes.indexOf(c) < 0) codes.push(c); });
+  for (i = 0; i < codes.length; i++) {
+    if (!Object.prototype.hasOwnProperty.call(src, codes[i])) continue;
+    n = Number(src[codes[i]]);
     if (!isFinite(n)) continue;
     n = Math.round(n);
     /* 0〜100 の外は 0/100 へ丸めずに落とす（算出モジュールと同じ扱い）。
        100 に丸めると合計がちょうど100になり、値がおかしいことに誰も気づけなくなる */
     if (n < 0 || n > 100) continue;
-    out[SITE_UI[i].code] = n;
+    out[codes[i]] = n;
   }
   return out;
 }
@@ -201,6 +206,8 @@ function sameVal(a, b, key) {
   }
   /* 所属委員会も並びをマスタ順にそろえてから比べる（同じ理由） */
   if (key === 'committeesJson') return JSON.stringify(cmtNormList(a)) === JSON.stringify(cmtNormList(b));
+  /* 足した区分の所属は並びを問わない（開いた直後に未保存扱いにしないため） */
+  if (key === 'sitesJson') return JSON.stringify(xSitesOf({ sitesJson: a }).sort()) === JSON.stringify(xSitesOf({ sitesJson: b }).sort());
   if (Array.isArray(a) || Array.isArray(b)) return JSON.stringify(a || []) === JSON.stringify(b || []);
   if (typeof a === 'boolean' || typeof b === 'boolean') return !!a === !!b;
   return txt(a) === txt(b);
@@ -406,6 +413,11 @@ function stfmAccessToken_() {
 
 /* timeoutMs を渡すと待ち時間を変えられる（省略時は 45 秒。大きい添付だけ長く待たせる） */
 function apiPost(action, body, timeoutMs) {
+  /* 起動の段のどこかで落ちた画面は、選択肢や欄が組み立て途中のことがある。そのまま保存すると空の欄を「消した」として送り、
+     性別・勤務形態などを消してしまうので、書く action は送らずに止める（読むのは今までどおり・2026-12-14 反証レビュー） */
+  if (typeof ST !== 'undefined' && ST.bootFails && REQ_WRITE_ACTIONS.indexOf(action) >= 0) {
+    return Promise.reject(mkErr('画面の準備が途中で止まったため、保存を止めています', 'この画面のままでは、何度押しても保存できません。画面を読み込み直してから入力し直してください。入力した内容は保存されていません。'));
+  }
   var cfg = loadCfg(), payload = { action: action, token: cfg.token }, k;
   var noCfg = !URL_OK_RE.test(cfg.url) ? mkErr('接続先が設定されていません', '右上の歯車（設定）で接続先URLと合言葉を入れて保存してください。')
     : (!cfg.token ? mkErr('合言葉が設定されていません', '右上の歯車（設定）で合言葉を入れて保存してください。') : null);
@@ -819,6 +831,7 @@ function renderList() {
   sortedRows().forEach(function (r) { frag.appendChild(buildRow(r)); });
   body.appendChild(frag);
   Object.keys(ST.conflicts).forEach(function (id) { showConflictRow(id); });
+  markActRows();
   applyFilter();
   updateBulkBar();
 }
@@ -847,9 +860,19 @@ function applyFilter() {
     if (next && next.classList.contains('cexp')) next.hidden = !vis;
     if (vis) shown++;
   });
-  $('lb_all').textContent = 'すべて ' + counts.all;
-  $('lb_active').textContent = '在職中 ' + counts.active;
-  $('lb_retired').textContent = '退職済 ' + counts.retired;
+  /* 一度も読めていない間は件数を出さない（「0」と出すと、職員が消えたように見える・2026-12-14） */
+  $('lb_all').textContent = ST.loaded ? 'すべて ' + counts.all : 'すべて';
+  $('lb_active').textContent = ST.loaded ? '在職中 ' + counts.active : '在職中';
+  $('lb_retired').textContent = ST.loaded ? '退職済 ' + counts.retired : '退職済';
+  /* 読み込んでいない・読み込み中でもない・何の案内も出ていない＝空の表だけが残る形を作らない（2026-12-14 本人指示）。
+     起動の途中で止まった時も、読み込む道を必ず見せる */
+  /* 案内の箱は、隠れている時と、中身が空の時（開いた直後は見えているが空）の両方を「何も出ていない」と見る */
+  var lsBox = $('listState');
+  if (!ST.loaded && !ST.loading && lsBox && (lsBox.hidden || !String(lsBox.textContent || '').trim())) {
+    setState('listState', 'warn', '職員の一覧をまだ読み込めていません',
+      '職員のデータは消えていません。下のボタンで読み込んでください。続く時は、画面を読み込み直してください。',
+      '一覧を読み込む', function () { loadList(); });
+  }
   $('listCount').textContent = ST.loaded ? (shown + '名を表示（全 ' + counts.all + '名）') : '—';
   if (ST.loaded && counts.all > 0 && shown === 0) {
     setState('listState', '', '該当する職員がいません', '検索語や絞り込みを見直してください。');
@@ -868,9 +891,13 @@ function loadList(quiet) {
   }
   ST.loading = true;
   var startedAt = Date.now();                /* 読み直し待ち（2026-09-23.8）は、始めた時刻で「失敗の後の読み込みか」を見る */
-  if (ST.screen === 'cmt') renderCmt();      /* 委員会タブに「読み込んでいます」を出す */
   if (!quiet) setState('listState', '', '読み込み中…', '職員データを取得しています。');
-  return apiPost('list', {}).then(smAfterDialog_).then(function (d) {
+  /* 送る前の処理で例外が出ても「読み込み中」の印を立てたままにしない（立ったままだと、再読み込みのボタンも黙って何もしなくなる・2026-12-14） */
+  /* 委員会タブの描き直しが落ちても、一覧の要求は送る（描き直しの失敗は記録だけ） */
+  try { if (ST.screen === 'cmt') renderCmt(); } catch (e) { bootFail_('renderCmt', e, true); }   /* 委員会タブに「読み込んでいます」を出す */
+  var req;
+  try { req = apiPost('list', {}); } catch (e) { req = Promise.reject(e); }
+  return req.then(smAfterDialog_).then(function (d) {
     var rows = Array.isArray(d.rows) ? d.rows : null;
     ST.ver = Number(d.ver) || ST.ver;
     if (rows === null) {
@@ -902,6 +929,7 @@ function loadList(quiet) {
         return { id: r.id, name: r.name, kana: r.kana, active: statusInfo(r).k !== 'retired' };
       }));
     } catch (e) { /* 写しの失敗で一覧を止めない */ }
+    loadActuals();                    /* 勤怠の実績（2026-12-08・メモリだけ・読めなくても一覧は動く） */
     updateFilesBtn();                 /* 行が入れ替わるので書類の件数を取り直す */
     /* 起動直後の ping だけ落ちていると「書類」が押せないままになる。読み込めた時に1回だけ取り直す */
     if (ST.caps === null && !ST.capsRetried) { ST.capsRetried = true; refreshCaps(); }
@@ -959,8 +987,11 @@ function showReloadNg(stateId, r, label, fn) {
 
 /* ── 一括編集 ─────────────────────────────────────────── */
 async function setBulk(on) {
+  /* 一括保存の送信中は終わらせない（捨てた後に応答が来ると、保存前の値が未保存として作り直される・2026-12-03） */
+  if (ST.busy) return;
   if (!on && dirtyCount().rows > 0) {
     if (!(await window.SUDialog.confirm('保存していない変更があります。破棄して一括編集を終わりますか？'))) return;
+    if (ST.busy) return;
     ST.dirty = {};
   }
   ST.bulk = !!on;
@@ -983,6 +1014,16 @@ function updateBulkBar() {
   $('bulkCount').textContent = '✎ 未保存 ' + c.rows + '名 / ' + c.cells + '項目';
   $('bulkSaveBtn').textContent = '一括保存' + (c.cells ? '（' + c.cells + '）' : '');
   $('bulkSaveBtn').disabled = (c.cells === 0) || ST.busy;
+  /* 送信中は「取消」と「一括編集を終了」を押せない（2026-12-03） */
+  $('bulkCancel').disabled = !!ST.busy;
+  $('bulkBtn').disabled = !!ST.busy;
+}
+/* 「取消」＝未保存の変更をすべて捨てる。一括保存の送信中は何もしない（2026-12-03） */
+async function bulkDiscard() {
+  if (ST.busy || !dirtyCount().cells) return;
+  if (!(await window.SUDialog.confirm('未保存の変更をすべて捨てます。よろしいですか？'))) return;
+  if (ST.busy) return;
+  ST.dirty = {}; ST.conflicts = {}; renderList();
 }
 function setDirty(id, f, val) {
   var row = ST.byId[id];
@@ -1096,6 +1137,9 @@ async function bulkSave() {
   }).filter(function (r) { return Object.keys(r.fields).length > 0; });
   if (!rows.length) { toast('送る変更がありません'); return; }
   var c = { rows: rows.length, cells: rows.reduce(function (n, r) { return n + Object.keys(r.fields).length; }, 0) };
+  /* 主たる事業所・兼務比率を送る時は、足した区分の所属（今の値）も添える（受け口は sitesJson の無い保存を旧い画面とみなし、
+     足した区分の主たる事業所を空にする変更を受けないため・2026-12-06）。数（c.cells）には数えない */
+  rows.forEach(function (r) { withSitesJson(r.fields, xSitesOf(ST.byId[r.id])); });
   var msg = c.rows + '名 / ' + c.cells + '項目を保存します。直した項目だけが書き換わります。'
     + (willRetire ? '\n※ ' + willRetire + '名に退職日が入ります（退職済の扱いになります）。' : '');
   if (!(await window.SUDialog.confirm(msg))) return;
@@ -1103,15 +1147,18 @@ async function bulkSave() {
   updateBulkBar();
   setState('listState', '', '保存中…', 'サーバーに送っています。');
   var cfg = loadCfg();
+  /* 送った項目と値を id ごとに控える（送信中に直したセルを応答で「保存済み」にしないため・2026-12-03） */
+  var sent = {};
+  rows.forEach(function (r) { sent[r.id] = r.fields; });
   apiPost('bulkSave', { rows: rows, by: cfg.by || '' }).then(function (d) {
-    handleSaveResult(d);
+    handleSaveResult(d, sent);
   }).catch(function (e) {
     if (isPartial(e)) {
       /* 途中まで書けている。保存できた分だけ画面に反映し、残りは未保存のまま残す */
       handleSaveResult({
         ver: e.ver, applied: partialList(e, 'applied'), created: partialList(e, 'created'),
         conflicts: partialList(e, 'conflicts'), warnings: partialList(e, 'warnings'), partial: true
-      });
+      }, sent);
       var okN = partialList(e, 'applied').length;
       setState('listState', 'warn', okN + '名は保存できました',
         '残りは保存できていません。一覧を取り直してから、もう一度「一括保存」を押して送り直してください。' + errDetail(e),
@@ -1146,7 +1193,7 @@ function cleanFields(d) {
   return out;
 }
 
-function handleSaveResult(d) {
+function handleSaveResult(d, sent) {
   var applied = Array.isArray(d.applied) ? d.applied : [];
   var conflicts = Array.isArray(d.conflicts) ? d.conflicts : [];
   var warnings = Array.isArray(d.warnings) ? d.warnings : [];
@@ -1154,7 +1201,20 @@ function handleSaveResult(d) {
   applied.forEach(function (a) {
     var id = txt(a && a.id), row = ST.byId[id], dd = ST.dirty[id];
     if (!row) return;
-    if (dd) { Object.keys(dd).forEach(function (k) { row[k] = dd[k]; }); delete ST.dirty[id]; }
+    var sf = sent && Object.prototype.hasOwnProperty.call(sent, id) ? sent[id] : null;
+    if (sf) {
+      /* 送った項目だけを行に写す。未保存から外すのは「今も送った値と同じ」項目だけ。
+         送信中に直した（元へ戻したも含む）項目は、今の値のまま未保存に残す */
+      Object.keys(sf).forEach(function (k) {
+        var has = !!dd && Object.prototype.hasOwnProperty.call(dd, k);
+        var now = has ? dd[k] : row[k];
+        row[k] = sf[k];
+        if (sameVal(now, sf[k], k)) { if (has) delete dd[k]; }
+        else if (dd) dd[k] = now;
+        else { dd = ST.dirty[id] = {}; dd[k] = now; }
+      });
+      if (dd && !Object.keys(dd).length) delete ST.dirty[id];
+    } else if (dd) { Object.keys(dd).forEach(function (k) { row[k] = dd[k]; }); delete ST.dirty[id]; }
     row.rev = Number(a.rev) || row.rev;
     delete ST.conflicts[id];
     var tr = $('listBody').querySelector('tr[data-id="' + cssEsc(id) + '"]');
@@ -1271,6 +1331,85 @@ var SITE_UI = [
 var SITE_CHK_BY_COL = {};
 SITE_UI.forEach(function (s) { SITE_CHK_BY_COL[s.col] = s.chk; });
 var SITE_ACTIVE_DEF = ['facility', 'visit', 'day'];   /* 居宅は休止中のため入力欄の既定から外す */
+var XCODE_RE_UI = /^x[a-z0-9]{6}$/;
+/* 送る変更に主たる事業所か兼務比率がある時は、足した区分の所属も添える（受け口が区分の一覧に対応している時だけ）。
+   受け口は「sitesJson を送る保存＝区分の一覧を知る画面」とみなし、そうでない保存では足した区分の主たる事業所・比率を守る */
+function withSitesJson(fields, xs) {
+  if (!fields || !capsHas('siteList') || Object.prototype.hasOwnProperty.call(fields, 'sitesJson')) return;
+  if (!Object.prototype.hasOwnProperty.call(fields, 'primarySite') && !Object.prototype.hasOwnProperty.call(fields, 'siteRatiosJson')) return;
+  fields.sitesJson = Array.isArray(xs) ? xs.slice() : [];
+}
+/* 職員の行の足した区分（sitesJson）。calc.js の sitesOf が正。古い版なら空 */
+function xSitesOf(row) {
+  var f = SC() ? SC().sitesOf : null;
+  if (typeof f === 'function') { try { var a = f(row); if (Array.isArray(a)) return a.slice(); } catch (e) { /* 古い版に備える */ } }
+  return [];
+}
+/* ── 足した区分の欄（2026-12-06 本人指示）──
+   旧い4つ（施設・訪問・通所・居宅）は HTML に書いた欄のまま。足した区分（x の区分）の欄は、法人設定の区分の一覧から
+   この関数が #siteRow の末尾に作り、SITE_UI の後ろに足す（col は無い＝所属は sitesJson）。消した区分も、印の付いた方にだけ出す。
+   作り直す時は、開いている方の入力中のチェックと比率を引き継ぐ（法人設定の読み込みで入力を消さない） */
+function rebuildXSites() {
+  var row = $('siteRow');
+  if (!row) return;
+  var keep = {};
+  SITE_UI.forEach(function (s) {
+    if (s.col) return;
+    var c = $(s.chk), r = $(s.ratio);
+    keep[s.code] = { on: !!(c && c.checked), v: r ? r.value : '' };
+    var g = $(s.grp); if (g && g.parentNode) g.parentNode.removeChild(g);
+  });
+  for (var i = SITE_UI.length - 1; i >= 0; i--) if (!SITE_UI[i].col) SITE_UI.splice(i, 1);
+  var L = SC() ? SC().SITE_LABEL : null, live = (SC() && Array.isArray(SC().SITE_X)) ? SC().SITE_X.slice() : [];
+  var codes = live.slice();
+  if (L) Object.keys(L).forEach(function (c) { if (XCODE_RE_UI.test(c) && codes.indexOf(c) < 0) codes.push(c); });
+  codes.forEach(function (code) {
+    var e = { code: code, col: '', label: siteLabelOf(code), chk: 'f_xs_' + code, ratio: 'f_xr_' + code, grp: 'sg_' + code, x: true };
+    SITE_UI.push(e);
+    var g = h('span', { cls: 'sgrp', id: e.grp });
+    var cb = h('input', { type: 'checkbox', id: e.chk });
+    g.appendChild(cb);
+    g.appendChild(h('label', { 'for': e.chk }, e.label));
+    g.appendChild(h('label', { cls: 'sr-only', 'for': e.ratio }, e.label + 'の兼務比率（パーセント）'));
+    var ri = h('input', { type: 'number', cls: 'ratio', id: e.ratio, min: '0', max: '100', step: '1', inputmode: 'numeric', autocomplete: 'off', 'aria-describedby': 'w_sites' });
+    g.appendChild(ri);
+    g.appendChild(h('span', { cls: 'unit', 'aria-hidden': 'true' }, '%'));
+    g.hidden = live.indexOf(code) < 0;
+    row.appendChild(g);
+    cb.addEventListener('change', function () { syncSiteRatios(); onFormInput(); });
+    ri.addEventListener('input', function () { syncSiteRatios(); onFormInput(); });
+    ri.addEventListener('change', function () { syncSiteRatios(); onFormInput(); });
+    if (keep[code]) { cb.checked = keep[code].on; ri.value = keep[code].v; }
+    else if (ST.detail && ST.detail.base) {
+      /* 法人設定が詳細を開いた後に届いた時: 欄はその方の保存済みの値で付ける（作った欄を空のまま保存して所属を消さない・反証レビュー 2026-12-06） */
+      var b = ST.detail.base, rv = (b.siteRatiosJson && typeof b.siteRatiosJson === 'object') ? b.siteRatiosJson[code] : undefined;
+      cb.checked = xSitesOf(b).indexOf(code) >= 0;
+      ri.value = (typeof rv === 'number' && isFinite(rv)) ? String(rv) : '';
+    }
+  });
+  if (ST.detail) {
+    /* 開いている方の欄の出し分け（使わない区分は印のある方だけ）と主たる事業所の選択肢を今の一覧に合わせる */
+    SITE_UI.forEach(function (s) {
+      var grp = $(s.grp), c = $(s.chk);
+      if (grp) grp.hidden = !siteIsActive(s.code) && !(c && c.checked);
+    });
+    syncSiteRatios();
+  }
+  refillPrimarySite();
+}
+/* 主たる事業所の選択肢。使う区分と厨房、それに開いている方が今持っている値（消した区分でも残す＝保存で落とさない） */
+function refillPrimarySite() {
+  var sel = $('f_primarySite');
+  if (!sel) return;
+  var cur = sel.value, keepCode = (ST.detail && ST.detail.base) ? txt(ST.detail.base.primarySite) : '';
+  fillSelect('f_primarySite', 'primarySite', '—', keepCode);
+  for (var i = sel.options.length - 1; i >= 0; i--) {
+    var v = sel.options[i].value;
+    if (XCODE_RE_UI.test(v) && !siteIsActive(v) && v !== keepCode && v !== cur) sel.remove(i);
+  }
+  addKeptOption(sel, 'primarySite', cur);
+  sel.value = cur;
+}
 /* 区分の名前。施設情報（corpSettings.siteLabels）で calc.js が差し替えた名前を読む。古い calc.js なら上の表の名前（第6段 SM-02） */
 function siteLabelOf(code) {
   var L = SC() ? SC().SITE_LABEL : null;
@@ -1306,13 +1445,17 @@ function siteRatiosOf(row) {
    判定と比率は算出モジュールに任せる＝同じ規則を画面側に書き写さない。導出が働かなければ null */
 function kitchenDerivedOf(base) {
   if (!base) return null;
-  var any = false;
-  SITE_UI.forEach(function (s) { if (truthy(base[s.col])) any = true; });
+  var any = xSitesOf(base).length > 0;                         /* 足した区分の印も入力値が正 */
+  SITE_UI.forEach(function (s) { if (s.col && truthy(base[s.col])) any = true; });
   if (any) return null;                                        /* 印があるなら入力値が正 */
   var ratios = siteRatiosOf(base);
   if (!ratios || !Object.keys(ratios).length) return null;     /* 厨房でなければ空が返る */
-  var out = {};
-  SITE_UI.forEach(function (s) { out[s.col] = Object.prototype.hasOwnProperty.call(ratios, s.code); });
+  var out = {}, xs = [];
+  SITE_UI.forEach(function (s) {
+    var on = Object.prototype.hasOwnProperty.call(ratios, s.code);
+    if (s.col) out[s.col] = on; else if (on) xs.push(s.code);
+  });
+  if (xs.length) out.sitesJson = xs;
   out.siteRatiosJson = ratios;
   return out;
 }
@@ -1525,8 +1668,244 @@ function openDetail(id) {
   updateDerived();
   updateDirtyUi();
   updateFilesBtn();
+  resetHist();
   showScreen('detail');
   $('f_name').focus();
+}
+
+/* ── 変更の記録（2026-12-06 本人指示「職員ごとの変更の記録（誰が・いつ・何を）を詳細の画面で見られるように」）──
+   共通 DB の控え（stf_bak）から、保存ごとの「いつ・誰が・どの項目」を読む（SUStf.history・値は受け取らない＝雇用保険番号・連絡先は出さない）。
+   ・開いた時だけ読む（開くたびに取り直す）。端末には何も残さない
+   ・読んでいる間に別の方へ移った・閉じた時は答えを捨てる（世代 HIST.gen と開いている方の番号で見る）
+   ・読めない時は「確かめられません」と出し、「記録はありません」とは言わない
+   ・Google の保存先（切り替える前）では「この保存先ではまだ見られません」 */
+var HIST = { gen: 0 };
+var HIST_OP = { bulkSave: '保存', importRows: 'CSV の取り込み', uploadFile: '書類を足した', removeFile: '書類を外した' };
+function resetHist() {
+  var b = $('histBox');
+  if (!b) return;
+  HIST.gen++;
+  b.open = false;
+  b.hidden = !(ST.detail && ST.detail.id);
+  clearNode($('histList'));
+  setState('histState', '', '', '');
+}
+function onHistToggle() {
+  var b = $('histBox');
+  if (!b || !b.open) { HIST.gen++; return; }
+  if (!ST.detail || !ST.detail.id) return;
+  loadHist(ST.detail.id);
+}
+function histWhyText(why) {
+  if (why === 'google') return ['この保存先ではまだ見られません', '変更の記録は、職員マスタを新しい保存先に切り替えた後の端末で見られます。'];
+  if (why === 'login') return ['確かめられません', 'この端末はログインしていません。ログインしてから、もう一度開いてください。'];
+  if (why === 'denied') return ['確かめられません', 'このアカウントでは変更の記録を見られません（事務所・管理者だけ）。'];
+  if (why === 'old') return ['確かめられません', '変更の記録の仕組みがまだ用意されていません。管理者へ知らせてください。'];
+  return ['確かめられません', '記録を読めませんでした。少し待ってから、閉じてもう一度開いてください。'];
+}
+function loadHist(id) {
+  var gen = ++HIST.gen, list = $('histList');
+  clearNode(list);
+  if (!window.SUStf || typeof window.SUStf.history !== 'function') {
+    setState('histState', 'warn', '確かめられません', '画面の部品が古い版です。この画面を読み込み直してください。');
+    return;
+  }
+  setState('histState', '', '読み込み中…', '');
+  window.SUStf.history(id).then(function (d) {
+    if (gen !== HIST.gen || !ST.detail || ST.detail.id !== id) return;   /* 別の方へ移った・閉じた＝捨てる */
+    if (!d || d.ok !== true) {
+      var w = histWhyText(d && d.why);
+      setState('histState', d && d.why === 'google' ? '' : 'warn', w[0], w[1]);
+      return;
+    }
+    if (!d.items.length) {
+      setState('histState', '', '記録はまだありません', '新しい保存先に切り替えた後、この方を保存した記録がありません。');
+      return;
+    }
+    setState('histState', '', '', '');
+    d.items.forEach(function (it) {
+      var keys = it.keys.map(function (k) { return fieldLabel(k); }).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+      var when = fmtUpdatedAt(it.at) || txt(it.at);
+      var li = h('li');
+      li.appendChild(h('span', { cls: 'hist-when' }, when));
+      li.appendChild(document.createTextNode('　' + (txt(it.by) || '（不明）') + '　' + (HIST_OP[it.op] || '保存')));
+      li.appendChild(h('span', { cls: 'hist-what' }, keys.length ? keys.join('・') : '（項目の変わりなし）'));
+      list.appendChild(li);
+    });
+    if (d.since) list.appendChild(h('li', { cls: 'muted' }, (fmtUpdatedAt(d.since) || txt(d.since)) + ' より前の記録はありません（切り替えた後の分だけ）'));
+  });
+}
+
+/* ── 勤怠の実績（2026-12-08 本人指示「兼務比率と常勤換算を、勤怠の締めた月の実績から計算した値として並べて出し、差が幅を超える職員に印」）──
+   共通 DB の kintai_actuals_get（統合 0182・勤怠の管理の人だけ）から、締めた月分（新しい方から3か月分まで）の
+   事業所ごとの実働を読み、staff-actual-calc.js で実績の兼務比率・常勤換算を数えて並べる。
+   ・読むのは一覧を読み込んだ時に1回だけ。答えはメモリだけに置き、端末には何も残さない
+   ・遅れて届いた答えは世代（ACT.gen）で捨てる
+   ・兼務比率の書き換えは「実績の比率を入れる」を押した時だけで、欄へ入れるだけ（保存は今の「保存」に任せる）
+   ・画面だけ（印刷には出さない）。締めた月が無い時は「実績なし」、読めない時は「確かめられません」 */
+var ACT = { gen: 0, st: 'idle', why: '', norm: null };
+function actCalc() { return window.StaffActualCalc || null; }
+function actWhyText(why) {
+  if (why === 'login') return '確かめられません（この端末はログインしていません）';
+  if (why === 'denied') return '確かめられません（勤怠を見られるアカウントではありません。勤怠の管理の名簿に載った事務所・管理者だけが見られます）';
+  if (why === 'old') return '確かめられません（勤怠の実績を読む仕組みがまだ用意されていません。管理者へ知らせてください）';
+  if (why === 'part') return '確かめられません（画面の部品が古い版です。この画面を読み込み直してください）';
+  return '確かめられません（勤怠の実績を読めませんでした。少し待ってから画面を読み込み直してください）';
+}
+function actNote(where, e) {
+  try { if (window.SUErrors && typeof window.SUErrors.note === 'function') window.SUErrors.note(where, e, 'staff-master'); } catch (x) { /* 記録の失敗で止めない */ }
+}
+function loadActuals() {
+  var gen = ++ACT.gen, C = actCalc();
+  function done(st, why, norm) {
+    if (gen !== ACT.gen) return;                          /* 新しい読み込みが始まった＝捨てる */
+    ACT.st = st; ACT.why = why || ''; ACT.norm = norm || null;
+    markActRows(); renderActDetail();
+  }
+  if (!C) { done('err', 'part'); return; }
+  if (!stfmHasLogin_()) { done('err', 'login'); return; }
+  ACT.st = 'loading'; renderActDetail();
+  var call = stfmAuthLoad_().then(function () {
+    if (!window.SUAuth || typeof window.SUAuth.client !== 'function') throw { why: 'part' };
+    return window.SUAuth.client().rpc('kintai_actuals_get', { p_n: C.DEF.months });
+  });
+  var timer = new Promise(function (ok) { setTimeout(function () { ok({ timeout: true }); }, 20000); });
+  Promise.race([call, timer]).then(function (r) {
+    if (r && r.timeout) { done('err', 'err'); return; }
+    var e = r && r.error;
+    if (e) {
+      var code = txt(e.code), msg = txt(e.message);
+      if (code === '42501') { done('err', 'denied'); return; }
+      if (code === 'PGRST202' || code === '42883' || /could not find the function/i.test(msg)) { done('err', 'old'); return; }
+      actNote('勤怠の実績', code || 'rpc');
+      done('err', 'err'); return;
+    }
+    var norm = C.normalize(r ? r.data : null);
+    if (!norm) { actNote('勤怠の実績', 'shape'); done('err', 'err'); return; }
+    done('ok', '', norm);
+  })['catch'](function (e) {
+    if (e && e.why) { done('err', e.why); return; }
+    actNote('勤怠の実績', e);
+    done('err', 'err');
+  });
+}
+/* 職員の行（保存済み）から手で入れた比率と実績を数える。数えられない時は null */
+function actOfRow(row) {
+  var C = actCalc();
+  if (!C || ACT.st !== 'ok' || !row || !row.id) return null;
+  var rows = ACT.norm.byMaster[row.id] || [];
+  var act = C.actualOf(rows, { workStyle: txt(row.workStyle), primarySite: txt(row.primarySite) });
+  var sites = SITE_UI.filter(function (s) { return belongsToSite(row, s.code); }).map(function (s) { return s.code; });
+  var hand = C.handRatios(siteRatiosOf(row), sites);
+  /* 厨房の方は比率が法人設定から出した値（手で入れた値ではない）ので比べない */
+  return { act: act, hand: hand, cmp: C.compare(ACT.norm, row.id, hand, act, { kitchen: !!kitchenDerivedOf(row) }) };
+}
+/* 一覧の氏名の横の印（差が幅を超える方だけ・画面だけ） */
+function markActRows() {
+  var body = $('listBody');
+  if (!body) return;
+  Array.prototype.forEach.call(body.querySelectorAll('td.cname .act-gap'), function (n) { n.remove(); });
+  if (ACT.st !== 'ok') return;
+  Array.prototype.forEach.call(body.children, function (tr) {
+    var id = tr.getAttribute('data-id'), row = id ? ST.byId[id] : null, td = tr.querySelector('td.cname');
+    if (!row || !td) return;
+    var a = actOfRow(row);
+    if (!a || !a.cmp.gap) return;
+    td.appendChild(h('span', { cls: 'act-gap', title: '兼務比率が勤怠の実績と' + a.cmp.maxGap + 'ポイント違います' }, '⚠ 実績と差'));
+  });
+}
+/* 詳細の入力中の所属・比率から、手で入れた比率を作る（入れ直しで印が消えるように入力中の値で比べる） */
+function actHandFromForm() {
+  var C = actCalc(), ratios = {}, sites = [];
+  SITE_UI.forEach(function (s) {
+    var c = $(s.chk), ri = $(s.ratio);
+    if (!c || !c.checked) return;
+    sites.push(s.code);
+    var v = ri ? txt(ri.value).trim() : '';
+    if (/^[0-9]{1,3}$/.test(v) && Number(v) <= 100) ratios[s.code] = Number(v);
+  });
+  return C ? C.handRatios(ratios, sites) : null;
+}
+function actPctText(pct) {
+  var out = [];
+  actCalc().OFFICES.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(pct, k)) out.push(siteLabelOf(k) + ' ' + pct[k] + '%'); });
+  return out.join('・');
+}
+function actFteText(fte) {
+  if (!fte) return '';
+  var out = [];
+  actCalc().OFFICES.forEach(function (k) { if (fte[k] > 0) out.push(siteLabelOf(k) + ' ' + fte[k].toFixed(1)); });
+  return '常勤換算 ' + (out.length ? out.join('・') + '（計 ' + fte.total.toFixed(1) + '）' : '0.0');
+}
+function renderActDetail() {
+  var box = $('actBox'), line = $('actLine'), sub = $('actSub'), btn = $('actFill');
+  if (!box || !line || !sub || !btn) return;
+  var C = actCalc();
+  var id = ST.detail && ST.detail.id;
+  box.hidden = !id;
+  if (!id) return;
+  box.classList.remove('gap');
+  btn.hidden = true;
+  sub.textContent = '';
+  var head = '勤怠の実績：';
+  if (ACT.st === 'idle' || ACT.st === 'loading') { line.textContent = head + '読み込み中…'; return; }
+  if (ACT.st !== 'ok' || !C) { line.textContent = head + actWhyText(ACT.why); return; }
+  if (!ACT.norm.months.length) { line.textContent = head + '実績なし（勤怠の締めた月がありません）'; return; }
+  var rows = ACT.norm.byMaster[id] || [];
+  var label = C.monthsLabel(ACT.norm.months);
+  if (!rows.length) { line.textContent = head + '実績なし（' + label + 'に、この方の勤怠がありません。勤怠管理で職員マスタと結ばれていない方もここに入ります）'; return; }
+  var act = C.actualOf(rows, { workStyle: txt($('f_workStyle').value), primarySite: txt($('f_primarySite').value) });
+  if (!(act.workMin > 0)) { line.textContent = head + '実績なし（' + label + 'に実働がありません）'; return; }
+  var hand = actHandFromForm(), cmp = C.compare(ACT.norm, id, hand, act, { kitchen: !!ST.detail.kitchenDerived });
+  if (cmp.state === 'imported') {
+    /* freee から取り込んだ月分は実働を全部主の事業所に入れているので、事業所ごとの値は出さない（比べない・入れない） */
+    line.textContent = head + label + '　実働 ' + Math.round(act.workMin / 60) + '時間';
+    sub.textContent = 'freee から取り込んだ月分を含みます。取り込んだ月分は事業所ごとの内訳が無いため、兼務比率・常勤換算は出さず、比べていません。';
+    return;
+  }
+  line.textContent = head + label + '　兼務比率 ' + actPctText(act.pct) + '　' + actFteText(act.fte);
+  var notes = [];
+  if (cmp.state === 'gap') {
+    box.classList.add('gap');
+    notes.push('⚠ 手で入れた兼務比率と最大 ' + cmp.maxGap + 'ポイント違います（幅 ' + C.DEF.gapPt + 'ポイントを超えています）');
+  }
+  else if (cmp.state === 'unknown') notes.push('主の事業所が決まっていない勤務があるため、比べていません');
+  else if (cmp.state === 'kitchen') notes.push('厨房の方の兼務比率は法人設定から出した値のため、比べていません');
+  else if (cmp.state === 'nohand') notes.push('兼務比率が入っていないため、比べていません');
+  else if (cmp.state === 'other') notes.push('勤怠に無い区分（居宅など）に比率があるため、比べていません');
+  if (act.fullShort) notes.push('常勤の時間（週' + C.DEF.weekHours + '時間・有休を含む）に届いていない月分があります');
+  if (act.unknownMin >= 1) notes.push('常勤換算には主の事業所が分からない ' + Math.round(act.unknownMin / 60) + '時間を入れていません');
+  notes.push('常勤換算は標準様式1 の数え方で、常勤の時間を週' + C.DEF.weekHours + '時間として数えた目安です（シフト作成の常勤換算とは基準の時間が違うことがあります）。職員マスタには保存しません');
+  sub.textContent = notes.join('。') + '。';
+  /* 比べられる時（勤怠に無い区分・分からない分が無い）で、比率を保存できる受け口の時だけ「実績の比率を入れる」 */
+  btn.hidden = !(capsHas('siteRatio') && (cmp.state === 'gap' || cmp.state === 'ok' || cmp.state === 'nohand') && Object.keys(act.pct).length > 0);
+  btn.disabled = cmp.state === 'ok' && cmp.maxGap === 0;
+}
+/* 「実績の比率を入れる」: 欄へ入れるだけ。保存は人が「保存」を押した時 */
+function onActFill() {
+  var C = actCalc();
+  if (!C || ACT.st !== 'ok' || !ST.detail || !ST.detail.id) return;
+  var rows = ACT.norm.byMaster[ST.detail.id] || [];
+  var act = C.actualOf(rows, { workStyle: txt($('f_workStyle').value), primarySite: txt($('f_primarySite').value) });
+  var vals = C.fillValues(act, actHandFromForm());
+  var changed = 0, added = [];
+  SITE_UI.forEach(function (s) {
+    if (!Object.prototype.hasOwnProperty.call(vals, s.code)) return;
+    var c = $(s.chk), ri = $(s.ratio), g = $(s.grp);
+    if (!c || !ri) return;
+    if (!c.checked && vals[s.code] > 0) { c.checked = true; if (g) g.hidden = false; changed++; added.push(siteLabelOf(s.code)); }
+    if (c.checked && ri.value !== String(vals[s.code])) { ri.disabled = false; ri.value = String(vals[s.code]); changed++; }
+  });
+  syncSiteRatios();
+  onFormInput();
+  /* 所属に足した事業所があれば名前を出す（所属は勤怠・シフトなども読むので、保存の前に確かめられるように） */
+  toast(!changed ? '兼務比率はもう実績の値と同じです'
+    : '兼務比率の欄に実績の値を入れました' + (added.length ? '（所属に「' + added.join('」「') + '」を足しました）' : '') + '。「保存」を押すまで保存されません');
+}
+function initAct() {
+  var btn = $('actFill');
+  if (btn) btn.addEventListener('click', onActFill);
+  ['f_workStyle', 'f_primarySite'].forEach(function (id) { var el = $(id); if (el) el.addEventListener('change', renderActDetail); });
 }
 
 /* 所属事業所の欄をこの方の値で作り直す。居宅（休止中）は付いている方にだけ出す＝外せる */
@@ -1563,6 +1942,7 @@ function syncSiteRatios() {
       else bad++;
     }
   });
+  renderActDetail();
   var w = $('w_sites');
   if (!w) return;
   var msg = '';
@@ -1639,6 +2019,17 @@ function collectForm() {
     var chk = $(SITE_CHK_BY_COL[k] || '');
     o[k] = chk ? !!chk.checked : !!(ST.detail && ST.detail.base[k]);
   });
+  /* 足した区分の所属は、受け口が区分の一覧に対応している時だけ送る。欄の無い区分（知らない区分）の印は持ち回る */
+  if (capsHas('siteList')) {
+    var xs = [];
+    SITE_UI.forEach(function (s) { var c = $(s.chk); if (!s.col && c && c.checked) xs.push(s.code); });
+    xSitesOf(ST.detail ? ST.detail.base : null).forEach(function (c) {
+      var known = false;
+      SITE_UI.forEach(function (s) { if (s.code === c) known = true; });
+      if (!known && xs.indexOf(c) < 0) xs.push(c);
+    });
+    o.sitesJson = xs;
+  }
   /* 兼務比率はサーバーが対応している時だけ送る（対応していない版は受け付けない項目として全件中止になる） */
   if (capsHas('siteRatio')) {
     var ratios = {};
@@ -1650,6 +2041,14 @@ function collectForm() {
       var nv = Number(v);
       if (nv < 0 || nv > 100) return;
       ratios[s.code] = nv;
+    });
+    /* 欄の無い足した区分（法人設定がまだ届かない・読めない）の比率は、所属と同じく持ち回る（反証レビュー 2026-12-06） */
+    var br = (ST.detail && ST.detail.base && ST.detail.base.siteRatiosJson && typeof ST.detail.base.siteRatiosJson === 'object') ? ST.detail.base.siteRatiosJson : {};
+    Object.keys(br).forEach(function (c) {
+      if (!XCODE_RE_UI.test(c) || Object.prototype.hasOwnProperty.call(ratios, c)) return;
+      var known = false;
+      SITE_UI.forEach(function (s) { if (s.code === c) known = true; });
+      if (!known && xSitesOf(ST.detail.base).indexOf(c) >= 0) ratios[c] = br[c];
     });
     o.siteRatiosJson = ratios;
   }
@@ -1776,17 +2175,21 @@ function saveDetail() {
        送らないと印が false のままで、次に開いた時にまた導出が働く（人が外した所属が戻る） */
     if (ST.detail.kitchenDerived) {
       var siteTouched = false;
-      SITE_UI.forEach(function (su) { if (!!cur[su.col] !== !!ST.detail.base[su.col]) siteTouched = true; });
+      SITE_UI.forEach(function (su) { if (su.col && !!cur[su.col] !== !!ST.detail.base[su.col]) siteTouched = true; });
+      if (cur.sitesJson && !sameVal(cur.sitesJson, ST.detail.base.sitesJson, 'sitesJson')) siteTouched = true;
       if (capsHas('siteRatio')) {
-        SITE_UI.forEach(function (su) { fields[su.col] = !!cur[su.col]; });
+        SITE_UI.forEach(function (su) { if (su.col) fields[su.col] = !!cur[su.col]; });
+        if (cur.sitesJson) fields.sitesJson = cur.sitesJson;
         fields.siteRatiosJson = cur.siteRatiosJson || {};
       } else if (siteTouched) {
         /* 兼務比率を保存できない版。所属だけは確定させないと、外した所属がまた導出で戻る。
            所属を触っていないなら何も送らない＝導出の 50:50 を黙って捨てない（レビュー 中2） */
-        SITE_UI.forEach(function (su) { fields[su.col] = !!cur[su.col]; });
+        SITE_UI.forEach(function (su) { if (su.col) fields[su.col] = !!cur[su.col]; });
+        if (cur.sitesJson) fields.sitesJson = cur.sitesJson;
       }
     }
     if (!Object.keys(fields).length) { toast('変更はありません'); return; }
+    withSitesJson(fields, cur.sitesJson || xSitesOf(ST.detail.base));
     body = { rows: [{ id: ST.detail.id, rev: ST.detail.rev, fields: fields }], by: cfg.by || '' };
   } else {
     body = { creates: [{ tempId: 'new1', fields: cur }], by: cfg.by || '' };
@@ -2059,7 +2462,10 @@ function revealIns() {
   if (ST.detail.pending) { showDetailPending(); return; }
   showFieldError('f_empIns', 'e_empIns', '');
   $('insShow').disabled = true;
-  apiPost('getSecure', { id: ST.detail.id }).then(function (d) {
+  /* 応答の前に別の職員・新規を開いたら、届いた番号は今の画面に入れない（入れると新規がその番号で登録される・2026-12-03） */
+  var dt = ST.detail;
+  apiPost('getSecure', { id: dt.id }).then(function (d) {
+    if (ST.detail !== dt) return;
     ST.detail.insShown = true;
     ST.detail.insBase = txt(d.empInsNo);
     var f = $('f_empIns');
@@ -2071,6 +2477,7 @@ function revealIns() {
     $('insHide').hidden = false;
     updateDirtyUi();
   }).catch(function (e) {
+    if (ST.detail !== dt) return;
     showFieldError('f_empIns', 'e_empIns', errText(e) + '／' + errHint(e));
   }).then(function () { $('insShow').disabled = false; }, function () { $('insShow').disabled = false; });
 }
@@ -2620,6 +3027,12 @@ async function removeFileEntry(fid, f) {
     }
     toast('書類を削除しました');
   }).catch(function (e) {
+    if (mayHaveWritten(e)) {
+      /* 応答を受け取れなかった＝削除は済んでいるかもしれない。「できませんでした」とは言わない（2026-12-03） */
+      setState('fdState', 'warn', '削除できたか確かめられませんでした' + unsureWhy(e),
+        '一覧を読み込み直してください（閉じて「再読み込み」を押すと最新の状態になります）。' + errDetail(e, 3));
+      return;
+    }
     setState('fdState', 'err', '削除できませんでした（' + errText(e) + '）',
       errHint(e) + ' 一覧はそのままです。閉じて「再読み込み」を押すと最新の状態になります。' + errDetail(e, 3));
   }).then(function () { setFilesBusy(false); }, function () { setFilesBusy(false); });
@@ -3163,6 +3576,8 @@ var EXPORT_COLS = ['id', 'legacyNo', 'name', 'kana', 'birthDate', 'gender', 'pho
 
 function exportCell(row, k) {
   if (BOOL_FIELDS.indexOf(k) >= 0) return row[k] ? '1' : '0';
+  /* 足した区分の所属は区分の名前を「・」でつなぐ（2026-12-06・取り込みは今は読まない＝仮置き） */
+  if (k === 'sitesJson') return xSitesOf(row).map(function (c) { return siteLabelOf(c); }).join('・');
   if (k === 'qualsJson') {
     return toArr(row.qualsJson).map(function (q) {
       return labelOf('qualCodes', q && q.code) + (q && q.acquiredOn ? '(' + txt(q.acquiredOn) + ')' : '');
@@ -3180,6 +3595,23 @@ function exportCell(row, k) {
   return txt(row[k]);
 }
 
+/* 労働者名簿（freee と同じ形・紙は staff-roster.js・2026-12-25）。読み込んである一覧だけを使い、通信も保存もしない */
+function fillRosterWho() {
+  var sel = $('rstWho'), keep = sel.value;
+  while (sel.options.length > 2) sel.remove(2);
+  if (ST.loaded && window.StaffRoster) window.StaffRoster.pick(ST.rows, 'all', '').forEach(function (r) { sel.appendChild(h('option', { value: r.id, text: (r.legacyNo ? txt(r.legacyNo) + ' ' : '') + (txt(r.name) || '（氏名未入力）') })); });
+  sel.value = keep; if (sel.selectedIndex < 0) sel.value = 'in';
+}
+function runRoster() {
+  if (!ST.loaded || !ST.rows.length) { setState('rstState', 'warn', '印刷する職員がいません', '先に「一覧」で職員データを読み込んでください。'); return; }
+  if (!window.StaffRoster) { setState('rstState', 'err', '印刷の部品を読み込めていません', 'ページを読み込み直してください。'); return; }
+  var rows = window.StaffRoster.pick(ST.rows, $('rstWho').value, asOfDate());
+  if (!rows.length) { setState('rstState', 'warn', '印刷する職員がいません', '「出す職員」を選び直してください。'); return; }
+  var noAddr = rows.filter(function (r) { return !r.address || !r.birthDate || !r.hireDate; }).length;
+  setState('rstState', noAddr ? 'warn' : 'ok', rows.length + '名分の労働者名簿を組みました', noAddr ? '住所・生年月日・入職日のどれかが未入力の方が ' + noAddr + ' 名います（その欄は空欄です）。' : '');
+  window.StaffRoster.print(rows, { sameAddr: $('rstSame').checked, genderOf: function (r) { return labelOf('gender', r.gender); } }, function (e) { setState('rstState', 'err', '印刷を開けませんでした（' + errText(e) + '）', ''); });
+}
+
 async function runExport() {
   if (!ST.loaded || !ST.rows.length) {
     setState('expState', 'warn', '書き出す職員がいません', '先に「一覧」で職員データを読み込んでください。');
@@ -3188,6 +3620,9 @@ async function runExport() {
   var withIns = !!$('expIns').checked;
   var withCalc = !!$('expCalc').checked;
   var cols = EXPORT_COLS.slice();
+  /* 足した区分がある時だけ、兼務比率の前に1列足す（足した区分が無ければ今と同じ列） */
+  var hasX = (SC() && Array.isArray(SC().SITE_X) && SC().SITE_X.length) || ST.rows.some(function (r) { return xSitesOf(r).length > 0; });
+  if (hasX) cols.splice(cols.indexOf('siteRatiosJson'), 0, 'sitesJson');
   if (withIns) cols.push('empInsNo');
   var msg = ST.rows.length + '名を CSV に書き出します。\n列数: ' + (cols.length + (withCalc ? 2 : 0))
     + '\n雇用保険番号: ' + (withIns ? '含める（取り扱いに注意してください）' : '含めない')
@@ -3287,7 +3722,7 @@ function onTest() {
 var CORP_CONFLICT_MSG = '他の端末が先に法人設定を変えました。開き直してから、もう一度お願いします';
 var CORP_CODES_DEF = ['facility', 'visit', 'day', 'cm'];
 /* gen: 読み込みと保存の世代。遅れて届いた古い読み込みの応答は捨てる（保存の後に保存前の値へ戻さない） */
-var CORP = { at: null, by: '', isDefault: true, loaded: false, busy: false, gen: 0 };
+var CORP = { at: null, by: '', isDefault: true, loaded: false, busy: false, gen: 0, listOn: false, list: null };
 
 function corpCodes() { return (SC() && Array.isArray(SC().SITE_CODES)) ? SC().SITE_CODES : CORP_CODES_DEF; }
 function corpLabel(code) { var L = SC() ? SC().SITE_LABEL : null; return (L && L[code]) || code; }
@@ -3317,6 +3752,7 @@ function buildCorpForm() {
   fillCorpForm(corpNow());
 }
 function fillCorpForm(c) {
+  if (CORP.listOn) { CORP.list = corpSeedList(c); buildCorpListForm(c.kitchenSites); return; }
   corpCodes().forEach(function (code) {
     var cb = $('corpA_' + code), ki = $('corpK_' + code);
     if (cb) cb.checked = c.activeSites.indexOf(code) >= 0;
@@ -3326,6 +3762,7 @@ function fillCorpForm(c) {
 }
 /* 使わない事業所の比率欄は押せなくする（値は残す＝チェックを戻せば元どおり。送るのは押せる欄だけ） */
 function syncCorpForm() {
+  if (CORP.listOn) { syncCorpList(); return; }
   var sum = 0, n = 0, locked = !!corpWhy() || CORP.busy;
   corpCodes().forEach(function (code) {
     var cb = $('corpA_' + code), ki = $('corpK_' + code);
@@ -3338,6 +3775,7 @@ function syncCorpForm() {
   if (el) el.textContent = n ? ('合計 ' + sum + '%' + (sum !== 100 ? '（100 にしてください）' : '')) : '兼務先がありません（1つ以上に比率を入れてください）';
 }
 function readCorpForm() {
+  if (CORP.listOn) return readCorpList();
   var out = { activeSites: [], kitchenSites: {} };
   corpCodes().forEach(function (code) {
     var cb = $('corpA_' + code), ki = $('corpK_' + code);
@@ -3348,18 +3786,205 @@ function readCorpForm() {
 }
 /* 保存の前に画面で見る（サーバーも同じ規則で見る）。問題が無ければ '' */
 function corpFormError(o) {
+  if (o.sites) { var le = corpListError(o); if (le) return le; }
+  /* 区分の一覧が保存済みなのに、受け口が一覧に対応していない（1版戻した等）時は、旧い形で上書きして一覧を落とさない（受け口も断る） */
+  else if (corpNow().sites) return '区分の一覧が新しい形で保存されています。受け口が古い版のため、ここでは保存できません。管理者へ知らせてください';
   var ks = Object.keys(o.kitchenSites), sum = 0, bad = '';
   if (!o.activeSites.length) return '使う事業所を1つ以上選んでください';
   if (!ks.length) return '厨房の方の兼務先を1つ以上選び、比率を入れてください';
   ks.forEach(function (k) {
     var v = o.kitchenSites[k];
-    if (!isFinite(v) || Math.floor(v) !== v || v < 1 || v > 100) bad = bad || ('比率は 1〜100 の整数で入れてください（' + corpLabel(k) + '）');
+    if (!isFinite(v) || Math.floor(v) !== v || v < 1 || v > 100) bad = bad || ('比率は 1〜100 の整数で入れてください（' + (o.sites ? corpListLabel(k) : corpLabel(k)) + '）');
     else sum += v;
   });
   if (bad) return bad;
   if (sum !== 100) return '厨房の比率の合計を 100 にしてください（いま ' + sum + '）';
   if (SC() && typeof SC().normCorp === 'function' && !SC().normCorp(o)) return '法人設定の形が正しくありません';
   return '';
+}
+/* ── 事業所の区分の一覧の編集（2026-12-06 本人指示「5つ以上も作れる様にし、削除・編集もできる様にして」）──
+   受け口が 'siteList' を名乗る時だけ、「使う事業所」のチェックをこの一覧に替える。一覧＝使う区分。
+   ・足す: 名前の欄を1行足す（コードは保存の時に決まったものを変えない）。12まで
+   ・名前を変える: 欄を直す（旧い4つも変えられる。法人設定の名前が施設情報の名前より先・仮置き）
+   ・消す: 在職中の職員（休職中・厨房の兼務を含む）が1人でもいる区分は消せない（2026-12-06 本人決定）。サーバーも保存の時に同じ判定で断る。
+     足した区分は消しても墓標（gone）で一覧に残す＝コードを使い回さない・退職者の古い印に名前を出す
+   ・初めて開いた時（法人設定に一覧が無い）は、今の使う事業所のうち、施設情報の offices に書いた事業所の分から始める
+     （offices に無い事業所でも、在職中の職員がいれば残す＝勝手に消さない） */
+var CORP_SITES_NOTE = '職員の詳細で、所属の欄を出す事業所です。外しても、その事業所に所属が付いている方には欄が出ます（外せるように）。';
+var CORP_LIST_NOTE = '職員の詳細で所属の欄を出す区分です。足す・名前を変える・消すができます（' + 12 + 'まで・名前は8字まで）。在職中の職員がいる区分は消せません。保存を押すまで確定しません。';
+var KIND_OF_SITE = { facility: '施設', visit: '訪問', day: '通所' };
+function corpListMode() { return capsHas('siteList') && !!(SC() && typeof SC().normSites === 'function' && typeof SC().sitesInUse === 'function'); }
+function corpListLabel(code) {
+  var L = CORP.list || [];
+  for (var i = 0; i < L.length; i++) if (L[i].code === code) return txt(L[i].label) || corpLabel(code);
+  return corpLabel(code);
+}
+/* 施設情報の offices に名前が書いてある種類（施設・訪問・通所）。読めない時は null（絞らない） */
+function officeKindsPresent() {
+  try {
+    var g = (window.SUFacility && typeof window.SUFacility.get === 'function') ? window.SUFacility.get() : null;
+    if (!g || !Array.isArray(g.offices)) return null;
+    var out = {};
+    g.offices.forEach(function (o) { if (o && txt(o.name).trim()) out[o.kind] = true; });
+    return out;
+  } catch (e) { return null; }
+}
+function corpSeedList(c) {
+  if (c && Array.isArray(c.sites)) return JSON.parse(JSON.stringify(c.sites));
+  var kinds = officeKindsPresent(), out = [];
+  (c && Array.isArray(c.activeSites) ? c.activeSites : []).forEach(function (code) {
+    if (kinds && KIND_OF_SITE[code] && !kinds[KIND_OF_SITE[code]]) {
+      /* offices に無い事業所は始めの一覧に入れない。ただし在職中の職員がいる（または一覧を読めていない）時は残す */
+      if (!ST.loaded || SC().sitesInUse(ST.rows, [code], SC().today()).length) out.push({ code: code, label: corpLabel(code) });
+      return;
+    }
+    out.push({ code: code, label: corpLabel(code) });
+  });
+  if (!out.length) (c && Array.isArray(c.activeSites) ? c.activeSites : []).forEach(function (code) { out.push({ code: code, label: corpLabel(code) }); });
+  return out;
+}
+function corpLiveList() { return (CORP.list || []).filter(function (x) { return !x.gone; }); }
+/* 一覧と厨房の比率の欄を作り直す。kitchen: 比率の初めの値（無ければ今の欄の値を引き継ぐ） */
+function buildCorpListForm(kitchen) {
+  var lw = $('corpList'), kw = $('corpKitchen');
+  if (!lw || !kw) return;
+  var keepK = {};
+  Array.prototype.forEach.call(kw.querySelectorAll('input[id^="corpK_"]'), function (el) { keepK[el.id.slice(6)] = el.value; });
+  clearNode(lw); clearNode(kw);
+  corpLiveList().forEach(function (it) {
+    var idx = CORP.list.indexOf(it);
+    var row = h('div', { cls: 'row corp-site', 'data-code': it.code });
+    var inId = 'corpL_' + it.code;
+    row.appendChild(h('label', { cls: 'sr-only', 'for': inId }, '区分の名前'));
+    var inp = h('input', { type: 'text', id: inId, maxlength: '8', autocomplete: 'off', val: it.label, 'aria-describedby': 'corpListNote' });
+    inp.addEventListener('input', function () {
+      CORP.list[idx].label = inp.value;
+      var kl = document.querySelector('label[for="corpK_' + it.code + '"]'); if (kl) kl.textContent = (inp.value.trim() || '（名前なし）') + '（%）';
+      syncCorpList();
+    });
+    row.appendChild(inp);
+    row.appendChild(h('button', { type: 'button', cls: 'btn sm', 'aria-label': '「' + (it.label || '名前なし') + '」の区分を消す', onclick: function () { onCorpSiteDelete(it.code); } }, '消す'));
+    lw.appendChild(row);
+    var f = h('div', { cls: 'fld s3' });
+    f.appendChild(h('label', { 'for': 'corpK_' + it.code }, (txt(it.label).trim() || '（名前なし）') + '（%）'));
+    var ki = h('input', { type: 'number', id: 'corpK_' + it.code, min: '1', max: '100', step: '1', inputmode: 'numeric', autocomplete: 'off' });
+    if (kitchen) ki.value = Object.prototype.hasOwnProperty.call(kitchen, it.code) ? String(kitchen[it.code]) : '';
+    else ki.value = keepK[it.code] || '';
+    ki.addEventListener('input', syncCorpForm);
+    f.appendChild(ki); kw.appendChild(f);
+  });
+  syncCorpList();
+}
+function syncCorpList() {
+  var sum = 0, n = 0, locked = !!corpWhy() || CORP.busy, live = corpLiveList();
+  live.forEach(function (it) {
+    var ki = $('corpK_' + it.code), inp = $('corpL_' + it.code);
+    if (inp) inp.disabled = locked;
+    if (!ki) return;
+    ki.disabled = locked;
+    if (txt(ki.value).trim() !== '') { sum += Number(ki.value) || 0; n++; }
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#corpList button'), function (b) { b.disabled = locked || live.length <= 1; });
+  var add = $('corpSiteAdd');
+  if (add) add.disabled = locked || live.length >= ((SC() && SC().SITE_MAX) || 12);
+  var el = $('corpSum');
+  if (el) el.textContent = n ? ('合計 ' + sum + '%' + (sum !== 100 ? '（100 にしてください）' : '')) : '兼務先がありません（1つ以上に比率を入れてください）';
+}
+function readCorpList() {
+  var out = { sites: [], activeSites: [], kitchenSites: {} };
+  /* まだ保存していない足した区分の名前が、一覧に無い旧い区分（居宅など）の名前と同じなら、その旧い区分を戻す
+     （新しいコードを作らない＝その区分の旧い印を持つ方の所属がそのまま生きる・仮置き 2026-12-06） */
+  var savedCodes = (corpNow().sites || []).map(function (x) { return x.code; });
+  var inList = (CORP.list || []).map(function (x) { return x.code; });
+  var legFree = {};
+  ['facility', 'visit', 'day', 'cm'].forEach(function (c) { if (inList.indexOf(c) < 0) legFree[SC().normName(siteLabelOf(c))] = c; });
+  (CORP.list || []).forEach(function (it) {
+    var code = it.code, lab = txt(it.label).trim();
+    if (!it.gone && SC().XCODE_RE.test(code) && savedCodes.indexOf(code) < 0 && lab && legFree[SC().normName(lab)]) {
+      var leg = legFree[SC().normName(lab)];
+      delete legFree[SC().normName(lab)];
+      var ki0 = $('corpK_' + code);
+      out.sites.push({ code: leg, label: lab });
+      out.activeSites.push(leg);
+      if (ki0 && txt(ki0.value).trim() !== '') out.kitchenSites[leg] = Number(ki0.value);
+      return;
+    }
+    var x = { code: it.code, label: txt(it.label).trim() };
+    if (it.gone) x.gone = true;
+    out.sites.push(x);
+    if (it.gone) return;
+    out.activeSites.push(it.code);
+    var ki = $('corpK_' + it.code);
+    if (ki && txt(ki.value).trim() !== '') out.kitchenSites[it.code] = Number(ki.value);
+  });
+  return out;
+}
+/* 外した区分（今の使う区分にあって、新しい一覧に無い区分）。在職中の職員の判定に使う */
+function corpRemovedCodes(o) {
+  var now = corpNow().activeSites || [];
+  return now.filter(function (c) { return o.activeSites.indexOf(c) < 0; });
+}
+function corpInUseText(hits) {
+  return hits.map(function (x) { return x.label + ': ' + x.n + '名（' + x.names.join('、') + (x.n > x.names.length ? ' ほか' : '') + '）'; }).join('／');
+}
+function corpListError(o) {
+  var live = o.sites.filter(function (x) { return !x.gone; }), names = [], i;
+  if (!live.length) return '区分を1つ以上残してください';
+  if (live.length > ((SC() && SC().SITE_MAX) || 12)) return '区分は' + ((SC() && SC().SITE_MAX) || 12) + 'までです';
+  for (i = 0; i < live.length; i++) {
+    var e = SC().siteLabelError(live[i].label, names);
+    if (e) return e;
+    names.push(SC().normName(live[i].label.trim()));
+  }
+  /* 一覧に入っていない旧い区分（居宅など）の今の名前とも重ねない（ダッシュボード・所属の欄に同じ名前が2つ並ぶため・反証レビュー 2026-12-06） */
+  var inList = o.sites.map(function (x) { return x.code; });
+  var LEG = ['facility', 'visit', 'day', 'cm'];
+  for (i = 0; i < LEG.length; i++) {
+    if (inList.indexOf(LEG[i]) >= 0) continue;
+    var ln = siteLabelOf(LEG[i]);
+    for (var j = 0; j < live.length; j++) {
+      if (SC().normName(live[j].label.trim()) === SC().normName(ln)) return '「' + live[j].label.trim() + '」は、一覧に無い区分（' + ln + '）と同じ名前です。別の名前にしてください';
+    }
+  }
+  var rm = corpRemovedCodes(o);
+  if (rm.length) {
+    if (!ST.loaded) return '区分を消す時は、先に職員の一覧を読み込んでください（在職中の方がいないかを確かめるため）';
+    var hits = SC().sitesInUse(ST.rows, rm, SC().today());
+    if (hits.length) return '区分を消せません（在職中の職員がいます）。先にその方々の所属を外してください。' + corpInUseText(hits);
+  }
+  return '';
+}
+async function onCorpSiteDelete(code) {
+  if (corpWhy() || CORP.busy) return;
+  var lab = corpListLabel(code);
+  if (ST.loaded) {
+    var hits = SC().sitesInUse(ST.rows, [code], SC().today());
+    if (hits.length) {
+      setState('corpState', 'warn', '「' + lab + '」は消せません', 'この区分に在職中の職員がいます。先にその方々の所属を外してください。' + corpInUseText(hits));
+      return;
+    }
+  }
+  if (!(await window.SUDialog.confirm('「' + lab + '」の区分を一覧から消します。\n保存を押すまで確定しません。よろしいですか？'))) return;
+  var savedIt = null;
+  (corpNow().sites || []).forEach(function (x) { if (x.code === code) savedIt = x; });
+  var saved = !!savedIt;
+  CORP.list = CORP.list.map(function (x) { return x; }).filter(function (x) {
+    if (x.code !== code) return true;
+    if (SC().XCODE_RE.test(code) && saved) { x.gone = true; x.label = savedIt.label; return true; }   /* 墓標の名前は保存した名前（直しかけの名前で形の確かめに落ちない） */   /* 保存した足した区分は墓標で残す */
+    return false;
+  });
+  setState('corpState', '', '', '');
+  buildCorpListForm(null);
+}
+function onCorpSiteAdd() {
+  if (corpWhy() || CORP.busy) return;
+  if (corpLiveList().length >= ((SC() && SC().SITE_MAX) || 12)) return;
+  var taken = (CORP.list || []).map(function (x) { return x.code; });
+  var code = SC().newSiteCode(function () { var a = new Uint32Array(1); window.crypto.getRandomValues(a); return a[0] / 4294967296; }, taken);
+  if (!code) return;
+  CORP.list.push({ code: code, label: '' });
+  buildCorpListForm(null);
+  var inp = $('corpL_' + code); if (inp) inp.focus();
 }
 function corpWhy() {
   var cfg = loadCfg();
@@ -3373,6 +3998,17 @@ function corpWhy() {
 function updateCorpUi() {
   var why = corpWhy(), s = $('corpSave'), r = $('corpReload'), w = $('corpWhy');
   if (!s) return;
+  /* 受け口が区分の一覧に対応したら、使う事業所のチェックを区分の一覧の編集に替える（対応していない間は今のまま） */
+  var lm = corpListMode();
+  if (lm !== !!CORP.listOn && !CORP.busy) {
+    CORP.listOn = lm;
+    var sw = $('corpSites'), lw = $('corpListBox');
+    if (sw) sw.hidden = lm;
+    if (lw) lw.hidden = !lm;
+    var note = $('corpSitesNote'); if (note) note.textContent = lm ? CORP_LIST_NOTE : CORP_SITES_NOTE;
+    var lg = $('corpSitesLegend'); if (lg) lg.textContent = lm ? '事業所の区分' : '使う事業所';
+    if (lm) fillCorpForm(corpNow()); else buildCorpForm();
+  }
   s.disabled = !!why || CORP.busy;
   if (r) r.disabled = CORP.busy || !capsHas('corp');
   if (w) { w.textContent = why; w.hidden = !why; }
@@ -3392,6 +4028,7 @@ function updateCorpUi() {
 function applyCorpResp(d) {
   var before = JSON.stringify(corpNow());
   var ok = !!(SC() && typeof SC().setCorp === 'function' && SC().setCorp(d && d.corp));
+  if (ok) { rebuildXSites(); refreshSiteLabelsDom(); }   /* 区分の一覧・名前が変わったら詳細の欄と名前を合わせる */
   CORP.at = (d && typeof d.corpAt === 'string') ? d.corpAt : null;
   CORP.by = txt(d && d.corpBy).replace(/[\r\n\t]/g, ' ').trim().slice(0, 40);
   CORP.isDefault = !!(d && d.isDefault === true);
@@ -4412,6 +5049,13 @@ function applySiteLabelsNow() {
   var changed = false;
   try { changed = SC().setSiteLabels(sl); } catch (e) { changed = false; }
   if (!changed) return;
+  refreshSiteLabelsDom();
+  if (ST.loaded) renderList();
+  if (ST.screen === 'dash') renderDash();
+  if (ST.screen === 'cmt') renderCmt();
+}
+/* 区分の名前を画面の欄（所属のチェック・比率・法人設定・主たる事業所）に当て直す。文字だけを変え、値は変えない */
+function refreshSiteLabelsDom() {
   SITE_UI.forEach(function (u) {
     var lab = siteLabelOf(u.code), el;
     el = document.querySelector('label[for="' + u.chk + '"]'); if (el) el.textContent = lab;
@@ -4421,9 +5065,6 @@ function applySiteLabelsNow() {
     var sel = $('f_primarySite'), i;
     if (sel) for (i = 0; i < sel.options.length; i++) { if (sel.options[i].value === u.code) sel.options[i].textContent = lab; }
   });
-  if (ST.loaded) renderList();
-  if (ST.screen === 'dash') renderDash();
-  if (ST.screen === 'cmt') renderCmt();
 }
 function loadCommittees() {
   if (!cfgReady()) { failCommittees(); return Promise.resolve(false); }
@@ -4705,6 +5346,7 @@ function renderCmt() {
   if (!cmtReady() || !ST.loaded) {
     $('cmtWrap').hidden = true;
     $('cmtSumCard').hidden = true;     /* 数え終わるまで要約も出さない（表と同じ扱い）*/
+    if ($('cmtMeetCard')) $('cmtMeetCard').hidden = true;
     $('cmtTblNote').hidden = true;
     cmtCollapse();                 /* 構成図は置き場へ戻して隠す（表の中に出しっぱなしにしない）*/
     ST.cmtAuto = false;            /* 次に読めた時、もう一度おすすめの委員会を開く */
@@ -4727,6 +5369,7 @@ function renderCmt() {
     $('cmtWrap').hidden = true;
     $('cmtSumCard').hidden = true;
     $('cmtTblNote').hidden = true;
+    if ($('cmtMeetCard')) $('cmtMeetCard').hidden = true;
     cmtCollapse();
     ST.cmtAuto = false;
     $('cmtPrintBtn').disabled = true;
@@ -4747,6 +5390,7 @@ function renderCmt() {
   renderCmtOrg();
   renderCmtPrint(stats);
   renderCmtPrintDocs(stats);       /* 紙にだけ出す「必要書類と開催の条件」（2026-11-06）*/
+  if (window.CmtMeet) window.CmtMeet.renderSum();   /* 会議の期限と議事録（2026-12-25）*/
 }
 
 /* 種別（委員会／計画と訓練／選任）でまとめる。見出しの文言は算出モジュールの COMMITTEE_KINDS から取り、
@@ -4989,6 +5633,7 @@ function renderCmtOrg() {
   renderCmtSiteStarted();          /* 当事業所が始めた月（2026-09-23.2）*/
   renderCmtAlias();                /* 通称（2026-11-06.2）*/
   renderCmtDocs();                 /* 必要書類と開催の条件（2026-11-06）*/
+  if (window.CmtMeet) window.CmtMeet.renderOrg();   /* 会議と議事録（2026-12-25）*/
 }
 /* ── 要件を確認できるページ（2026-09-22.5）──────────────────
    いま開いている委員会の url を出し、書き換えて保存できるようにする。
@@ -5237,6 +5882,14 @@ function cmtStaffCard(code, row, canEdit) {
   var sub = [txt(row && row.position), txt(row && row.jobTitle)].filter(Boolean).join('／');
   var kids = [h('span', { cls: 'nm', text: nm })];
   if (sub) kids.push(h('span', { cls: 'jb', text: sub }));
+  /* 入れ替え（2026-12-25）。別の方を選ぶ窓は cmt-meet.js が持ち、保存は下の cmtSaveMany を通す */
+  if (window.CmtMeet) {
+    kids.push(h('button', {
+      type: 'button', cls: 'sw', text: '入れ替え', 'aria-label': nm + ' を別の方に入れ替える',
+      disabled: (!canEdit || ST.cmtBusy) ? true : null,
+      onclick: function () { window.CmtMeet.swap(code, row); }
+    }));
+  }
   kids.push(h('button', {
     type: 'button', cls: 'x', text: '×', 'aria-label': nm + ' をこの委員会から外す',
     disabled: (!canEdit || ST.cmtBusy) ? true : null,
@@ -5378,6 +6031,75 @@ function cmtSaveStaff(id, list, okMsg) {
   }).catch(function (e) {
     setState('cmtState', 'err', '保存できませんでした（' + errText(e) + '）', errHint(e) + errDetail(e, 3));
   }).then(function () { setCmtBusy(false); }, function () { setCmtBusy(false); });
+}
+/* 何人かの所属をまとめて保存する（係の割り振りの案・入れ替え・2026-12-25）。保存の口は cmtSaveStaff と同じ bulkSave。
+   changes: [{ id, list }]。1人でもほかの端末と食い違えば、食い違った方は書かれない（サーバーが断る）ので一覧を取り直してもらう */
+function cmtSaveMany(changes, okMsg) {
+  if (ST.cmtBusy) return 'ほかの保存が終わってから、もう一度お願いします。';
+  if (!cmtCanEdit()) return 'この端末では保存できません。';
+  var rows = [], lists = {}, bad = '';
+  (changes || []).forEach(function (c) {
+    var row = ST.byId[txt(c && c.id)];
+    if (!row) { bad = bad || '職員が見つかりません。一覧を読み込み直してから、もう一度お願いします。'; return; }
+    if (ST.dirty[row.id]) { bad = bad || (txt(row.name) || 'この方') + ' に未保存の変更があります。一覧の「一括保存」か「取消」をしてから、もう一度お願いします。'; return; }
+    if (c.list.length > CMT_MAX_PER_STAFF) { bad = bad || '1人が入れる委員会は ' + CMT_MAX_PER_STAFF + '件までです。'; return; }
+    lists[row.id] = c.list;
+    rows.push({ id: row.id, rev: row.rev, fields: { committeesJson: c.list.length ? c.list : null } });
+  });
+  if (bad) { setState('cmtState', 'warn', '保存していません', bad); return bad; }
+  if (!rows.length) return '';
+  var cfg = loadCfg();
+  setCmtBusy(true);
+  setState('cmtState', '', '保存中…', 'サーバーに送っています。');
+  apiPost('bulkSave', { rows: rows, by: cfg.by || '' }).then(function (d) {
+    var applied = Array.isArray(d.applied) ? d.applied : [];
+    var conflicts = Array.isArray(d.conflicts) ? d.conflicts : [];
+    ST.ver = Number(d.ver) || ST.ver;
+    applied.forEach(function (a) {
+      var row = ST.byId[txt(a && a.id)];
+      if (!row || !Object.prototype.hasOwnProperty.call(lists, row.id)) return;
+      row.committeesJson = lists[row.id];
+      row.rev = Number(a.rev) || row.rev;
+      if (ST.detail && txt(ST.detail.id) === txt(row.id)) {
+        ST.detail.rev = row.rev;
+        if (ST.detail.base) ST.detail.base.committeesJson = lists[row.id];
+      }
+    });
+    renderCmt();
+    if (conflicts.length || applied.length !== rows.length) {
+      var done = {}, left = [];
+      applied.forEach(function (x) { done[txt(x && x.id)] = true; });
+      rows.forEach(function (r) { if (!done[txt(r.id)]) left.push(txt((ST.byId[r.id] || {}).name) || 'この方'); });
+      setState('cmtState', 'warn', '一部を保存できませんでした',
+        rows.length + '人のうち ' + applied.length + '人を保存しました。保存していない方: ' + left.join('、') + '。ほかの端末が先に保存した方は書いていません。一覧を取り直して、構成図を確かめてから、もう一度お願いします。',
+        '一覧を取り直す', function () { loadList(); });
+    } else {
+      setState('cmtState', 'ok', okMsg, '');
+      toast(okMsg);
+    }
+    if (ST.loaded) renderList();
+  }).catch(function (e) {
+    setState('cmtState', 'err', '保存できませんでした（' + errText(e) + '）', errHint(e) + errDetail(e, 3));
+  }).then(function () { setCmtBusy(false); }, function () { setCmtBusy(false); });
+}
+/* 会議と議事録（cmt-meet.js・2026-12-25）へ渡す道具。部品が無い時は何もしない＝今までの画面のまま */
+function cmtMeetInit() {
+  if (!window.CmtMeet || !window.CmtMeetCalc) return;
+  window.CmtMeet.init({
+    h: h, clearNode: clearNode, setState: setState, toast: toast,
+    confirm: function (m) { return window.SUDialog.confirm(m); },
+    rerender: function () { renderCmt(); },
+    rows: function () { return ST.rows; }, byId: function (id) { return ST.byId[txt(id)] || null; },
+    today: function () { return SC().today(); },
+    statusOf: function (r) { return SC().statusOf(r, SC().today()); },
+    listOf: function (r) { return cmtNormList(r ? r.committeesJson : null); },
+    roleOf: cmtRoleOfRow, withRole: cmtWithRole, maxPerStaff: CMT_MAX_PER_STAFF,
+    master: cmtMaster, defOf: cmtDefOf, labelOf: cmtLabelOf, roleLabel: cmtRoleLabel,
+    membersOf: cmtMembersNow, externalsOf: cmtExternalsOf,
+    selected: function () { return txt(ST.cmtOpen); }, open: function (code) { cmtPick(code, false); },
+    canEdit: cmtCanEdit, saveMany: cmtSaveMany,
+    facilityName: function () { try { return window.SUFacility ? txt(window.SUFacility.nameOf('施設名')) : ''; } catch (e) { return ''; } }
+  });
 }
 async function cmtRemoveStaff(code, id) {
   var row = ST.byId[txt(id)];
@@ -5640,11 +6362,7 @@ function bindEvents() {
   $('reloadBtn').addEventListener('click', function () { loadList(); });
   $('newBtn').addEventListener('click', function () { openDetail(''); });
   $('bulkBtn').addEventListener('click', function () { setBulk(!ST.bulk); });
-  $('bulkCancel').addEventListener('click', async function () {
-    if (!dirtyCount().cells) return;
-    if (!(await window.SUDialog.confirm('未保存の変更をすべて捨てます。よろしいですか？'))) return;
-    ST.dirty = {}; ST.conflicts = {}; renderList();
-  });
+  $('bulkCancel').addEventListener('click', bulkDiscard);
   $('bulkSaveBtn').addEventListener('click', bulkSave);
   $('q').addEventListener('input', function () { ST.q = txt($('q').value); applyFilter(); });
   /* 委員会の列（既定は出さない）。残すのは表示の状態だけで、業務データは残さない */
@@ -5704,6 +6422,7 @@ function bindEvents() {
       $(id).addEventListener('input', onFormInput);
       $(id).addEventListener('change', onFormInput);
     });
+  initAct();
   /* 所属事業所（チェック＝所属／数値＝兼務比率）。外した事業所の比率は空にして押せなくする */
   SITE_UI.forEach(function (s) {
     var chk = $(s.chk), ri = $(s.ratio);
@@ -5753,11 +6472,15 @@ function bindEvents() {
   $('impDryBtn').addEventListener('click', runDryRun);
   $('impRunBtn').addEventListener('click', runImport);
   $('expBtn').addEventListener('click', runExport);
+  $('rstBtn').addEventListener('click', runRoster);
+  $('rstWho').addEventListener('focus', fillRosterWho);
 
   /* 選択肢の管理（ダイアログ。Esc と「閉じる」で閉じ、開いたボタンへ戻る） */
   $('enumBtn').addEventListener('click', openEnums);
   $('corpSave').addEventListener('click', saveCorp);
   $('corpReload').addEventListener('click', onCorpReload);
+  $('corpSiteAdd').addEventListener('click', onCorpSiteAdd);
+  $('histBox').addEventListener('toggle', onHistToggle);
   $('wizClose').addEventListener('click', closeWiz);
   $('edClose').addEventListener('click', closeEnums);
   $('edSave').addEventListener('click', saveEnums);
@@ -5782,6 +6505,7 @@ function bindEvents() {
   $('cmtMoreBtn').addEventListener('click', toggleCmtMore);
   $('cmtTbl').addEventListener('keydown', onCmtTblKey);
   $('cmtAddBtn').addEventListener('click', openCmtAdd);
+  cmtMeetInit();                   /* 会議と議事録（2026-12-25）*/
   /* 要件を確認できるページ（2026-09-22.5）。打つたびに「開く」「既定に戻す」「保存」を出し入れする */
   $('cmtUrl').addEventListener('input', syncCmtUrl);
   $('cmtUrlReset').addEventListener('click', onCmtUrlReset);
@@ -5872,7 +6596,7 @@ function hasUnsaved() {
 function init() {
   if (applyDeviceGuard()) return;
   if (!window.SUAppGate) { appGateMissing_(); return; }
-  window.SUAppGate.run('staff-master', { dirty: function () { return hasUnsaved() || !!(ST.detail && ST.detail.saving); } }).then(function (ok) { if (ok) start_(); });
+  window.SUAppGate.run('staff-master', { dirty: function () { return hasUnsaved() || !!(ST.detail && ST.detail.saving); } }).then(function (ok) { if (ok) bootStart_(); });
 }
 function appGateMissing_() {
   document.body.textContent = '';
@@ -5880,26 +6604,45 @@ function appGateMissing_() {
   p.textContent = 'ログインを確かめる部品を読み込めませんでした。ページを読み込み直してください。';
   document.body.appendChild(p);
 }
+/* 起動の1段ずつ（2026-12-14 本人指示「同じエラーが起きないよう改善せよ」）。
+   直す前は、起動のどこか1段で例外が出ると、そこで起動が止まり、一覧を読みに行かないまま「すべて 0」の空の表が残った
+   （職員が消えたように見えた）。1段が落ちても次の段へ進み、一覧の読み込みまで必ず届くようにする。
+   落ちた段の名前は su-errors.js の記録（note）に残す（不具合の報告に場所が載る）。 */
+/* 欄や選択肢を組み立てる段。ここが落ちた画面は欄が組み立て途中のことがあるので、書く送信を止める（apiPost）。
+   読み込みや表示の段が落ちても欄は揃っているので、記録だけにして保存は止めない */
+var BOOT_BUILD_STEPS = ['snapshotDefaultEnumCodes', 'fillSelect', 'buildQualChips', 'buildCmtPicker', 'fillFileKinds', 'fillSettings', 'buildCorpForm', 'bindEvents'];
+function bootStep_(name, fn) {
+  try { return fn(); } catch (e) { bootFail_(name, e, BOOT_BUILD_STEPS.indexOf(name) < 0); return undefined; }
+}
+function bootFail_(name, e, noteOnly) {
+  if (!noteOnly) ST.bootFails = (ST.bootFails || 0) + 1;   /* noteOnly＝記録だけ（画面の組み立ては済んでいるので保存は止めない） */
+  try { if (window.SUErrors && typeof window.SUErrors.note === 'function') window.SUErrors.note('職員マスタの起動', e, 'stfm:' + name); } catch (x) { /* 記録できなくても起動は続ける */ }
+}
 function start_() {
   if (!window.StaffCalc || typeof window.StaffCalc.today !== 'function') {
     $('calcBlock').classList.add('on');
     return;
   }
-  restoreUi();
-  snapshotDefaultEnumCodes();      /* 既定コード（消せない）を、差し替えの前に控える */
-  fillSelect('f_gender', 'gender', '—');
-  fillSelect('f_primarySite', 'primarySite', '—');
-  fillSelect('f_employmentType', 'employmentType', '—');
-  fillSelect('f_workStyle', 'workStyle', '—');
-  buildQualChips();
-  buildCmtPicker();            /* 所属委員会の欄は委員会マスタから組み立てる */
-  fillFileKinds();
-  fillSettings();
-  buildCorpForm();             /* 法人設定の欄（中身は calc.js の今の値＝既定。サーバーの値は loadCorp で当てる） */
-  bindEvents();
-  buildListHead();
-  showScreen(ST.screen);
-  $('bulkBar').hidden = true;
+  bootStep_('restoreUi', restoreUi);
+  bootStep_('snapshotDefaultEnumCodes', snapshotDefaultEnumCodes);      /* 既定コード（消せない）を、差し替えの前に控える */
+  bootStep_('fillSelect', function () {
+    fillSelect('f_gender', 'gender', '—');
+    fillSelect('f_primarySite', 'primarySite', '—');
+    fillSelect('f_employmentType', 'employmentType', '—');
+    fillSelect('f_workStyle', 'workStyle', '—');
+  });
+  bootStep_('buildQualChips', buildQualChips);
+  bootStep_('buildCmtPicker', buildCmtPicker);            /* 所属委員会の欄は委員会マスタから組み立てる */
+  bootStep_('fillFileKinds', fillFileKinds);
+  bootStep_('fillSettings', fillSettings);
+  bootStep_('buildCorpForm', buildCorpForm);             /* 法人設定の欄（中身は calc.js の今の値＝既定。サーバーの値は loadCorp で当てる） */
+  bootStep_('bindEvents', bindEvents);
+  bootStep_('buildListHead', buildListHead);
+  bootStep_('showScreen', function () {
+    var p = showScreen(ST.screen);
+    if (p && typeof p.then === 'function') p.then(null, function (e) { bootFail_('showScreen', e, true); });
+  });
+  bootStep_('bulkBar', function () { $('bulkBar').hidden = true; });
   /* 接続先・合言葉の無い端末は、ログインだけで新しい保存先を使えるかを先に1回だけ確かめてから読む（2026-11-08 代表者「端末ごとの設定を極限までなくす」）。
      使えない・分からない時は今までどおり（初回の案内と「接続先が未設定です」） */
   if (!cfgReady() && !ST.liveTried) {
@@ -5912,16 +6655,26 @@ function start_() {
 /* 起動の読み込み。接続先が空のまま開いた端末（ログインだけでは使えない端末）は、設定タブに初回の案内を出す。開く画面は変えない
    （再読み込みで現在地を保つ・承認した計画の範囲。一覧の「接続先が設定されていません」の案内から設定タブへ進む） */
 function startLoads_() {
-  startWizIfNew();
-  renderWiz();
-  updateFilesBtn();
-  updateEnumBtn();
-  refreshCaps();               /* サーバーが持っている機能を先に確かめる（書類ボタンの可否） */
-  loadList();
-  loadEnums();                 /* 選択肢はサーバーが正本。取れなければ既定値のまま動く */
-  loadCorp();                  /* 法人設定（使う事業所・厨房の数え方）。取れなければ既定のまま＝今と同じ */
-  loadCommittees();            /* 委員会マスタと外部委員。取れなければ既定のマスタで動く */
-  applyLocality();             /* 委員会の熊本市基準を施設情報の所在自治体と法人設定から決める（熊本市・未設定は今のまま） */
+  /* 段ごとに守る。ほかの段で例外が出ても、一覧は必ず読みに行く（2026-12-14） */
+  bootStep_('startWizIfNew', startWizIfNew);
+  bootStep_('renderWiz', renderWiz);
+  bootStep_('updateFilesBtn', updateFilesBtn);
+  bootStep_('updateEnumBtn', updateEnumBtn);
+  bootStep_('refreshCaps', function () { var p = refreshCaps(); if (p && typeof p.then === 'function') p.then(null, function (e) { bootFail_('refreshCaps', e, true); }); });               /* サーバーが持っている機能を先に確かめる（書類ボタンの可否） */
+  bootStep_('loadList', loadList);
+  bootStep_('loadEnums', loadEnums);                 /* 選択肢はサーバーが正本。取れなければ既定値のまま動く */
+  bootStep_('loadCorp', loadCorp);                  /* 法人設定（使う事業所・厨房の数え方）。取れなければ既定のまま＝今と同じ */
+  bootStep_('loadCommittees', loadCommittees);            /* 委員会マスタと外部委員。取れなければ既定のマスタで動く */
+  bootStep_('applyLocality', applyLocality);             /* 委員会の熊本市基準を施設情報の所在自治体と法人設定から決める（熊本市・未設定は今のまま） */
+}
+
+/* 開ける時だけ呼ぶ（init の確かめの後）。起動の外側で落ちた時も黙らず、一覧を読みに行く道を残す（2026-12-14）。
+   入口（init）に読み込みの名前を書かない決まり（app_gate_test）があるので、ここに分ける */
+function bootStart_() {
+  try { start_(); } catch (e) {
+    bootFail_('start', e);
+    try { if (!ST.loaded && !ST.loading) loadList(); } catch (x) { bootFail_('loadList', x); }
+  }
 }
 
 if (document.readyState === 'loading') {

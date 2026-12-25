@@ -85,6 +85,8 @@
   var active = null;       // Cmd/Ctrl+P の対象
   var state = null;        // 準備中の状態（null = 何もしていない）
   var timer = null;        // afterprint 未発火の保険
+  var mqPrint = null;      // matchMedia('print')（保険その4・下）
+  var mqSeen = false;      // 準備の後に印刷メディアへ入った（matches:true）のを見たか
   var api = { version: '0.1', last: null };
 
   /* ───────── ユーティリティ ───────── */
@@ -437,6 +439,8 @@
     var p = resolve(spec, overrides);
     var m = metrics(p.paper, p.margin);
     state = { spec: spec, root: root, prefs: p, metrics: m, hidden: [], stamp: null, fitted: null };
+    /* 保険その4の印を入れ直す。準備の時点で既に印刷メディアの中なら（true が beforeprint より先に届く並び）入れておく */
+    try { mqSeen = !!(mqPrint && mqPrint.matches); } catch (e) { mqSeen = false; }
     /* ★ここから先は必ず try で囲む。before（氏名を含む印刷用DOMの構築）や採寸で例外が出ると、
        state が非 null のまま・印刷用DOM も残り、次の Cmd/Ctrl+P が
        「準備済み」と誤認して早期 return し、前のタブの用紙で刷られる。 */
@@ -514,11 +518,20 @@
   window.addEventListener('afterprint', function () { clear(); });
   window.addEventListener('pagehide', function () { clear(); });
   /* 保険その4: afterprint も pagehide も来ない環境向け（印刷メディアを抜けたのを合図に戻す）。
-     ★プレビューを開いている間は matches:true のままなので、設定を変えただけでは発火しない。 */
+     ★プレビューを開いている間は matches:true のままなので、設定を変えただけでは発火しない。
+     ★「抜けた」と読むのは、準備の後に matches:true を一度見た後の false だけ。Chrome 158.0.8127.107 以降の
+       PDF 出力では、beforeprint の中で style を足すと true より先に false が1回届く（2026-12-04 実測）。
+       それで後始末すると準備（@page・文字の収め）が消え、既定の A4 で刷られていた。
+       true を見ないまま終わった時は afterprint・pagehide・時間の保険が戻す。 */
   try {
     if (window.matchMedia) {
-      var mqPrint = window.matchMedia('print');
-      var onMedia = function (ev) { if (!ev.matches) clear(); };
+      mqPrint = window.matchMedia('print');
+      var onMedia = function (ev) {
+        if (ev.matches) { mqSeen = true; return; }
+        if (!mqSeen) return;                                    // 準備の直後に届く最初の false では消さない
+        mqSeen = false;
+        clear();
+      };
       if (mqPrint.addEventListener) mqPrint.addEventListener('change', onMedia);
       else if (mqPrint.addListener) mqPrint.addListener(onMedia);
     }

@@ -38,6 +38,8 @@
  */
 (function () {
   'use strict';
+  // 印 data-su-idle の画面（全支援 週間俯瞰の左右比較の盤面＝左右の枠を並べるだけの窓）では何もしない（読み込まなかったのと同じ・2026-12-06 本人指示）
+  try { if (document.documentElement.hasAttribute('data-su-idle')) return; } catch (e) { /* 確かめられない時は今までどおり動く */ }
   // このファイルが扱えるキーと、そのスイッチの名前（増やす時は 0005/0007 のキーの範囲内で）。
   // 勤務表のキーは 'shift'（0007 の private.kv_family と同じ範囲）。勤務表は handlesShift / callShift だけが扱う
   var SHIFT_KEY_RE = /^(staff|symbols|settings|freee|sched:\d{4}-\d{2}:[A-Za-z0-9_.:-]{1,80}|req:\d{4}-\d{2}|drafts:\d{4}-\d{2})$/;
@@ -82,12 +84,14 @@
   function kvRouted(key) { return !!kvFlagOf(key) && routed(key); }
 
   // ── ログイン（supabase-js と su-auth.js は使う時にだけ読み込む）──
+  /* 部品が読めない・読み終わらない時の失敗。「通信失敗」の種類（why）で、部品の中の例外（throw）と分けるための印を付ける */
+  function loadErr() { var e = new Error('load'); e.suKvLoad = true; return e; }
   function loadScript(src) {
     return new Promise(function (ok, ng) {
       var s = document.createElement('script');
       s.src = src; s.async = true;
       s.onload = function () { ok(); };
-      s.onerror = function () { ng(new Error('load')); };
+      s.onerror = function () { ng(loadErr()); };
       document.head.appendChild(s);
     });
   }
@@ -101,7 +105,7 @@
   function waitFor(test, ms) {
     return new Promise(function (ok, ng) {
       var t0 = Date.now();
-      (function poll() { if (test()) ok(); else if (Date.now() - t0 > ms) ng(new Error('load')); else setTimeout(poll, 100); })();
+      (function poll() { if (test()) ok(); else if (Date.now() - t0 > ms) ng(loadErr()); else setTimeout(poll, 100); })();
     });
   }
   function ensureAuth() {
@@ -335,6 +339,14 @@
     });
   }
 
+  /* 通信の失敗（Failed to fetch・Load failed）の時は、どの関数も1回だけ送り直す。
+   * 勤務表の書き込みも同じ（2026-12-03 に本番の関数で確かめた・代表者の決定を待つ間は仮置き）:
+   *   ・編集権の取得（shift_lock_acquire）は、同じ端末の2回目に新しい券を出す＝送り直さないと、応答だけ切れた時に
+   *     券を知らない端末に編集権が最大30分残る。延長・返却（shift_lock_renew・shift_lock_release）は2回目も害が無い。
+   *   ・保存（shift_push）は二重には書かない。1回目が届いていれば、同じ版の2回目は conflict を返し、勤務表アプリの
+   *     競合の道（autoResolveConflict）に乗る。送り直しを止めても、勤務表アプリが15秒後に同じ版で送り直すので同じ。
+   *   GAS の時の「保存・編集権の要求は送り直さない」（shift-app.html の注記）は Google への送り方の決まりで、
+   *   新しい保存先のこの道には当てない。送り直しの競合を無くすのは、shift_push を同じ要求の2回目で成功と返す直し（共通 DB）。 */
   function rpc(name, args) {
     var sb = window.SUAuth.client();
     var once = function () { return sb.rpc(name, args); };
@@ -347,7 +359,28 @@
   function fail(r) {
     var m = String((r && r.error && (r.error.code || r.error.message)) || '');
     if (m === '42501' || /not allowed/i.test(m)) return { ok: false, error: 'forbidden' };
-    return { ok: false, error: '通信失敗' };
+    var msg = String((r && r.error && r.error.message) || '');
+    var k = failKind('rpc', r);
+    if (/fetch|network|load failed/i.test(msg)) k.why = 'net';
+    else if (k.status === 401 || /^PGRST30[0-9]$/.test(k.code || '')) k.why = 'jwt';
+    return k;
+  }
+  /* 「通信失敗」の中の種類（2026-12-17 本人指示「報告を見分けられるようにする」）。error の文字は今までどおり '通信失敗' のまま
+   * （読む側の判定は変わらない）。足すのは次の決まった値だけで、文の中身は入れない:
+   *   why    … auth＝ログインの確かめが終わらない／net＝通信の失敗（1回やり直した後も）／jwt＝ログインの証明の断り（401・PGRST30x）
+   *            ／rpc＝そのほかのデータベースの失敗／empty＝応答の中身が空
+   *            ／load＝ログインの部品（supabase-js・su-auth.js）が読めない・8秒で読み終わらない／throw＝そのほかの例外
+   *   code   … データベースの符号（SQLSTATE の5文字か PGRST と3桁）。形の違う値は入れない
+   *   status … HTTP の番号（100〜599 の整数）。無ければ入れない */
+  function failKind(why, r) {
+    var o = { ok: false, error: '通信失敗', why: why };
+    try {
+      var c = String((r && r.error && r.error.code) == null ? '' : r.error.code);
+      if (/^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(c)) o.code = c;
+      var st = Number(r && r.status);
+      if (st >= 100 && st <= 599 && Math.floor(st) === st) o.status = st;
+    } catch (e) { /* 取り出せない値は入れない */ }
+    return o;
   }
 
   /** この通信を SUKv が受け持つか（同期で答える）。キーが候補に入っている時だけ真＝それ以外は今までどおり */
@@ -507,7 +540,8 @@
    *   ・現場のアカウントは読むだけ（pull の応答に role:'ro'＝勤務表アプリは閲覧モード）。書けるのは事務所・管理者。
    *   ・Google へは写し返さない（2026-10-17 に外した。Google は厳格モードで写し返しを断っていた）。
    *     ワークスケジュールが Supabase を読めずに Google の勤務表を読んだ時は、画面に「写しから表示中」と出る。
-   *   ・合言葉（Google の token）と券の控えは Supabase へは送らない（送るのは関数の引数だけ）。 */
+   *   ・合言葉（Google の token）と券の控えは Supabase へは送らない（送るのは関数の引数だけ）。
+   *   ・通信の失敗の時は、読み取りも書き込み（保存・編集権）も rpc() が1回だけ送り直す（理由は rpc() の注記）。 */
   var SHIFT_ACTIONS = { pull: 1, push: 1, head: 1, lockStatus: 1, lockAcquire: 1, lockRenew: 1, lockRelease: 1, shiftStatus: 1 };
   function isShiftKey(k) { return flagOf(k) === 'shift'; }
   function shiftOn() { return !!(flags && flags.supabase && flags.supabase.shift === true); }
@@ -542,11 +576,11 @@
           showLoginBanner();
           return { ok: false, error: 'login' };
         }
-        return { ok: false, error: '通信失敗' };
+        return failKind('auth');
       }
       var writer = st.role === 'office' || st.role === 'admin';
       var keys = Array.isArray(payload.keys) ? payload.keys.filter(isShiftKey) : null;
-      var pass = function (r) { return r.error ? fail(r) : (r.data || { ok: false, error: '通信失敗' }); };
+      var pass = function (r) { return r.error ? fail(r) : (r.data || failKind('empty', r)); };
       switch (payload.action) {
         case 'pull':
           return rpc('shift_pull', { p_keys: keys && keys.length ? keys : null }).then(pass);
@@ -581,7 +615,7 @@
         default:
           return rawGas(payload);
       }
-    }).catch(function () { return { ok: false, error: '通信失敗' }; });
+    }).catch(function (e) { return failKind(e && e.suKvLoad === true ? 'load' : 'throw'); });
   }
 
   /* ── 勤務表の「最終更新：誰・いつ」（care-backend 0029・2026-10-27 本人指示・代表者の決定）──

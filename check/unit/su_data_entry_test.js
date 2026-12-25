@@ -79,7 +79,7 @@ function box(o) {
 }
 
 const DOC = { plans: [{ id: 'p1', memo: '架空' }], trash: [] };
-const AIB = { model: 'claude-sonnet-5', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] };
+const AIB = { model: 'claude-sonnet-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] };
 /* 置き換え前の本文（kvGet・kvRaw に渡していた payload ＋ su-data-gas.js の post() が最後に足す token） */
 const EXP = {
   get: '{"action":"get","key":"training_plan:index","token":"tok-tp"}',
@@ -301,7 +301,7 @@ function sameShape(p) { return p && p.url === TP_URL && p.method === 'POST' && p
       && /\(\/\^ai_\[a-z0-9\]\{1,20\}\$\/\.test\(s_\(e && e\.code\)\) \? '（受け口の状態 '/.test(H));
     const S = read('shadow-check.html'), J = read('shadow-check.js');
     t('写しの見比べ: 「AI の中継を確かめる」は最初は隠し・管理者だけ・確かめてから決まった短い依頼を su-ai へ1回', /id="b-tp-ai" hidden>AI の中継を確かめる</.test(S)
-      && /async function runTpAi\(\)[\s\S]{0,400}me\.role === 'admin'[\s\S]{0,300}confirm\(/.test(J) && /functions\.invoke\('su-ai', \{ body: \{ purpose: 'training_plan',\s*body: \{ model: 'claude-sonnet-5', max_tokens: 16, messages: \[\{ role: 'user', content: '「はい」とだけ答えてください' \}\] \} \} \}\)/.test(J)
+      && /async function runTpAi\(\)[\s\S]{0,400}me\.role === 'admin'[\s\S]{0,300}confirm\(/.test(J) && /functions\.invoke\('su-ai', \{ body: \{ purpose: 'training_plan',\s*body: \{ model: 'claude-sonnet-5-6', max_tokens: 16, messages: \[\{ role: 'user', content: '「はい」とだけ答えてください' \}\] \} \} \}\)/.test(J)
       && /\$\('b-tp-ai'\)\.addEventListener\('click'/.test(J));
   }
 
@@ -490,7 +490,7 @@ function sameShape(p) { return p && p.url === TP_URL && p.method === 'POST' && p
     }
     {
       const SUPA = read('su-data-supabase.js');
-      t('L 接続先のある端末は今までどおり写し返しを送る（入居調整・計画書だけ・接続先が無い時だけ省く）',
+      t('L 接続先のある端末は今までどおり写し返しを送る（入居申込・調整・計画書だけ・接続先が無い時だけ省く）',
         /if \(\(group === 'admission' \|\| group === 'training'\) && !gasTargetOf\(opts\)\) return Promise\.resolve\(null\);/.test(SUPA));
     }
 
@@ -579,8 +579,8 @@ function sameShape(p) { return p && p.url === TP_URL && p.method === 'POST' && p
       /if \(!CFG\.url\) \{\n    setSync\('読み込み中…'\);\n    tpProbeLive_\(\)\.then\(function \(\) \{/.test(HTML) && /function startLoad_\(\) \{\n  if \(!tpOn_\(\)\) \{ setSync\('未接続', 'err'\); showScreen\('scr-settings'\); return; \}/.test(HTML));
     t('L 画面: 接続先の案内は確かめ終わって使えない時だけ（一覧・設定）', (HTML.match(/if \(tpNoCfg_\(\)\) noCfgGuide\(/g) || []).length === 2 && !/if \(!CFG\.url\) noCfgGuide\(/.test(HTML));
     t('L 画面: 計画書の接続先で止まっていた12か所が tpOn_ を見る', (HTML.match(/!tpOn_\(\)/g) || []).length >= 13, (HTML.match(/!tpOn_\(\)/g) || []).length);
-    t('L 部品の版は計画書・入居調整・デイ利用表でそろう',
-      ['training-plan.html', 'admission-flow.html'].every(f => /su-data\.js\?v=2026-11-08\.2"/.test(read(f)) && /su-data-supabase\.js\?v=2026-11-16"/.test(read(f))) && /su-data\.js\?v=2026-11-08\.2"/.test(read('daycare-roster.html')));
+    t('L 部品の版は計画書・入居申込・調整・デイ利用表でそろう',
+      ['training-plan.html', 'admission-flow.html'].every(f => /su-data\.js\?v=2026-12-07"/.test(read(f)) && /su-data-supabase\.js\?v=2026-12-07"/.test(read(f))) && /su-data\.js\?v=2026-12-07"/.test(read('daycare-roster.html')));
   }
 
   console.log('\n— 画面の置き換え —');

@@ -1,4 +1,4 @@
-/* 入居調整（admission-flow.html）：保存をサーバーが一括消失の守りで断った時の上書きの確かめに、
+/* 入居申込・調整（admission-flow.html）：保存をサーバーが一括消失の守りで断った時の上書きの確かめに、
    「この端末の変更を捨てて、サーバーの内容に合わせる」道を足す（代表者の決定 2026-11-14・文は仮置き）。
    守りたいこと:
      1. 1段目で「キャンセル」した後に2段目（サーバーの内容に合わせますか）を聞く。2段目もキャンセルなら今までどおり（送らず・取り直さず・待つ）
@@ -114,6 +114,8 @@ function mk(opt) {
     (src.match(/\nvar AF_TAKE_TIMEOUT_MS = [^;]*;/) || ['var AF_TAKE_TIMEOUT_MS = 0;'])[0].trim(),
     'this.taking = function () { return afTaking_; };',
     grabVar('CACHE_KEY'), grabVar('CACHE_BAK'), grabVar('CACHE_BAK2'), grabVar('CACHE_DISCARD'),
+    /* 送信の成功で仕上げ番から足した案件の保存を確かめる処理（afSbPushed_・2026-12-12）も push が呼ぶので、本物を一緒に切り出す */
+    'var afPushSeq_ = 0, afSbWait_ = null;', grabFn('afSbPushed_'), grabFn('afSbTook_'),
     grabVar('DEVICE_KEY'), grabFn('afFieldNow_'), grabFn('serverLooksLost'), grabFn('cachePayload'), grabFn('saveCache'), grabFn('push'), grabFn('afTakeServer_'),
     'function schedulePush() { __log.scheduled++; }',
     'this.st = function () { return { DB: DB, dirty: dirty, kvRev: kvRev, hold: afWipeHold_ }; };',
@@ -416,7 +418,7 @@ async function run() {
   {
     const at = help.indexOf('id="sec-admission-flow"');
     const sec = at >= 0 ? help.slice(at, help.indexOf('</section>', at)) : '';
-    t('5-4 使い方の入居調整の節に、合わせる前の控えからの戻し方が1行ある', /<dt>「サーバーの内容に合わせました」の後で、捨てた変更を戻したい<\/dt>\n\s*<dd>[^<]*「合わせる前の控え」の <span class="key">復元<\/span> を押すと/.test(sec));
+    t('5-4 使い方の入居申込・調整の節に、合わせる前の控えからの戻し方が1行ある', /<dt>「サーバーの内容に合わせました」の後で、捨てた変更を戻したい<\/dt>\n\s*<dd>[^<]*「合わせる前の控え」の <span class="key">復元<\/span> を押すと/.test(sec));
   }
 }
 

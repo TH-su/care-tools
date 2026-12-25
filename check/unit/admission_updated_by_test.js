@@ -1,4 +1,4 @@
-/* 入居調整（admission-flow.html）── 直した人と、端末どうしの統合の衝突の試験（2026-10-10 新設・監査10月版 第2版 入居調整 第2手）
+/* 入居申込・調整（admission-flow.html）── 直した人と、端末どうしの統合の衝突の試験（2026-10-10 新設・監査10月版 第2版 入居申込・調整 第2手）
    実行: node check/unit/admission_updated_by_test.js
    守ること:
      ①案件・タスク・アセスメントは updatedAt を進める所で updatedBy と updatedByAt（＝その時の updatedAt）を組で載せる。連絡記録は by

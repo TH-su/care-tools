@@ -129,7 +129,10 @@
   .kl-nm:hover{text-decoration:underline}
   .kl-t .tag{margin-left:6px}
   .kl-code{display:block;font-size:13px;font-weight:400;color:var(--muted)}
-  .kl-shift td.kl-s{font-size:14px;min-width:7.2em}
+  .kl-shift td.kl-s{font-size:14px;padding-left:5px;padding-right:5px;font-variant-numeric:tabular-nums}
+  /* 予定が2つの日は上下2段（本人指示 2026-12-16）: 2段でも押す所の高さ 36px に収め、行の高さを変えない */
+  .kl-shift .kl-p{display:block;line-height:1.2}
+  .kl-shift .kl-dot{display:none}
   .kl-sb{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:36px;width:100%;text-align:left;cursor:pointer}
   .kl-sb:hover{text-decoration:underline}
   .kl-shift td.kl-s.off{color:var(--focus)}
@@ -139,15 +142,27 @@
   .kl-shift th.kl-d.sat{color:var(--focus)}
   .kl-shift .kl-cnt th,.kl-shift .kl-cnt td{background:var(--card);font-size:14px;font-weight:400}
   .kl-sw{max-height:calc(100vh - 220px);overflow:auto}
+  .kl-sw>.kl-shift{zoom:var(--kl-z,1)}
+  .kl-sw.kl-zt{touch-action:pan-x pan-y}
+  .kl-zm{display:inline-flex;align-items:center;gap:4px}
+  #kl-zl{min-width:3.2em;text-align:center;font-variant-numeric:tabular-nums}
   .kl-shift .kl-sticky{position:sticky;left:0;z-index:2;background:var(--card);min-width:8em}
   .kl-shift thead .kl-sticky{background:var(--th);z-index:3}
   .kl-shift thead tr:first-child th{position:sticky;top:0;z-index:2}
   .kl-shift thead tr:first-child th.kl-sticky{z-index:4}
+  /* 職員と番号・有給の表も、横に送った時に氏名の列を左に残す（本人指示 2026-12-10） */
+  .kl-pin tr>:first-child{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:1px 0 0 var(--line)}
+  .kl-pin thead tr>:first-child{background:var(--th);z-index:3}
+  /* 有給の表: PC の幅で右端の「年5日」「開く」が切れないよう、見出しと期限の升だけ折り返す（2026-12-25・仮置き） */
+  .kl-lv thead th:nth-child(7){white-space:normal;min-width:7em}
+  .kl-lv tbody td:nth-child(6){white-space:normal}
+  .kl-lv .kl-nb{display:inline-block;white-space:nowrap}
 }
 /* 左のメニューの線の絵（su-office-look.css と同じ作り・自前の絵） */
 @media screen {
-  html:root[data-su-theme] .tabs > button[data-tab="list"] { --sul-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='3.5' width='16' height='17' rx='2'/%3E%3Cpath d='M8 8.5h8M8 12h8M8 15.5h5'/%3E%3C/svg%3E"); }
-  html:root[data-su-theme] .tabs > button[data-tab="shift"] { --sul-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='15' rx='2'/%3E%3Cpath d='M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2'/%3E%3C/svg%3E"); }
+  html:root[data-su-theme] :is(.tabs, .sul-qk) > button[data-tab="list"] { --sul-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='3.5' width='16' height='17' rx='2'/%3E%3Cpath d='M8 8.5h8M8 12h8M8 15.5h5'/%3E%3C/svg%3E"); }
+  html:root[data-su-theme] :is(.tabs, .sul-qk) > button[data-tab="shift"] { --sul-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4v16h16'/%3E%3Cpath d='M8 7.5h6M11.5 11.8h7M8.5 16h5.5' stroke-width='2.6'/%3E%3C/svg%3E"); }
   html:root[data-su-theme] #g-main .kl-shift tbody th.kl-sticky{background:var(--card)}
   html:root[data-su-theme] #g-main .kl-t th,html:root[data-su-theme] #g-main .kl-t td{padding:6px 6px}
+  html:root[data-su-theme] #g-main .kl-shift td.kl-s{padding:6px 4px}
 }

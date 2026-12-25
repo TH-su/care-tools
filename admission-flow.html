@@ -2,15 +2,43 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-MNqd0kXYBikOofWvfCUp7byktTjCaWA5fkStEztGKhI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-xPT5IqNgeWvocGTMDA1mrLlqBcX8kmLmhiKR8+zNQG8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
+<link rel="preload" as="script" href="su-res-read.js?v=2026-12-17">
+<link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-login-band.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
+<link rel="preload" as="script" href="rec-complete-calc.js?v=2026-12-18">
+<link rel="preload" as="script" href="su-data.js?v=2026-12-07">
+<link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
+<link rel="preload" as="script" href="su-data-supabase.js?v=2026-12-07">
+<link rel="preload" as="script" href="su-adm-full.js?v=2026-12-07">
+<link rel="preload" as="script" href="su-doc-live.js?v=2026-12-20">
+<link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="admission-kpi-calc.js?v=2026-12-17">
+<link rel="preload" as="script" href="so-accept-calc.js?v=2026-12-17.2">
+<link rel="preload" as="script" href="su-print.js?v=2026-11-13">
+<link rel="preload" as="script" href="su-sb-link.js?v=2026-12-16.2">
+<link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
+<link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-health.js?v=2026-11-14">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 事務所の Mac の中の仕上げ番へ件数を聞くため、この画面だけ CSP の connect-src に 127.0.0.1:8971 を足す（check/csp.mjs が読む印・代表者の決定 2026-12-12） -->
+<meta name="su-csp-connect" content="local-shiageban">
 <meta name="color-scheme" content="light">
 <!-- 機微情報を含むためキャッシュ無効（入居者マスタ・職員マスタと同じ扱い。
      2026-09-12 追加: 添付書類で診療情報提供書などを扱うようになったため揃えた） -->
 <meta http-equiv="Cache-Control" content="no-store">
 <!-- 入居前の相談者の連絡先・保険情報を扱うページなので、一覧ページと同じく検索エンジンに辿らせない -->
 <meta name="robots" content="noindex,nofollow">
-<title>入居調整</title>
+<title>入居申込・調整</title>
 <style>
 /* ── 配色（2026-10-16 代表者の指示で cal 系の見た目へ）──
    ★変数の名前と段数は care-tools 共通のまま。値だけ入れ替えてあるので、
@@ -106,6 +134,85 @@ main { max-width: 760px; margin: 0 auto; padding: 12px max(12px, env(safe-area-i
 .mini-steps i.on { background: var(--pri); }
 .mini-steps i.cur { background: var(--pri); box-shadow: 0 0 0 2px var(--pri-l); }
 .mini-lbl { font-size: 0.6875rem; color: var(--g6); margin-top: 3px; }
+
+/* ── 一覧を詰めて洗練する（2026-12-02 本人指示「1画面に出る情報が少なすぎる・入居まで至った人が見えない」）──
+   ・案件は段階ごとに1枚の箱へ行で並べる（1件ずつの箱と影をやめ、行の間は細い線）
+   ・段階は行の右の札（色は段階ごと）と細い進み具合の線で出す（今までの段階バーと「段階（n/7）」と同じ中身）
+   ・上に「すべて・調整中・入居済み・見送り」の切替と件数。既定は「すべて」 */
+.lgrp { display: inline-flex; flex-wrap: wrap; margin: 0 0 8px; max-width: 100%; }
+/* 狭い幅では折り返す（箱で切ってボタンを隠さない）。ボタンごとに枠を持ち、隣と1px重ねて1本の線に見せる */
+.lgrp button { font: inherit; font-size: 0.8125rem; color: var(--g8); background: #fff; border: 1px solid var(--g3); margin: 0 -1px 0 0;
+  padding: 6px 12px; min-height: 36px; cursor: pointer; white-space: nowrap; }
+.lgrp button:first-child { border-radius: 10px 0 0 10px; }
+.lgrp button:last-child { border-radius: 0 10px 10px 0; margin-right: 0; }
+.lgrp button.on { border-color: var(--pri); position: relative; }
+.lgrp button b { margin-left: 5px; font-weight: 700; color: var(--g9); }
+.lgrp button.on { background: var(--pri); color: #fff; }
+.lgrp button.on b { color: #fff; }
+.lgrp button:focus-visible { outline: 2px solid var(--pri); outline-offset: -2px; }
+.sumbar { margin: 0 0 8px; gap: 6px; }
+/* 区分の切替としぼりこみの札は1行に並べる（行を1本減らす） */
+#sc-list .lgrp { vertical-align: middle; margin-right: 6px; }
+#sc-list .sumbar { display: inline-flex; vertical-align: middle; }
+#sc-list .sumbar:empty { display: none; }
+.sumbar .pill { padding: 3px 10px; box-shadow: none; }
+.cgrp > .stage-h { margin: 0; padding: 3px 12px; font-size: 0.75rem; background: var(--g1); border-top: 1px solid var(--g2); color: var(--g7); }
+.cgrp > .stage-h:first-child { border-top: 0; }
+.cgrp > .stage-h + .cand { border-top: 0; }
+.cgrp { background: #fff; border: 1px solid var(--g3); border-radius: var(--r); box-shadow: var(--sh); overflow: hidden; margin: 0 0 6px; }
+.cgrp .cand { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; border: 0; border-top: 1px solid var(--g2);
+  border-radius: 0; box-shadow: none; margin: 0; padding: 7px 12px; min-height: 44px; }
+.cgrp .cand:first-child { border-top: 0; }
+.cgrp .cand:hover { background: var(--g0); }
+.cgrp .cand.cur { background: var(--pri-l); box-shadow: inset 3px 0 0 var(--pri); }
+.cgrp .cand .c-main { flex: 1 1 9em; min-width: 0; }
+.cgrp .cand .tags { order: 3; flex: 1 1 100%; margin-top: 0; }
+.cgrp .cand .c-st { order: 2; }
+.cand .c-st { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.board .cand .c-st { display: flex; margin-top: 6px; }
+.cand .c-st .mini-steps { width: 56px; margin-top: 0; gap: 2px; }
+.cand .c-st .mini-steps i { height: 4px; }
+.cstg { display: inline-flex; align-items: center; gap: 4px; font-size: 0.71875rem; font-weight: 700; border-radius: 999px;
+  padding: 1px 9px; background: var(--g2); color: var(--g8); white-space: nowrap; }
+.cstg .mini-lbl { margin: 0; font-weight: 400; color: inherit; }
+.cstg.s-tour { background: #e8eefc; color: #2747a0; }
+.cstg.s-applied, .cstg.s-screening { background: #fff3e0; color: #9a4b00; }
+.cstg.s-decided, .cstg.s-contracted { background: #e0f2f1; color: #00695c; }
+.cstg.s-movedin { background: #e8f5e9; color: #1b5e20; }
+.cstg.s-lost, .cstg.s-del { background: var(--g2); color: var(--g7); font-weight: 400; }
+/* 広い画面（一覧だけを出している時）: 1件を1行に。氏名・状況の札・段階を横に並べる */
+@media screen and (min-width: 1100px) {
+  main:not(.split) .cgrp .cand { flex-wrap: nowrap; min-height: 40px; padding: 6px 14px; }
+  main:not(.split) .cgrp .cand .c-main { flex: 0 0 15em; }
+  main:not(.split) .cgrp .cand .tags { order: 2; flex: 1 1 auto; min-width: 0; }
+  main:not(.split) .cgrp .cand .c-st { order: 3; justify-content: flex-end; min-width: 13em; }
+}
+@media screen and (max-width: 899px) {
+  .lgrp button { min-height: 44px; padding: 6px 10px; }
+}
+
+/* ── 段階の「まだ終わっていないこと」を押せる行に・記入が要る欄を目立たせる（2026-12-02 本人指示） ── */
+.todo-box b { display: block; }
+.todo-hint { display: block; font-size: 0.71875rem; color: var(--g7); margin: 0 0 4px; }
+.todo-go { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; text-align: left; font: inherit;
+  background: #fff; border: 1px solid #f3d9a4; border-radius: 8px; padding: 6px 10px; margin: 4px 0 0; min-height: 40px; cursor: pointer; color: var(--g9); }
+.todo-go:hover { background: #fffaf0; border-color: #d99a2b; }
+.todo-go:focus-visible { outline: 2px solid var(--pri); outline-offset: 1px; }
+.todo-go .tt { flex: 1; min-width: 0; font-size: 0.8125rem; }
+.todo-go .ts { margin-left: 6px; font-size: 0.71875rem; color: var(--g7); }
+.todo-go .tgo { flex: none; font-size: 0.75rem; font-weight: 700; color: #8a4a00; white-space: nowrap; }
+.todo-need { box-shadow: 0 0 0 2px #e0a030; border-radius: 8px; background: #fffaf0; }
+.fld.todo-need { padding: 2px 4px 4px; }
+.fld.todo-need > label::after { content: '　要記入'; color: #8a4a00; font-weight: 700; }
+.cd.todo-need > h3::after { content: '　要記入'; color: #8a4a00; font-size: 0.75rem; }
+.todo-flash { animation: todoFlash 2.4s ease-out; }
+@keyframes todoFlash { 0%, 40% { box-shadow: 0 0 0 4px #e0a030; } 100% { box-shadow: 0 0 0 0 rgba(224,160,48,0); } }
+@media (prefers-reduced-motion: reduce) { .todo-flash { animation: none; box-shadow: 0 0 0 3px #e0a030; } }
+@media screen and (max-width: 899px) {
+  .todo-go { min-height: 44px; flex-wrap: wrap; gap: 2px 10px; }
+  .todo-go .tt { flex: 1 1 100%; }
+  .todo-go .tgo { margin-left: auto; white-space: normal; text-align: right; }
+}
 
 /* ── 詳細 ── */
 .viewbar { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
@@ -256,6 +363,54 @@ main { max-width: 760px; margin: 0 auto; padding: 12px max(12px, env(safe-area-i
 .ageout { display: block; border: 1px solid var(--g3); border-radius: 8px; background: var(--g1);
           color: var(--g8); padding: 9px 10px; font: inherit; min-height: 42px; box-sizing: border-box; }
 
+/* ── 案件の編集の画面だけを上下に詰める（本人指示 2026-12-02「1画面で把握できる情報が少なすぎる」）──
+   ★#sc-edit の中だけに効かせる。詳細・一覧・ご相談シート・印刷は変えない。
+   全部の幅: 箱の余白・見出し・説明の枠・家族と連携先の行の間を詰める（押す所の 44px は変えない）。
+   PC（幅 900px 以上）: 入力欄の高さを 34px にし、欄の幅の下限を狭めて1行に並ぶ欄を増やす。
+   899px 以下（iPad 縦・iPhone）の押す所 44px・入力の文字 16px は su-theme.css のまま。 */
+#sc-edit .viewbar { margin: 0 0 6px; }
+#sc-edit .cd { padding: 8px 12px; margin: 0 0 8px; }
+#sc-edit .cd h3 { margin: 0 0 6px; padding-bottom: 3px; border-bottom-width: 1px; }
+#sc-edit .fgrid { gap: 4px 8px; grid-template-columns: repeat(auto-fill, minmax(9.5em, 1fr)); }
+#sc-edit .dtin::placeholder { font-size: 0.6875rem; }
+#sc-edit .fld { gap: 1px; }
+#sc-edit .fld label { line-height: 1.3; }
+/* 書いてある量に合わせて伸ばす（対応していないブラウザは今までどおり手で広げる） */
+#sc-edit .fld textarea { min-height: 3.4em; field-sizing: content; }
+#sc-edit .note { margin: 4px 0 0; padding: 4px 8px; line-height: 1.45; }
+#sc-edit .asx { margin: 0 0 4px; }
+#sc-edit .asx > h4 { margin: 8px 0 2px; padding-top: 4px; border-top: 1px solid var(--g2); }
+#sc-edit .asx > h4:first-child { border-top: none; padding-top: 0; margin-top: 2px; }
+#sc-edit .subrow { padding: 4px 6px; margin: 0 0 4px; }
+#sc-edit .dnote { margin-top: 0; line-height: 1.3; }
+#sc-edit .frow[style*="margin-top"] { margin-top: 4px !important; }
+/* 新規の丸ボタンは編集の画面では使わない（下の欄に重なって隠すため） */
+body:has(#sc-edit.on) .fab { display: none; }
+@media screen and (min-width: 900px) {
+  #sc-edit .fgrid { grid-template-columns: repeat(auto-fill, minmax(10.5em, 1fr)); }
+  #sc-edit .fld input, #sc-edit .fld select { min-height: 34px; padding: 4px 8px; }
+  #sc-edit .fld textarea { padding: 5px 8px; }
+  #sc-edit .ageout { min-height: 34px; padding: 5px 8px; }
+  #sc-edit .dpick { min-width: 34px; min-height: 34px; }
+  #sc-edit .drow { gap: 2px; }
+  #sc-edit .chk, #sc-edit .chkgrid .chk { min-height: 30px; }
+  #sc-edit .subrow .rm { min-width: 34px; min-height: 34px; }
+  #sc-edit .btn.sm { min-height: 34px; }
+  #sc-edit .frow .fld { min-width: 7em; }
+}
+/* 1行の文の欄（視力の様子・歩行の様子など）は1行まるごとにせず4列ぶんにして、左の選択欄と同じ行に並べる。
+   4列ぶんでも元の画面（幅 760px）の1行まるごとより広い＝書きにくくならない（2026-09-19 指示）。長い文章の欄（複数行）は1行まるごとのまま。
+   ★6列並ぶ幅（1100px 以上）だけ。列が4つ以下の幅で4列ぶんを取ると、隠れた列ができて選択欄が潰れる（反証レビュー） */
+@media screen and (min-width: 1100px) {
+  #sc-edit .fgrid > .fld.wide:not(:has(textarea)) { grid-column: span 4; }
+}
+/* 899px 以下（iPad 縦・iPhone）: 1行に2つ並べると、日付の欄（入力の例が切れる）と、選択肢の長い選択欄（意思の伝達・義歯など）が
+   読めなくなるので、その欄だけ1行まるごとにする（列の数を超えて取ると隠れた列ができるため span でなく 1 / -1） */
+@media screen and (max-width: 899px) {
+  #sc-edit .fgrid > .fld:has(.drow),
+  #sc-edit .fgrid > .fld:has(#a-communicateAbility, #a-decisionAbility, #a-denture, #a-currentPlace) { grid-column: 1 / -1; }
+}
+
 /* ── ご相談シート（様式の格子。画面と紙で同じものを使う） ── */
 .shwrap { overflow-x: auto; background: #fff; padding: 6px; border-radius: var(--r); }
 body.sheetwide main { max-width: 1120px; }
@@ -325,6 +480,54 @@ table.shgrid textarea.shin { resize: vertical; min-height: 3em; }
 .kpi-tbl th, .kpi-tbl td { border: 1px solid var(--g3); padding: 5px 7px; text-align: right; }
 .kpi-tbl th { background: var(--g1); text-align: center; }
 .kpi-tbl td.l { text-align: left; }
+/* 受入れ相談の案内へのリンク（2026-12-17 本人指示・集計の画面の中だけ・印刷しない） */
+.af-accept-tx { margin: 0 0 8px; font-size: 0.8125rem; color: var(--g8); line-height: 1.5; }
+.af-accept-go { display: inline-flex; align-items: center; text-decoration: none; }
+@media print { .af-accept { display: none !important; } }
+.af-accept-out { margin-top: 10px; }
+.af-accept-out .kpi-tbl { font-variant-numeric: tabular-nums; }
+.af-accept-out .kpi-tbl th[scope="row"] { text-align: left; white-space: nowrap; }
+.af-accept-out .akp-notes { margin: 6px 0 0; }
+/* 段階ごとの集計（経路別）の箱（2026-12-12 本人指示・集計の画面の中だけ） */
+.akp-tool { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 6px; }
+.akp-tool label { font-size: 0.8125rem; font-weight: 700; color: var(--g7); }
+.akp-tool select, .akp-range .dtin { font: inherit; font-size: 0.875rem; min-height: 36px; padding: 4px 8px; border: 1px solid var(--g3); border-radius: 8px; background: #fff; color: var(--g9); }
+.akp-range { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+.akp-range .akp-d { display: inline-block; width: 13.5em; max-width: 100%; }
+.akp-range .akp-sep { line-height: 44px; }
+.akp-range .dtin.bad { border-color: var(--err); background: #fdecea; }
+.akp-range[hidden] { display: none !important; }
+.akp-per { margin: 0 0 8px; font-size: 0.8125rem; color: var(--g8); font-weight: 700; }
+.akp-wrap { overflow-x: auto; margin: 0 0 10px; }
+.akp-tbl { font-variant-numeric: tabular-nums; }
+.akp-tbl caption { caption-side: top; text-align: left; font-size: 0.8125rem; font-weight: 700; color: var(--g7); padding: 2px 0 4px; }
+.akp-tbl thead th { white-space: nowrap; }
+.akp-tbl th[scope="row"] { background: #fff; text-align: left; font-weight: 700; white-space: nowrap; }
+.akp-tbl .akp-n { display: block; font-weight: 700; }
+.akp-tbl .akp-r { display: block; font-size: 0.75rem; color: var(--g7); }
+.akp-tbl .akp-c { font-size: 0.75rem; color: var(--g7); }
+.akp-tbl tr.akp-tot th, .akp-tbl tr.akp-tot td { background: var(--g1); font-weight: 700; }
+.akp-notes { margin: 4px 0 0; padding-left: 1.2em; font-size: 0.75rem; color: var(--g7); line-height: 1.5; }
+@media screen and (max-width: 899px) {
+  .akp-tool select, .akp-range .dtin { min-height: 44px; font-size: 1rem; }
+}
+#printKpi { display: none; color: #000; }
+#printKpi .pk-hd { display: flex; align-items: flex-end; gap: 8px; margin: 0 0 2mm; }
+#printKpi .pk-t { flex: 0 0 auto; font-size: 13pt; font-weight: 700; }
+#printKpi .su-print-head { flex: 1 1 auto; min-width: 0; font-size: 8pt; }
+#printKpi .pk-per { margin: 0 0 3mm; font-size: 10pt; font-weight: 700; }
+#printKpi .akp-wrap { overflow: visible; margin: 0 0 4mm; }
+#printKpi table { width: 100%; border-collapse: collapse; font-size: 9pt; font-variant-numeric: tabular-nums; }
+#printKpi th, #printKpi td { border: 1px solid #000; padding: 1.2mm 1.5mm; text-align: right; background: #fff; color: #000; }
+#printKpi thead th { text-align: center; font-weight: 700; }
+#printKpi th[scope="row"] { text-align: left; white-space: nowrap; }
+#printKpi caption { caption-side: top; text-align: left; font-size: 10pt; font-weight: 700; padding: 0 0 1mm; color: #000; }
+#printKpi .akp-n { display: block; font-weight: 700; }
+#printKpi .akp-r { display: block; font-size: 8pt; color: #000; }
+#printKpi .akp-c { font-size: 8pt; color: #000; }
+#printKpi tr.akp-tot th, #printKpi tr.akp-tot td { font-weight: 700; border-top-width: 2px; }
+#printKpi tr { break-inside: avoid; page-break-inside: avoid; }
+#printKpi .akp-notes { margin: 2mm 0 0; padding-left: 1.2em; font-size: 8.5pt; line-height: 1.45; color: #000; }
 
 /* 端末ブロック画面（入居者マスタと同じ作法：現場端末では開かない） */
 #deviceBlock {
@@ -362,6 +565,7 @@ table.shgrid textarea.shin { resize: vertical; min-height: 3em; }
   border: 1px solid var(--g3); border-radius: var(--r); background: #fff; color: var(--g8); cursor: pointer;
 }
 .ltool .modebtn.on { background: var(--pri-l); border-color: var(--pri); color: var(--pri-d); }
+.ltool [hidden] { display: none !important; }
 .sumbar .pill.f { cursor: pointer; }
 .sumbar .pill.f.on { background: var(--pri); border-color: var(--pri); color: #fff; }
 .sumbar .pill.f.on b { color: #fff; }
@@ -486,12 +690,19 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
   .hdr, .bnav, #toast, .mk, main, .fab { display: none !important; }
   body { padding: 0; background: #fff; }
   #printSheet.on { display: block !important; }
+  #printKpi.on { display: block !important; }
   @page { size: A4 portrait; margin: 7mm; }
 }
 /* 台帳の写し（自動）で違い・止まった時だけ出す帯（画面だけ・印刷しない・統合 0040） */
 .admf-band{margin:8px 12px;border-radius:var(--r);padding:8px 12px;background:#fef3c7;color:#92400e;font-size:13px;font-weight:700}
 .admf-band[hidden]{display:none !important}
 @media print{.admf-band{display:none !important}}
+/* 仕上げ番から届いた入居相談の一覧（窓の中だけ・2026-12-12） */
+#mk-sb .md { max-width: 860px; }
+#mk-sb .sb-scroll { overflow-x: auto; }
+#mk-sb .sb-scroll table { min-width: 640px; }
+#mk-sb select { font: inherit; font-size: 16px; min-height: 44px; max-width: 100%; }
+#mk-sb .sb-kana { color: var(--g7); font-size: 0.75rem; }
 /* 見出しの「← メニュー」（ホーム画面から開いた iPhone でもメニューへ戻れるように・画面だけ・印刷しない・2026-11-12） */
 .su-menu-back{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;text-decoration:none}
 .su-menu-back{display:inline-flex;align-items:center;padding:2px 10px;border:1px solid currentColor;border-radius:8px;color:inherit;font-size:0.8125rem;font-weight:700;line-height:1.2}
@@ -507,19 +718,22 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 @media print{.su-help-link{display:none !important}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-11-27">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
+<link rel="stylesheet" href="su-print.css?v=2026-11-13">   <!-- 集計の紙の見出しの施設名と印刷日（.su-print-head・印刷だけ・2026-12-12） -->
 </head>
 <body>
 
 <header class="hdr">
   <span class="su-menu-row"><a class="su-menu-back" href="index.html">← メニュー</a> <a class="su-help-link" href="help.html?sec=admission-flow">使い方</a></span>
-  <h1>入居調整</h1>
+  <h1>入居申込・調整</h1>
   <button class="sync" id="syncChip" type="button" aria-label="同期状態の詳細を開く">未接続</button>
   <button class="reload" id="reloadBtn" type="button" aria-label="サーバーから再読込">⟳</button>
 </header>
 <!-- ログインしていない端末の帯（2026-11-02 代表者の依頼・su-login-band.js が中身を入れる。印刷しない） -->
 <div id="suLoginBand" role="status" hidden></div>
 <div class="admf-band" id="admfBand" role="status" hidden></div>
+<!-- 仕上げ番から届いた件数の帯（su-sb-link.js が中身を入れる・印のある事務所の端末で件数がある時だけ・印刷しない・代表者の決定 2026-12-12） -->
+<div id="sbBand" hidden></div>
 
 <main>
   <!-- ══ 一覧 ══ -->
@@ -532,8 +746,11 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
         <option value="updated">並び: 最近動いた順</option>
         <option value="name">並び: ふりがな順</option>
       </select>
+      <button class="modebtn" id="listLook" type="button" aria-pressed="false">▢ カード表示</button>
       <button class="modebtn" id="listMode" type="button" aria-pressed="false">▦ ボード表示</button>
+      <button class="modebtn" id="listSync" type="button">⇅ 同期・取り込み</button>
     </div>
+    <div class="lgrp" id="lgrp" role="group" aria-label="表示する案件の区分"></div>
     <div class="sumbar" id="sumbar"></div>
     <div id="listBox"></div>
   </section>
@@ -548,7 +765,36 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
   <section class="sc" id="sc-edit" aria-label="案件の編集"><div id="editBox"></div></section>
 
   <!-- ══ KPI ══ -->
-  <section class="sc" id="sc-kpi" aria-label="ファネル集計"><div id="kpiBox"></div></section>
+  <section class="sc" id="sc-kpi" aria-label="ファネル集計">
+    <!-- 受入れ相談の案内（2026-12-17 本人指示・文と位置は仮置き）。全支援 週間俯瞰の4週の空きから作る A4 縦1枚の案内を同じタブで開く（開いた画面のガードは今のまま・氏名は出ない） -->
+    <div class="cd af-accept" id="afAccept">
+      <h3>受入れ相談の案内</h3>
+      <p class="af-accept-tx">居宅のケアマネや入居相談の方に渡す「受入れ相談がしやすい時間帯」の案内（A4縦1枚）を、全支援 週間俯瞰の直近4週の予定から作って印刷します。</p>
+      <a class="btn sm af-accept-go" href="support-overview.html?print=accept">🖨️ 受入れ案内を開いて印刷</a>
+      <div id="afAcceptOut" class="af-accept-out"></div>   <!-- 経路「受入れ案内」の案件の数と、この端末で刷った回数（2026-12-17 本人指示・氏名・紹介元は出さない・文と位置は仮置き） -->
+    </div>
+    <!-- 段階ごとの集計（経路別・2026-12-12 本人指示）。氏名は出さない。期間の選び方は描き直す中身（akpOut）の外に置く（入力の途中で消さない） -->
+    <div class="cd" id="akpBox">
+      <h3>段階ごとの集計（経路別）</h3>
+      <div class="akp-tool">
+        <label for="akpPeriod">期間</label>
+        <select id="akpPeriod">
+          <option value="m0">今月</option>
+          <option value="m1">先月</option>
+          <option value="m3">直近3か月</option>
+          <option value="m6" selected>直近6か月</option>
+          <option value="fy">今年度</option>
+          <option value="custom">期間を指定</option>
+        </select>
+        <span class="akp-range" id="akpRange" hidden>
+        </span>
+        <button class="btn sm" id="akpPrint" type="button">🖨️ この集計を印刷</button>
+      </div>
+      <p class="akp-per" id="akpPer"></p>
+      <div id="akpOut"></div>
+    </div>
+    <div id="kpiBox"></div>
+  </section>
 
   <!-- ══ ご相談シート（様式どおりの格子。ここで直接書き換えられる） ══ -->
   <section class="sc" id="sc-sheet" aria-label="ご相談シート"><div id="sheetBox"></div></section>
@@ -625,7 +871,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
   <div class="md">
     <h2 id="fl-h">書類を追加<button class="md-close" type="button" data-close="mk-file" aria-label="閉じる">✕</button></h2>
     <p class="note">対象: <b id="flWho"></b><br>
-      ファイルは Google ドライブに保存します。この端末には残しません。<br>
+      ファイルは新しい保存先（非公開）に保存します。この端末には残しません。<br>
       PDF・写真（JPEG/PNG）・Word・Excel、1つ 10MB まで。<br>
       メールに届いたPDFは、<b>この画面へ直接ドラッグ＆ドロップ</b>できます。<br>
       <b>保存には15〜30秒ほどかかります。</b>この画面を閉じずにお待ちください。</p>
@@ -659,7 +905,8 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
     <div style="font-size:0.84375rem">
       <p><b>1. 問い合わせが来たら右下の「＋」で1件起票</b><br>
       経路（ケアマネ紹介・病院連携室・家族・本人等）と紹介元を必ず記録します。当日中の返信が原則です。
-      経路と紹介元は「集計」の<b>経路ごとの成績</b>に積み上がります。</p>
+      経路と紹介元は「集計」の<b>経路ごとの成績</b>に積み上がります。
+      「集計」の<b>段階ごとの集計（経路別）</b>では、期間を選ぶと段階ごとの件数・通過率・平均の日数と、今7日以上止まっている案件の数が経路ごとに出ます（氏名は出ません・印刷できます）。</p>
       <p><b>1-2. 朝いちばんは「🔔 今日」を開く</b><br>
       期限が過ぎたタスク・連絡が要る案件・<b>見学から3日たってまだ記録が無い案件</b>・14日以上動いていない案件が、
       一覧の件数ではなく<b>行</b>で出ます。押せばその案件へ飛びます。</p>
@@ -695,6 +942,18 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
   </div>
 </div>
 
+<!-- 仕上げ番から届いた入居相談を1件ずつ選ぶ（代表者の決定 2026-12-12・中身は画面の中だけ） -->
+<div class="mk" id="mk-sb" role="dialog" aria-modal="true" aria-labelledby="sb-h">
+  <div class="md">
+    <h2 id="sb-h">仕上げ番から届いた入居相談<button class="md-close" type="button" data-sb-cancel aria-label="閉じる">✕</button></h2>
+    <div id="sbBody"></div>
+    <div class="btn-row">
+      <button class="btn" type="button" data-sb-cancel>やめる</button>
+      <button class="btn pri" id="sbGo" type="button">足して、仕上げ番に知らせる</button>
+    </div>
+  </div>
+</div>
+
 <!-- 同期状態・バックアップ -->
 <div class="mk" id="mk-sync" role="dialog" aria-modal="true" aria-labelledby="sync-h">
   <div class="md">
@@ -708,41 +967,50 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 <div id="deviceBlock">
   <p class="big" aria-hidden="true">🔒</p>
   <p><b>このアプリは事務所の端末専用です</b></p>
-  <p style="font-size:0.84375rem;color:var(--g7)">この端末は「現場用」に設定されています。<br>入居調整は入居前の方の連絡先を扱うため、現場端末では開けません。</p>
+  <p style="font-size:0.84375rem;color:var(--g7)">この端末は「現場用」に設定されています。<br>入居申込・調整は入居前の方の連絡先を扱うため、現場端末では開けません。</p>
   <p><a href="index.html">メニューへ戻る</a></p>
 </div>
 
 <!-- ご相談シートの印刷面（画面では非表示・印刷時のみ表示） -->
 <div id="printSheet"></div>
+<!-- 段階ごとの集計（経路別）の印刷面（画面では非表示・印刷時のみ表示・氏名は入れない） -->
+<div id="printKpi"></div>
 
 <div id="toast" role="status"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden aria-label="控えのファイルから取り込む">
 
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
-<script src="su-errors.js?v=2026-11-21"></script>
-<script src="su-devcfg.js?v=2026-11-16"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
+<script src="su-devcfg.js?v=2026-12-06.2"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
-<script src="su-res-read.js?v=2026-11-21"></script>
+<script src="su-res-read.js?v=2026-12-17"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
-<script src="su-perf.js?v=2026-11-02"></script>
-<script src="su-login-band.js?v=2026-11-16"></script>
-<script src="su-app-gate.js?v=2026-11-28.2"></script>
-<script src="su-facility.js?v=2026-11-28"></script>
-<script src="su-data.js?v=2026-11-08.2"></script>
+<script src="su-perf.js?v=2026-12-06.2"></script>
+<script src="su-login-band.js?v=2026-12-06.2"></script>
+<script src="su-app-gate.js?v=2026-12-23"></script>
+<script src="su-facility.js?v=2026-12-23"></script>
+<script src="rec-complete-calc.js?v=2026-12-18"></script>
+<script src="su-data.js?v=2026-12-07"></script>
 <script src="su-data-gas.js?v=2026-10-29"></script>
-<script src="su-data-supabase.js?v=2026-11-16"></script>
-<script src="su-adm-full.js?v=2026-11-16"></script>
-<script src="su-doc-live.js?v=2026-11-16"></script>
+<script src="su-data-supabase.js?v=2026-12-07"></script>
+<script src="su-adm-full.js?v=2026-12-07"></script>
+<script src="su-doc-live.js?v=2026-12-20"></script>
 <!-- 日付の和暦⇔西暦変換。職員マスタと同じものを使う（規則を2か所に書かない） -->
-<script src="staff-master-calc.js?v=2026-11-14" defer></script>
+<script src="staff-master-calc.js?v=2026-12-06" defer></script>
+<!-- 段階ごとの集計（経路別）の純関数と、集計の紙の見出し（施設名・印刷日）と施設情報を待つ門（2026-12-12） -->
+<script src="admission-kpi-calc.js?v=2026-12-17"></script>
+<script src="so-accept-calc.js?v=2026-12-17.2"></script>   <!-- 受入れ案内の刷った回数の読み方（printedSum・2026-12-17） -->
+<script src="su-print.js?v=2026-11-13"></script>
+<!-- 仕上げ番から届いた件数の帯と受け取りの窓（代表者の決定 2026-12-12）。住所の ?sb= の印を、端末の用途の止め・ゲートより前に読む。読み込めなくても画面は今までどおり -->
+<script src="su-sb-link.js?v=2026-12-16.2"></script>
 <!-- 止めて知らせる窓（alert・confirm）の代わりに画面の中の窓を出す共通部品（2026-11-12 代表者の決定）。画面のスクリプトより前に置く -->
-<script src="su-dialog.js?v=2026-11-14.2"></script>
+<script src="su-dialog.js?v=2026-12-17"></script>
 <script>
 /* ═══════════════════════════════════════════════════════════════
-   入居調整 / 申込から入居までの多機関連携ボード
+   入居申込・調整 / 申込から入居までの多機関連携ボード
    - 対象: 入居【前】の相談者（問い合わせ〜入居まで）。入居後の情報は入居者マスタが正
-   - 保存先: 入居調整【専用】GAS（adm_cfg の接続先・キー admission_flow_v1・rev楽観ロック）
+   - 保存先: 入居申込・調整【専用】GAS（adm_cfg の接続先・キー admission_flow_v1・rev楽観ロック）
      ★統合KVストア（su_sync_common）は使わない。あちらはキー指定なしの一括取得と一覧取得に
        フィルタが無く、閲覧専用の合言葉でも全件読めるため、入居前の相談者の氏名・連絡先を
        置く場所として不適切（2026-08-29 の構造調査で確認）。専用GASは get/put/ping だけを持ち、
@@ -781,7 +1049,7 @@ function toast(msg) {
   clearTimeout(toast._tm); toast._tm = setTimeout(function () { t.classList.remove('on'); }, 3200);
 }
 function nowIso() { return new Date().toISOString(); }
-/* ── 直した人（2026-10-10・監査10月版 第2版 入居調整 第2手）──
+/* ── 直した人（2026-10-10・監査10月版 第2版 入居申込・調整 第2手）──
    案件・タスク・アセスメントは updatedAt を進める所で updatedBy（誰が）と updatedByAt（その時の updatedAt）を組で載せる。
    連絡記録は追記専用なので by（記録した人）を載せる。GAS は台帳を丸ごと保存するだけなので変更不要。
    ★表示は updatedByAt と updatedAt がそろう時だけ（この機能を持たない古い端末の更新を、別の人の名前で取り違えない）。
@@ -962,7 +1230,7 @@ function applyFacilityNames() {
 }
 function stageLabel(k) { var i = stageIdx(k); return i >= 0 ? STAGES[i][1] : (k === 'lost' ? '見送り' : String(k || '')); }
 
-var SOURCES = ['ケアマネ紹介', '病院・連携室', '地域包括', '家族・本人', 'Web', '電話', 'その他'];
+var SOURCES = ['ケアマネ紹介', '病院・連携室', '地域包括', '家族・本人', 'Web', '電話', '受入れ案内', 'その他'];   /* 受入れ案内＝全支援 週間俯瞰の受入れ案内を渡した相手（2026-12-17 本人指示・admission-kpi-calc.js の SOURCE_ORDER と同じ並び） */
 
 /* 連携先の区分。★内部事業所を独立させる（2026-08-29 指示）。
    入居後に関わる先（施設現場・訪問・通所・厨房）へ連絡漏れが起きないようにするため、
@@ -984,47 +1252,109 @@ var CATS = [
 function catLabel(k) { for (var i = 0; i < CATS.length; i++) if (CATS[i][0] === k) return CATS[i][1]; return String(k || ''); }
 /* 内部事業所（連絡先が未登録でも「連絡先を追加」で1タップ用意できるようにする） */
 var INTERNAL_CATS = ['facility', 'homecare', 'daycare', 'kitchen'];
+/* 施設に無い訪問・通所（施設情報の offices に書いていない・SUFacility.has が false）は内部事業所に数えない（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）。
+   読めない・部品の無い時は4つとも（今までどおり） */
+function internalCats_() {
+  var no = {};
+  try { var F = window.SUFacility; if (F && typeof F.has === 'function') { if (F.has('訪問') === false) no.homecare = 1; if (F.has('通所') === false) no.daycare = 1; } } catch (e) { no = {}; /* 捨ててよい: 確かめられない時は4つとも */ }
+  return INTERNAL_CATS.filter(function (k) { return !no[k]; });
+}
+/* 「＋ 内部事業所（…）」の文。施設に無い事業所の名前は出さない */
+function internalBtnText_() {
+  var nm = { facility: '施設現場', homecare: '{{訪問}}', daycare: '{{通所}}', kitchen: '厨房' };
+  return facFill('＋ 内部事業所（' + internalCats_().map(function (k) { return nm[k]; }).join('・') + '）');
+}
 
 /* 方向: ask=こちらから依頼・送付 / get=先方から受領（相手待ちになりやすい）/ meet=日程調整 / do=施設内で実施 */
 var DIRS = [['ask', '依頼・送付'], ['get', '受領'], ['meet', '日程調整'], ['do', '施設内']];
 function dirLabel(k) { for (var i = 0; i < DIRS.length; i++) if (DIRS[i][0] === k) return DIRS[i][1]; return ''; }
 
-/* 標準タスク（申込〜入居の定番のやり取り）。[カテゴリ, 件名, 方向, 既定でチェック, 必要になるステージ]
-   ★ステージを持たせたのは「今の段階で何が残っているか」を出すため。 */
+/* 標準タスク（申込〜入居の定番のやり取り）。[カテゴリ, 件名, 方向, 既定でチェック, 必要になるステージ, 変わらない番号 tplId]
+   ★ステージを持たせたのは「今の段階で何が残っているか」を出すため。
+   ★tplId は一度決めたら変えない・使い回さない（消す時も番号は欠番のまま）。照合は件名でなく番号で行う
+     （件名は施設名の差し込みで変わり、起票した時の件名がタスクに残るため・2026-12-07 本人指示）。試験は check/unit/admission_tpl_id_test.js */
 var TEMPLATES = [
-  ['family', '入居申込書の受領', 'get', true, 'applied'],
-  ['family', '重要事項説明・契約日の調整', 'meet', true, 'decided'],
-  ['family', '入居時費用・支払方法の説明', 'ask', true, 'decided'],
-  ['family', '持ち物・入居日当日の案内', 'ask', true, 'contracted'],
-  ['family', '緊急連絡先・キーパーソンの確認', 'get', true, 'applied'],
-  ['caremgr', '受入可否の回答（紹介元へ）', 'ask', true, 'screening'],
-  ['caremgr', 'フェイスシート・アセスメント情報の受領', 'get', true, 'applied'],
-  ['caremgr', 'サービス担当者会議の日程調整', 'meet', true, 'decided'],
-  ['caremgr', '入居後のケアマネ引継ぎの確認', 'ask', true, 'decided'],
-  ['hospital', '診療情報提供書の依頼', 'ask', true, 'applied'],
-  ['hospital', '診療情報提供書の受領', 'get', true, 'screening'],
-  ['hospital', '看護サマリ・退院サマリの受領', 'get', true, 'screening'],
-  ['hospital', '退院前カンファレンスへの出席', 'meet', false, 'decided'],
-  ['hospital', '協力医（往診）への受入依頼・初回往診日の調整', 'ask', true, 'contracted'],
-  ['pharmacy', 'お薬手帳・薬情の受領', 'get', true, 'screening'],
-  ['pharmacy', '対応薬局への引継ぎ・一包化の調整', 'ask', true, 'contracted'],
-  ['pharmacy', '服薬管理方法の確認（自己管理／施設管理）', 'get', true, 'screening'],
-  ['gov', '介護保険証・負担割合証の写しの受領', 'get', true, 'applied'],
-  ['gov', '住所変更・住民票の手続き案内', 'ask', true, 'contracted'],
-  ['gov', '生活保護担当への連絡（該当時）', 'ask', false, 'decided'],
-  ['equip', 'ベッド・マットレス等の手配', 'ask', true, 'decided'],
-  ['equip', '福祉用具の搬入日調整', 'meet', true, 'contracted'],
-  ['facility', '入居判定会議の実施', 'do', true, 'screening'],
-  ['facility', '居室の準備・清掃', 'do', true, 'contracted'],
-  ['facility', '介助方法・見守り体制の申し送り', 'ask', true, 'contracted'],
-  ['facility', '受入当日の担当・時間の共有', 'ask', true, 'contracted'],
-  ['kitchen', '食事形態・アレルギー・禁忌の連絡', 'ask', true, 'decided'],
-  ['kitchen', '食事開始日・回数の連絡', 'ask', true, 'contracted'],
-  ['homecare', '訪問介護（{{訪問}}）の計画作成依頼', 'ask', true, 'decided'],
-  ['homecare', '訪問の開始日・訪問時間の調整', 'meet', true, 'contracted'],
-  ['daycare', 'デイ（{{通所}}）の利用調整（該当時）', 'ask', false, 'decided'],
-  ['daycare', 'デイの利用開始日・送迎の確認（該当時）', 'meet', false, 'contracted']
+  ['family', '入居申込書の受領', 'get', true, 'applied', 'apply'],
+  ['family', '重要事項説明・契約日の調整', 'meet', true, 'decided', 'contract'],
+  ['family', '入居時費用・支払方法の説明', 'ask', true, 'decided', 'cost'],
+  ['family', '持ち物・入居日当日の案内', 'ask', true, 'contracted', 'items'],
+  ['family', '緊急連絡先・キーパーソンの確認', 'get', true, 'applied', 'keyperson'],
+  ['caremgr', '受入可否の回答（紹介元へ）', 'ask', true, 'screening', 'cm-answer'],
+  ['caremgr', 'フェイスシート・アセスメント情報の受領', 'get', true, 'applied', 'cm-facesheet'],
+  ['caremgr', 'サービス担当者会議の日程調整', 'meet', true, 'decided', 'cm-meeting'],
+  ['caremgr', '入居後のケアマネ引継ぎの確認', 'ask', true, 'decided', 'cm-handover'],
+  ['hospital', '診療情報提供書の依頼', 'ask', true, 'applied', 'hp-ref-ask'],
+  ['hospital', '診療情報提供書の受領', 'get', true, 'screening', 'hp-ref-get'],
+  ['hospital', '看護サマリ・退院サマリの受領', 'get', true, 'screening', 'hp-summary'],
+  ['hospital', '退院前カンファレンスへの出席', 'meet', false, 'decided', 'hp-conf'],
+  ['hospital', '協力医（往診）への受入依頼・初回往診日の調整', 'ask', true, 'contracted', 'hp-doctor'],
+  ['pharmacy', 'お薬手帳・薬情の受領', 'get', true, 'screening', 'rx-notebook'],
+  ['pharmacy', '対応薬局への引継ぎ・一包化の調整', 'ask', true, 'contracted', 'rx-handover'],
+  ['pharmacy', '服薬管理方法の確認（自己管理／施設管理）', 'get', true, 'screening', 'rx-mgmt'],
+  ['gov', '介護保険証・負担割合証の写しの受領', 'get', true, 'applied', 'gov-insurance'],
+  ['gov', '住所変更・住民票の手続き案内', 'ask', true, 'contracted', 'gov-address'],
+  ['gov', '生活保護担当への連絡（該当時）', 'ask', false, 'decided', 'gov-welfare'],
+  ['equip', 'ベッド・マットレス等の手配', 'ask', true, 'decided', 'eq-bed'],
+  ['equip', '福祉用具の搬入日調整', 'meet', true, 'contracted', 'eq-deliver'],
+  ['facility', '入居判定会議の実施', 'do', true, 'screening', 'fc-judge'],
+  ['facility', '居室の準備・清掃', 'do', true, 'contracted', 'fc-room'],
+  ['facility', '介助方法・見守り体制の申し送り', 'ask', true, 'contracted', 'fc-care'],
+  ['facility', '受入当日の担当・時間の共有', 'ask', true, 'contracted', 'fc-dayof'],
+  ['kitchen', '食事形態・アレルギー・禁忌の連絡', 'ask', true, 'decided', 'kt-diet'],
+  ['kitchen', '食事開始日・回数の連絡', 'ask', true, 'contracted', 'kt-start'],
+  ['homecare', '訪問介護（{{訪問}}）の計画作成依頼', 'ask', true, 'decided', 'hc-plan'],
+  ['homecare', '訪問の開始日・訪問時間の調整', 'meet', true, 'contracted', 'hc-start'],
+  ['daycare', 'デイ（{{通所}}）の利用調整（該当時）', 'ask', false, 'decided', 'dc-adjust'],
+  ['daycare', 'デイの利用開始日・送迎の確認（該当時）', 'meet', false, 'contracted', 'dc-start'],
+  /* 入居者マスタの「記録の完成度」で入居の時に埋める項目（2026-12-18 本人指示・件名・分類・段階は仮置き）。
+     出すかどうかと担当は施設情報の recordComplete（admission・owners）を rec-complete-calc.js の admissionItems で読む（tplOn_）。番号の rc- の後ろは項目の名前を小文字にしたもの */
+  ['internal', '入居者マスタへ記録：認定期間', 'do', true, 'contracted', 'rc-cert'],
+  ['internal', '入居者マスタへ記録：主治医', 'do', true, 'contracted', 'rc-doctor'],
+  ['internal', '入居者マスタへ記録：服薬の一覧', 'do', true, 'contracted', 'rc-meds'],
+  ['internal', '入居者マスタへ記録：家族の連絡の順番', 'do', true, 'contracted', 'rc-famorder'],
+  ['internal', '入居者マスタへ記録：顔写真の同意', 'do', true, 'contracted', 'rc-photoconsent'],
+  ['internal', '入居者マスタへ記録：重要事項の説明の日', 'do', true, 'contracted', 'rc-disclosure']
 ];
+/* 記録の完成度の項目のタスク（rc-）を出すか・担当の名前。施設情報で入居の時に埋めない項目・部品が読めない時は出さない（ほかの標準タスクは常に出す） */
+function rcAdmit_() {
+  var out = {};
+  try {
+    var C = window.RecCompleteCalc, F = window.SUFacility;
+    if (!C || typeof C.admissionItems !== 'function') return out;
+    var sec = (F && typeof F.section === 'function') ? F.section('recordComplete') : null;
+    C.admissionItems(sec).forEach(function (it) { out['rc-' + it.key.toLowerCase()] = it.ownerLabel; });
+  } catch (e) { out = {}; /* 捨ててよい: 読めない時は記録の項目のタスクを出さない */ }
+  return out;
+}
+function tplOn_(tp, adm) { return tp[5].indexOf('rc-') !== 0 || Object.prototype.hasOwnProperty.call(adm, tp[5]); }
+/* 番号 → 標準タスクの行。番号の形は英小文字・数字・ハイフンだけ */
+var TPL_ID_RE = /^[a-z][a-z0-9-]{1,31}$/;
+var TPL_BY_ID = {};
+TEMPLATES.forEach(function (t) { TPL_BY_ID[t[5]] = t; });
+function tplById(id) { var k = asStr(id); return TPL_ID_RE.test(k) && Object.prototype.hasOwnProperty.call(TPL_BY_ID, k) ? TPL_BY_ID[k] : null; }
+/* 番号の無い古いタスクを、起票した時の件名から番号に結び付ける（2026-12-07）。
+   当てるのは一字一句同じ件名だけ: 差し込む前の元の文（{{訪問}} のまま）・名前の無い時の文（「（{{訪問}}）」ごと消えた形）・今の施設名を差し込んだ文。
+   「（何か）」を広く当てると、手で書いた似た件名（例「訪問介護（再）の計画作成依頼」）にも番号が付いて外せなくなるため、形では当てない（反証レビュー 2026-12-07）。
+   施設名を変える前に起票した番号の無いタスクは結び付かない（直す前と同じ）。元の文は差し込み（applyFacilityNames）の前にここで控える */
+var TPL_RAW_TITLE = {};
+TEMPLATES.forEach(function (t) { TPL_RAW_TITLE[t[5]] = String(t[1]); });
+function tplNoName_(raw) {
+  FAC_TOKEN_RE.lastIndex = 0;
+  return String(raw).replace(FAC_TOKEN_RE, '').replace(/（）/g, '').replace(/【　/g, '【').replace(/ {2,}/g, ' ').replace(/ +$/g, '');
+}
+/* タスクの標準タスクの番号。持っている番号が今の表にあればそれ、無ければ（古いタスク・知らない番号）分類と件名から決める。どれでもなければ '' */
+function tplIdOf(t) {
+  if (!t) return '';
+  if (tplById(t.tplId)) return asStr(t.tplId);
+  var cat = asStr(t.cat), title = asStr(t.title).trim();
+  if (!title) return '';
+  for (var i = 0; i < TEMPLATES.length; i++) {
+    if (TEMPLATES[i][0] !== cat) continue;
+    var raw = TPL_RAW_TITLE[TEMPLATES[i][5]];
+    if (title === raw || title === tplNoName_(raw) || title === facFill(raw)) return TEMPLATES[i][5];
+  }
+  return '';
+}
 
 var METHODS = ['電話', 'FAX', 'メール', 'LINE', '来訪', '訪問', '文書', 'その他'];
 
@@ -1261,7 +1591,7 @@ function assessObjChanged(p, n, keys) {
    c  = { id, name, kana, gender, birthDate, phone, careLevel, source, sourceDetail,
           desiredDate, room, note, insuredNo, insurer, careCertStart, careCertEnd, copayRate,
           family:[{id,name,relation,phone,emergency,updatedAt?,deleted?,deletedAt?}], contacts:[{id,cat,org,person,tel,fax,note}],
-          tasks:[{id,cat,title,dir,due,st,doneAt,note,updatedAt}],
+          tasks:[{id,tplId?,cat,title,dir,due,st,doneAt,note,updatedAt}],   // tplId は標準タスクから起票した時だけ
           log:[{id,at,partner,method,summary}],
           nudges:[{id,at,rule,cats,title,why,done,doneAt}],
           assess:{ …入居者マスタの外部様式と同じキー… , updatedAt },
@@ -1311,7 +1641,11 @@ function normalizeCand(c) {
     }
   }
   c.contacts.forEach(function (ct) { if (ct && !ct.id) ct.id = newId('k'); });
-  c.tasks.forEach(function (t) { if (t && !t.id) t.id = newId('t'); });
+  c.tasks.forEach(function (t) {
+    if (t && !t.id) t.id = newId('t');
+    /* 番号の無い古い標準タスクに、分類と件名から決まる番号を付ける（同じ件ならどの端末でも同じ番号・時刻は進めない＝送り直しを起こさない） */
+    if (t && !asStr(t.tplId)) { var tid = tplIdOf(t); if (tid) t.tplId = tid; }
+  });
   c.log.forEach(function (l) { if (l && !l.id) l.id = newId('l'); });
   c.nudges.forEach(function (g) { if (g && !g.id) g.id = newId('n'); });
   famEnsureIds_(c.family, c.id);
@@ -1438,8 +1772,8 @@ function afNote_(where, e) {
      （圏外の端末や設定の誤りで不具合報告の種を増やさない） */
 function afErrWords_(e, where) {
   var m = asStr((e && e.message) || e);
-  if (m === 'unauthorized') return '合言葉が通りませんでした。接続設定の「入居調整」の合言葉を確かめてください';
-  if (/ADMISSION_TOKEN/.test(m)) { afNote_(where || '断りの文', e); return '入居調整の Google の受け口の設定が済んでいません。管理者に連絡してください'; }
+  if (m === 'unauthorized') return '合言葉が通りませんでした。接続設定の「入居申込・調整」の合言葉を確かめてください';
+  if (/ADMISSION_TOKEN/.test(m)) { afNote_(where || '断りの文', e); return '入居申込・調整の Google の受け口の設定が済んでいません。管理者に連絡してください'; }
   if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(m)) {
     var s = m.replace(/[（(][^（）()]*\.(?:m?js|gs|json|html)[）)]/g, '').trim();
     if (s) return s;
@@ -1460,10 +1794,22 @@ function saveCache(keepDiscard) {
     var cur = localStorage.getItem(CACHE_KEY);
     if (cur && cur.length > 40) {
       var b1 = localStorage.getItem(CACHE_BAK);
-      if (b1 && b1.length > 40) { try { localStorage.setItem(CACHE_BAK2, b1); } catch (e2) { afNote_('2世代前の控え', e2); } }
-      localStorage.setItem(CACHE_BAK, cur);
+      /* 控えが入らないことで本体の保存を止めない（2026-12-23・端末がいっぱいの時の直し）。2世代前を捨てて1回だけ書き直し、だめなら古い控えのまま本体へ進む */
+      if (b1 && b1.length > 40) { try { localStorage.setItem(CACHE_BAK2, b1); } catch (e2) { try { localStorage.removeItem(CACHE_BAK2); } catch (e5) { afNote_('2世代前の控え', e2); } } }
+      try { localStorage.setItem(CACHE_BAK, cur); }
+      catch (e6) {
+        try { localStorage.removeItem(CACHE_BAK2); localStorage.setItem(CACHE_BAK, cur); } catch (e7) { afNote_('1世代前の控え', e7); }
+      }
     }
-    localStorage.setItem(CACHE_KEY, body);
+    try { localStorage.setItem(CACHE_KEY, body); }
+    catch (e8) {
+      /* 本体が入らない時は、控えの場所を空けて1回だけ書き直す。それでも入らなければ控えを戻して、下の道へ */
+      var bk = localStorage.getItem(CACHE_BAK);
+      if (bk === null && localStorage.getItem(CACHE_BAK2) === null) throw e8;
+      localStorage.removeItem(CACHE_BAK2); localStorage.removeItem(CACHE_BAK);
+      try { localStorage.setItem(CACHE_KEY, body); }
+      catch (e9) { if (bk !== null) { try { localStorage.setItem(CACHE_BAK, bk); } catch (e10) { afNote_('控えの戻し', e10); } } throw e9; }
+    }
     if (localStorage.getItem(CACHE_KEY) !== body) throw new Error('verify');
     return true;
   } catch (e) {
@@ -1480,7 +1826,7 @@ function saveCache(keepDiscard) {
       } catch (e3) { e = e3; }   // 書き直しも落ちた時は、下の afNote_ で1回だけ記録する（二重に記録しない）
     }
     afNote_('端末の保存', e);
-    toast('⚠️ 端末に保存できませんでした（容量不足の可能性）。同期はできています。不要なタブを閉じて再度お試しください');
+    toast(dirty ? '⚠️ 端末に保存できませんでした（端末の空きが足りない可能性）。サーバーへ送り終わるまで、この画面を閉じないでください' : '⚠️ 端末に保存できませんでした（端末の空きが足りない可能性）。サーバーには保存できています');
     return false;
   }
 }
@@ -1530,7 +1876,7 @@ function restoreFromBackup(slot) {
   }).catch(function (e) { afDlgNote_('restoreFromBackup', e); });
 }
 
-/* ── 同期（入居調整【専用】GAS） ──
+/* ── 同期（入居申込・調整【専用】GAS） ──
    接続先は adm_cfg（接続設定ページで入れた値）を読むだけ。
    ★統合KVストア（su_sync_common）へはフォールバックしない。取り違えると相談者の
      氏名・連絡先が、閲覧専用トークンでも全件読める置き場へ書かれてしまう。 */
@@ -1543,7 +1889,7 @@ function syncTarget() {
 }
 var SU_DATA_READY = !!(window.SU && window.SU.data);
 if (SU_DATA_READY) {
-  /* gasAuth: 入居調整の GAS は読み取りでログインの証明を確かめる＝ログインしている時だけ証明を添える（2026-10-29） */
+  /* gasAuth: 入居申込・調整の GAS は読み取りでログインの証明を確かめる＝ログインしている時だけ証明を添える（2026-10-29） */
   SU.data.init({ appId: 'admission-flow', resolveTarget: function () { return syncTarget(); }, gasAuth: true });
 }
 /* 接続先・合言葉の無い端末でも、ログインして新しい保存先で使える時（2026-11-08 代表者「端末ごとの設定を極限までなくす」）。
@@ -1931,6 +2277,7 @@ function push(force) {
   if (!t.endpoint && !AF_LIVE) { setSync('未接続'); return; }
   pushing = true; setSync('保存中…');
   var sentAt = DB.updatedAt;
+  var mySeq = ++afPushSeq_;   /* 仕上げ番から足した案件が、統合の後に始まった送信で保存されたかを見分ける（2026-12-12） */
   var opts = force ? { force: true } : null;
   kvPutWithOpts(DB, kvRev, opts).then(function (j) {
     pushing = false;
@@ -1938,6 +2285,7 @@ function push(force) {
       kvRev = Number(j.rev) || kvRev;
       retryWait = 0;
       if (DB.updatedAt === sentAt) dirty = false;
+      afSbPushed_(mySeq);
       saveCache(); setSync(dirty ? '未送信あり' : '同期OK');
       if (dirty) schedulePush();
       return;
@@ -1986,10 +2334,13 @@ function push(force) {
            ここで無条件に dirty=false にすると、統合中の1〜3秒に入れた入力が
            次回起動の「未送信が無いならサーバー版を採用」で端末からも消える。 */
         var sentAt2 = DB.updatedAt;
+        /* 送り直しは新しい送信として番号を取る（最初の送信の後に仕上げ番の案件を足した時も、統合して送り直した成功で返す・反証レビュー 2026-12-12） */
+        var mySeq2 = ++afPushSeq_;
         return kvPutWithOpts(DB, kvRev, null).then(function (j2) {
           if (j2 && j2.ok) {
             kvRev = Number(j2.rev) || kvRev; retryWait = 0;
             if (DB.updatedAt === sentAt2) dirty = false;
+            afSbPushed_(mySeq2);
             saveCache(); setSync(dirty ? '未送信あり' : '同期OK');
             if (dirty) schedulePush();
           } else { setSync('未送信あり', 'err'); schedulePushRetry(); }
@@ -2002,6 +2353,9 @@ function push(force) {
     /* 「失敗」と返ってもサーバーには書けていることがある（data-contracts §13）。
        決めつけず取り直して確かめ、入っていれば未送信を解消する。 */
     verifyPushed().then(function (done) {
+      /* サーバーに書けていた（取り直した台帳とこの端末の台帳が同じ）＝保存が通った。最初の送信の番号では決めず（送信の途中で足した案件を見落とすため）、
+         サーバーの内容に合わせた時と同じく、足した案件が取り直した台帳（消した案件を除く）にあれば返す（反証レビュー 2026-12-12） */
+      if (done) afSbTook_();
       if (done) { setSync('同期OK'); return; }
       afNote_('送信', e);   /* 取り直しても入っていなかった時だけ（書けていた時は失敗ではない） */
       setSync('オフライン（自動再送）', 'err');
@@ -2069,6 +2423,7 @@ function afTakeServer_(sentAt) {
     }
     DB = remote; kvRev = Number(g.rev) || 0;
     dirty = false; afWipeHold_ = false; retryWait = 0;
+    afSbTook_();   /* 仕上げ番から足した案件の保存を待っていた時は、合わせた台帳で決める（2026-12-12） */
     /* 端末の控えへ書けなかった時は saveCache が「端末に保存できませんでした」を出す。合わせた知らせは書けた時だけ出す */
     var saved = saveCache(true); renderAll(); setSync('同期OK');
     if (saved) toast('サーバーの内容に合わせました（この端末の変更は「合わせる前の控え」に残しています）');
@@ -2143,7 +2498,7 @@ function kvPutWithOpts(data, rev, opts) {
     return SU.data.admission.put(KV_KEY, snap, rev, ex);
   });
 }
-/* 中身が同じかの見比べは、項目の並びを問わない形にする（切り替えた後の新しい保存先は項目の並びを変えて返す・入居調整の反証レビュー 指摘6）。
+/* 中身が同じかの見比べは、項目の並びを問わない形にする（切り替えた後の新しい保存先は項目の並びを変えて返す・入居申込・調整の反証レビュー 指摘6）。
    Google の間は並びが同じなので、今までと同じ結果になる */
 function afCanon_(v) {
   if (Array.isArray(v)) return '[' + v.map(afCanon_).join(',') + ']';
@@ -2201,7 +2556,7 @@ window.addEventListener('beforeunload', function (ev) {
   flushOnExit();
   /* 編集中の入力を抱えたまま閉じようとしたら止める（保存していない内容は復元できない） */
   if (editing && editDirty && !afMenuLeaveOk_) { ev.preventDefault(); ev.returnValue = ''; return ''; }
-  /* まだ送れていない変更があり、閉じる直前の送信もできなかった時（切り替えた後）は止める（入居調整の反証レビュー 指摘11） */
+  /* まだ送れていない変更があり、閉じる直前の送信もできなかった時（切り替えた後）は止める（入居申込・調整の反証レビュー 指摘11） */
   if (dirty && afBeaconLost_) { ev.preventDefault(); ev.returnValue = ''; return ''; }
 });
 /* 画面へ戻ってきた時、5分以上経っていたら取り直す。ただし編集中は保留（rev を進めないので次回拾える） */
@@ -2255,20 +2610,30 @@ var showDeleted = false;
 var LIST_KEY = 'admf_list';
 var LIST_SORTS = { stage: 1, desired: 1, updated: 1, name: 1 };
 var LIST_MODES = { rows: 1, board: 1 };
+/* 表示する区分（2026-12-02 本人指示「入居まで至った人がまったく見えない」）。既定は全部 */
+var LIST_GROUPS = { all: 1, working: 1, movedin: 1, lost: 1 };
+var listGroup = 'all';
+/* 一覧の見え方（2026-12-02 本人指示「元の見え方も残す」）: compact＝詰めた表・cards＝元のカード。ボード表示はいつも元のカード */
+var LIST_LOOKS = { compact: 1, cards: 1 };
+var listLook = 'compact';
 var listQ = '';
 var listFilter = '';
 var listSort = 'stage';
 var listMode = 'rows';
+function listKnown_(tbl, v) { return typeof v === 'string' && Object.prototype.hasOwnProperty.call(tbl, v); }
 function loadListPref() {
   try {
     var o = JSON.parse(localStorage.getItem(LIST_KEY) || '{}');
     /* ★既知の値だけを通す。壊れた値で起動できなくならないようにする */
-    if (o && LIST_SORTS[o.sort]) listSort = o.sort;
-    if (o && LIST_MODES[o.mode]) listMode = o.mode;
+    /* ★表の持ち物（hasOwnProperty）だけを通す。"constructor" などの名前を既知の値と取り違えないため */
+    if (o && listKnown_(LIST_SORTS, o.sort)) listSort = o.sort;
+    if (o && listKnown_(LIST_MODES, o.mode)) listMode = o.mode;
+    if (o && listKnown_(LIST_GROUPS, o.group)) listGroup = o.group;
+    if (o && listKnown_(LIST_LOOKS, o.look)) listLook = o.look;
   } catch (e) {}
 }
 function saveListPref() {
-  try { localStorage.setItem(LIST_KEY, JSON.stringify({ sort: listSort, mode: listMode })); } catch (e) {}
+  try { localStorage.setItem(LIST_KEY, JSON.stringify({ sort: listSort, mode: listMode, group: listGroup, look: listLook })); } catch (e) {}
 }
 function activeCands() { return DB.candidates.filter(function (c) { return showDeleted ? true : !c.deleted; }); }
 function findCand(id) {
@@ -2403,16 +2768,109 @@ function stageTodo(c) {
   var cur = stageIdx(c.stage);
   if (cur < 0) return { missing: [], undone: [] };
   var have = {};
-  asArr(c.tasks).forEach(function (t) { have[t.cat + '|' + t.title] = t; });
-  var missing = [], undone = [];
+  /* 件名ではなく標準タスクの番号で突き合わせる（2026-12-07 本人指示）。同じ番号が2件ある時は、終わっていない方を残す */
+  asArr(c.tasks).forEach(function (t) {
+    var k = tplIdOf(t);
+    if (k && (!have[k] || have[k].st === 'done')) have[k] = t;
+  });
+  var missing = [], undone = [], adm = rcAdmit_();
   TEMPLATES.forEach(function (tp) {
     if (!tp[3]) return;                          /* 既定でチェックしないものは「必須」扱いしない */
+    if (!tplOn_(tp, adm)) return;                /* 入居の時に埋めない記録の項目は求めない（2026-12-18） */
+    if (tp[5].indexOf('rc-') === 0 && c.stage === 'movedin') return;   /* 入居済の案件（過去の案件を含む）には求めない＝入居の後は入居者マスタの記録の完成度で見る（反証レビュー 2026-12-18） */
     if (stageIdx(tp[4]) > cur) return;           /* まだ先の段階のものは求めない */
-    var t = have[tp[0] + '|' + tp[1]];
+    var t = have[tp[5]];
     if (!t) missing.push(tp);
     else if (t.st !== 'done') undone.push(t);
   });
   return { missing: missing, undone: undone };
+}
+/* ── 段階の「まだ終わっていないこと」から、記入する枠へ飛ぶ（2026-12-02 本人指示）──
+   標準タスクの番号（tplId）ごとに、記入する場所を決める。
+     edit … 編集の画面の欄（ids は入力欄の id・# で始まるものは枠の id）。編集の画面では、まだ空の欄を「要記入」と目立たせる
+     files … 詳細の「添付書類」（書類の受領）
+     書いていない番号 … 詳細の「連携タスク」（その件の行・未起票なら「標準タスクを追加」）
+   ★鍵は TEMPLATES の番号（件名は施設名の差し込みで変わるので鍵にしない・2026-12-07）。表に無い番号はタスクへ飛ぶ（どこにも飛ばない、を作らない） */
+var TODO_TARGETS = {
+  'apply': { to: 'files', label: '添付書類' },
+  'keyperson': { to: 'edit', label: 'ご家族・キーパーソンの欄', ids: ['#famBox', 'a-kpName', 'a-kpRelation', 'a-kpTel'] },
+  'cm-facesheet': { to: 'edit', label: 'ご相談シート（病歴・ADL）の欄', ids: ['a-pastHistory', 'a-walking', 'a-bathLv', 'a-mealLv', 'a-excreteLv'] },
+  'gov-insurance': { to: 'edit', label: '介護保険の欄', ids: ['f-insuredNo', 'f-insurer', 'f-copayRate', 'f-careCertStart', 'f-careCertEnd'] },
+  'hp-ref-get': { to: 'files', label: '添付書類' },
+  'hp-summary': { to: 'files', label: '添付書類' },
+  'rx-notebook': { to: 'edit', label: '定期薬の欄', ids: ['a-medsRegular'] },
+  'rx-mgmt': { to: 'edit', label: '服薬管理の欄', ids: ['a-medMgmtNeed'] },
+  'kt-diet': { to: 'edit', label: '食事形態・アレルギーの欄', ids: ['a-mealType', 'a-allergyExists', 'a-allergy'] }
+};
+function todoTarget(tplId) {
+  var k = asStr(tplId);
+  return Object.prototype.hasOwnProperty.call(TODO_TARGETS, k) ? TODO_TARGETS[k] : { to: 'task', label: '連携タスク' };
+}
+/* 欄が空か（編集の画面の値で見る）。枠（#famBox）は消していないご家族の行が1つも無い時に空 */
+function todoFieldEmpty_(r, id) {
+  if (id === '#famBox') return !famLive_(r.family).length;
+  if (id.indexOf('f-') === 0) return !asStr(r[id.slice(2)]).trim();
+  /* アレルギーの内容は「あり」の時だけ要る（「なし」なら空でよい） */
+  if (id === 'a-allergy' && asStr(asObj(r.assess).allergyExists) !== 'あり') return false;
+  if (id.indexOf('a-') === 0) return !asStr(asObj(r.assess)[id.slice(2)]).trim();
+  return false;
+}
+/* 欄の件で、欄がもう全部埋まっているか（埋まっていれば、残りは連携タスクで「完了」にするだけ） */
+function todoFilled_(r, tg) {
+  if (!tg || tg.to !== 'edit') return false;
+  for (var i = 0; i < tg.ids.length; i++) if (todoFieldEmpty_(r, tg.ids[i])) return false;
+  return true;
+}
+/* 編集の画面で目立たせる欄（今の段階までに要る件のうち、まだ終わっていない件の欄で、空のもの） */
+function todoNeedIds(r) {
+  var out = {};
+  if (!r || r.deleted || r.stage === 'lost' || r.stage === 'movedin') return out;
+  var td = stageTodo(r);
+  td.missing.map(function (tp) { return tp[5]; }).concat(td.undone.map(function (t) { return tplIdOf(t); })).forEach(function (tplId) {
+    var tg = todoTarget(tplId);
+    if (tg.to !== 'edit') return;
+    tg.ids.forEach(function (id) { if (todoFieldEmpty_(r, id)) out[id] = tg.label; });
+  });
+  return out;
+}
+/* 飛んだ先を少しの間だけ光らせる（場所が分かるように）。画面だけ・保存しない */
+function todoFlash_(el) {
+  if (!el) return;
+  try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { el.scrollIntoView(); }
+  el.classList.remove('todo-flash'); void el.offsetWidth; el.classList.add('todo-flash');
+  setTimeout(function () { el.classList.remove('todo-flash'); }, 2400);
+  var f = (el.matches && el.matches('input,select,textarea')) ? el : (el.querySelector ? el.querySelector('input,select,textarea') : null);
+  if (f) { try { f.focus({ preventScroll: true }); } catch (e) {} }
+}
+function todoElOf_(id) { return id.charAt(0) === '#' ? $(id.slice(1)) : $(id); }
+function todoGo(c, tplId, taskId) {
+  var tg = todoTarget(tplId);
+  /* 欄がもう全部埋まっている件は、連携タスクの行へ（「完了」にすれば行が消える） */
+  if (tg.to === 'edit' && !todoFilled_(c, tg)) {
+    openEdit(c.id);
+    var firstId = null;
+    tg.ids.forEach(function (id) { if (!firstId && todoElOf_(id) && todoFieldEmpty_(editing, id)) firstId = id; });
+    if (!firstId) firstId = tg.ids[0];
+    var el = todoElOf_(firstId);
+    /* 光らせる箱は要記入の印と同じ選び方（枠は .cd・欄は .fld）。枠の時は「追加」のボタンに合わせる */
+    var box = el ? (firstId.charAt(0) === '#' ? (el.closest('.cd') || el) : (el.closest('.fld') || el)) : null;
+    setTimeout(function () {
+      todoFlash_(box);
+      if (firstId === '#famBox' && $('famAdd')) { try { $('famAdd').focus({ preventScroll: true }); } catch (e) {} }
+    }, 60);
+    return;
+  }
+  var key = tg.to === 'files' ? 'fl' : 'tk';
+  var d = $('viewBox').querySelector('details.dcd[data-ds="' + key + '"]');
+  if (!d) return;
+  if (!d.open) { d.open = true; setDsec(key, true); }
+  var target = d;
+  if (key === 'tk') {
+    var rowBtn = null;
+    if (taskId) Array.prototype.forEach.call($('viewBox').querySelectorAll('[data-tk]'), function (b) { if (b.getAttribute('data-tk') === taskId) rowBtn = b; });
+    target = rowBtn ? (rowBtn.closest('.tk') || rowBtn) : ($('tkTplBtn') || d);
+  }
+  todoFlash_(target);
 }
 
 /* ═══════════ 画面遷移 ═══════════ */
@@ -2465,6 +2923,7 @@ document.addEventListener('keydown', function (ev) {
 
 /* ═══════════ 一覧 ═══════════ */
 function renderList() {
+  renderListGroups();
   var cands = listCands();
   var box = $('listBox');
 
@@ -2472,6 +2931,8 @@ function renderList() {
   var inThisMonth = 0, working = 0, moveThisMonth = 0, waitAll = 0, overAll = 0, nudgeAll = 0, delCount = 0;
   DB.candidates.forEach(function (c) {
     if (c.deleted) { delCount++; return; }
+    /* しぼりこみの札の数は、選んでいる区分の中で数える（札の数と一覧の数を合わせる） */
+    if (!listInGroup(c, listGroup)) return;
     if ((c.stageDates.inquiry || '').slice(0, 7) === ym) inThisMonth++;
     if (c.stage !== 'movedin' && c.stage !== 'lost') {
       working++;
@@ -2502,14 +2963,17 @@ function renderList() {
 
   if (!cands.length) {
     box.innerHTML = (listQ || listFilter)
-      ? '<div class="empty">条件に合う案件がありません。<br>検索語を消すか、しぼりこみを解除してください。</div>'
+      ? '<div class="empty">条件に合う案件がありません。<br>検索語を消すか、しぼりこみを解除してください。' +
+        (listGroup !== 'all' ? '<br>上の「すべて」を押すと、ほかの区分の案件も対象になります。' : '') + '</div>'
+      : (listGroup !== 'all' && DB.candidates.some(function (c) { return !c.deleted; }))
+      ? '<div class="empty">この区分の案件はありません。<br>上の「すべて」を押すと全部を表示します。</div>'
       : '<div class="empty">まだ案件がありません。<br>問い合わせが来たら右下の「＋」で起票してください。</div>';
     bindSumbar();
     return;
   }
 
   var h = '';
-  if (listQ || listFilter) h += '<p class="lhit">' + cands.length + '件を表示しています</p>';
+  if (listQ || listFilter) h += '<p class="lhit">' + cands.length + '件を表示しています' + (listQ && listGroup !== 'all' ? '（検索はすべての区分から）' : '') + '</p>';
   h += (listMode === 'board') ? listBoardHtml(cands) : listRowsHtml(cands);
   box.innerHTML = h;
   Array.prototype.forEach.call(box.querySelectorAll('[data-open]'), function (b) {
@@ -2549,15 +3013,58 @@ function listCmpBy(sort) {
 function listCands() {
   var q = asStr(listQ).trim().toLowerCase();
   var ym = todayYmd().slice(0, 7);
-  return activeCands().filter(function (c) { return listMatch(c, q, listFilter, ym); });
+  /* 検索している間は区分を問わず全部から探す（区分の外の方を探して0件にならないように）。
+     左右2分割で開いている案件は、区分の外でも左の一覧に出す（今どれを開いているかを見失わないように） */
+  var openId = ($('sc-view') && $('sc-view').classList.contains('on')) ? curId : null;
+  return activeCands().filter(function (c) {
+    return (q || c.id === openId || listInGroup(c, listGroup)) && listMatch(c, q, listFilter, ym);
+  });
+}
+/* 案件の区分（調整中・入居済み・見送り・削除済み）。★画面の状態を読まない純粋な判定 */
+function listGroupOf(c) {
+  if (c.deleted) return 'del';
+  if (c.stage === 'lost') return 'lost';
+  if (c.stage === 'movedin') return 'movedin';
+  return 'working';
+}
+/* 区分で絞る。「全部」は今までどおり全部（削除済みは「削除済みも表示」の時だけ＝activeCands のまま）。
+   知らない区分は全部出す側へ倒す */
+function listInGroup(c, g) {
+  if (!g || g === 'all' || !listKnown_(LIST_GROUPS, g)) return true;
+  /* 削除済みは「削除済みも表示」の時だけ来る（activeCands）。その時はどの区分でも出す */
+  if (c.deleted) return true;
+  return listGroupOf(c) === g;
+}
+function renderListGroups() {
+  var n = { all: 0, working: 0, movedin: 0, lost: 0 };
+  DB.candidates.forEach(function (c) {
+    var g = listGroupOf(c); if (g === 'del') return;
+    n.all++; n[g]++;
+  });
+  var defs = [['all', 'すべて'], ['working', '調整中'], ['movedin', '入居済み'], ['lost', '見送り']];
+  $('lgrp').innerHTML = defs.map(function (d) {
+    var on = (listGroup === d[0]);
+    return '<button type="button" data-g="' + d[0] + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      esc(d[1]) + '<b>' + n[d[0]] + '</b></button>';
+  }).join('');
+  Array.prototype.forEach.call($('lgrp').querySelectorAll('[data-g]'), function (b) {
+    b.addEventListener('click', function () {
+      var g = b.getAttribute('data-g');
+      if (!listKnown_(LIST_GROUPS, g) || g === listGroup) return;
+      listGroup = g; saveListPref(); renderList();
+    });
+  });
 }
 function listCmp(a, b) { return listCmpBy(listSort)(a, b); }
 /* 縦に並べる表示（既定）。段階順の時だけ段階ごとの見出しを立てる */
 function listRowsHtml(cands) {
   var h = '';
+  var classic = (listLook === 'cards');
   if (listSort !== 'stage') {
-    cands.slice().sort(listCmp).forEach(function (c) { h += candCard(c); });
-    return h;
+    if (classic) { cands.slice().sort(listCmp).forEach(function (c) { h += candCard(c); }); return h; }
+    h = '<div class="cgrp">';
+    cands.slice().sort(listCmp).forEach(function (c) { h += candCard(c, true); });
+    return h + '</div>';
   }
   var groups = STAGES.map(function (s) { return { key: s[0], label: s[1], items: [] }; });
   var lost = { key: 'lost', label: '見送り・離脱', items: [] };
@@ -2575,15 +3082,16 @@ function listRowsHtml(cands) {
     if (!g || !g.items.length) return;
     h += '<div class="stage-h">' + esc(g.label) + '<span class="n">' + g.items.length + '件</span></div>';
     g.items.sort(listCmp);
-    g.items.forEach(function (c) { h += candCard(c); });
+    g.items.forEach(function (c) { h += candCard(c, !classic); });
   });
   [lost, del].forEach(function (g) {
     if (!g.items.length) return;
     h += '<div class="stage-h">' + esc(g.label) + '<span class="n">' + g.items.length + '件</span></div>';
     g.items.sort(listCmp);
-    g.items.forEach(function (c) { h += candCard(c); });
+    g.items.forEach(function (c) { h += candCard(c, !classic); });
   });
-  return h;
+  /* 段階の見出しも同じ箱の中の帯にする（段階ごとの箱にすると1件の段階でも箱の余白が重なる）。カード表示は元のまま */
+  return classic ? h : '<div class="cgrp">' + h + '</div>';
 }
 /* 段階を横に並べる表示（切替。既定の縦並びは置き換えない） */
 function listBoardHtml(cands) {
@@ -2596,6 +3104,8 @@ function listBoardHtml(cands) {
     cols[i].items.push(c);
   });
   var all = cols.concat(extra.filter(function (g) { return g.items.length; }));
+  /* 区分を選んでいる時は、中身のある列だけを出す（空の列「—」が並んで中身が画面の外に行かないように） */
+  if (listGroup !== 'all') all = all.filter(function (g) { return g.items.length; });
   return '<div class="board">' + all.map(function (g) {
     g.items.sort(listCmp);
     return '<div class="bcol"><div class="bh">' + esc(g.label) + '<span class="n">' + g.items.length + '</span></div>' +
@@ -2615,7 +3125,7 @@ function bindSumbar() {
     });
   });
 }
-function candCard(c) {
+function candCard(c, compact) {
   var st = taskStats(c);
   var tags = '';
   if (c.source) tags += '<span class="tag src">' + esc(c.source + (c.sourceDetail ? '：' + c.sourceDetail : '')) + '</span>';
@@ -2643,18 +3153,34 @@ function candCard(c) {
     }
   }
   /* 段階バー（今どこか）。見送り・削除済みには出さない */
+  /* 元のカードの見え方（一覧のカード表示・ボード表示・集計の案件一覧）。2026-12-01 までと同じ組み立て。詰めた行は一覧の詰めた表示だけ */
+  if (!compact) {
+    var csteps = '';
+    if (!c.deleted && c.stage !== 'lost') {
+      var ccur = stageIdx(c.stage);
+      csteps = '<span class="mini-steps" aria-hidden="true">' +
+        STAGES.map(function (s, i) { return '<i class="' + (i < ccur ? 'on' : (i === ccur ? 'on cur' : '')) + '"></i>'; }).join('') +
+        '</span><span class="mini-lbl">' + esc(stageLabel(c.stage)) + '（' + (ccur + 1) + '/' + STAGES.length + '）</span>';
+    }
+    return '<button class="cand' + (c.deleted ? ' del' : '') + (c.id === curId ? ' cur' : '') + '" type="button" data-open="' + esc(c.id) + '">' +
+      '<span class="nm">' + esc(c.name || '（氏名未入力）') + '</span>' +
+      (c.kana ? '<span class="kn">' + esc(c.kana) + '</span>' : '') +
+      '<span class="tags">' + tags + '</span>' + csteps + '</button>';
+  }
   var steps = '';
   if (!c.deleted && c.stage !== 'lost') {
     var cur = stageIdx(c.stage);
     steps = '<span class="mini-steps" aria-hidden="true">' +
       STAGES.map(function (s, i) { return '<i class="' + (i < cur ? 'on' : (i === cur ? 'on cur' : '')) + '"></i>'; }).join('') +
-      '</span><span class="mini-lbl">' + esc(stageLabel(c.stage)) + '（' + (cur + 1) + '/' + STAGES.length + '）</span>';
+      '</span><span class="cstg s-' + esc(c.stage) + '">' + esc(stageLabel(c.stage)) + '<span class="mini-lbl">' + (cur + 1) + '/' + STAGES.length + '</span></span>';
+  } else {
+    steps = '<span class="cstg s-' + (c.deleted ? 'del' : 'lost') + '">' + (c.deleted ? '削除済み' : '見送り') + '</span>';
   }
   /* 左右2分割の時に「いま開いている案件」が分かるようにする */
   return '<button class="cand' + (c.deleted ? ' del' : '') + (c.id === curId ? ' cur' : '') + '" type="button" data-open="' + esc(c.id) + '">' +
-    '<span class="nm">' + esc(c.name || '（氏名未入力）') + '</span>' +
-    (c.kana ? '<span class="kn">' + esc(c.kana) + '</span>' : '') +
-    '<span class="tags">' + tags + '</span>' + steps + '</button>';
+    '<span class="c-main"><span class="nm">' + esc(c.name || '（氏名未入力）') + '</span>' +
+    (c.kana ? '<span class="kn">' + esc(c.kana) + '</span>' : '') + '</span>' +
+    '<span class="tags">' + tags + '</span><span class="c-st">' + steps + '</span></button>';
 }
 
 /* ═══════════ 今日やること（2026-10-16）═══════════
@@ -2963,11 +3489,19 @@ function renderView(c) {
   if (!c.deleted && c.stage !== 'lost') {
     var td = stageTodo(c);
     if (td.missing.length || td.undone.length) {
-      h += '<p class="note warn" style="margin-top:8px"><b>' + esc(stageLabel(c.stage)) + ' までに必要で、まだ終わっていないこと</b><br>' +
-        td.undone.map(function (t) { return '・' + esc(t.title) + '（' + esc(catLabel(t.cat)) + '）'; }).join('<br>') +
-        (td.undone.length && td.missing.length ? '<br>' : '') +
-        td.missing.map(function (tp) { return '・' + esc(tp[1]) + '（' + esc(catLabel(tp[0])) + '・未起票）'; }).join('<br>') +
-        (td.missing.length ? '<br><span style="color:var(--g7)">未起票のものは「標準タスクを追加」で一括起票できます。</span>' : '') + '</p>';
+      /* 1件ずつ押せる行にし、記入する所（欄・添付書類・連携タスク）を右に出す（2026-12-02 本人指示） */
+      var todoRow = function (title, tplId, sub, taskId) {
+        var tg = todoTarget(tplId);
+        var go = todoFilled_(c, tg) ? '☑ 記入済み・連携タスクで完了に' : (tg.to === 'edit' ? '✎ ' : tg.to === 'files' ? '📎 ' : '☑ ') + tg.label;
+        return '<button class="todo-go" type="button" data-todo="' + esc(tplId) + '"' + (taskId ? ' data-todotask="' + esc(taskId) + '"' : '') + '>' +
+          '<span class="tt">' + esc(title) + '<span class="ts">' + esc(sub) + '</span></span>' +
+          '<span class="tgo">' + esc(go) + ' へ ›</span></button>';
+      };
+      h += '<div class="note warn todo-box" style="margin-top:8px"><b>' + esc(stageLabel(c.stage)) + ' までに必要で、まだ終わっていないこと（' + (td.undone.length + td.missing.length) + '件）</b>' +
+        '<span class="todo-hint">押すと、記入する所へ移ります</span>' +
+        td.undone.map(function (t) { return todoRow(t.title, tplIdOf(t), catLabel(t.cat), t.id); }).join('') +
+        td.missing.map(function (tp) { return todoRow(tp[1], tp[5], catLabel(tp[0]) + '・未起票', ''); }).join('') +
+        (td.missing.length ? '<span style="display:block;color:var(--g7);margin-top:4px">未起票のものは「標準タスクを追加」で一括起票できます。</span>' : '') + '</div>';
     } else {
       h += '<p class="note ok" style="margin-top:8px">この段階で必要な連携は、すべて起票済み・完了しています。</p>';
     }
@@ -3004,7 +3538,7 @@ function renderView(c) {
   /* 入居前アセスメント（入居者マスタの様式と同じ項目） */
   h += dsec('as', '入居前アセスメント', assessSub(c), assessViewHtml(c), false);
 
-  /* 添付書類（PDF・写真。本体は Google ドライブ） */
+  /* 添付書類（PDF・写真。本体は新しい保存先の非公開の置き場 doc-files） */
   h += dsec('fl', '添付書類', (candFiles(c.id).length || 0) + '件', filesCardHtml(c), false);
 
   /* 連携先 */
@@ -3025,7 +3559,7 @@ function renderView(c) {
   } else {
     hCt += '<p class="empty" style="padding:8px 0">未登録（「編集」から追加できます）</p>';
   }
-  var missingInternal = INTERNAL_CATS.filter(function (k) { return !hasCat(c, k); });
+  var missingInternal = internalCats_().filter(function (k) { return !hasCat(c, k); });
   if (missingInternal.length) {
     hCt += '<p class="note">入居後に関わる先が未登録です: ' + esc(missingInternal.map(catLabel).join('・')) +
       '。<button class="btn sm" type="button" id="addInternalBtn" style="margin-left:6px">まとめて追加</button></p>';
@@ -3129,6 +3663,9 @@ function renderView(c) {
 
 /* 詳細画面のイベント配線（renderView が innerHTML を差し替えるたびに張り直す） */
 function bindViewEvents(c) {
+  Array.prototype.forEach.call($('viewBox').querySelectorAll('[data-todo]'), function (b) {
+    b.addEventListener('click', function () { todoGo(c, b.getAttribute('data-todo'), b.getAttribute('data-todotask') || ''); });
+  });
   Array.prototype.forEach.call($('viewBox').querySelectorAll('details.dcd[data-ds]'), function (d) {
     d.addEventListener('toggle', function () { setDsec(d.getAttribute('data-ds'), d.open); });
   });
@@ -3202,7 +3739,7 @@ function bindViewEvents(c) {
   });
   if ($('addInternalBtn')) $('addInternalBtn').addEventListener('click', function () {
     pushUndoCand(c, '内部事業所の追加');
-    INTERNAL_CATS.forEach(function (k) {
+    internalCats_().forEach(function (k) {
       if (hasCat(c, k)) return;
       c.contacts.push({ id: newId('k'), cat: k, org: catLabel(k), person: '', tel: '', fax: '', note: '' });
     });
@@ -3228,6 +3765,9 @@ function bindViewEvents(c) {
   if ($('flAddBtn')) $('flAddBtn').addEventListener('click', function () { openFileModal(c); });
   Array.prototype.forEach.call($('viewBox').querySelectorAll('[data-fdl]'), function (b) {
     b.addEventListener('click', function () { downloadFileEntry(c, b.getAttribute('data-fdl')); });
+  });
+  Array.prototype.forEach.call($('viewBox').querySelectorAll('[data-fopen]'), function (b) {
+    b.addEventListener('click', function () { openFileEntry(c, b.getAttribute('data-fopen')); });
   });
   Array.prototype.forEach.call($('viewBox').querySelectorAll('[data-fdel]'), function (b) {
     b.addEventListener('click', function () { removeFileEntry(c, b.getAttribute('data-fdel')); });
@@ -3343,21 +3883,20 @@ $('lostBtn').addEventListener('click', function () {
 /* ═══════════ 標準タスクの一括追加 ═══════════ */
 function openTplModal(c) {
   var have = {};
-  (c.tasks || []).forEach(function (t) { have[t.cat + '|' + t.title] = true; });
+  (c.tasks || []).forEach(function (t) { var k = tplIdOf(t); if (k) have[k] = true; });   /* 件名でなく番号で「追加済み」を見る */
   var cur = stageIdx(c.stage);
-  var h = '';
+  var h = '', adm = rcAdmit_();
   CATS.forEach(function (cat) {
-    var items = TEMPLATES.filter(function (t) { return t[0] === cat[0]; });
+    var items = TEMPLATES.filter(function (t) { return t[0] === cat[0] && tplOn_(t, adm); });
     if (!items.length) return;
     h += '<div class="tkgrp">' + esc(cat[1]) + '</div>';
     items.forEach(function (t) {
-      var dup = have[t[0] + '|' + t[1]];
-      var gi = TEMPLATES.indexOf(t);
+      var dup = have[t[5]];
       var needNow = stageIdx(t[4]) <= cur;
-      h += '<label class="chk"><input type="checkbox" data-tpl="' + gi + '"' +
+      h += '<label class="chk"><input type="checkbox" data-tpl="' + esc(t[5]) + '"' +
         (dup ? ' disabled' : ((t[3] && needNow) ? ' checked' : '')) + '>' +
         esc(t[1]) + '<span style="color:var(--g6);font-size:0.6875rem">（' + esc(dirLabel(t[2])) +
-        '・' + esc(stageLabel(t[4])) + 'まで' + (dup ? '・追加済み' : '') + '）</span></label>';
+        '・' + esc(stageLabel(t[4])) + 'まで' + (adm[t[5]] ? '・担当：' + esc(adm[t[5]]) : '') + (dup ? '・追加済み' : '') + '）</span></label>';
     });
   });
   $('tplBox').innerHTML =
@@ -3368,10 +3907,12 @@ $('tplAddBtn').addEventListener('click', function () {
   var c = findCand(curId); if (!c) return;
   var n = 0;
   pushUndoCand(c, '標準タスクの一括追加');
+  var adm = rcAdmit_();
   Array.prototype.forEach.call($('tplBox').querySelectorAll('input[data-tpl]:checked'), function (i) {
-    var t = TEMPLATES[Number(i.getAttribute('data-tpl'))];
+    var t = tplById(i.getAttribute('data-tpl'));
     if (!t) return;
-    c.tasks.push(afStamp_({ id: newId('t'), cat: t[0], title: t[1], dir: t[2], due: '', st: 'todo', doneAt: '', note: '', updatedAt: nowIso() }));
+    var note = adm[t[5]] ? '担当：' + adm[t[5]] + '（入居者マスタの記録の完成度）' : '';
+    c.tasks.push(afStamp_({ id: newId('t'), tplId: t[5], cat: t[0], title: t[1], dir: t[2], due: '', st: 'todo', doneAt: '', note: note, updatedAt: nowIso() }));
     n++;
   });
   if (n) { touch(c); renderView(c); } else { undoStack.pop(); }
@@ -3424,11 +3965,13 @@ $('cnSaveBtn').addEventListener('click', function () {
 /* ═══════════════════════════════════════════════════════════════
    添付書類（PDF・写真・Word/Excel）
    ---------------------------------------------------------------
-   ・画面が持つのは目録（見出し）だけ。本体は Google ドライブ。
+   ・画面が持つのは目録（見出し）だけ。本体は新しい保存先の非公開の置き場（doc-files）だけ（2026-12-07 本人指示）。
+     Google ドライブへは GAS が1時間ごとに写し返すだけで、画面からドライブへは送らない・ドライブから開かない。
    ・目録はサーバー専用。台帳（DB）には1文字も混ぜない
      ＝古いコードの端末が台帳を丸ごと送っても、書類の一覧は消えない。
    ・端末（localStorage）には目録も本体も残さない（個人情報を持ち歩かない）。
-   ・「開く」＝Drive（Googleログイン要）／「ダウンロード」＝アプリ経由（合言葉だけ）。
+   ・「開く」＝置き場から取り出して新しいタブ（PDF・写真だけ）／「ダウンロード」＝置き場から取り出して保存。
+   ・切り替える前にドライブだけに入れた書類は、管理者が同期の窓の「Google ドライブに残っている書類」で選んで移す（統合 0174）。
    ═══════════════════════════════════════════════════════════════ */
 var FILE_KINDS = [
   ['medinfo', '診療情報提供書'], ['nursesum', '看護サマリー'], ['adl', 'ADL・介護サマリー'],
@@ -3480,26 +4023,17 @@ function fmtBytes(v) {
 }
 function candFiles(id) { return asArr(FILES[asStr(id)]); }
 
+/* 添付書類は新しい保存先の非公開の置き場（doc-files）だけで扱う（2026-12-07 本人指示・su-doc-live.js の liveOnly）。
+   書類の一覧・置く・開く・消すを Google へは送らない。新しい保存先を使えない時（ログインしていない・使えないアカウント・切り替えた後でない）は断りの文を返す */
+var AF_DOC_NOPART = '書類の部品を読み込めませんでした。画面を読み込み直してください。';
 function apiFiles(payload) {
   if (!SU_DATA_READY) return Promise.reject(new Error('共通の部品を読み込めませんでした'));
-  if (!syncTarget().endpoint) {
-    /* 接続先の無い端末で、ログインだけで使える時（AF_LIVE）は、書類の正本も新しい保存先の時だけ扱う。Google へは送らない（2026-11-08） */
-    if (!(AF_LIVE && window.SUDocLive)) return Promise.reject(new Error(AF_NOCFG_MSG));
-    return window.SUDocLive.adm(payload, function () { return Promise.reject(new Error(AF_NOCFG_MSG)); });
-  }
-  /* 添付書類の正本の切り替え（統合 0065・su-doc-live.js）。切り替えた後は書類の一覧・置く・開く・消すを新しい保存先で扱い、Google と同じ形の答えを返す。
-     スイッチが切・部品が無い時は今までどおり Google へ（送り方は変えない） */
-  if (window.SUDocLive) return window.SUDocLive.adm(payload, function () { return SU.data.kvRaw(payload); });
-  return SU.data.kvRaw(payload);
+  if (!(window.SUDocLive && typeof window.SUDocLive.adm === 'function')) return Promise.reject(new Error(AF_DOC_NOPART));
+  return window.SUDocLive.adm(payload, function () { return Promise.reject(new Error(AF_DOC_NOPART)); }, { liveOnly: true });
 }
 
 /* 目録を取り直す。失敗しても画面は動かす（添付だけが使えない状態にする） */
-var AF_NOCFG_WHY = '接続先が未設定です。接続設定ページで「入居調整」の接続先を入れてください。';
 function refreshFiles() {
-  if (!syncTarget().endpoint && !AF_LIVE) {
-    FILES = {}; filesState = { ready: false, why: '接続先が未設定です。接続設定ページで「入居調整」の接続先を入れてください。' };
-    return Promise.resolve(false);
-  }
   return apiFiles({ action: 'filesGet' }).then(function (r) {
     if (r && r.ok) {
       FILES = asObj(r.files);
@@ -3509,12 +4043,10 @@ function refreshFiles() {
     }
     /* 「unknown action」＝サーバーがまだ古い版。ここで分かれば、押して初めて失敗する状態にならない */
     filesState = (r && asStr(r.error) === 'unknown action')
-      ? { ready: false, why: '入居調整の Google の受け口が古い版のため、書類を使えません。管理者に連絡してください（Google の受け口の更新が必要です）。' }
+      ? { ready: false, why: '入居申込・調整の Google の受け口が古い版のため、書類を使えません。管理者に連絡してください（Google の受け口の更新が必要です）。' }
       : { ready: false, why: '書類の一覧を取れませんでした（' + ((r && r.error) ? afErrWords_(r.error, '書類の一覧') : '応答がありませんでした') + '）。右上の ⟳ で取り直してください。' };
     return false;
   }).catch(function (e) {
-    /* 接続先の無い端末で、書類の正本がまだ Google の時は、今までと同じ「接続先が未設定です」 */
-    if (e && e.message === AF_NOCFG_MSG && !syncTarget().endpoint) { FILES = {}; filesState = { ready: false, why: AF_NOCFG_WHY }; return false; }
     filesState = { ready: false, why: '書類の一覧を取れませんでした（' + afErrWords_(e, '書類の一覧') + '）。右上の ⟳ で取り直してください。' };
     return false;
   });
@@ -3552,8 +4084,8 @@ function filesCardHtml(c) {
       '<div class="mt">' + (asStr(f && f.title) ? esc(asStr(f && f.name)) + '　' : '') + esc(fmtBytes(f && f.size)) +
       (f && f.addedAt ? '　' + esc(fmtD(asStr(f.addedAt).slice(0, 10))) : '') + '</div></div>' +
       '<div class="acts">' +
-      (FID_RE.test(fid)
-        ? '<a class="btn sm" href="https://drive.google.com/file/d/' + esc(fid) + '/view" target="_blank" rel="noopener" aria-label="' + esc(nm) + ' を Google ドライブで開く">開く</a>'
+      (FID_RE.test(fid) && AF_OPEN_MIMES.indexOf(asStr(f && f.mime).toLowerCase()) >= 0
+        ? '<button class="btn sm" type="button" data-fopen="' + esc(fid) + '" aria-label="' + esc(nm) + ' を新しいタブで開く">開く</button>'
         : '') +
       '<button class="btn sm" type="button" data-fdl="' + esc(fid) + '" aria-label="' + esc(nm) + ' をダウンロード">⬇ ダウンロード</button>' +
       '<button class="btn sm warn" type="button" data-fdel="' + esc(fid) + '" aria-label="' + esc(nm) + ' を削除">削除</button>' +
@@ -3565,9 +4097,7 @@ function filesCardHtml(c) {
   if (arr.length >= FILE_MAX_COUNT) {
     h += '<p class="note warn">この方の書類は上限（' + FILE_MAX_COUNT + '件）です。古いものを削除してください。</p>';
   } else if (arr.length) {
-    h += '<p class="note">「開く」は Google ドライブで表示します。<b>このドライブへの権限がある端末だけ</b>で使えます' +
-      '（権限が無いと「アクセス権をリクエスト」画面になります。<b>そこから申請しないでください</b>）。' +
-      'それ以外の端末では「⬇ ダウンロード」をお使いください。こちらはどの端末でも使えます。</p>';
+    h += '<p class="note">「開く」は新しいタブで表示します（PDF・写真だけ）。Word・Excel は「⬇ ダウンロード」をお使いください。</p>';
   }
   return h + '</div>';
 }
@@ -3785,6 +4315,35 @@ function saveBlobAs(blob, name) {
   setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 60000);
 }
 
+/* ── 開く（置き場から取り出して新しいタブで見せる・PDF と写真だけ・2026-12-07） ──
+   返事を待ってからタブを開くとブラウザが止めるので、先に空のタブを開き、取り出せたら中身を入れる。中身は端末に残さない（blob の URL を5分で捨てる） */
+var AF_OPEN_MIMES = ['application/pdf', 'image/jpeg', 'image/png'];
+function openFileEntry(c, fid) {
+  if (filesBusy) { toast('ほかの書類の処理中です。少し待ってからお試しください'); return; }
+  var f = candFiles(c.id).filter(function (x) { return asStr(x && x.fid) === asStr(fid); })[0];
+  if (!f) { toast('この書類は見つかりません。⟳ で取り直してください'); return; }
+  var w = null;
+  try { w = window.open('', '_blank'); } catch (e) { w = null; }
+  if (!w) { toast('新しいタブを開けませんでした。「⬇ ダウンロード」をお使いください'); return; }
+  try { w.opener = null; } catch (e) { /* 何もしない */ }
+  function shut() { try { w.close(); } catch (e) { /* 何もしない */ } }
+  filesBusy = true;
+  toast('取り出しています…（5〜20秒かかります）');
+  apiFiles({ action: 'downloadFile', cid: c.id, fid: fid }).then(function (r) {
+    filesBusy = false;
+    if (!r || !r.ok) { shut(); toast((r && r.error) ? afErrWords_(r.error, '書類を開く（断り）') : '取り出せませんでした'); return; }
+    var mime = asStr(r.mime).toLowerCase();
+    if (AF_OPEN_MIMES.indexOf(mime) < 0) mime = asStr(f.mime).toLowerCase();
+    if (AF_OPEN_MIMES.indexOf(mime) < 0) { shut(); toast('この形式は開けません。「⬇ ダウンロード」をお使いください'); return; }
+    var url = URL.createObjectURL(b64ToBlob(r.dataB64, mime));
+    try { w.location.href = url; } catch (e) { shut(); toast('新しいタブを開けませんでした。「⬇ ダウンロード」をお使いください'); }
+    setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) { /* 何もしない */ } }, 300000);
+  }).catch(function (e) {
+    filesBusy = false; shut();
+    toast('取り出せませんでした（' + afErrWords_(e, '書類を開く') + '）');
+  });
+}
+
 function downloadFileEntry(c, fid) {
   if (filesBusy) { toast('ほかの書類の処理中です。少し待ってからお試しください'); return; }
   var f = candFiles(c.id).filter(function (x) { return asStr(x && x.fid) === asStr(fid); })[0];
@@ -3808,7 +4367,7 @@ function removeFileEntry(c, fid) {
   var f = candFiles(c.id).filter(function (x) { return asStr(x && x.fid) === asStr(fid); })[0];
   var nm = f ? (asStr(f.title) || asStr(f.name) || 'この書類') : 'この書類';
   var cid = c.id;
-  SUDialog.confirm('書類「' + nm + '」を一覧から外しますか？\n\nGoogle ドライブの「削除済み」フォルダへ移すだけで、実体は消えません。').then(function (ok) {
+  SUDialog.confirm('書類「' + nm + '」を一覧から外しますか？\n\n一覧から外すだけで、書類の控えは消えません（Google ドライブでは「削除済み」フォルダへ移ります）。').then(function (ok) {
     if (!ok) return;
     /* 窓の間にほかの書類の処理が始まった時は、最初と同じ断りで止める。案件・書類が無くなった・別の案件を開いた時は何もしない（2026-11-13） */
     if (filesBusy) { toast('ほかの書類の処理中です。少し待ってからお試しください'); return; }
@@ -4041,7 +4600,10 @@ function fld(k, label, val, type, opts) {
     return '<div class="fld"><label for="f-' + esc(k) + '">' + esc(label) + '</label><select id="f-' + esc(k) + '" data-k="' + esc(k) + '">' +
       ['<option value=""></option>'].concat((opts || []).map(function (o) {
         return '<option' + (String(val || '') === o ? ' selected' : '') + '>' + esc(o) + '</option>';
-      })).join('') + '</select></div>';
+      })).concat(
+        /* 選択肢に無い保存済みの値（ほかの版の画面が足した経路など）は、そのまま選んだ形で残す。無いと空が選ばれ、保存で黙って消える（反証レビュー 2026-12-17） */
+        (String(val || '') && (opts || []).indexOf(String(val)) < 0) ? ['<option selected>' + esc(String(val)) + '</option>'] : []
+      ).join('') + '</select></div>';
   }
   return '<div class="fld' + (type === 'textarea' ? ' wide' : '') + '"><label for="f-' + esc(k) + '">' + esc(label) + '</label>' +
     (type === 'textarea'
@@ -4229,7 +4791,7 @@ function renderEdit() {
       '</div></div>';
   });
   h += '</div><div class="frow"><button class="btn sm" id="ctAdd" type="button">＋ 連携先を追加</button>' +
-    '<button class="btn sm" id="ctAddInternal" type="button">' + esc(facFill('＋ 内部事業所（施設現場・{{訪問}}・{{通所}}・厨房）')) + '</button></div>' +
+    '<button class="btn sm" id="ctAddInternal" type="button">' + esc(internalBtnText_()) + '</button></div>' +
     '<p class="note">居宅ケアマネ・医療機関・薬局をここに登録しておくと、入居決定時にそのまま入居者マスタへ引き継がれます。' +
     '内部事業所を登録しておくと、情報が入った時に「誰へ連絡するか」が自動で出ます。</p></div>';
 
@@ -4243,6 +4805,21 @@ function renderEdit() {
   h += '</div></div>';
 
   $('editBox').innerHTML = h;
+  /* この段階までに要る件の欄で、まだ空のものを目立たせる（2026-12-02 本人指示）。値は変えない・画面だけ */
+  var need = todoNeedIds(r);
+  Object.keys(need).forEach(function (id) {
+    var el = todoElOf_(id);
+    var box = el ? (id.charAt(0) === '#' ? el.closest('.cd') : el.closest('.fld')) : null;
+    if (box) box.classList.add('todo-need');
+  });
+  var nNeed = Object.keys(need).length;
+  if (nNeed) {
+    var bar = document.createElement('p');
+    bar.className = 'note warn todo-needbar';
+    bar.textContent = stageLabel(r.stage) + ' までに記入が要る欄が ' + nNeed + ' か所あります（黄色の枠・「要記入」）。';
+    var vb = $('editBox').querySelector('.viewbar');
+    if (vb && vb.parentNode) vb.parentNode.insertBefore(bar, vb.nextSibling);
+  }
   bindEditEvents();
 }
 function bindEditEvents() {
@@ -4305,7 +4882,7 @@ function bindEditEvents() {
   });
   $('ctAddInternal').addEventListener('click', function () {
     collectEditInputs();
-    INTERNAL_CATS.forEach(function (k) {
+    internalCats_().forEach(function (k) {
       var exists = editing.contacts.some(function (ct) { return ct.cat === k; });
       if (exists) return;
       editing.contacts.push({ id: newId('k'), cat: k, org: catLabel(k), person: '', tel: '', fax: '', note: '' });
@@ -5028,6 +5605,22 @@ function notEmptyVal(v) {
   if (isObj(v)) return Object.keys(v).length > 0;
   return true;
 }
+/* 相談シートのキーパーソンを、入居者マスタの家族の欄へ入れる（2026-12-23・今までは「入居までの経過」の文にしか残らず、家族の欄が空のままだった）。
+   同じ氏名か同じ電話の方が家族にいれば、その行に KP の印を付けて空いている欄だけ埋める。いなければ1行足す。緊急連絡先の印は付けない（人が決める） */
+function addKeyPerson_(rec, a) {
+  var nm = asStr(a.kpName).trim(); if (!nm) return;
+  var nz = function (s) { return String(s || '').replace(/[\s\u3000]+/g, ''); }, dg = function (s) { return String(s || '').normalize('NFKC').replace(/[^0-9]/g, ''); };
+  var tel = asStr(a.kpTel).trim(), rel = asStr(a.kpRelation).trim(), adr = asStr(a.kpAddress).trim();
+  var fam = Array.isArray(rec.family) ? rec.family : (rec.family = []), hit = null;
+  fam.forEach(function (f) { if (!hit && nz(f.name) === nz(nm)) hit = f; });
+  if (!hit && dg(tel).length >= 9) fam.forEach(function (f) { if (!hit && !nz(f.name) && dg(f.phone) === dg(tel)) hit = f; });   // 電話だけの行（氏名が空）は同じ方とみる。氏名が違えば別の方
+  if (!hit) { hit = { name: nm, relation: '', role: '', address: '', phone: '', emergency: false }; fam.push(hit); }
+  hit.kp = true;
+  if (!hit.name) hit.name = nm;
+  if (!hit.relation) hit.relation = rel;
+  if (!hit.phone) hit.phone = tel;
+  if (!hit.address) hit.address = adr;
+}
 /* 案件 → マスタ record（入居者マスタの ALLOWED_KEYS の範囲だけを作る） */
 function buildMasterRecord(c, admissionDate) {
   var rec = { id: null, active: true, updatedAt: nowIso() };
@@ -5055,6 +5648,7 @@ function buildMasterRecord(c, admissionDate) {
       return { name: f.name || '', relation: f.relation || '', role: '', address: '', phone: f.phone || '', emergency: !!f.emergency };
     });
   }
+  addKeyPerson_(rec, asObj(c.assess));
   /* ── 入居前アセスメント ──
      ご相談シートの値を、入居者マスタの様式（ALLOWED_KEYS の範囲）へ変換して渡す。
      ★紙が持っていない粒度（一部介助か全介助か等）は勝手に決めず、
@@ -5179,7 +5773,7 @@ function openMasterModal(c) {
   var hp = firstContact(c, 'hospital'); if (hp) row('医療機関', (hp.org || '') + (hp.person ? '　' + hp.person : ''));
   var ph = firstContact(c, 'pharmacy'); if (ph) row('薬局', ph.org || '');
   var eq = firstContact(c, 'equip'); if (eq) row('福祉用具', eq.org || '');
-  if (famLive_(c.family).length) row('ご家族', famLive_(c.family).map(function (f) { return (f.name || '') + (f.relation ? '（' + f.relation + '）' : ''); }).join('、'));
+  if ((preview.family || []).length) row('ご家族', preview.family.map(function (f) { var x = [f.relation, f.kp ? 'キーパーソン' : ''].filter(Boolean).join('・'); return (f.name || '') + (x ? '（' + x + '）' : ''); }).join('、'));
   /* アセスメントは「何項目が転載されるか」を出す（全文はプレビューが長くなりすぎる） */
   var formCount = BF_FORM_KEYS.filter(function (k) { return notEmptyVal(preview[k]); }).length;
   var plainCount = PLAIN_ASSESS_KEYS.filter(function (k) { return notEmptyVal(preview[k]); }).length;
@@ -5406,7 +6000,154 @@ function referrerStats(cands) {
   return Object.keys(by).map(function (k) { return by[k]; })
     .sort(function (a, b) { return b.won - a.won || b.n - a.n || String(a.key).localeCompare(String(b.key), 'ja'); });
 }
+/* ── 段階ごとの集計（経路別・2026-12-12 本人指示）──
+   数え方は admission-kpi-calc.js（試験 check/unit/admission_kpi_calc_test.js）。氏名・紹介元は読まない。
+   ★端末に残すのは期間の選び方（決まった値）だけ。指定した日付・集計の中身は残さない。 */
+var AKP_KEY = 'admf_kpi_period';
+var akpFromV = '', akpToV = '';
+function akpLoad_() {
+  try { var v = localStorage.getItem(AKP_KEY); return (window.AdmKpiCalc && AdmKpiCalc.isPreset(v)) ? v : 'm6'; } catch (e) { return 'm6'; }
+}
+function akpCurrent_() {
+  var preset = $('akpPeriod') ? $('akpPeriod').value : 'm6';
+  return AdmKpiCalc.periodRange(preset, todayYmd(), akpFromV, akpToV);
+}
+/* 期間を指定にした時、日付がまだ無ければ直近6か月を入れておく（直せる） */
+function akpPrefill_() {
+  if (akpFromV || akpToV || !window.AdmKpiCalc) return;
+  var r0 = AdmKpiCalc.periodRange('m6', todayYmd());
+  if (!r0.ok) return;
+  akpFromV = r0.from; akpToV = r0.to;
+  $('akpFrom').value = akpFromV; $('akpTo').value = akpToV;
+  normalizeDateInput($('akpFrom')); normalizeDateInput($('akpTo'));
+}
+/* 日付の2つの欄を読む。和暦・区切り違いでも西暦に直し（ほかの日付の欄と同じ部品）、読めない欄があれば数え直さない（打った値は消さない） */
+function akpSyncDates_() {
+  var f = $('akpFrom'), t = $('akpTo');
+  if (!f || !t) return;
+  var okF = normalizeDateInput(f), okT = normalizeDateInput(t);
+  if (!okF || !okT) return;
+  akpFromV = f.value; akpToV = t.value;
+  renderKpiFunnel();
+}
+function renderKpiFunnel() {
+  var out = $('akpOut'), per = $('akpPer');
+  if (!out) return;
+  if (!window.AdmKpiCalc) {
+    per.textContent = '';
+    out.innerHTML = '<p class="note err">段階ごとの集計の部品を読み込めませんでした。画面を読み込み直してください（下の集計はそのまま使えます）。</p>';
+    $('akpPrint').disabled = true;
+    return;
+  }
+  var K = window.AdmKpiCalc;
+  $('akpRange').hidden = $('akpPeriod').value !== 'custom';
+  var r = akpCurrent_();
+  if (!r.ok) {
+    per.textContent = '';
+    out.innerHTML = '<p class="note warn">始めの日と終わりの日を選んでください（始めの日は終わりの日と同じか前にします）。</p>';
+    $('akpPrint').disabled = true;
+    return;
+  }
+  $('akpPrint').disabled = false;
+  var sum = K.summarize(DB.candidates, { from: r.from, to: r.to, today: todayYmd() });
+  per.textContent = '期間：' + r.label + '（問い合わせの日）・' + sum.total.n[0] + '件';
+  out.innerHTML = (sum.rows.length ? K.renderTables(sum)
+      : '<p class="empty" style="padding:8px 0">この期間に問い合わせのあった案件はありません。</p>') +
+    '<ul class="akp-notes">' + K.notes(sum).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+}
+/* 集計の紙を組む（印刷のボタンと紙の撮影の材料 check/fixtures/admission-flow.mjs が同じ道を通る）。組めた時は true */
+function buildPrintKpi_() {
+  var K = window.AdmKpiCalc, box = $('printKpi');
+  if (!K || !box) return false;
+  var r = akpCurrent_();
+  if (!r.ok) return false;
+  var sum = K.summarize(DB.candidates, { from: r.from, to: r.to, today: todayYmd() });
+  box.innerHTML = '<div class="pk-hd"><div class="pk-t">入居申込・調整　段階ごとの集計（経路別）</div>' +
+    '<span class="su-print-head" data-su-print-head="name date"></span></div>' +
+    '<p class="pk-per">期間：' + esc(r.label) + '（問い合わせの日）・' + esc(sum.total.n[0]) + '件</p>' +
+    (sum.rows.length ? K.renderTables(sum) : '<p>この期間に問い合わせのあった案件はありません。</p>') +
+    '<ul class="akp-notes">' + K.notes(sum).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+  if (window.SUPrint && SUPrint.fillHeads) SUPrint.fillHeads(box);
+  box.classList.add('on');
+  return true;
+}
+/* 紙の撮影の材料（check/fixtures/admission-flow.mjs）が、印刷のボタンと同じ組み立てで紙を組むための入口（組むのは数と経路の名前だけの紙） */
+window.afKpiPaper_ = buildPrintKpi_;
+function printKpi() {
+  if (!window.AdmKpiCalc) { toast('集計の部品を読み込めませんでした。画面を読み込み直してください'); return; }
+  if (!akpCurrent_().ok) { toast('期間を選んでください'); return; }
+  var box = $('printKpi');
+  function go() {
+    if (box.classList.contains('on')) return;   /* 紙を出している間の二重押しで2回刷らない（反証レビュー 2026-12-12） */
+    if (!buildPrintKpi_()) return;
+    var restore = function () { box.classList.remove('on'); box.innerHTML = ''; };
+    var once = function () { restore(); window.removeEventListener('afterprint', once); };
+    window.addEventListener('afterprint', once);
+    setTimeout(function () { window.print(); setTimeout(restore, 1500); }, 60);
+  }
+  /* 紙の見出しに施設名を刷るので、施設情報を最大3秒待ち、読めなければ刷らない（su-print.js の facGate）。部品が無い時は施設名なしで刷る */
+  if (window.SUPrint && SUPrint.facGate) SUPrint.facGate(go, function (msg) { toast(msg); });
+  else go();
+}
+(function () {
+  var sel = $('akpPeriod');
+  if (!sel) return;
+  /* 期間を指定する日付の欄は、ほかの日付の欄と同じ部品で組む（和暦でも打てる・カレンダーからも選べる） */
+  $('akpRange').innerHTML = '<span class="akp-d">' + dateCellHtml('akpFrom', 'aria-label="期間の始めの日"', '', '期間の始めの日') + '</span>' +
+    '<span class="akp-sep">〜</span><span class="akp-d">' + dateCellHtml('akpTo', 'aria-label="期間の終わりの日"', '', '期間の終わりの日') + '</span>';
+  sel.value = akpLoad_();
+  if (sel.value === 'custom') akpPrefill_();
+  sel.addEventListener('change', function () {
+    try { localStorage.setItem(AKP_KEY, sel.value); } catch (e) {}
+    if (sel.value === 'custom') akpPrefill_();
+    renderKpiFunnel();
+  });
+  $('akpRange').addEventListener('change', function (e) {
+    var pk = e.target;
+    /* カレンダーで選んだ時は、文字の欄へ先に写してから読む（document 側の写しより先に届くため） */
+    if (pk && pk.classList && pk.classList.contains('dpk')) {
+      var el = pk.parentNode.querySelector('.dtin');
+      if (!el || !pk.value) return;
+      el.value = pk.value;
+    }
+    akpSyncDates_();
+  });
+  $('akpPrint').addEventListener('click', printKpi);
+})();
+/* 受入れ相談の案内の箱の数（2026-12-17 本人指示・文と位置は仮置き）:
+   経路が「受入れ案内」の案件の今月・直近3か月の 問い合わせ→見学→申込→契約 の数（admission-kpi-calc.js の acceptFunnel）と、
+   この端末で全支援 週間俯瞰から受入れ案内の印刷の窓を出した回数（so_accept_printed・日付と回数だけ・so-accept-calc.js の printedSum）。
+   ★氏名・紹介元は出さない。端末に新しく残す物は無い（読むだけ） */
+function renderAcceptStats_() {
+  var out = $('afAcceptOut');
+  if (!out) return;
+  var K = window.AdmKpiCalc, A = window.SOAccept;
+  if (!K || !K.acceptFunnel) { out.innerHTML = '<p class="note err">受入れ案内の数の部品を読み込めませんでした。画面を読み込み直してください。</p>'; return; }
+  var t = todayYmd(), f = K.acceptFunnel(DB.candidates, t);
+  if (!f) { out.innerHTML = ''; return; }
+  var raw = null;
+  try { raw = localStorage.getItem((A && A.PRINTED_KEY) || 'so_accept_printed'); } catch (e) { raw = null; /* 捨ててよい: 回数を0として出す */ }
+  var heads = ['問い合わせ', '見学', '申込', '契約'];
+  var h = '<div class="akp-wrap"><table class="kpi-tbl akp-tbl"><caption>経路「受入れ案内」の案件（問い合わせの日が期間に入る案件）</caption><thead><tr><th scope="col">期間</th>' +
+    heads.map(function (x) { return '<th scope="col">' + esc(x) + '</th>'; }).join('') + '<th scope="col">この端末で刷った回数</th></tr></thead><tbody>';
+  [['m0', '今月'], ['m3', '直近3か月']].forEach(function (p) {
+    var r = f[p[0]], pc = (A && A.printedSum) ? A.printedSum(raw, r.from, r.to) : null;
+    h += '<tr><th scope="row" class="l">' + esc(p[1]) + '<span class="akp-r">' + esc(r.label) + '</span></th>' +
+      r.n.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') +
+      '<td>' + (pc == null ? '—' : esc(pc) + '回') + '</td></tr>';
+  });
+  h += '</tbody></table></div><ul class="akp-notes">' +
+    '<li>案内を渡した相手から問い合わせが来た時は、編集画面の「経路」を「受入れ案内」にすると、ここと下の段階ごとの集計に数えます。</li>' +
+    '<li>刷った回数は、この端末の全支援 週間俯瞰で受入れ案内の印刷の窓を出した回数です（ほかの端末の分は入りません）。</li></ul>';
+  out.innerHTML = h;
+}
+/* 全支援 週間俯瞰で刷ってから「戻る」で戻った時（前のページの保存から戻る）と、別のタブで刷った時に、刷った回数を描き直す（読むだけ・反証レビュー 2026-12-17） */
+window.addEventListener('pageshow', function (e) { if (e && e.persisted) { try { renderAcceptStats_(); } catch (x) { afNote_('受入れ案内の数', x); } } });
+window.addEventListener('storage', function (e) { if (e && e.key === 'so_accept_printed') { try { renderAcceptStats_(); } catch (x) { afNote_('受入れ案内の数', x); } } });
 function renderKpi() {
+  /* 新しい箱で例外が出ても、下の今までの集計は描く */
+  try { renderAcceptStats_(); } catch (e) { afNote_('受入れ案内の数', e); }
+  try { renderKpiFunnel(); } catch (e) { afNote_('段階ごとの集計', e); }
   var cands = DB.candidates.filter(function (c) { return !c.deleted; });
   var months = [];
   var d = new Date();
@@ -5536,7 +6277,7 @@ function renderSyncModal() {
   var serverOk = !caps || asStr(caps.server) === 'silverunix-admission';
   $('syncBody').innerHTML =
     '<dl class="kv">' +
-    '<dt>台帳の同期先</dt><dd>' + (t.endpoint ? '設定済み（入居調整の専用サーバー）' : AF_LIVE ? '—' : '<span style="color:var(--err)">未設定</span>') + '</dd>' +
+    '<dt>台帳の同期先</dt><dd>' + (t.endpoint ? '設定済み（入居申込・調整の専用サーバー）' : AF_LIVE ? '—' : '<span style="color:var(--err)">未設定</span>') + '</dd>' +
     '<dt>入居者マスタ</dt><dd>' + (m.url ? '設定済み' : AF_MLIVE ? '—' : '<span style="color:var(--err)">未設定</span>') + '</dd>' +
     '<dt>状態</dt><dd>' + esc($('syncChip').textContent) + (dirty ? '（未送信の変更あり・<a href="unsent.html">未送信の一覧</a>）' : '') + '</dd>' +
     '<dt>案件</dt><dd>' + DB.candidates.filter(function (c) { return !c.deleted; }).length + '件（削除済み ' +
@@ -5548,9 +6289,9 @@ function renderSyncModal() {
       : '<dt>サーバー</dt><dd>' + (caps ? '確認済み' : '<span style="color:var(--g6)">未確認</span>') +
         ' <button class="btn sm" id="syPing" type="button">確認する</button></dd>') +
     '</dl>' +
-    (caps && !serverOk ? '<p class="note err">🛑 <b>接続先が入居調整の専用サーバーではありません</b>（応答した名札: ' +
-      esc(asStr(caps.server) || '不明') + '）。<a href="connection-settings.html">接続設定</a>の「入居調整」に、'
-      + '入居調整用に作った Google の受け口の URL が入っているか確認してください。このまま保存すると、相談者の情報が別の置き場へ書き込まれます。</p>' : '') +
+    (caps && !serverOk ? '<p class="note err">🛑 <b>接続先が入居申込・調整の専用サーバーではありません</b>（応答した名札: ' +
+      esc(asStr(caps.server) || '不明') + '）。<a href="connection-settings.html">接続設定</a>の「入居申込・調整」に、'
+      + '入居申込・調整用に作った Google の受け口の URL が入っているか確認してください。このまま保存すると、相談者の情報が別の置き場へ書き込まれます。</p>' : '') +
     (caps && serverOk && !guardOk ? (afIsAdmin_ ? '<p class="note err">⚠️ サーバー側の消失ガード（admwipe）が有効になっていません。Apps Script でコードを保存しただけになっていないか確認してください（デプロイ → デプロイを管理 → 鉛筆 → バージョン「新バージョン」→ デプロイ）。</p>'
       : '<p class="note err">⚠️ サーバーの守りの設定が済んでいません。管理者に伝えてください。</p>') : '') +
     '<p class="note">接続先の設定は <a href="connection-settings.html">接続設定</a> で行います（このアプリはそこで入れた値を読むだけです）。</p>' +
@@ -5564,7 +6305,9 @@ function renderSyncModal() {
     '<div class="btn-row" style="justify-content:flex-start">' +
     '<button class="btn sm" id="syExport" type="button">⬇️ 控えのファイルに書き出す</button>' +
     '<button class="btn sm" id="syImport" type="button">⬆️ 控えのファイルから取り込む</button></div>' +
-    '<p class="note">書き出したファイルには合言葉は含まれません。取り込みは<b>置き換えではなく統合</b>です（今ある案件は消えません）。</p>';
+    '<p class="note">書き出したファイルには合言葉は含まれません。取り込みは<b>置き換えではなく統合</b>です（今ある案件は消えません）。</p>' +
+    (afIsAdmin_ ? '<h2 style="font-size:0.9375rem;margin:12px 0 6px">Google ドライブに残っている書類</h2><div id="syDrv">' + afDrvHtml_() + '</div>' : '');
+  afDrvBind_();
   if ($('syPing')) $('syPing').addEventListener('click', pingServer);
   if ($('syR1')) $('syR1').addEventListener('click', function () { restoreFromBackup(CACHE_BAK); closeModal('mk-sync'); });
   if ($('syR2')) $('syR2').addEventListener('click', function () { restoreFromBackup(CACHE_BAK2); closeModal('mk-sync'); });
@@ -5574,6 +6317,105 @@ function renderSyncModal() {
   $('syImport').addEventListener('click', function () { $('importFile').click(); });
   openModal('mk-sync');
 }
+/* ═══════════ Google ドライブに残っている書類（管理者・2段階認証だけ・統合 0174・2026-12-07 本人指示） ═══════════
+   書類は新しい保存先だけで扱うので、切り替える前にドライブだけに入れた書類は一覧に出ない。
+   「調べる」で Google の目録（filesGet）と台帳にある id（doc_drive_ids）を比べ、台帳に無い書類だけを並べる。
+   選んだ書類だけを、Google から取り出して（downloadFile）新しい保存先へ置き、ドライブの id のまま台帳に足す（SUDocLive.adopt）。
+   ドライブの書類は消さない・動かさない。読んだ中身はメモリだけで端末に残さない。Google への送り方は今までと同じ（SU.data.kvRaw） */
+var afDrv_ = { st: 'idle', list: [], pick: {}, msg: '', gen: 0 };
+function afDrvRow_(x) {
+  var f = x.file, c = findCand(x.cid), id = asStr(f.fid);
+  var nm = asStr(f.title) || asStr(f.name) || 'この書類';
+  return '<label class="fl" style="cursor:pointer"><input type="checkbox" data-drvpick="' + esc(id) + '"' + (afDrv_.pick[id] ? ' checked' : '') +
+    ' aria-label="' + esc(nm) + ' を選ぶ" style="width:22px;height:22px;margin-right:8px">' +
+    '<span class="knd">' + esc(fileKindLabel(f.kind)) + '</span>' +
+    '<span class="bd"><span class="ti">' + esc(nm) + '</span>' +
+    '<span class="mt">' + esc(c ? (asStr(c.name) || '名前の無い案件') : '案件が見つかりません') + '　' + esc(fmtBytes(f.size)) +
+    (f.addedAt ? '　' + esc(fmtD(asStr(f.addedAt).slice(0, 10))) : '') + '</span></span></label>';
+}
+function afDrvHtml_() {
+  var d = afDrv_, h = '';
+  if (d.msg) h += '<p class="note' + (d.err ? ' warn' : '') + '">' + esc(d.msg) + '</p>';
+  if (d.st === 'busy') return h + '<p class="note">調べています…</p>';
+  if (d.st === 'moving') return h;
+  if (d.st === 'done' && d.list.length) {
+    h += '<p class="note">新しい保存先に無い書類が ' + d.list.length + '件あります。移す書類を選んでください（Google ドライブの書類はそのまま残ります）。</p>';
+    d.list.forEach(function (x) { h += afDrvRow_(x); });
+    h += '<div class="btn-row" style="justify-content:flex-start">' +
+      '<button class="btn sm" id="syDrvAll" type="button">全部選ぶ</button>' +
+      '<button class="btn sm pri" id="syDrvGo" type="button">選んだ書類を新しい保存先へ移す</button>' +
+      '<button class="btn sm" id="syDrvScan" type="button">調べ直す</button></div>';
+    return h;
+  }
+  if (d.st === 'done') return h + '<p class="note">Google ドライブだけに残っている書類はありません。</p>' +
+    '<div class="btn-row" style="justify-content:flex-start"><button class="btn sm" id="syDrvScan" type="button">調べ直す</button></div>';
+  if (d.st === 'idle') h += '<p class="note">新しい保存先へ切り替える前に Google ドライブだけに入れた書類があるかを調べます（2段階認証を済ませた管理者だけ）。</p>';
+  return h + '<div class="btn-row" style="justify-content:flex-start"><button class="btn sm" id="syDrvScan" type="button">調べる</button></div>';
+}
+function afDrvPaint_() { var el = $('syDrv'); if (el) { el.innerHTML = afDrvHtml_(); afDrvBind_(); } }
+function afDrvBind_() {
+  if ($('syDrvScan')) $('syDrvScan').addEventListener('click', function () { afDrv_.msg = ''; afDrv_.err = false; afDrvScan_(); });
+  if ($('syDrvAll')) $('syDrvAll').addEventListener('click', function () {
+    afDrv_.list.forEach(function (x) { afDrv_.pick[asStr(x.file.fid)] = true; }); afDrvPaint_();
+  });
+  if ($('syDrvGo')) $('syDrvGo').addEventListener('click', afDrvMove_);
+  var el = $('syDrv');
+  if (el) Array.prototype.forEach.call(el.querySelectorAll('[data-drvpick]'), function (b) {
+    b.addEventListener('change', function () { afDrv_.pick[b.getAttribute('data-drvpick')] = !!b.checked; });
+  });
+}
+function afDrvFail_(gen, msg) { if (gen !== afDrv_.gen) return; afDrv_.st = 'idle'; afDrv_.err = true; afDrv_.msg = msg; afDrv_.list = []; afDrvPaint_(); }
+function afDrvScan_() {
+  var gen = ++afDrv_.gen;
+  if (!SU_DATA_READY || !(window.SUDocLive && typeof window.SUDocLive.driveIds === 'function')) { afDrvFail_(gen, AF_DOC_NOPART); return; }
+  if (!syncTarget().endpoint) { afDrvFail_(gen, 'この端末には入居申込・調整の接続先が無いため、Google ドライブの目録を読めません。接続先のある事務所の端末でお試しください。'); return; }
+  afDrv_.st = 'busy'; afDrv_.list = []; afDrv_.pick = {}; afDrvPaint_();
+  Promise.all([SU.data.kvRaw({ action: 'filesGet' }), window.SUDocLive.driveIds('adm')]).then(function (rs) {
+    if (gen !== afDrv_.gen) return;
+    var g = rs[0], d = rs[1];
+    if (!d || d.ok !== true) { afDrvFail_(gen, asStr(d && d.error) || '新しい保存先の書類を確かめられませんでした。'); return; }
+    if (!g || g.ok !== true) { afDrvFail_(gen, 'Google ドライブの目録を読めませんでした（' + afErrWords_(g && g.error ? g.error : '応答がありませんでした', 'ドライブの目録') + '）。'); return; }
+    afDrv_.list = window.SUDocLive.leftOnDrive(g.files, d.ids);
+    afDrv_.st = 'done'; afDrvPaint_();
+  }).catch(function (e) { afDrvFail_(gen, 'Google ドライブの目録を読めませんでした（' + afErrWords_(e, 'ドライブの目録') + '）。'); });
+}
+function afDrvMove_() {
+  var items = afDrv_.list.filter(function (x) { return afDrv_.pick[asStr(x.file.fid)]; });
+  if (!items.length) { toast('移す書類を選んでください'); return; }
+  if (filesBusy) { toast('ほかの書類の処理中です。少し待ってからお試しください'); return; }
+  SUDialog.confirm('選んだ ' + items.length + '件の書類を、Google ドライブから新しい保存先へ移します。\n\nGoogle ドライブの書類は消さずにそのまま残ります。よろしいですか？').then(function (ok) {
+    if (!ok) return null;
+    if (filesBusy) { toast('ほかの書類の処理中です。少し待ってからお試しください'); return null; }
+    var gen = ++afDrv_.gen, n = { ok: 0, already: 0, ng: 0, why: '' }, i = 0;
+    filesBusy = true; afDrv_.st = 'moving'; afDrv_.err = false;
+    function step() {
+      if (i >= items.length) return null;
+      var x = items[i++], f = x.file;
+      afDrv_.msg = '移しています… ' + i + ' / ' + items.length + '件'; afDrvPaint_();
+      return SU.data.kvRaw({ action: 'downloadFile', cid: x.cid, fid: f.fid }).then(function (r) {
+        if (!r || r.ok !== true || !r.dataB64) return { ok: false, error: (r && r.error) ? afErrWords_(r.error, 'ドライブから取り出す') : 'Google ドライブから取り出せませんでした' };
+        return window.SUDocLive.adopt(x.cid, { fid: f.fid, name: asStr(f.name) || asStr(r.name), kind: f.kind, title: f.title,
+          mime: asStr(r.mime) || asStr(f.mime), dataB64: r.dataB64, addedAt: f.addedAt, by: f.by });
+      }).catch(function (e) { return { ok: false, error: afErrWords_(e, 'ドライブから移す') }; }).then(function (res) {
+        if (res && res.ok && res.already) n.already++;
+        else if (res && res.ok) n.ok++;
+        else { n.ng++; if (!n.why) n.why = asStr(res && res.error); }
+        return step();
+      });
+    }
+    return Promise.resolve(step()).then(function () {
+      filesBusy = false;
+      var msg = '移しました ' + n.ok + '件' + (n.already ? '・もう移してあった ' + n.already + '件' : '') +
+        (n.ng ? '・移せなかった ' + n.ng + '件（' + n.why + '）' : '') + '。';
+      return refreshFiles().then(function () {
+        renderAll();
+        afDrvScan_();
+        afDrv_.msg = msg; afDrv_.err = n.ng > 0; afDrvPaint_();
+      });
+    }, function (e) { filesBusy = false; throw e; });
+  }).catch(function (e) { filesBusy = false; afDlgNote_('ドライブの書類を移す', e); });
+}
+
 function pingServer() {
   if (!SU_DATA_READY) { toast('共通の部品を読み込めませんでした。画面を読み込み直してください'); return; }
   if (!syncTarget().endpoint && !AF_LIVE) { toast('同期先が未設定です'); return; }
@@ -5599,27 +6441,179 @@ function exportJson() {
     toast('書き出しました');
   } catch (e) { toast('書き出せませんでした'); }
 }
+/* 届いた中身（控えのファイル・仕上げ番から届いた案件）を台帳の形にそろえる。控えのファイルの形（{db:{candidates}}）でも台帳そのもの（{candidates}）でも読む。
+   ファイルの道と仕上げ番の帯の道が同じ確かめを使う（2026-12-12・試験 admission_import_file_test.js が出す前と同じ動きを確かめる） */
+function afIncoming_(o) { return normalizeDb(asObj(o).db || o); }
+/* 控えのファイルの文字を読み、件数を見せて確かめてから統合する（ファイルの道・動きと文は出す前と同じ） */
+function afImportText_(text) {
+  var o;
+  try { o = JSON.parse(String(text)); } catch (e) { toast('読み込めませんでした（控えのファイルの形ではありません）'); return; }
+  var incoming = afIncoming_(o);
+  if (!incoming.candidates.length) { toast('案件が入っていないファイルです'); return; }
+  SUDialog.confirm('ファイルの ' + incoming.candidates.length + '件 を取り込みます。\n\n' +
+      '置き換えではなく統合します（いまの ' + DB.candidates.length + '件 は消えません）。よろしいですか？').then(function (ok) {
+    if (!ok) return;
+    /* 統合は答えた時の台帳に対して行う（窓の間に読み直した分も消さない・2026-11-13） */
+    DB = mergeDb(DB, incoming, { keepFilled: true });   /* 取り込みも人の意図＝消した印を効かせない */
+    markDirty(); renderAll(); closeModal('mk-sync');
+    toast('取り込みました（' + DB.candidates.length + '件）');
+  }).catch(function (e) { afDlgNote_('控えのファイルの取り込み', e); });
+}
 $('importFile').addEventListener('change', function () {
   var f = this.files && this.files[0];
   this.value = '';
   if (!f) return;
   var rd = new FileReader();
-  rd.onload = function () {
-    var o;
-    try { o = JSON.parse(String(rd.result)); } catch (e) { toast('読み込めませんでした（控えのファイルの形ではありません）'); return; }
-    var incoming = normalizeDb(asObj(o).db || o);
-    if (!incoming.candidates.length) { toast('案件が入っていないファイルです'); return; }
-    SUDialog.confirm('ファイルの ' + incoming.candidates.length + '件 を取り込みます。\n\n' +
-      '置き換えではなく統合します（いまの ' + DB.candidates.length + '件 は消えません）。よろしいですか？').then(function (ok) {
-      if (!ok) return;
-      /* 統合は答えた時の台帳に対して行う（窓の間に読み直した分も消さない・2026-11-13） */
-      DB = mergeDb(DB, incoming, { keepFilled: true });   /* 取り込みも人の意図＝消した印を効かせない */
-      markDirty(); renderAll(); closeModal('mk-sync');
-      toast('取り込みました（' + DB.candidates.length + '件）');
-    }).catch(function (e) { afDlgNote_('控えのファイルの取り込み', e); });
-  };
+  rd.onload = function () { afImportText_(rd.result); };
   rd.readAsText(f);
 });
+
+/* ═══════════ 仕上げ番から届いた入居相談（届く帯・代表者の決定 2026-12-12）═══════════
+   事務所の Mac の中の仕上げ番が判を押した入居相談の件数だけを su-sb-link.js が聞き、帯に出す（サーバーから台帳を読めた後＝startupPull が ok の後だけ）。
+   ［選んで受け取る］で仕上げ番の窓を開き、代表が窓で［渡す］を押した時だけ、選んだ案件（取り込み用ファイルの candidates の1件と同じ形）が届く。
+   ・押す前と届いた時に編集中（busyEditing）なら一覧を出さずに断り、窓へ空の返事を返す
+   ・届いた案件は控えのファイルと同じ確かめ（afIncoming_＝normalizeDb）に通し、1件ずつの一覧に「似ている今の案件」「上の行と同じ方かもしれない」を並べ、
+     ［新しく足す］［もうある（足さない）］［取り込まない］を選ぶ。今の台帳に同じ番号がある・似ている案件がある行は、初めは［もうある］
+   ・統合は選んだ新しい案件だけ（今の台帳に番号の無い物だけ・keepFilled を使わない＝今の案件を古い値で埋め直さない）
+   ・仕上げ番へ返す番号（sb-ack）は、統合の後に始まった送信が成功し、その案件が台帳に残っている時に1回だけ（［もうある］［取り込まない］の行と一緒に）
+   中身はメモリだけ（端末に残すのは台帳に統合した案件だけ＝今の取り込みと同じ・console に出さない・外部の AI へ送らない） */
+var AF_SB_CHOICE = { add: '新しく足す', have: 'もうある（足さない）', skip: '取り込まない' };
+var afSb_ = null;        // 選んでいる間 {nonce, rows:[{sbid, cand, similar, prev, inDb, choice}]}
+var afSbWait_ = null;    // 統合した後、送信の成功を待つ間 {nonce, after, ids:[{sbid,id}], done:[sbid]}
+var afPushSeq_ = 0;      // 送信を始めた回数（統合の後に始まった送信かを見分ける）
+function afSbStart_() {
+  try {
+    if (!window.SUSbLink || afFieldNow_()) return;
+    window.SUSbLink.start({ kind: 'admission', el: 'sbBand', alive: function () { return afGateOk_ && !afFieldNow_(); }, onPress: afSbPress_ });
+  } catch (e) { afNote_('仕上げ番の帯', e); }
+}
+function afSbPress_() {
+  if (!window.SUSbLink || afFieldNow_()) return;
+  if (busyEditing()) { toast('編集中は取り込みません。保存してから押してください'); return; }
+  window.SUSbLink.open('admission', afSbOnItems_);
+}
+/* 返事を送れた時だけ真（部品が断った＝もう返した・仕上げ番の窓が閉じていた等は偽。偽の時は「知らせました」と出さない） */
+function afSbAck_(nonce, done) { try { return !!(window.SUSbLink && window.SUSbLink.ack(nonce, done || [])); } catch (e) { afNote_('仕上げ番への返事', e); return false; } }
+/* 番号を返さずに部品の待ちを外す（返す物が無い時。外さないと読み込み直すまで次の窓を開けない・2026-12-12）。部品が仕上げ番の窓へ空の返事を送る（2026-12-16） */
+function afSbDrop_(nonce) { try { if (window.SUSbLink && typeof window.SUSbLink.drop === 'function') window.SUSbLink.drop(nonce); } catch (e) { afNote_('仕上げ番の手放し', e); } }
+function afSbOnItems_(items, nonce) {
+  if (afFieldNow_()) { afSbAck_(nonce, []); return; }
+  if (busyEditing()) { afSbAck_(nonce, []); toast('編集を終えてから、もう一度［選んで受け取る］を押してください'); return; }
+  var inc = afIncoming_({ candidates: items.map(function (x) { return x.cand; }) });
+  if (inc.candidates.length !== items.length) { afSbAck_(nonce, []); toast('仕上げ番から届いた物を読めませんでした。何も入れていません'); return; }
+  var have = {};
+  DB.candidates.forEach(function (c) { if (c && c.id) have[c.id] = c.deleted ? 2 : 1; });
+  var sim = window.SUSbLink.similarName;
+  var rows = inc.candidates.map(function (c, i) {
+    var similar = DB.candidates.filter(function (d) { return d && !d.deleted && d.id !== c.id && sim(c.name, d.name); }).slice(0, 3);
+    var prev = -1;
+    for (var j = 0; j < i && prev < 0; j++) if (sim(c.name, inc.candidates[j].name)) prev = j;
+    var inDb = !!have[c.id];
+    return { sbid: items[i].sbid, cand: c, similar: similar, prev: prev, inDb: inDb, inDel: have[c.id] === 2, choice: (inDb || similar.length || prev >= 0) ? 'have' : 'add' };
+  });
+  afSb_ = { nonce: nonce, rows: rows };
+  afSbPaint_();
+  openModal('mk-sb');
+}
+function afSbOptions_(r) { return r.inDb ? ['have', 'skip'] : ['add', 'have', 'skip']; }
+function afSbPaint_() {
+  var s = afSb_, box = $('sbBody'), go = $('sbGo');
+  if (!s || !box) return;
+  var add = s.rows.filter(function (r) { return r.choice === 'add'; }).length;
+  /* 消した案件（deleted）と同じ番号の行は「消した案件です」を1行足す（［もうある］でも仕上げ番へ返さない・文は仮置き・2026-12-12） */
+  box.innerHTML = '<p class="note">1件ずつ「どうする」を選んでから押してください。同じ番号の案件がある行・似ている今の案件がある行は、初めは「もうある（足さない）」にしています。' +
+    '「新しく足す」の案件だけを台帳に足し、保存が終わると仕上げ番の窓が閉じます。</p>' +
+    '<div class="sb-scroll"><table><thead><tr><th>番号</th><th>氏名</th><th>段階</th><th>似ている今の案件</th><th>どうする</th></tr></thead><tbody>' +
+    s.rows.map(function (r, i) {
+      var c = r.cand, sim = r.similar.map(function (d) { return esc(d.name || '（氏名なし）') + '（' + esc(stageLabel(d.stage)) + '）'; });
+      if (r.inDb) sim.unshift('同じ番号の案件がもう台帳にあります');
+      if (r.inDel) sim.splice(1, 0, '消した案件です');
+      if (r.prev >= 0) sim.push('上の行と同じ方かもしれません（' + esc(r.prev + 1) + '番）');
+      return '<tr><td>' + esc(i + 1) + '</td><td>' + esc(c.name || '（氏名なし）') + (c.kana ? '<br><span class="sb-kana">' + esc(c.kana) + '</span>' : '') + '</td>' +
+        '<td>' + esc(stageLabel(c.stage)) + (c.stageDates && c.stageDates.inquiry ? '<br>' + esc(c.stageDates.inquiry) : '') + '</td>' +
+        '<td>' + (sim.length ? sim.join('<br>') : 'ありません') + '</td>' +
+        '<td><select data-sbc="' + esc(i) + '" aria-label="' + esc((i + 1) + '番の案件をどうするか') + '">' + afSbOptions_(r).map(function (k) {
+          return '<option value="' + esc(k) + '"' + (r.choice === k ? ' selected' : '') + '>' + esc(AF_SB_CHOICE[k]) + '</option>'; }).join('') + '</select></td></tr>';
+    }).join('') + '</tbody></table></div>';
+  if (go) go.textContent = add ? add + '件を足して、仕上げ番に知らせる' : '足さずに、選んだ物を仕上げ番に知らせる';
+}
+/* 一覧をやめる（✕・やめる・Esc）。何も入れずに空の返事（仕上げ番は何も記録しない＝件数は残る） */
+function afSbCancel_() {
+  if (!afSb_) return;
+  var n = afSb_.nonce; afSb_ = null;
+  closeModal('mk-sb');
+  afSbAck_(n, []);
+}
+function afSbCommit_() {
+  var s = afSb_;
+  if (!s) return;
+  if (afFieldNow_()) { afSbCancel_(); return; }
+  var have = {}, adds = [], done = [], ids = [];
+  DB.candidates.forEach(function (c) { if (c && c.id) have[c.id] = 1; });
+  s.rows.forEach(function (r) {
+    if (r.choice === 'skip' || r.choice === 'have') { if (!have[r.cand.id] || r.choice === 'skip') done.push(r.sbid); else ids.push({ sbid: r.sbid, id: r.cand.id }); return; }
+    if (r.choice !== 'add') return;
+    /* 選んでいる間にほかの端末から同じ番号が入った時は、足さずにその案件の保存を待って返す */
+    if (have[r.cand.id]) { ids.push({ sbid: r.sbid, id: r.cand.id }); return; }
+    adds.push(r.cand); ids.push({ sbid: r.sbid, id: r.cand.id });
+  });
+  afSb_ = null;
+  closeModal('mk-sb');
+  if (!adds.length && (!ids.length || !dirty)) {
+    /* 足す物が無く、台帳に同じ番号がある案件はもう送信済み（未送信が無い）＝今すぐ返す。
+       待つ道（afSbPushed_）と同じく、消した案件（deleted）の番号は返さない（2026-12-12） */
+    var live = {};
+    DB.candidates.forEach(function (c) { if (c && c.id && !c.deleted) live[c.id] = 1; });
+    var back = done.concat(ids.filter(function (x) { return live[x.id]; }).map(function (x) { return x.sbid; }));
+    /* 返す番号が空（消した案件だけを［もうある］にした等）の時は番号を返さず、知らせたとも言わない（部品が窓へ空の返事を送り、窓が閉じる・反証レビュー 2026-12-12・2026-12-16・文は仮置き） */
+    if (!back.length) { afSbDrop_(s.nonce); toast('足した案件はありません。仕上げ番に知らせる物はありません'); return; }
+    if (afSbAck_(s.nonce, back)) toast('足した案件はありません。選んだ物を仕上げ番に知らせました');
+    else toast('仕上げ番の窓が閉じていたので知らせていません。次に受け取る時に［もうある］で片づけてください');   /* 文は仮置き */
+    return;
+  }
+  if (adds.length) {
+    DB = mergeDb(DB, { candidates: adds });   /* 新しい番号の案件だけ。keepFilled を使わない（今の案件を古い値で埋め直さない） */
+    markDirty(); renderAll();
+    toast(adds.length + '件を足しました。保存が終わると仕上げ番に知らせます');
+  }
+  afSbWait_ = { nonce: s.nonce, after: afPushSeq_, n: adds.length, add: adds.map(function (c) { return c.id; }), ids: ids, done: done };
+}
+/* 送信が成功した時に push から呼ぶ（seq はその送信を始めた番号）。統合の後に始まった送信だけを数える */
+function afSbPushed_(seq) {
+  var w = afSbWait_;
+  /* 足した案件がある時は統合の後に始まった送信だけ。足さずに台帳にある番号を待つ時は、未送信が無くなった送信でもよい（台帳とサーバーが同じ） */
+  if (!w || !(seq > w.after || (!w.n && !dirty))) return;
+  var live = {};
+  DB.candidates.forEach(function (c) { if (c && c.id && !c.deleted) live[c.id] = 1; });
+  afSbWait_ = null;
+  afSbAck_(w.nonce, w.done.concat(w.ids.filter(function (x) { return live[x.id]; }).map(function (x) { return x.sbid; })));
+}
+/* サーバーの内容に合わせた時（afTakeServer_）と、失敗と返ったが取り直すと書けていた時（push の verifyPushed・台帳＝取り直したサーバーの内容）に呼ぶ。合わせた台帳＝サーバーの内容なので、
+   足した案件が台帳（消した案件を除く）に残っていれば返す。足した案件が1件も残っていなければ返さず、待つのもやめる
+   （部品が仕上げ番の窓へ空の返事を送る・後の別の送信で［もうある］の行だけを返さない・反証レビュー 2026-12-12・2026-12-16・仮置き） */
+function afSbTook_() {
+  var w = afSbWait_;
+  if (!w) return;
+  var live = {};
+  DB.candidates.forEach(function (c) { if (c && c.id && !c.deleted) live[c.id] = 1; });
+  afSbWait_ = null;
+  var add = w.add || [];
+  if (add.length && !add.some(function (id) { return live[id]; })) { afSbDrop_(w.nonce); return; }
+  afSbAck_(w.nonce, w.done.concat(w.ids.filter(function (x) { return live[x.id]; }).map(function (x) { return x.sbid; })));
+}
+function afSbChoose_(t) {
+  if (!afSb_) return;
+  var i = Number(t.getAttribute('data-sbc')), r = afSb_.rows[i];
+  if (!r || afSbOptions_(r).indexOf(t.value) < 0) return;
+  r.choice = t.value;
+  afSbPaint_();
+  try { var el = document.querySelector('#sbBody [data-sbc="' + i + '"]'); if (el) el.focus(); } catch (e) { afNote_('選んだ欄へ戻る', e); }
+}
+$('sbBody').addEventListener('change', function (ev) { var t = ev.target; if (t && t.hasAttribute && t.hasAttribute('data-sbc')) afSbChoose_(t); });
+$('sbGo').addEventListener('click', afSbCommit_);
+Array.prototype.forEach.call($('mk-sb').querySelectorAll('[data-sb-cancel]'), function (b) { b.addEventListener('click', afSbCancel_); });
+/* Esc（上の共通の受け口が窓を閉じた後）でも、選んでいた分は空の返事で返す */
+document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && afSb_ && !$('mk-sb').classList.contains('on')) afSbCancel_(); });
 
 /* ═══════════ 描画まとめ・起動 ═══════════ */
 function renderAll() {
@@ -5675,6 +6669,9 @@ $('listQ').addEventListener('input', function () { listQ = this.value; renderLis
 $('listSort').addEventListener('change', function () {
   listSort = LIST_SORTS[this.value] ? this.value : 'stage'; saveListPref(); renderList();
 });
+$('listLook').addEventListener('click', function () {
+  listLook = (listLook === 'cards') ? 'compact' : 'cards'; saveListPref(); syncListTool(); renderList();
+});
 $('listMode').addEventListener('click', function () {
   listMode = (listMode === 'board') ? 'rows' : 'board'; saveListPref(); syncListTool(); renderList();
 });
@@ -5684,6 +6681,12 @@ function syncListTool() {
   b.setAttribute('aria-pressed', listMode === 'board' ? 'true' : 'false');
   b.textContent = (listMode === 'board') ? '▤ 一覧表示' : '▦ ボード表示';
   $('listSort').value = listSort;
+  /* 見え方の切替（詰めた表⇔元のカード）。ボード表示の間は使わない（ボードはいつも元のカード） */
+  var lk = $('listLook');
+  lk.classList.toggle('on', listLook === 'cards');
+  lk.setAttribute('aria-pressed', listLook === 'cards' ? 'true' : 'false');
+  lk.textContent = (listLook === 'cards') ? '☰ 詰めた表示' : '▢ カード表示';
+  lk.hidden = (listMode === 'board');
 }
 bindDateInputs();
 bindSheetCells();
@@ -5693,6 +6696,8 @@ $('flPick').addEventListener('change', function () {
 });
 bindFileDrop();
 $('syncChip').addEventListener('click', renderSyncModal);
+/* 一覧の道具の行からも同じ窓を開く（右上の丸い札だけでは「控えのファイルから取り込む」が見つからない・2026-12-02 本人指摘） */
+$('listSync').addEventListener('click', renderSyncModal);
 $('reloadBtn').addEventListener('click', function () {
   if (busyEditing()) { toast('編集中は取り込みません。保存してから押してください'); return; }
   afWipeHold_ = false;   // ⟳ を押した＝取り直した後の送信で断られたらもう一度聞く
@@ -5738,7 +6743,8 @@ function afStart_() {
     }, 300);
   }
   /* 添付の目録はサーバーにしか無い（端末には残さない）。台帳のあとに取り直す */
-  startupPull().then(function (ok) { if (ok) admFullAuto_(); return refreshFiles(); }).then(function () { renderAll(); });
+  /* 仕上げ番の帯（afSbStart_）も、サーバーから台帳を読めた後だけ始める（端末の控えだけの時は件数を聞かない・2026-12-12） */
+  startupPull().then(function (ok) { if (ok) admFullAuto_(); if (ok) afSbStart_(); return refreshFiles(); }).then(function () { renderAll(); });
   try { afResolveWho_(); } catch (e) { /* 直した人の確認の失敗は運用を止めない */ }
   window.addEventListener('storage', function (e) { if (e.key === null || AF_SESSION_RE.test(e.key || '')) { try { afResolveWho_(); } catch (e2) {} } });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { try { afResolveWho_(); } catch (e) {} } });
@@ -5747,10 +6753,10 @@ function afStart_() {
 })();
 </script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
-<script src="su-intro.js?v=2026-11-18"></script>
+<script src="su-intro.js?v=2026-12-06"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
-<script src="su-report.js?v=2026-11-23.2" data-tool="入居調整"></script>
+<script src="su-report.js?v=2026-12-06.2" data-tool="入居申込・調整"></script>
 </body>
 </html>

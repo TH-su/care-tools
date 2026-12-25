@@ -252,7 +252,7 @@ console.log('\n— 5. GAS の読み方 —');
     calls.filter(c => c.url.includes('/MA/')).length === 4, by.master);
   t('ジェノグラム: 断られたら「入っていない」・断りの文（氏名が混ざりうる）は記録に写さない',
     !by.geno.ok && by.geno.count === 0 && !/権限がありません/.test(by.geno.note) && !by.geno.parts, by.geno);
-  t('入居調整: 接続先が Google の /exec でなければ送らない', !by.adm.ok && !calls.some(c => c.url.includes('evil')), by.adm);
+  t('入居申込・調整: 接続先が Google の /exec でなければ送らない', !by.adm.ok && !calls.some(c => c.url.includes('evil')), by.adm);
   t('接続設定に無い系統（訓練計画・排泄・過去シフト）は送らない', ['tp', 'haiben', 'analyzer'].every(k => !by[k].ok && /接続設定に無い/.test(by[k].note)), '');
   t('送り方は su-data-gas.js と同じ（POST・text/plain・redirect follow）',
     calls.every(c => c.opt.method === 'POST' && c.opt.headers['Content-Type'] === 'text/plain;charset=utf-8' && c.opt.redirect === 'follow'), '');
@@ -287,15 +287,15 @@ console.log('\n— 5. GAS の読み方 —');
         h.ok && h.count === 2 && !('archive' in h.parts), { count: h.count, ok: h.ok });
     }
   }
-  /* 入居調整: 段2の印（ADMISSION_READ_CLOSED）で GAS が台帳の get を断った時は「切り替え済み」と書く（2026-11-08） */
+  /* 入居申込・調整: 段2の印（ADMISSION_READ_CLOSED）で GAS が台帳の get を断った時は「切り替え済み」と書く（2026-11-08） */
   {
     const afetch = (url, opt) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(
-      { ok: false, error: '入居調整の台帳は新しい保存先へ移りました（架空）', code: 'adm_read_closed' }) });
+      { ok: false, error: '入居申込・調整の台帳は新しい保存先へ移りました（架空）', code: 'adm_read_closed' }) });
     const ab = box({ fetch: afetch, AbortController, localStorage: { getItem: k => (k === 'adm_cfg' ? JSON.stringify({ url: 'https://script.google.com/macros/s/ADM/exec', token: 'tok-adm' }) : null) } });
     vm.runInContext('var GAS = SUAccountsExport._GAS, cfg = SUAccountsExport._cfg, RE_GAS = /^https:\\/\\/script\\.google\\.com\\/.*\\/exec(\\?|#|$)/;' + src + ';this.readGas = readGas;', ab);
     const aout = await ab.readGas(() => {});
     const a = aout.find(g => g.id === 'adm');
-    t('入居調整: 台帳の読み口を断る印の断り（adm_read_closed）は「切り替え済み（db/adm_docs）」と書き、断りの文は写さない',
+    t('入居申込・調整: 台帳の読み口を断る印の断り（adm_read_closed）は「切り替え済み（db/adm_docs）」と書き、断りの文は写さない',
       a && !a.ok && /切り替え済み/.test(a.note) && /db\/adm_docs/.test(a.note) && !/架空/.test(a.note), a);
   }
   /* 過去シフト分析: 切り替えた後に GAS が読み取りも断る（sa_switched）時は「切り替え済み（db/sa_entries）」と書く（2026-11-08） */

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-JBnkDodB84cjeBkJ9lJB7zin6OrZNuWWqazCcm05Nt0=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-LUkDN9zrXTAhTfg/H9kSCjH+ovi8Lks0Lq7R4jiC7U8=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -26,6 +26,9 @@
        担当者会議の記録が数えて残した前回から6か月の件数（cm_menu_due・件数と数えた日だけ・氏名なし）も同じ作りで読む（2026-11-13）。
        未送信の一覧が数えて残した送信待ちの件数（unsent_menu_due・件数と数えた日だけ・種類名と氏名なし）も同じ作りで読む（2026-11-14）。
        受診連絡が数えて残した結果がまだの受診の件数（hv_menu_due・件数と数えた日だけ・氏名と病院名なし）も同じ作りで読む（2026-11-28）。
+       同じ控えの今日以降の受診の予定の日付（日付だけ）と注意の表の確かめた日も読み、7日以内の受診の数と、管理者にだけ表の見直しの札を出す（2026-12-09）。
+       事故報告書が数えて残した提出の期限（acc_menu_due・期限の日付と期限を数えられない件数と再発防止策の期限・見直しの日付と数えた日だけ・氏名と番号と策の文なし）も同じ作りで読む（2026-12-06・策は 2026-12-07）。
+       消耗品管理が入金の記録を読めた時に残した、入金を確かめていない請求書の入金の予定日（sup_menu_due・日付と数えた日だけ・氏名・番号・額なし）も同じ作りで読み、事務所・管理者としてログインしている時だけ予定日を過ぎた数を出す（2026-12-13）。
        管理者（Google＋2段階認証）でログイン中の事務所の端末でだけ、写しの記録（master_sync_runs の at・failed だけ）を読み、
        最後の成功が24時間より前なら入居者マスタのタイルに札を出す（su-sync-stale.js・2026-10-26 本人指示）。札に出すのは時刻だけ。
      ★端末に書くのは、見出しの毬を押した時の毬の柄（su_menu_ball・値は 'fuji'・'kiku'・'asanoha' だけ）だけで、
@@ -40,32 +43,92 @@
        iOS の storage 消去（ITP 等）で su_device_role 自体が消えると、タイル復活とガード解除が同時に起きる。 -->
 <!-- 部品を同時に読み込む指示（2026-10-29 本人指示）。下の <script src> は1本ずつ順に読まれ、読み終わるまで画面が真っ白になるため、
      先に全部の読み込みを始めさせる。読む順番と中身は変えない。部品の ?v= を上げたら、ここも同じ値にする（試験 menu_preload_test で確かめる） -->
-<link rel="preload" as="script" href="su-errors.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
-<link rel="preload" as="script" href="su-perf.js?v=2026-10-27">
-<link rel="preload" as="script" href="su-menu.js?v=2026-11-16">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-menu.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-itomari.js?v=2026-11-19">
 <link rel="preload" as="script" href="su-sync-stale.js?v=2026-10-26">
-<link rel="preload" as="script" href="su-health-calc.js?v=2026-11-14.2">
+<link rel="preload" as="script" href="su-health-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-health-badge.js?v=2026-11-14">
+<link rel="preload" as="script" href="su-six-calc.js?v=2026-12-25">
+<link rel="preload" as="script" href="su-six.js?v=2026-12-25">
+<link rel="preload" as="script" href="su-tile-badge.js?v=2026-12-17">
+<link rel="preload" as="script" href="patch-due-calc.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-patch-due-badge.js?v=2026-12-16">
+<link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
+<link rel="preload" as="script" href="su-fam-order-badge.js?v=2026-12-16">
+<link rel="preload" as="script" href="rec-complete-calc.js?v=2026-12-18">
+<link rel="preload" as="script" href="su-rc-badge.js?v=2026-12-17">
+<link rel="preload" as="script" href="weight-watch-calc.js?v=2026-12-22">
+<link rel="preload" as="script" href="su-ww-badge.js?v=2026-12-18">
+<link rel="preload" as="script" href="su-hvmed-badge.js?v=2026-12-16">
+<link rel="preload" as="script" href="med-watch-table.js?v=2026-12-16">
+<link rel="preload" as="script" href="med-watch-calc.js?v=2026-12-16">
+<link rel="preload" as="script" href="su-medwatch-band.js?v=2026-12-15">
+<link rel="preload" as="script" href="su-medwatch-badge.js?v=2026-12-16">
+<link rel="preload" as="script" href="fs-emg-calc.js?v=2026-12-21">
+<link rel="preload" as="script" href="su-fsemg-badge.js?v=2026-12-21">
+<link rel="preload" as="script" href="res-ins-calc.js?v=2026-12-20">
+<link rel="preload" as="script" href="su-ins-badge.js?v=2026-12-20">
+<link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
+<link rel="preload" as="script" href="su-event-badge.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-tile-alert.js?v=2026-12-25">
+<link rel="preload" as="script" href="su-cs-health-auto.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
-<link rel="preload" as="script" href="su-report.js?v=2026-11-23.2">
-<link rel="preload" as="script" href="su-facility.js?v=2026-11-28">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
+<link rel="preload" as="script" href="help-find-calc.js?v=2026-12-08">
+<link rel="preload" as="script" href="su-help-send.js?v=2026-12-08">
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
      （起動時の例外も拾うため）。記録と通知だけを行い、既存の動作は変えない。 -->
-<script src="su-errors.js?v=2026-11-21"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
-<script src="su-menu.js?v=2026-11-16"></script>
+<script src="su-perf.js?v=2026-12-06.2"></script>
+<script src="su-menu.js?v=2026-12-13"></script>
 <!-- メニューの毬（藤の手毬・菊かがり・麻の葉）を描く部品（2026-10-26 代表者の決定・藤の手毬は 2026-11-10 本人指示）。読めなくてもメニューは動く（毬のボタンを出さないだけ） -->
 <script src="su-itomari.js?v=2026-11-19"></script>
 <!-- 写しが止まっている時の札（2026-10-26 本人指示）。現場端末では何も読まない・読めなくてもメニューは動く -->
 <script src="su-sync-stale.js?v=2026-10-26"></script>
 <!-- 本番の健康の札（2026-11-14 代表者の依頼・統合 0088）。管理者（2段階認証）の事務所の端末でだけ save_health（種類・数・時刻だけ）を読み、
      失敗が5件以上か写し返しが2時間以上遅れた種類の画面のタイルに札を出す。現場端末では何も読まない・端末に残さない・読めなくてもメニューは動く -->
-<script src="su-health-calc.js?v=2026-11-14.2"></script>
+<script src="su-health-calc.js?v=2026-12-07"></script>
 <script src="su-health-badge.js?v=2026-11-14"></script>
+<!-- タイルに数だけの札を1つ出す4つの札（貼り薬・連絡の順番・受診の薬・見守り）の共通の作り（2026-12-16）。読めない時は4つとも札を出さないだけ -->
+<script src="su-six-calc.js?v=2026-12-25"></script>
+<script src="su-six.js?v=2026-12-25"></script>
+<script src="su-tile-badge.js?v=2026-12-17"></script>
+<!-- 貼り薬カレンダーの予定日を過ぎても印の無い方の人数の札（2026-12-12 本人指示・統合 0205 の patch_due_count・人数と日付だけ・現場の端末にも出す） -->
+<script src="patch-due-calc.js?v=2026-12-12"></script>
+<script src="su-patch-due-badge.js?v=2026-12-16"></script>
+<!-- 家族の連絡の順番の決まっていない方の人数の札（管理者だけ・人数と日付だけ・2026-12-13 本人指示） -->
+<script src="fam-contact-calc.js?v=2026-12-13.2"></script>
+<script src="su-fam-order-badge.js?v=2026-12-16"></script>
+<!-- 記録の完成度で欠けのある方の人数の札（管理者だけ・入居者マスタが数えて残した人数と日付だけを読む・2026-12-17 本人指示） -->
+<script src="rec-complete-calc.js?v=2026-12-18"></script>
+<script src="su-rc-badge.js?v=2026-12-17"></script>
+<script src="weight-watch-calc.js?v=2026-12-22"></script>
+<script src="su-ww-badge.js?v=2026-12-18"></script>
+<script src="su-hvmed-badge.js?v=2026-12-16"></script>
+<!-- 薬の見守り（2026-12-15 本人指示）: 見る点の表と純関数・現場の端末の「見守り」の帯（姓だけ・画面だけ）・入居者マスタのタイルの「気になる」の札（看護職・薬剤師・管理者だけ・数は共通 DB が決める） -->
+<script src="med-watch-table.js?v=2026-12-16"></script>
+<script src="med-watch-calc.js?v=2026-12-16"></script>
+<script src="su-medwatch-band.js?v=2026-12-15"></script>
+<script src="su-medwatch-badge.js?v=2026-12-16"></script>
+<!-- 病院・救急隊用の紙（2026-12-21 本人指示）: フェイスシートのタイルに、紙の項目が欠けている入居者の人数の札（看護職・薬剤師・管理者だけ・数だけ・端末に残さない） -->
+<script src="fs-emg-calc.js?v=2026-12-21"></script>
+<script src="su-fsemg-badge.js?v=2026-12-21"></script>
+<!-- 証の期限（本人依頼 2026-12-20）: 入居者マスタのタイルに期限切れ・30日以内・60日以内の数の札（事務所・管理者だけ・数だけ・端末に残さない） -->
+<script src="res-ins-calc.js?v=2026-12-20"></script>
+<script src="su-ins-badge.js?v=2026-12-20"></script>
+<script src="res-event-calc.js?v=2026-12-23.5"></script>
+<script src="su-event-badge.js?v=2026-12-23"></script>
+<!-- ボタンの中の注意の札を、赤い星の印と小窓にまとめる（2026-12-25 本人指示）。読めない時は今までどおり札の文がボタンの中に出る -->
+<script src="su-tile-alert.js?v=2026-12-25"></script>
+<!-- 接続設定の「接続を確かめる」を、事務所の端末でその日最初にメニューを開いた時に1回だけ、接続設定を隠したフレームで開いて回す（2026-12-13 本人指示）。
+     この部品は通信せず端末にも書かない（確かめと控え cs_health_log は接続設定の画面が行う）。読めなくてもメニューは動く -->
+<script src="su-cs-health-auto.js?v=2026-12-13"></script>
 <!-- 端末の用途を、管理者が「アプリの使える人」の「端末の用途」で決めたとおりに受け取る（2026-11-08 代表者の決定 段3 案A・統合 0081）。
      スイッチ device_role が入の時だけ動く。送るのは意味のない乱数の印・今の用途・ログインの有無だけ。届いた用途が違えば
      su_device_role を書き換えてページを読み込み直す（書くのはこの部品だけ・このページは直接書かない）。読めなくてもメニューは動く -->
@@ -82,12 +145,13 @@
 </script>
 <style>
 /* care-tools 共通の CSS 変数体系（各アプリと同じ見た目に揃える）。
-   このページは氏名・記録を持たない。localStorage は読み取りのみ（端末用途 su_device_role・メニューの設定の控え su_menu_v1・
-   期限の件数の控え tp_menu_due・eql_menu_due・cm_menu_due・hv_menu_due・未送信の件数の控え unsent_menu_due・毬の柄 su_menu_ball）。毬の柄だけは、毬を押した時に su-menu.js の SUMenu.setBall が書く。 */
+   このページは記録を持たない（氏名は現場の端末の「見守り」の帯（su-medwatch-band.js）にだけ、姓をメモリで出す・2026-12-15）。localStorage は読み取りのみ（端末用途 su_device_role・メニューの設定の控え su_menu_v1・
+   期限の件数の控え tp_menu_due・eql_menu_due・cm_menu_due・hv_menu_due・acc_menu_due・sup_menu_due・未送信の件数の控え unsent_menu_due・受入れ案内の控え so_menu_due（全支援 週間俯瞰が書く）・接続の確かめの控え cs_health_log と回し始めた時刻 cs_health_try（どちらも接続設定が書く）・毬の柄 su_menu_ball・よく使うの回数 su_menu_freq）。毬の柄だけは、毬を押した時に su-menu.js の SUMenu.setBall が書く。
+   よく使うの回数（ボタンの鍵と回数だけ・送らない・2026-12-08 本人指示）だけは、タイルを押した時に su-menu.js の SUMenu.bumpFreq が書く。 */
 /* 現場端末では事務所専用のタイルを出さない（押してもブロック画面になるだけの行き止まりを作らない）。
    ★data-office-only を付ける条件＝リンク先が su_device_role==='field' で起動をブロックするタイル。
-   ★現在この属性が付いているのは誕生日一覧・入居調整・接続設定の3つ
-     （入居調整は入居前の相談者の連絡先を扱う事務所業務で、現場に出す用途がない＝誕生日一覧と同じ扱い）。
+   ★現在この属性が付いているのは誕生日一覧・入居申込・調整・接続設定の3つ
+     （入居申込・調整は入居前の相談者の連絡先を扱う事務所業務で、現場に出す用途がない＝誕生日一覧と同じ扱い）。
      同じくブロックされる
      入居者マスタ・申送ビューア・週間計画・体重管理は**意図的に残す**
      （2026-08-05 代表裁定：最終的に体重管理以外は現場端末でも閲覧のみ可にする方針のため、
@@ -190,8 +254,27 @@ main {
 .tile .note { font-size: 0.6875rem; color: var(--g7); font-weight: 400; }
 /* 期限の件数の札（2026-10-24 代表者の決定 案A）。色だけに頼らず「超過」等の語で書く */
 .tile .due { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 連絡の順番の札（su-fam-order-badge.js・2026-12-13）。.due と同じ見た目で、.due でないので札の付け直しと今日やることの帯に拾われない */
+.tile .fodue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 記録の完成度の札（su-rc-badge.js・2026-12-17）。連絡の順番の札と同じ見た目・.due でない */
+.tile .rcdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 体重の見張りの札（su-ww-badge.js・2026-12-18）。記録の完成度の札と同じ見た目・.due でない */
+.tile .wwdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 受診の結果の薬の確定待ちの札（su-hvmed-badge.js・2026-12-14）。連絡の順番の札と同じ作り・同じ見た目 */
+.tile .hvdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 薬の見守りで「気になる」の札（su-medwatch-badge.js・2026-12-15）。受診の薬の確定待ちの札と同じ作り・同じ見た目 */
+.tile .mwdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 病院・救急隊用の紙の項目が欠けている方の人数の札（su-fsemg-badge.js・2026-12-21）。薬の見守りの札と同じ見た目・.due でない */
+.tile .fedue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 出来事の未確定の札（su-event-badge.js・2026-12-23）。証の期限の札と同じ見た目・.due でない */
+.tile .evdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 証の期限の札（su-ins-badge.js・2026-12-20）。薬の見守りの札と同じ見た目・.due でない */
+.tile .insdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 法定の期限切れの赤の札（2026-11-13 代表者の指示）。地を --due-tx・文字を白にして約 7.9:1。色だけに頼らず「法定の期限切れ」の語で書く */
 .tile .due.legal { color: #fff; background: var(--due-tx); border-radius: 4px; padding: 0 6px; justify-self: start; }
+/* 押すと絞り込んだ一覧を開く札（2026-12-08 本人指示）。下線で押せる所だと分かるようにする（画面だけ） */
+@media screen { .tile[data-due-go] .due { text-decoration: underline; text-underline-offset: 2px; } }
+@media screen { .tile[data-legal-go] .due.legal { text-decoration: underline; text-underline-offset: 2px; } }
 /* 写しが止まっている時の札（2026-10-26 本人指示）。期限の件数の札と同じ見た目 */
 .tile .stale { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 本番の健康の札（2026-11-14 代表者の依頼）。法定の期限切れの札と同じ地（--due-tx・文字は白・約 7.9:1）。色だけに頼らず「本番：保存の失敗n件」の語で書く */
@@ -231,6 +314,63 @@ main {
 .role-band[data-role="office"] { --rb-bar: #0b57d0; --rb-bg: #ecf3fe; --rb-tx: #0842a0; }
 .role-band[data-role="field"]  { --rb-bar: #188038; --rb-bg: #e6f4ea; --rb-tx: #0d5223; }
 @media print { .role-band { display: none !important; } }
+/* 今日やること（2026-12-09 本人指示）。各タイルの期限の札の文をそのまま写し、急ぐ順に5つまで。氏名は札に無いので出ない。画面だけ */
+.today { max-width: 620px; margin: 12px auto 0; margin-left: max(14px, env(safe-area-inset-left)); margin-right: max(14px, env(safe-area-inset-right));
+  padding: 8px 12px; border-radius: 8px; border: 1px solid #dadce0; border-left: 6px solid var(--due-tx); background: #fff; }
+@media (min-width: 648px) { .today { margin-left: auto; margin-right: auto; } }
+.today[hidden] { display: none !important; }
+.today h2 { margin: 0 0 4px; font-size: 0.9375rem; font-weight: 700; color: #3c4043; }
+.today ul { list-style: none; margin: 0; padding: 0; }
+.today a { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; min-height: 44px; padding: 6px 4px; color: var(--due-tx); font-size: 0.9375rem; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.today a:focus-visible { outline: 3px solid var(--pri); outline-offset: 2px; border-radius: 4px; }
+.today .td-nm { flex: 1 0 100%; color: #3c4043; }
+.today .td-u { color: #fff; background: var(--due-tx); border-radius: 4px; padding: 0 6px; text-decoration: none; font-size: 0.9375rem; }
+.today .td-more { margin: 2px 4px 0; font-size: 0.9375rem; color: #3c4043; }
+.today .td-low { margin: 2px 4px 0; font-size: 0.9375rem; color: #3c4043; }
+@media print { .today { display: none !important; } }
+/* 今日の数字（2026-12-25・su-six.js）。事務所の端末で事務所・管理者としてログインしている時だけ。画面だけ */
+.six { max-width: 620px; margin: 10px max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left)); }
+@media (min-width: 648px) { .six { margin-left: auto; margin-right: auto; } }
+.six[hidden], .is-field .six { display: none !important; }
+.six h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.six ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.six a { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 6px; min-height: 60px; padding: 6px 12px; box-sizing: border-box;
+  border: 1px solid #dadce0; border-radius: 10px; background: #fff; color: #202124; text-decoration: none; }
+.six a:hover { border-color: var(--pri); }
+.six a:focus-visible { outline: 3px solid var(--pri); outline-offset: 2px; }
+.six .sx-nm { grid-column: 1 / -1; font-size: 0.9375rem; font-weight: 700; color: #3c4043; line-height: 1.35; }
+.six .sx-n { grid-column: 2; grid-row: 2; font-size: 1.625rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.six .sx-n small { margin-left: 2px; font-size: 0.9375rem; font-weight: 700; }
+.six .sx-sub { grid-column: 1; grid-row: 2; font-size: 0.9375rem; color: #3c4043; line-height: 1.3; }
+.six a.hot .sx-n { color: var(--due-tx); }
+@media print { .six { display: none !important; } }
+/* 見守りの帯（2026-12-15 本人指示・su-medwatch-band.js）。現場の端末だけ・画面だけ（印刷しない）。今日やることの帯と同じ枠で、期限ではないので左の線は藍 */
+.mw { max-width: 620px; margin: 12px auto 0; margin-left: max(14px, env(safe-area-inset-left)); margin-right: max(14px, env(safe-area-inset-right));
+  padding: 8px 12px; border-radius: 8px; border: 1px solid #dadce0; border-left: 6px solid #1F2A44; background: #fff; color: #202124; }
+@media (min-width: 648px) { .mw { margin-left: auto; margin-right: auto; } }
+.mw[hidden] { display: none !important; }
+.mw h2 { margin: 0 0 4px; font-size: 0.9375rem; font-weight: 700; color: #3c4043; }
+.mw .mw-note { margin: 0 0 4px; font-size: 0.9375rem; color: #3c4043; }
+.mw .mw-list { list-style: none; margin: 0; padding: 0; }
+.mw .mw-row { padding: 8px 0; border-top: 1px solid #dadce0; }
+.mw .mw-h { margin: 0; font-size: 1rem; font-weight: 700; }
+.mw .mw-room { margin-left: 8px; font-weight: 400; color: #3c4043; white-space: nowrap; }
+.mw .mw-p { margin: 2px 0 0; font-size: 0.9375rem; color: #3c4043; }
+.mw .mw-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.mw .mw-btn { min-height: 44px; min-width: 128px; padding: 8px 16px; font: inherit; font-size: 1rem; font-weight: 700; color: #1F2A44; background: #fff; border: 1px solid #1F2A44; border-radius: 8px; cursor: pointer; }
+.mw .mw-btn:disabled { opacity: .5; cursor: default; }
+.mw .mw-btn:focus-visible, .mw summary:focus-visible, .mw .mw-ho-t:focus-visible { outline: 3px solid var(--pri); outline-offset: 2px; }
+.mw .mw-res { margin: 4px 0 0; font-size: 0.9375rem; font-weight: 700; }
+.mw .mw-msg { margin: 4px 0 0; font-size: 0.9375rem; font-weight: 700; color: var(--due-tx); }
+.mw .mw-ho { margin-top: 8px; display: grid; gap: 4px; }
+.mw .mw-ho-l { font-size: 0.9375rem; color: #3c4043; }
+.mw .mw-ho-t { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; padding: 6px 8px; border: 1px solid #9aa0a6; border-radius: 6px; resize: vertical; }
+.mw .mw-ho .mw-copy { justify-self: start; min-width: 96px; }
+.mw .mw-done { margin-top: 4px; border-top: 1px solid #dadce0; }
+.mw .mw-done summary { min-height: 44px; box-sizing: border-box; padding: 12px 0; display: list-item; font-size: 0.9375rem; font-weight: 700; color: #3c4043; cursor: pointer; }
+@media print { .mw { display: none !important; } }
+/* 「よく使う」の段（2026-12-08 本人指示）は画面だけ。紙は今までどおり（端末ごとの回数で紙が変わらないように） */
+@media print { .sec.sec-freq { display: none !important; } }
 
 @media (prefers-reduced-motion: reduce) {
   /* 動きは止めるが、押した手応えは残す。既定のタップハイライトを切っているため、
@@ -259,6 +399,9 @@ main {
 @media screen and (min-width: 900px) {
   main, .foot { max-width: 1120px; }
   .role-band { max-width: min(1092px, calc(100% - 28px)); }
+  .today { max-width: min(1092px, calc(100% - 28px)); }
+  .six { max-width: min(1092px, calc(100% - 28px)); }
+  .mw { max-width: min(1092px, calc(100% - 28px)); }
   .hdr { padding-left: max(16px, calc((100% - 1092px) / 2)); padding-right: max(16px, calc((100% - 1092px) / 2)); }
   .grid { grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .tile.newrow { grid-column-start: auto; }
@@ -280,7 +423,11 @@ main {
    印刷は変えない（@media screen の中だけで上書きし、上の元の指定は印刷のために残す）。色・並び・太さは変えない */
 @media screen {
   .hdr .sub { font-size: 0.9375rem; }
-  .tile .nm, .tile .note, .tile .due, .tile .stale, .tile .hlbad { font-size: 0.9375rem; }
+  .tile .nm, .tile .note, .tile .due, .tile .fodue, .tile .hvdue, .tile .mwdue, .tile .stale, .tile .hlbad { font-size: 0.9375rem; }
+  .tile .fedue { font-size: 0.9375rem; }
+  .tile .rcdue, .tile .wwdue { font-size: 0.9375rem; }
+  .tile .insdue { font-size: 0.9375rem; }
+  .tile .evdue { font-size: 0.9375rem; }
   .sec .sup { font-size: 0.9375rem; }
   .foot, .foot a { font-size: 0.9375rem; }
   .role-band { font-size: 0.9375rem; }
@@ -294,6 +441,30 @@ main {
   .foot a { color: var(--tc-navy); }
   .foot a:focus-visible { outline-color: var(--tc-navy); }
   html body .sur-fab { background: var(--tc-navy); color: #fff; }   /* 字の色も書く: su-report.css が届かない時の素のボタンでも藍の地に白い字で読める */
+}
+/* ── 注意の札は赤い星の印と小窓（2026-12-25 本人指示・su-tile-alert.js） ──
+   札の文は、部品が印（data-alert）を付けたボタンの中でだけ見えなくし（読み上げには残す）、ボタンの大きさを札の無い時と同じにする。
+   星はボタンの右上の角に重ね、場所を取らない。画面だけ（紙は今までどおり札の文を刷る） */
+.ta-star { display: none; }
+@media print { .ta-pop { display: none !important; } }
+@media screen {
+  .tile { position: relative; }
+  .tile[data-alert] > :not(.ic):not(.nm):not(.note):not(.ta-star) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ta-star { position: absolute; top: -17px; right: -12px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: flex-end; }   /* 右のはみ出しは main の余白 14px の中に収める（横に動かないように） */
+  .ta-star svg { display: block; width: 30px; height: 30px; margin-right: 2px; }
+  .ta-star path { fill: #D50000; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; paint-order: stroke; }
+  .ta-pop { position: fixed; z-index: 60; box-sizing: border-box; width: max-content; min-width: 240px; max-width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto;
+    padding: 10px 14px 12px; background: var(--tc-surface, #fff); color: var(--tc-navy); border: 2px solid #D50000; border-radius: 12px; box-shadow: 0 6px 24px rgba(31,42,68,.24); }
+  .ta-pop[hidden] { display: none; }
+  .ta-pop:focus { outline: none; }
+  .ta-pop.ta-thru { pointer-events: none; }
+  .ta-pop .ta-h { margin: 0 0 4px; font-size: 1rem; font-weight: 700; }
+  .ta-pop ul { list-style: none; margin: 0; padding: 0; }
+  .ta-pop li + li { border-top: 1px solid var(--tc-line); }
+  .ta-pop .ta-i { display: block; padding: 8px 0; font-size: 0.9375rem; font-weight: 700; line-height: 1.5; color: var(--tc-danger, var(--due-tx)); }
+  .ta-pop a.ta-i { min-height: 44px; box-sizing: border-box; text-decoration: underline; text-underline-offset: 2px; }
+  .ta-pop a.ta-i:focus-visible { outline: 3px solid var(--tc-focus, var(--tc-navy)); outline-offset: 2px; }
+  .ta-pop .ta-i.ta-red { margin: 6px 0; padding: 8px 10px; color: #fff; background: var(--due-tx); border-radius: 6px; }
 }
 /* 印刷は暗い表示の端末でも明るい紙の色にする（color-scheme を light dark にしたので、色を書いていないリンク等が淡くならないように） */
 @media print { :root { color-scheme: light; } }
@@ -310,9 +481,29 @@ main {
   .tile:hover:not(:active) { box-shadow: none; }
   .tile:focus-visible, .foot a:focus-visible, .hdr .ball:focus-visible { outline-color: var(--tc-focus); }
   /* 期限・古さの字は暗い地の上で読める淡い赤。法定・健康の札（白い字・--due-tx の地）は今のまま */
-  .tile .due:not(.legal), .tile .stale { color: var(--tc-danger); }
+  .tile .due:not(.legal), .tile .fodue, .tile .hvdue, .tile .mwdue, .tile .stale { color: var(--tc-danger); }
+  .tile .fedue { color: var(--tc-danger); }
+  .tile .rcdue, .tile .wwdue { color: var(--tc-danger); }
+  .tile .insdue { color: var(--tc-danger); }
+  .tile .evdue { color: var(--tc-danger); }
   .menu-broken { background: #33280F; color: #EBB765; }
   .role-band { --rb-bar: #586E7E; --rb-bg: var(--tc-surface); --rb-tx: var(--tc-ink2); }
+  .today { background: var(--tc-surface); border-color: #586E7E; border-left-color: var(--tc-danger); }
+  .today h2, .today .td-nm { color: var(--tc-ink2); }
+  .today a { color: var(--tc-danger); }
+  .today a:focus-visible { outline-color: var(--tc-focus); }
+  .today .td-more { color: var(--tc-ink2); }
+  .six a { background: var(--tc-surface); border-color: #586E7E; color: var(--tc-navy); }
+  .six .sx-nm, .six .sx-sub { color: var(--tc-ink2); }
+  .six a.hot .sx-n { color: var(--tc-danger); }
+  .six a:focus-visible { outline-color: var(--tc-focus); }
+  .mw { background: var(--tc-surface); border-color: #586E7E; border-left-color: #6DC1D6; color: var(--tc-navy); }
+  .mw h2, .mw .mw-note, .mw .mw-room, .mw .mw-p, .mw .mw-ho-l, .mw .mw-done summary { color: var(--tc-ink2); }
+  .mw .mw-btn { background: transparent; color: var(--tc-navy); border-color: var(--tc-navy); }
+  .mw .mw-msg { color: var(--tc-danger); }
+  .mw .mw-ho-t { background: var(--tc-paper); color: var(--tc-navy); border-color: #586E7E; }
+  .mw .mw-row, .mw .mw-done { border-top-color: #303E48; }
+  .mw .mw-btn:focus-visible, .mw summary:focus-visible, .mw .mw-ho-t:focus-visible { outline-color: var(--tc-focus); }
   .role-band[data-role="admin"]  { --rb-bar: #F0B45E; --rb-bg: #382914; --rb-tx: #F0B45E; }
   .role-band[data-role="office"] { --rb-bar: #6DC1D6; --rb-bg: #112E37; --rb-tx: #7CC9DC; }
   .role-band[data-role="field"]  { --rb-bar: #6FD292; --rb-bg: #122F1E; --rb-tx: #6FD292; }
@@ -342,12 +533,19 @@ main {
 <!-- 今のログインの役割の帯（2026-10-29 本人承認）。画面だけ・印刷しない。文字は下の script が textContent で入れる -->
 <p id="roleBand" class="role-band" role="status" hidden></p>
 
+<!-- 今日の数字（2026-12-25・su-six.js）。事務所の端末で事務所・管理者としてログインしている時だけ・数だけ（氏名は出さない）。画面だけ -->
+<nav id="sixBand" class="six" aria-labelledby="sixH" hidden><h2 id="sixH">今日の数字</h2><ul></ul></nav>
+<!-- 今日やること（2026-12-09 本人指示）。各タイルの期限の札を急ぐ順に5つまで。札の数え方は各画面の部品のまま（ここでは数えない）。画面だけ -->
+<nav id="todayBand" class="today" aria-labelledby="todayH" hidden><h2 id="todayH">今日やること</h2><ul></ul></nav>
+<!-- 見守り（2026-12-15 本人指示・su-medwatch-band.js）。現場の端末だけ・薬が変わった方の3日目・7日目に「変わりなし／気になる」を1押しで残す。中身は部品が textContent で入れる。画面だけ -->
+<section id="mwBand" class="mw" aria-labelledby="mwH" hidden></section>
+
 <main id="menu"></main>
 
 <!-- メニューの定義（JSON）。画面はここから組み立てる（2026-10-09・監査10月版 #15）。読めなかった時は、この下の script が案内を出す -->
 <script type="application/json" id="menuDef">
 {
- "_note": "メニューのタイルの定義（2026-10-09・監査10月版 #15）。この定義から画面を組み立てる（下の script）。新しいツールはここに1件足す。区分（sections）の中の順番がそのまま画面の並び＝2列の行割り。区分の項目: id・mk（絵文字）・title（名前・{{通所}} 等は事業所名）・officeOnly・tiles。tile の項目: href・ic（絵文字）・nm（名前）・note（説明）・ext（別サイト）・newrow（新しい行から始める）・officeOnly（現場端末・現場のアカウントでは出さない）・adminOnly（管理者のアカウントにだけ出す・2026-10-29）・due（期限の件数の札を出す時の端末の控えの名前・2026-10-24）・_why（理由のメモ・画面には出ない）。名前と説明の {{通所}} 等は施設情報の事業所名。ログインの役割ごとの並び・非表示は管理者が「メニューの設定」（menu-settings.html）で決め、su-menu.js がこの定義に当てる（2026-10-23）。ボタンの鍵は href なので、href を変えると設定の並び・非表示が外れて既定の位置に戻る",
+ "_note": "メニューのタイルの定義（2026-10-09・監査10月版 #15）。この定義から画面を組み立てる（下の script）。新しいツールはここに1件足す。区分（sections）の中の順番がそのまま画面の並び＝2列の行割り。区分の項目: id・mk（絵文字）・title（名前・{{通所}} 等は事業所名）・officeOnly・tiles。tile の項目: href・ic（絵文字）・nm（名前）・note（説明）・ext（別サイト）・newrow（新しい行から始める）・officeOnly（現場端末・現場のアカウントでは出さない）・adminOnly（管理者のアカウントにだけ出す・2026-10-29）・due（期限の件数の札を出す時の端末の控えの名前・2026-10-24）・_why（理由のメモ・画面には出ない）・go（開く先だけを鍵の href と別にする時の同じサイトの画面の URL。鍵は href のまま・2026-12-06）。名前と説明の {{通所}} 等は施設情報の事業所名。ログインの役割ごとの並び・非表示は管理者が「メニューの設定」（menu-settings.html）で決め、su-menu.js がこの定義に当てる（2026-10-23）。ボタンの鍵は href なので、href を変えると設定の並び・非表示が外れて既定の位置に戻る。★ここ（公開のコード）に置くのは全施設に共通の既定の並びだけ。施設ごとのタイルは管理者が「メニューの設定」で足し、共通 DB の施設ごとの設定（menu_settings の add・0167）にだけ置く（2026-12-06 本人指示）",
  "sections": [
   {
    "id": "sec-staff",
@@ -423,6 +621,7 @@ main {
    "tiles": [
     {
      "href": "https://th-su.github.io/haiben-record/haiben-record.html",
+     "go": "../haiben-record/haiben-record.html",
      "ic": "🚻",
      "nm": "排泄ケア記録",
      "note": "別サイトで開きます",
@@ -442,6 +641,10 @@ main {
     },
     {
      "href": "visit-overview.html",
+     "go": "support-overview.html?view=visit",
+     "due": "so_menu_due",
+     "dueGo": "support-overview.html",
+     "_why": "訪問 週間俯瞰は全支援 週間俯瞰の「訪問だけ」に統合した（2026-12-05）。鍵は前の URL のまま（設定の並び・非表示・毬の色を保つ）で、開く先だけ転送を通さず直接にする（本人指示 2026-12-06）。due: 全支援 週間俯瞰が事務所の端末で集計できた時に数えた、受入れ案内の空き（◎と○）が前の4週より増えた曜日の数（so_menu_due・数と数えた日だけ）の札。管理者のログインの時だけ出す。dueGo: 札を押すと全支援 週間俯瞰を開く（2026-12-17 本人指示・文は仮置き）",
      "ic": "🗺️",
      "nm": "週間計画俯瞰",
      "note": "訪問の週間まとめ"
@@ -491,7 +694,7 @@ main {
     {
      "href": "admission-flow.html",
      "ic": "🚪",
-     "nm": "入居調整",
+     "nm": "入居申込・調整",
      "note": "申込〜入居の連携管理",
      "officeOnly": true,
      "_why": "区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。officeOnly: 入居前の相談者の連絡先・保険情報を扱う事務所業務のため現場端末では出さない（アプリ側も su_device_role==='field' でブロックする＝二重）"
@@ -501,10 +704,12 @@ main {
      "ic": "🧻",
      "nm": "消耗品管理",
      "note": "価格・在庫・提供の記録",
-     "_why": "消耗品管理（2026-09-17 追加）。区分の末尾に足す。officeOnly を付けない: 職員も現場端末で入出庫（提供の記録）を入れるため（価格・品目・棚卸・締め・集計は管理者の合言葉でしか開かない＝アプリ側で出し分ける）。入居者の氏名はスプレッドシートに持たず、提供先は利用者Noだけを保存する"
+     "due": "sup_menu_due",
+     "_why": "due: 渡した請求書の入金の予定日を過ぎても入金を確かめていない数の札（2026-12-13 本人指示・消耗品管理が事務所の端末で入金の記録を読めた時に残した予定日の日付と数えた日だけ・sup_menu_due・氏名・番号・額なし・メニューが今日の日付で数える・事務所・管理者としてログインしている時だけ出す）。消耗品管理（2026-09-17 追加）。区分の末尾に足す。officeOnly を付けない: 職員も現場端末で入出庫（提供の記録）を入れるため（価格・品目・棚卸・締め・集計は管理者の合言葉でしか開かない＝アプリ側で出し分ける）。入居者の氏名はスプレッドシートに持たず、提供先は利用者Noだけを保存する"
     },
     {
      "href": "https://th-su.github.io/care-log/",
+     "go": "../care-log/",
      "ic": "📒",
      "nm": "ケアログ",
      "note": "申し送り・バイタルの記録",
@@ -518,7 +723,8 @@ main {
      "note": "サービス担当者会議の要点",
      "officeOnly": true,
      "due": "cm_menu_due",
-     "_why": "due: 前回から6か月の期限切れと30日以内の数の札（2026-11-13 代表者の決定・仮置き・担当者会議の記録が事務所PCで数えて端末に残すのは件数と日付だけ）。担当者会議の記録（2026-10-25 本人指示）。区分の末尾（デイの次）に足す。途中へ挿すと、管理者が「メニューの設定」を保存済みの時に su-menu.js が設定に無いボタンを末尾へ回して既定の並びとずれ、フェイスシートの newrow が外れてケアログ・デイの行割りも崩れるため（2026-10-25 審査の指摘）。officeOnly: 会議記録は要配慮の情報で、使えるのは事務所PCだけという代表者の決定（2026-10-23）のため現場端末では出さない（アプリ側も現場端末ではブロックする＝二重）"
+     "legalGo": "care-meeting.html?view=late",
+     "_why": "legalGo: 赤の札（会議の期限を過ぎた人数・2026-12-12 本人指示）を押すと、入居者を選ぶ画面の「期限を過ぎた会議」の欄を開く（タイルのほかの所と黒の札は今までどおり画面の先頭）。同じ赤の札に、管理者の時だけ回答の期限を過ぎた照会の数（控えの inq・2026-12-20 本人指示・文は仮置き）を足し、押した先の同じ欄の近くに照会の一覧を出す。due: 次回の担当者会議の候補日（認定の更新と6か月）を過ぎた・30日以内の人数の札（2026-12-09 本人指示・認定期間を読めない時は前回から6か月の期限切れと30日以内の数）。前は前回から6か月の期限切れと30日以内の数の札（2026-11-13 代表者の決定・仮置き・担当者会議の記録が事務所PCで数えて端末に残すのは件数と日付だけ）。担当者会議の記録（2026-10-25 本人指示）。区分の末尾（デイの次）に足す。途中へ挿すと、管理者が「メニューの設定」を保存済みの時に su-menu.js が設定に無いボタンを末尾へ回して既定の並びとずれ、フェイスシートの newrow が外れてケアログ・デイの行割りも崩れるため（2026-10-25 審査の指摘）。officeOnly: 会議記録は要配慮の情報で、使えるのは事務所PCだけという代表者の決定（2026-10-23）のため現場端末では出さない（アプリ側も現場端末ではブロックする＝二重）"
     },
     {
      "href": "equip-log.html",
@@ -527,7 +733,8 @@ main {
      "note": "購入・修理・点検の履歴",
      "officeOnly": true,
      "due": "eql_menu_due",
-     "_why": "due: 点検・清掃の周期から数えた期限切れと30日以内の数の札・法定の印の設備の期限切れは赤の札（2026-11-13 代表者の指示・設備の記録が事務所PCで数えて端末に残すのは件数と日付だけ）。設備・修繕の記録（2026-11-03 本人の決定）。メニューに「運営」の区分が無いため、消耗品管理と同じ入居者の区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。officeOnly: 業者・費用を扱う事務所業務のため現場端末では出さない（アプリ側も現場端末では何も読まず、ログインの役割を su-app-gate.js で確かめる＝二重）"
+     "dueGo": "equip-log.html?view=due",
+     "_why": "dueGo: 札を押すと、期限切れ・30日以内の予定だけに絞った予定の一覧を開く（2026-12-08 本人指示・タイルのほかの所は今までどおり図面を開く）。due: 点検・清掃の周期から数えた期限切れと30日以内の数の札・法定の印の設備の期限切れは赤の札（2026-11-13 代表者の指示・設備の記録が事務所PCで数えて端末に残すのは件数と日付だけ）。設備・修繕の記録（2026-11-03 本人の決定）。メニューに「運営」の区分が無いため、消耗品管理と同じ入居者の区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。officeOnly: 業者・費用を扱う事務所業務のため現場端末では出さない（アプリ側も現場端末では何も読まず、ログインの役割を su-app-gate.js で確かめる＝二重）"
     },
     {
      "href": "hospital-visit.html",
@@ -536,15 +743,30 @@ main {
      "note": "病院への手紙と受診の結果",
      "officeOnly": true,
      "due": "hv_menu_due",
-     "_why": "受診連絡（2026-11-27 本人指示）。外の病院へ受診する時の手紙（身体状況のご報告）と受診の結果を記録する。区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。officeOnly: 処方・病状を扱う事務所業務のため現場端末では出さない（アプリ側も現場端末では何も読まず、ログインの役割を su-app-gate.js で確かめる＝二重）"
+     "legalGo": "hospital-visit.html?view=table",
+     "_why": "legalGo: 管理者だけの赤の札（注意の表の確かめ）を押すと、注意の表の全体と［表をすべて確かめた］の窓を開く（2026-12-12 本人指示・タイルのほかの所と、黒の札は今までどおり画面の先頭）。受診連絡（2026-11-27 本人指示）。外の病院へ受診する時の手紙（身体状況のご報告）と受診の結果を記録する。区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。officeOnly: 処方・病状を扱う事務所業務のため現場端末では出さない（アプリ側も現場端末では何も読まず、ログインの役割を su-app-gate.js で確かめる＝二重）"
     },
     {
      "href": "accident-report.html",
      "ic": "🚑",
      "nm": "事故報告書",
      "note": "行政へ出す事故の報告",
-     "officeOnly": true,
-     "_why": "事故報告書（2026-11-28 本人指示）。行政の様式（自社で手を入れた版）を写した紙を、入居者マスタの値を入れて書き、利用者ごとに残して印刷する。区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。officeOnly: 入居者の状態・事故の中身を扱う事務所業務のため現場端末では出さない（アプリ側も現場端末では何も読まず、ログインの役割を su-app-gate.js で確かめる＝二重）"
+     "due": "acc_menu_due",
+     "_why": "事故報告書（2026-11-28 本人指示）。due: 事故報告書の画面が事務所の端末で読み込めた時に残した提出の期限（acc_menu_due・期限の日付と期限を数えられない件数と数えた日だけ・氏名と番号なし）の札「期限切れn・次はあとn日・期限を数えられないn」（2026-12-06 本人指示・ほかの札と同じく現場端末では読まない）と、最終報告で決めた再発防止策の「策の期限切れn・策の見直しn」（2026-12-07 本人指示）。行政の様式（自社で手を入れた版）を写した紙を、入居者マスタの値を入れて書き、利用者ごとに残して印刷する。区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）。2026-12-18 の本人指示「事務所と同じに全部」で事務所専用の印を外し、現場の端末・現場のアカウントにも出す（ログインの役割は su-app-gate.js の accident-report・既定で現場も開ける・データベースの関数 acc_*（統合 0231）も現場を通す。札は今までどおり現場端末では読まない）"
+    },
+    {
+     "href": "accident-report.html?view=hiyari",
+     "ic": "⚠️",
+     "nm": "ヒヤリハット",
+     "note": "ひやっとしたことを短く書く",
+     "_why": "ヒヤリハット（2026-12-08 本人指示・名前と説明は仮置き）。事故報告書の画面の「書く画面」（いつ・どこで・種類・どうなりそうだったか・その場の対応）。現場の端末・現場のアカウントでも出す（事務所専用の印を付けない）。現場が見られるのは自分が書いたヒヤリだけで、事故報告書は読まない（画面は事故報告書の部品を動かさず、データベースの関数 hy_*（統合 0187）も現場には自分の分しか返さない＝二重）。ログインの役割は su-app-gate.js の hiyari で確かめる。区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）"
+    },
+    {
+     "href": "voice-note.html",
+     "ic": "🎙️",
+     "nm": "話して残す",
+     "note": "話した内容が申し送りの下書きに",
+     "_why": "話して残す（2026-12-23 本人指示・名前と説明と位置は仮置き）。話した録音を事務所の Mac の中だけで文字にし（外部の AI へは送らない）、下書きを見比べて1件ずつ確定する画面。現場の端末・現場のアカウントでも出す（事務所専用の印を付けない）。現場に見えるのは自分のアカウントで話した分だけ（データベースの関数 vn_*（統合 0250）も同じ＝二重）。区分の末尾に足す（途中へ挿すと上の指定ペアの行割りが崩れる）"
     }
    ]
   },
@@ -571,6 +793,7 @@ main {
     },
     {
      "href": "https://th-su.github.io/care-log/#/record/daycare",
+     "go": "../care-log/#/record/daycare",
      "ic": "🌊",
      "nm": "デイ {{通所}}",
      "note": "通所の今日の記録",
@@ -586,6 +809,7 @@ main {
    "tiles": [
     {
      "href": "https://th-su.github.io/kitchen-app/",
+     "go": "../kitchen-app/",
      "ic": "🍽️",
      "nm": "厨房メニュー管理",
      "note": "別サイトで開きます",
@@ -602,7 +826,10 @@ main {
      "href": "connection-settings.html",
      "ic": "🔌",
      "nm": "接続設定",
-     "note": "新しい端末のセットアップ"
+     "note": "新しい端末のセットアップ",
+     "due": "cs_health_log",
+     "dueGo": "connection-settings.html?view=fix",
+     "_why": "due: 接続設定の「接続を確かめる」を事務所の端末で毎朝1回自動で回した結果（cs_health_log・日付・系統・結果の種類だけを7日分）の、いちばん新しい日に食い違い（つながらない・版が違う・読めない・書けない）があった系統の数の札。管理者のログインの時だけ出す（2026-12-13 本人指示・文は仮置き）。週の始めからは、先週の分のまとめ「先週の食い違い n件・直った n件」も同じ札に足す（2026-12-15 本人指示）。dueGo: 札を押すと接続設定を開いてすぐ「食い違いの直し方」の窓（系統ごとの種類・直し方・頼む先）を出す（2026-12-15 本人指示）。タイルのほかの所は今までどおり接続設定を開く"
     }
    ],
    "officeOnly": true,
@@ -674,14 +901,32 @@ main {
      形が違う・数えた日が今日より先・件数が整数でない時は出さない（''）。0件の項目は書かず、全部0件なら出さない＝今と同じ見た目。
      expire（2026-10-29 本人指示・採用管理）: 保管期限の日付 "YYYY-MM-DD" の並び（2000件まで）。今日より前の日付の数を「保管期限切れn」と書く
      （日付で持つので、採用管理を開かない日が続いても期限を過ぎた日から出る）。形の違う日付が1つでもあれば出さない
+     follow（2026-12-12 本人指示・採用管理）: 定着面談の期日の並び（500件まで）。「定着面談 期限を過ぎたn・期限が近いn」（14日以内）と足す
+     kx（2026-12-12 本人指示・個別機能訓練計画書）: 任意の人数。今月の加算の要件に×のある在籍デイ利用者の数を「加算の要件×n」と足す（0 は書かない）
+     ky（2026-12-14 本人指示・個別機能訓練計画書）: 任意の円（kx と一緒）。管理者で、数えた日が今月・今日が1〜7日の時だけ「今月このままだと失う額 約n円」と足す
      admin・review（2026-11-11 代表者の決定・入居者マスタ）: {"v":1,"at":…,"admin":true,"review":n} は薬情の見直し待ちの数で、
      role（今のログインの役割）が管理者の時だけ「見直し待ちn」と書く。admin の印の無い review・管理者でない時・0件は出さない
        v:2（2026-11-13 代表者の決定）: {"v":2,"at":…,"admin":true,"review":n,"overdue":n} の overdue は見直しの期限切れの数（review の内数）で、
        dueLegal が別の赤の札「期限切れn」にする。overdue が review より多い・形が違う時は出さない。v:1（overdue なし）の控えも今までどおり読む
      eq（2026-11-13 代表者の指示・設備・修繕の記録）: {"v":1,"at":…,"eq":true,"overdue":n,"soon":n,"legal":n} は点検・清掃の期限で、
      「期限切れn・30日以内n」と書く。legal（法定の期限切れ・overdue の内数）は dueLegal が別の赤の札にする。legal が overdue より多い時は出さない
+       点検の指摘（2026-12-13 本人指示）: "find":n（指摘が残っている設備）・"findOver":n（そのうち直す期限切れ）を足した控えは「指摘の残りn」を足し、
+       findOver は赤の札に「直す期限切れの指摘n」として足す（鍵の無い前の控えは今までどおり・形が違えば全部出さない）。
+       "fdue":[直す期限の日付…（500件まで・find 以下）] がある時は、赤の札の数を今日の日付で数え直す（今日より前の日付の数）
      cm（2026-11-13 代表者の決定・担当者会議の記録・仮置き）: {"v":1,"at":…,"cm":true,"overdue":n,"soon":n} は前回から6か月の期限で、
-     「期限切れn・30日以内n（6か月の分だけ・m/d時点）」と書く（認定の更新・区分変更・退院の後は数えていないため、注記で分かるようにする） */
+     「期限切れn・30日以内n（6か月の分だけ・m/d時点）」と書く（認定の更新・区分変更・退院の後は数えていないため、注記で分かるようにする）
+       次回の候補日（2026-12-09 本人指示）: 担当者会議の記録が認定期間も読めた時は "cand":true・"cOver":n・"cSoon":n を足す。その時は
+       「次回の会議 候補日を過ぎたn・30日以内n（認定の更新と6か月・m/d時点）」と書く（鍵の無い前の控えは今までどおり・形が違えば出さない）
+     acc（2026-12-06 本人指示・事故報告書）: {"v":1,"at":…,"acc":true,"due":["YYYY-MM-DD"…（500件まで）],"open":n} は提出の期限の日付と、期限を数えられない件数（最終報告の日数が施設情報に無い・発生日が無い）。
+     今日の日付で数え、「期限切れa・次はあとd日（今日なら「今日まで」）・期限を数えられないn（m/d時点）」と書く。形が1つでも違えば出さない
+       再発防止策（2026-12-07 本人指示）: 任意の "mDue":[実施していない策の期限…（500件まで）]・"mRev":[実施済みで見直していない策の見直しの日…（500件まで）] は、
+       今日より前の期限を「策の期限切れn」、今日以前の見直しの日を「策の見直しn」と足す（鍵の無い前の控えは今までどおり・形が違えば全部出さない）
+       見直す策（2026-12-18 本人指示）: 任意の "mEff":[始めて3か月の同じ方の同じ種類の事故が減らなかった策の判定の日…（500件まで）] は、
+       管理者にだけ「見直す策n（うち今月m）」と足す（形が違えば全部出さない）
+       市への第1報（2026-12-13 本人指示）: 任意の "c1":[市への報告が要る事故の第1報の期限…（500件まで・due の内数）] は、dueLegal が管理者にだけ
+       赤の札「市への第1報 期限切れa・あと2日以内b」にする（この札の文は変えない）
+       市への最終報告（2026-12-16 本人指示）: 任意の "c2":[市への報告が要る事故で最終報告を出していない事故の最終報告の期限…（500件まで・due の内数ではない）] は、
+       同じ赤の札の後ろに「市への最終報告 期限切れc」と足す（今日より前の日付の数・c2 の形が違えば c2 の分だけ出さない） */
   function dueText(raw, today, role) {
     var d;
     try { d = JSON.parse(raw); } catch (e) { return ''; }
@@ -691,6 +936,7 @@ main {
     var mo = Number(m[2]), dd = Number(m[3]);
     if (mo < 1 || mo > 12 || dd < 1 || dd > 31) return '';
     var when = '（' + (m[1] !== tm[1] ? m[1] + '/' : '') + mo + '/' + dd + '時点）';
+    if (d.csh != null) return dueCsh(d, String(today), role, when);
     if (d.admin === true || d.review != null) {
       var rv = d.review;
       if (d.admin !== true || role !== 'admin' || typeof rv !== 'number' || !isFinite(rv) || rv < 0 || rv > 9999 || Math.floor(rv) !== rv) return '';
@@ -699,10 +945,26 @@ main {
     }
     if (d.cm != null) {
       if (d.cm !== true || !dueNum(d.overdue) || !dueNum(d.soon)) return '';
+      if (d.cand != null) {
+        /* 次回の候補日（2026-12-09 本人指示・文は仮置き）: cand:true・cOver（候補日を過ぎた人数）・cSoon（30日以内の人数）。認定の更新と6か月を数え、退院の予定は数えない */
+        if (d.cand !== true || !dueNum(d.cOver) || !dueNum(d.cSoon)) return '';
+        var cnp = [];
+        if (d.cOver > 0) cnp.push('候補日を過ぎた' + d.cOver);
+        if (d.cSoon > 0) cnp.push('30日以内' + d.cSoon);
+        return cnp.length ? '次回の会議 ' + cnp.join('・') + '（認定の更新と6か月・' + when.slice(1) : '';
+      }
       var cmp = [];
       if (d.overdue > 0) cmp.push('期限切れ' + d.overdue);
       if (d.soon > 0) cmp.push('30日以内' + d.soon);
       return cmp.length ? cmp.join('・') + '（6か月の分だけ・' + when.slice(1) : '';
+    }
+    if (d.soacc != null) {
+      /* 受入れ案内（2026-12-17 本人指示・文は仮置き）: {"v":1,"at":…,"soacc":true,"n":n} は、全支援 週間俯瞰が数えた、受入れ相談がしやすい時間帯（◎と○）が
+         前の4週より増えた曜日の数（0〜7）。管理者のログインの時だけ出す。0・形が違う時・数えて7日より前の控えは出さない（週ごとの比べなので古い札を出し続けない） */
+      if (d.soacc !== true || role !== 'admin' || !dueNum(d.n) || d.n > 7) return '';
+      var sad = dueDay(String(d.at)), std = dueDay(String(today));
+      if (sad == null || std == null || std - sad > 7) return '';
+      return d.n > 0 ? '受入れ相談の空きが増えた曜日' + d.n + when : '';
     }
     if (d.unsent != null) {
       /* 未送信の一覧（2026-11-14 代表者の決定）: {"v":1,"at":…,"unsent":true,"n":n} は、一覧の画面が数えた送信待ちの件数 */
@@ -710,15 +972,79 @@ main {
       return d.n > 0 ? '未送信' + d.n + when : '';
     }
     if (d.hv != null) {
-      /* 受診連絡（2026-11-28 本人「推奨」）: {"v":1,"at":…,"hv":true,"wait":n} は、受診連絡の画面が数えた結果がまだの受診の件数 */
-      if (d.hv !== true || !dueNum(d.wait)) return '';
-      return d.wait > 0 ? '結果まだ' + d.wait + when : '';
+      /* 受診連絡（2026-11-28 本人「推奨」）: {"v":1,"at":…,"hv":true,"wait":n} は、受診連絡の画面が数えた結果がまだの受診の件数。
+         2026-12-09 本人指示: 任意の "next":[今日以降の受診の予定の日付…（500件まで）] を今日の日付で数え、今日から7日後までを「7日以内の受診n」と足す
+         （鍵の無い前の控えは今までどおり・形が違えば全部出さない・tbl は dueLegal が管理者だけに出す） */
+      if (!dueHv(d)) return '';
+      var hvp = [];
+      if (d.wait > 0) hvp.push('結果まだ' + d.wait);
+      if (d.next != null) {
+        var htd = dueDay(String(today)), hn = 0;
+        if (htd === null) return '';
+        for (var h = 0; h < d.next.length; h++) { var hd = dueDay(d.next[h]); if (hd >= htd && hd <= htd + 7) hn++; }
+        if (hn > 0) hvp.push('7日以内の受診' + hn);
+      }
+      return hvp.length ? hvp.join('・') + when : '';
+    }
+    if (d.sup != null) {
+      /* 消耗品管理の入金（2026-12-13 本人指示・文は仮置き）: {"v":1,"at":…,"sup":true,"due":["YYYY-MM-DD"…（500件まで）]} は、
+         渡した請求書のうち入金を確かめていない分の入金の予定日。今日より前の数を「入金の予定日を過ぎたn」と書く（当日は数えない）。
+         事務所・管理者としてログインしている時だけ出す（ログアウトした後の端末に残った控えでは出さない）。形が1つでも違えば出さない */
+      if (role !== 'admin' && role !== 'office') return '';
+      if (d.sup !== true || !Array.isArray(d.due) || d.due.length > 500) return '';
+      var std = dueDay(String(today)), sov = 0;
+      if (std === null) return '';
+      for (var si = 0; si < d.due.length; si++) {
+        var sdn = typeof d.due[si] === 'string' ? dueDay(d.due[si]) : null;
+        if (sdn === null) return '';
+        if (sdn < std) sov++;
+      }
+      return sov > 0 ? '入金の予定日を過ぎた' + sov + when : '';
+    }
+    if (d.acc != null) {
+      if (d.acc !== true || !Array.isArray(d.due) || d.due.length > 500 || !dueNum(d.open)) return '';
+      var tdn = dueDay(String(today)), od = 0, next = null;
+      if (tdn === null) return '';
+      for (var a = 0; a < d.due.length; a++) {
+        var dn = typeof d.due[a] === 'string' ? dueDay(d.due[a]) : null;
+        if (dn === null) return '';
+        if (dn < tdn) od++; else if (next === null || dn - tdn < next) next = dn - tdn;
+      }
+      var acp = [];
+      if (od > 0) acp.push('期限切れ' + od);
+      if (next !== null) acp.push(next === 0 ? '今日まで' : '次はあと' + next + '日');
+      if (d.open > 0) acp.push('期限を数えられない' + d.open);
+      var mCount = function (arr, today0) {
+        if (arr == null) return 0;
+        if (!Array.isArray(arr) || arr.length > 500) return -1;
+        var c = 0;
+        for (var b = 0; b < arr.length; b++) { var bn = typeof arr[b] === 'string' ? dueDay(arr[b]) : null; if (bn === null) return -1; if (today0 ? bn <= tdn : bn < tdn) c++; }
+        return c;
+      };
+      var mo1 = mCount(d.mDue, false), mr1 = mCount(d.mRev, true);
+      if (mo1 < 0 || mr1 < 0) return '';
+      if (mo1 > 0) acp.push('策の期限切れ' + mo1);
+      if (mr1 > 0) acp.push('策の見直し' + mr1);
+      /* 見直す策（2026-12-18 本人指示・文は仮置き）: 任意の "mEff":[減らなかった策の判定の日…（500件まで）] は、管理者としてログインしている時だけ
+         今日以前の日の数を「見直す策n（うち今月m）」と足す（今月＝判定の日が今日の月・0 は出さない・鍵の無い前の控えは今までどおり・形が違えば全部出さない） */
+      if (d.mEff != null) {
+        if (!Array.isArray(d.mEff) || d.mEff.length > 500) return '';
+        var ef = 0, efm = 0, tym = String(today).slice(0, 7);
+        for (var ei = 0; ei < d.mEff.length; ei++) {
+          var en = typeof d.mEff[ei] === 'string' ? dueDay(d.mEff[ei]) : null;
+          if (en === null) return '';
+          if (en <= tdn) { ef++; if (d.mEff[ei].slice(0, 7) === tym) efm++; }
+        }
+        if (role === 'admin' && ef > 0) acp.push('見直す策' + ef + (efm > 0 ? '（うち今月' + efm + '）' : ''));
+      }
+      return acp.length ? acp.join('・') + when : '';
     }
     if (d.eq != null) {
       if (!dueEq(d)) return '';
       var eqp = [];
       if (d.overdue > 0) eqp.push('期限切れ' + d.overdue);
       if (d.soon > 0) eqp.push('30日以内' + d.soon);
+      if (d.find > 0) eqp.push('指摘の残り' + d.find);
       return eqp.length ? eqp.join('・') + when : '';
     }
     var parts = [], keys = [['overdue', '超過'], ['warn', '要注意'], ['none', '計画なし']];
@@ -726,6 +1052,20 @@ main {
       var n = d[keys[i][0]];
       if (typeof n !== 'number' || !isFinite(n) || n < 0 || n > 9999 || Math.floor(n) !== n) return '';
       if (n > 0) parts.push(keys[i][1] + n);
+    }
+    if (d.kx != null) {
+      /* 個別機能訓練計画書の加算の要件（2026-12-12 本人指示・文は仮置き）: 任意の "kx":n は今月の×のある在籍デイ利用者の人数（未確認・確かめられない要件は数えない）。
+         数えられない日は計画書が鍵を書かない（鍵の無い前の控えは今までどおり・形が違えば全部出さない） */
+      if (!dueNum(d.kx)) return '';
+      if (d.kx > 0) parts.push('加算の要件×' + d.kx);
+    }
+    if (d.ky != null) {
+      /* 個別機能訓練計画書の「今月このままだと失う額」（2026-12-14 本人指示・文と月初の7日は仮置き）: 任意の "ky":円（整数・kx と一緒に書く）。
+         管理者の時だけ、数えた日（at）が今月で、今日が月の1〜7日の時だけ「今月このままだと失う額 約n円」と足す（先月の額を今月と出さない）。
+         形が違えば全部出さない。0円・管理者でない・月初でない時は足さない（鍵の無い前の控えは今までどおり） */
+      if (typeof d.ky !== 'number' || !isFinite(d.ky) || d.ky < 0 || d.ky > 99999999 || Math.floor(d.ky) !== d.ky || d.kx == null) return '';
+      var tdy = String(today);
+      if (d.ky > 0 && role === 'admin' && String(d.at).slice(0, 7) === tdy.slice(0, 7) && Number(tdy.slice(8, 10)) <= 7) parts.push('今月このままだと失う額 約' + d.ky.toLocaleString('ja-JP') + '円');
     }
     if (d.expire != null) {
       if (!Array.isArray(d.expire) || d.expire.length > 2000) return '';
@@ -737,12 +1077,112 @@ main {
       }
       if (ex > 0) parts.push('保管期限切れ' + ex);
     }
+    if (d.follow != null) {
+      /* 定着面談（2026-12-12 本人指示・採用管理・文と14日は仮置き）: 任意の "follow":[まだ記録の無い面談の期日…（500件まで）] を今日の日付で数え、
+         今日より前を「期限を過ぎたn」、今日から14日後までを「期限が近いn」として「定着面談 …」と足す（鍵の無い前の控えは今までどおり・形が違えば全部出さない） */
+      if (!Array.isArray(d.follow) || d.follow.length > 500) return '';
+      var ftd = dueDay(String(today)), fo = 0, fs = 0;
+      if (ftd === null) return '';
+      for (var f = 0; f < d.follow.length; f++) {
+        var fd = typeof d.follow[f] === 'string' ? dueDay(d.follow[f]) : null;
+        if (fd === null) return '';
+        if (fd < ftd) fo++; else if (fd <= ftd + 14) fs++;
+      }
+      var fp = [];
+      if (fo > 0) fp.push('期限を過ぎた' + fo);
+      if (fs > 0) fp.push('期限が近い' + fs);
+      if (fp.length) parts.push('定着面談 ' + fp.join('・'));
+    }
     if (!parts.length) return '';
     /* 年が違う時は年も書く（去年の同じ月日を今年の日と読み違えないため） */
     return parts.join('・') + when;
   }
+  /* YYYY-MM-DD を日の通し番号にする（実在しない日・形の違う文字は null・時差に左右されない Date.UTC） */
+  function dueDay(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return null;
+    var t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])), dt = new Date(t);
+    if (dt.getUTCFullYear() !== Number(m[1]) || dt.getUTCMonth() !== Number(m[2]) - 1 || dt.getUTCDate() !== Number(m[3])) return null;
+    return Math.round(t / 86400000);
+  }
+  /* 接続の確かめ（2026-12-13 本人指示・接続設定が書く cs_health_log）: {"v":1,"csh":true,"at":"YYYY-MM-DD","days":[{"d":"YYYY-MM-DD","r":{系統:[結果の種類…]}}…（7日まで）]}。
+     管理者の時だけ、at の日（7日より前なら出さない）の食い違い（reach・ver・read・write）のある系統の数を「接続の食い違いn系統」と書く。
+     系統・結果の種類は決まった値だけ（接続設定の CS_LOG_SYS・CS_LOG_KIND と同じ・試験で一致を確かめる）。形が1つでも違えば出さない */
+  var CSH_SYS = { ws:1, adm:1, tp:1, master:1, haiben:1, weight:1, msk:1, geno:1, analyzer:1, med:1, report:1 };
+  var CSH_KIND = { ok:1, unk:1, none:1, reach:1, ver:1, read:1, write:1 };
+  var CSH_NG = { reach:1, ver:1, read:1, write:1 };
+  function dueCsh(d, today, role, when) {
+    if (d.csh !== true || d.v !== 1 || role !== 'admin' || !Array.isArray(d.days) || !d.days.length || d.days.length > 7) return '';
+    var t = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today);
+    if (!t) return '';
+    var from = new Date(Number(t[1]), Number(t[2]) - 1, Number(t[3]) - 6);
+    var fromYmd = from.getFullYear() + '-' + ('0' + (from.getMonth() + 1)).slice(-2) + '-' + ('0' + from.getDate()).slice(-2);
+    if (String(d.at) < fromYmd) return '';
+    var hit = null;
+    for (var i = 0; i < d.days.length; i++) {
+      var x = d.days[i];
+      if (!x || typeof x !== 'object' || typeof x.d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x.d) || !x.r || typeof x.r !== 'object' || Array.isArray(x.r)) return '';
+      var ks = Object.keys(x.r);
+      for (var j = 0; j < ks.length; j++) {
+        var v = x.r[ks[j]];
+        if (!CSH_SYS[ks[j]] || !Array.isArray(v) || !v.length || v.length > 4) return '';
+        for (var q = 0; q < v.length; q++) if (typeof v[q] !== 'string' || !Object.prototype.hasOwnProperty.call(CSH_KIND, v[q])) return '';
+      }
+      if (x.d === d.at) hit = x;
+    }
+    if (!hit) return '';
+    var n = 0;
+    Object.keys(hit.r).forEach(function (k) { if (hit.r[k].some(function (q) { return CSH_NG[q]; })) n++; });
+    var parts = [];
+    if (n > 0) parts.push('接続の食い違い' + n + '系統' + when);
+    /* 先週のまとめ（2026-12-15 本人指示・接続設定が今週の最初の控えの時に数えて残す wk）: {from:先週の月曜, n, fix}。
+       今日の週の前の週の分で、食い違いが1件以上の時だけ「先週の食い違い n件・直った n件」と足す（文は本人指示のまま）。形が違えば札を全部出さない */
+    if (d.wk != null) {
+      var w = d.wk, wn = function (x) { return typeof x === 'number' && isFinite(x) && x >= 0 && x <= 99 && Math.floor(x) === x; };
+      if (!w || typeof w !== 'object' || Array.isArray(w) || typeof w.from !== 'string' || !wn(w.n) || !wn(w.fix) || w.fix > w.n) return '';
+      /* 接続設定の csLogWkOk_ と同じ確かめ: from は実在する月曜・ng はまだ直っていない系統の印（決まった印・重なりなし・n−fix 個） */
+      var fm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(w.from), fd = fm ? new Date(Number(fm[1]), Number(fm[2]) - 1, Number(fm[3])) : null;
+      if (!fd || fd.getFullYear() !== Number(fm[1]) || fd.getMonth() !== Number(fm[2]) - 1 || fd.getDate() !== Number(fm[3]) || fd.getDay() !== 1) return '';
+      if (!Array.isArray(w.ng) || w.ng.length !== w.n - w.fix) return '';
+      var wseen = {};
+      for (var wi = 0; wi < w.ng.length; wi++) { if (typeof w.ng[wi] !== 'string' || !CSH_SYS[w.ng[wi]] || wseen[w.ng[wi]]) return ''; wseen[w.ng[wi]] = 1; }
+      var td = new Date(Number(t[1]), Number(t[2]) - 1, Number(t[3]));
+      var pm = new Date(Number(t[1]), Number(t[2]) - 1, Number(t[3]) - ((td.getDay() + 6) % 7) - 7);
+      var pmYmd = pm.getFullYear() + '-' + ('0' + (pm.getMonth() + 1)).slice(-2) + '-' + ('0' + pm.getDate()).slice(-2);
+      if (w.from === pmYmd && w.n > 0) parts.push('先週の食い違い ' + w.n + '件・直った ' + w.fix + '件');
+    }
+    return parts.join(' ／ ');
+  }
   function dueNum(n) { return typeof n === 'number' && isFinite(n) && n >= 0 && n <= 9999 && Math.floor(n) === n; }
-  function dueEq(d) { return d.eq === true && dueNum(d.overdue) && dueNum(d.soon) && dueNum(d.legal) && d.legal <= d.overdue; }
+  /* 受診連絡の控えの形（next・tbl は任意。あれば形を確かめ、1つでも違えば札を全部出さない） */
+  function dueHv(d) {
+    if (d.hv !== true || !dueNum(d.wait)) return false;
+    if (d.next != null) {
+      if (!Array.isArray(d.next) || d.next.length > 500) return false;
+      for (var i = 0; i < d.next.length; i++) if (typeof d.next[i] !== 'string' || dueDay(d.next[i]) === null) return false;
+    }
+    if (d.tbl != null && !(d.tbl === '' || (typeof d.tbl === 'string' && dueDay(d.tbl) !== null))) return false;
+    return true;
+  }
+  function dueEq(d) {
+    if (!(d.eq === true && dueNum(d.overdue) && dueNum(d.soon) && dueNum(d.legal) && d.legal <= d.overdue)) return false;
+    /* 点検の指摘（2026-12-13 本人指示）: find（指摘が残っている設備の数）と findOver（そのうち直す期限切れ）。鍵の無い前の控えは今までどおり・片方だけ・形が違えば出さない */
+    if (d.find == null && d.findOver == null) return true;
+    if (!(dueNum(d.find) && dueNum(d.findOver) && d.findOver <= d.find)) return false;
+    /* fdue（2026-12-13 本人指示）: 残っている指摘の直す期限の日付だけの並び。あれば今日の日付で直す期限切れを数え直す（無い前の控えは findOver のまま） */
+    if (d.fdue == null) return true;
+    if (!Array.isArray(d.fdue) || d.fdue.length > 500 || d.fdue.length > d.find) return false;
+    for (var i = 0; i < d.fdue.length; i++) if (typeof d.fdue[i] !== 'string' || dueDay(d.fdue[i]) === null) return false;
+    return true;
+  }
+  /* 直す期限切れの指摘の数: fdue があれば今日より前の日付を数え、無ければ数えた日の findOver */
+  function dueFindOver(d, today) {
+    if (d.fdue == null) return d.findOver > 0 ? d.findOver : 0;
+    var td = dueDay(String(today || '')); if (td === null) return 0;
+    var n = 0;
+    for (var i = 0; i < d.fdue.length; i++) if (dueDay(d.fdue[i]) < td) n++;
+    return n;
+  }
   function dueLegal(raw, today, role) {
     var d;
     try { d = JSON.parse(raw); } catch (e) { return ''; }
@@ -751,9 +1191,71 @@ main {
       if (!dueText(raw, today, role) || !(d.overdue >= 1)) return '';
       return '期限切れ' + d.overdue;
     }
-    if (!d || typeof d !== 'object' || d.v !== 1 || d.eq !== true || !dueEq(d) || d.legal < 1) return '';
+    /* 受診連絡の注意の表（hv-med-alert.js）の見直し（2026-12-09 本人指示・文は仮置き）。管理者だけ。
+       tbl が '' は薬剤師の確かめがまだ、日付は確かめた日で、今日がその日から180日を過ぎた（181日目から）時に出す。数えた日が今日より先・形が違う時は出さない */
+    if (d && typeof d === 'object' && d.v === 1 && d.hv != null) {
+      if (role !== 'admin' || !dueHv(d) || d.tbl == null) return '';
+      var am = /^\d{4}-\d{2}-\d{2}$/.test(String(d.at || '')) ? dueDay(String(d.at)) : null, atd = dueDay(String(today || ''));
+      if (am === null || atd === null || am > atd) return '';
+      if (d.tbl === '') return '注意の表：薬剤師の確かめがまだ';
+      var age = atd - dueDay(d.tbl);
+      return age > 180 ? '注意の表：確かめてから' + age + '日' : '';
+    }
+    /* 担当者会議の記録の期限を過ぎて確定した記録の無い方（2026-12-12 本人指示・文は仮置き）: cm の控えの late（人数）・lateR（そのうち理由を記録した人数）。
+       件数の札と同じ守り（数えた日が今日より先・形が違う時は出さない）。鍵の無い前の控えは出さない。氏名は控えに無い */
+    /* 2026-12-15 本人指示（文と出す役割は仮置き）: 同じ控えの refl（週間計画・実施に反映されていないサービスの変更の数）・reflR（そのうち反映しなかった理由を
+       残した数・refl の外数）は、管理者としてログインしている時だけ「反映されていない変更n」を同じ赤の札の後ろに足す（0 は出さない・形が違えば refl の分だけ出さない・
+       鍵の無い前の控えは今までどおり）。押した先は同じ legalGo（担当者会議のページは ?view=late で反映の欄も開く） */
+    /* 2026-12-20 本人指示（文と出す役割は仮置き）: 同じ控えの inq（回答の期限を過ぎても回答の日を残していない照会の数）は、管理者としてログインしている時だけ
+       「回答の届いていない照会n」を同じ赤の札の後ろに足す（0・形が違う時は inq の分だけ出さない・鍵の無い前の控えは今までどおり・押した先は同じ legalGo） */
+    if (d && typeof d === 'object' && d.v === 1 && d.cm != null && (d.late != null || d.refl != null || d.inq != null)) {
+      if (role !== 'admin' && role !== 'office') return '';   // 事務所・管理者としてログインしている時だけ（ログアウトした後の端末に残った控えでは出さない）
+      if (d.cm !== true || !dueNum(d.overdue) || !dueNum(d.soon)) return '';
+      var cmat = /^\d{4}-\d{2}-\d{2}$/.test(String(d.at || '')) ? dueDay(String(d.at)) : null, cmtd = dueDay(String(today || ''));
+      if (cmat === null || cmtd === null || cmat > cmtd) return '';
+      var cmParts = [];
+      if (d.late != null && dueNum(d.late) && dueNum(d.lateR) && d.lateR <= d.late && d.late >= 1) cmParts.push('会議の期限を過ぎた' + d.late + (d.lateR > 0 ? '（理由の記録' + d.lateR + '）' : ''));
+      if (role === 'admin' && d.refl != null && dueNum(d.refl) && dueNum(d.reflR) && d.refl >= 1) cmParts.push('反映されていない変更' + d.refl);
+      if (role === 'admin' && d.inq != null && dueNum(d.inq) && d.inq >= 1) cmParts.push('回答の届いていない照会' + d.inq);
+      return cmParts.join('・');
+    }
+    /* 事故報告書の市への第1報（2026-12-13 本人指示・管理者の札・「過ぎそう」は今日から2日以内＝仮置き）: acc の控えの c1（市への報告が要る事故の
+       第1報の期限の日付・due の内数）。今日より前を「期限切れ」、今日から2日以内を「あと2日以内」と数える。管理者としてログインしている時だけ。
+       件数の札と同じ守り（dueText が出せる控えだけ・形が1つでも違えば出さない）。c1 の無い前の控えは出さない */
+    if (d && typeof d === 'object' && d.v === 1 && d.acc != null && d.c1 != null) {
+      if (role !== 'admin') return '';
+      if (!Array.isArray(d.c1) || !Array.isArray(d.due) || d.c1.length > 500 || d.c1.length > d.due.length || !dueText(raw, today, role)) return '';
+      var ctd = dueDay(String(today || '')), co = 0, cs = 0;
+      if (ctd === null) return '';
+      for (var ci = 0; ci < d.c1.length; ci++) {
+        var cn = typeof d.c1[ci] === 'string' ? dueDay(d.c1[ci]) : null;
+        if (cn === null) return '';
+        if (cn < ctd) co++; else if (cn <= ctd + 2) cs++;
+      }
+      var cp = [];
+      if (co > 0) cp.push('期限切れ' + co);
+      if (cs > 0) cp.push('あと2日以内' + cs);
+      var cout = cp.length ? ['市への第1報 ' + cp.join('・')] : [];
+      /* 市への最終報告の期限切れ（2026-12-16）: c2 の形が1つでも違えば、この分だけ出さない */
+      if (d.c2 != null && Array.isArray(d.c2) && d.c2.length <= 500) {
+        var fo2 = 0, ok2 = true;
+        for (var fi = 0; fi < d.c2.length; fi++) {
+          var fn2 = typeof d.c2[fi] === 'string' ? dueDay(d.c2[fi]) : null;
+          if (fn2 === null) { ok2 = false; break; }
+          if (fn2 < ctd) fo2++;
+        }
+        if (ok2 && fo2 > 0) cout.push('市への最終報告 期限切れ' + fo2);
+      }
+      return cout.join('・');
+    }
+    if (!d || typeof d !== 'object' || d.v !== 1 || d.eq !== true || !dueEq(d)) return '';
+    var fo = dueFindOver(d, today);
+    if (d.legal < 1 && fo < 1) return '';
     if (!dueText(raw, today, '')) return '';
-    return '法定の期限切れ' + d.legal;
+    var lg = [];
+    if (d.legal > 0) lg.push('法定の期限切れ' + d.legal);
+    if (fo > 0) lg.push('直す期限切れの指摘' + fo);   // 点検の指摘の直す期限切れ（2026-12-13 本人指示・同じ赤の札にまとめる）
+    return lg.join('・');
   }
   /* DUE_TEXT_END */
   function todayYmd() {
@@ -814,7 +1316,7 @@ main {
     var field = document.documentElement.classList.contains('is-field');
     var tiles = main.querySelectorAll('a.tile');
     for (var i = 0; i < tiles.length; i++) {
-      var h = tiles[i].getAttribute('href');
+      var h = tiles[i].getAttribute('data-key') || tiles[i].getAttribute('href');   // 開く先を別にしたタイルは鍵で数える（2026-12-06）
       if (!Object.prototype.hasOwnProperty.call(set, h)) continue;
       if (field && tiles[i].closest('[data-office-only]')) continue;
       delete set[h];   // 同じリンク先のボタンが2枚あっても1本と数える
@@ -865,8 +1367,10 @@ main {
   /* 施設で使うアプリ（2026-11-02・SUFacility.apps() の id の配列）。施設情報はこの後ろで読むので、最初は null（絞らない）で組み立て、
      読めた時に値が変わっていれば1回だけ組み立て直す（下の appsCheck）。書いていない施設（null）では組み立て直さない＝今と同じ */
   var apps = null;
+  /* 施設に無い事業所（2026-12-13・SUFacility.has が false の訪問・通所）。施設情報を読めるまでは空（全部出す）で組み立て、読めて変われば組み立て直す（appsCheck） */
+  var absent = [];
   function arranged(cfg, role) {
-    try { return window.SUMenu ? SUMenu.view(def, cfg, role, apps) : def; } catch (e) { fail(e); return def; }
+    try { return window.SUMenu ? SUMenu.view(def, cfg, role, apps, absent) : def; } catch (e) { fail(e); return def; }
   }
   /* 今の役割の帯。'unsure' はログインの記録はあるが確かめられなかった時（既定のメニューに倒している） */
   var BAND = { admin: '管理者としてログイン中', office: '事務所としてログイン中', field: '現場としてログイン中',
@@ -881,12 +1385,16 @@ main {
       p.hidden = !on;
     } catch (e) { /* 出し分けられない時は隠したまま */ }
   }
-  function drawRole(state) {
+  /* name はログインしている人の表示名（su-menu.js が menu_get から受け取ったもの・メモリだけ）。
+     ある時は「○○でログイン中（管理者）」、無い時（読めない・名前の無いアカウント）は今までの文（2026-12-06 本人指示） */
+  function drawRole(state, name) {
     try {
       var b = document.getElementById('roleBand');
       if (!b) return;
       var k = Object.prototype.hasOwnProperty.call(BAND, state) ? state : 'none';
-      b.textContent = BAND[k];
+      var txt = BAND[k];
+      try { if (name && window.SUMenu && typeof SUMenu.bandText === 'function') txt = SUMenu.bandText(name, k) || txt; } catch (e) { /* 今までの文のまま */ }
+      b.textContent = txt;
       /* 次に押す所を帯の中に置く（2026-11-12 商用化の見直し・帯の文そのものは変えない）。ログインしていない・確かめられない時だけ。
          現場の端末は Google ではなく端末登録の QR でログインするので、リンクではなく案内の文にする */
       if (k === 'none' || k === 'unsure') {
@@ -903,6 +1411,100 @@ main {
       b.hidden = false;
     } catch (e) { /* 出せなくてもメニューは動く */ }
   }
+  /* TODAY_BEGIN 今日やること（2026-12-09 本人指示・純関数・check/unit/menu_today_test.js）。
+     items は [{nm,txt,legal,go}]（タイルの並び順・1タイル1件。txt はふつうの札の文・legal は赤の札の文＝dueText・dueLegal の答えのまま）。
+     新しく数えずに急ぐ順へ並べ、{list: 5つまで, rest: 入らなかった数} を返す。
+     順: 赤の札のあるタイル → 期限切れ・超過・過ぎた → 今日まで → 30日以内・要注意・次はあと・期限が近い → そのほか。同じ順はタイルの並び */
+  function todayRank(it) {
+    if (it.legal) return 0;
+    var t = String(it.txt || '');
+    if (/期限切れ|超過|過ぎた/.test(t)) return 1;
+    if (/今日まで|7日以内/.test(t)) return 2;
+    if (/30日以内|要注意|次はあと|期限が近い/.test(t)) return 3;
+    return 4;
+  }
+  function todayPick(items) {
+    var out = [];
+    for (var i = 0; i < items.length; i++) if (items[i] && (items[i].txt || items[i].legal)) out.push({ i: i, r: todayRank(items[i]), it: items[i] });
+    out.sort(function (a, b) { return a.r - b.r || a.i - b.i; });
+    return { list: out.slice(0, 5).map(function (o) { return o.it; }), rest: Math.max(0, out.length - 5) };
+  }
+  /* 押されることの少ない札を「ほか」に分ける（2026-12-12 本人指示・管理者が役割ごとに選んだ時だけ＝on）。
+     rates は SUMenu.todayRates の答え（控えの名前 → {low}）。赤の札のある項目は分けない。{ main: 帯に並べる, low: 「ほか」にまとめる } */
+  function todaySplit(items, rates, on) {
+    var main = [], low = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!it) continue;
+      var r = on && rates && it.k && Object.prototype.hasOwnProperty.call(rates, it.k) ? rates[it.k] : null;
+      if (r && r.low === true && !it.legal && it.txt) low.push(it); else main.push(it);
+    }
+    return { main: main, low: low };
+  }
+  /* TODAY_END */
+  /* タイルに付けた札から帯を組む（よく使うの写しは数えない・現場端末は札が無いので出ない） */
+  function drawToday() {
+    try {
+      var band = document.getElementById('todayBand');
+      if (!band) return;
+      var ul = band.querySelector('ul');
+      while (ul.firstChild) ul.removeChild(ul.firstChild);
+      var items = [], seen = {};
+      var field = document.documentElement.classList.contains('is-field');
+      var tiles = main.querySelectorAll('a.tile[data-due]');
+      for (var i = 0; i < tiles.length; i++) {
+        var a = tiles[i], k = a.getAttribute('data-due');
+        if (seen[k] || (a.closest && a.closest('.sec-freq'))) continue;
+        if (field && a.closest && a.closest('[data-office-only]')) continue;
+        seen[k] = 1;
+        var nmE = a.querySelector('.nm'), nm = nmE ? nmE.textContent : '';
+        var bs = a.querySelectorAll('.due'), txt = '', legal = '';
+        for (var j = 0; j < bs.length; j++) { if (bs[j].classList.contains('legal')) legal = legal || bs[j].textContent; else txt = txt || bs[j].textContent; }
+        /* 赤の札がある項目は、赤の札だけの行き先があればそこ（2026-12-12・受診連絡の注意の表の確かめ） */
+        var go = (legal && a.getAttribute('data-legal-go')) || a.getAttribute('data-due-go') || a.getAttribute('href') || '';
+        if (!/^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(go)) continue;
+        items.push({ k: k, nm: nm, txt: txt, legal: legal, go: go });
+      }
+      /* 札ごとの出た・押された回数（端末の中だけ・役割ごと・SUMenu が数える）と、管理者が選んだ「ほか」へのまとめ */
+      var tdRole = (typeof role === 'string') ? role : null, M = (typeof window !== 'undefined' && window.SUMenu) || null, lowOn = false, rates = null;
+      try {
+        if (M && typeof M.todayLowOn === 'function' && M.todayLowOn(curCfg, tdRole)) {
+          lowOn = true;
+          rates = M.todayRates(M.readToday().r[tdRole], M.dayStr(new Date()));
+        }
+      } catch (e) { lowOn = false; }
+      var sp = todaySplit(items, rates, lowOn);
+      var pick = todayPick(sp.main);
+      pick.list.forEach(function (it) {
+        var li = el('li'), ln = el('a');
+        ln.setAttribute('href', it.go);
+        ln.setAttribute('data-td', it.k);
+        /* 帯に出た回数は、このページを開いている間に札ごとに1回だけ数える（組み直しで重ねて数えない） */
+        try { if (M && typeof M.bumpToday === 'function' && tdRole && !tdShown[tdRole + '|' + it.k] && M.bumpToday(tdRole, it.k, 'shown')) tdShown[tdRole + '|' + it.k] = 1; } catch (e) { /* 数えられなくても出す */ }
+        ln.appendChild(el('span', 'td-nm', it.nm));
+        if (it.legal) ln.appendChild(el('span', 'td-u', it.legal));
+        if (it.txt) ln.appendChild(el('span', null, it.txt));
+        li.appendChild(ln); ul.appendChild(li);
+      });
+      var more = band.querySelector('.td-more');
+      if (more) band.removeChild(more);
+      var low = band.querySelector('.td-low');
+      if (low) band.removeChild(low);
+      if (pick.rest > 0) band.appendChild(el('p', 'td-more', 'ほか' + pick.rest + '件はメニューの赤い星で確かめてください'));
+      if (sp.low.length) band.appendChild(el('p', 'td-low', 'ほか（押されることの少ない札）：' + sp.low.map(function (x) { return x.nm; }).join('・')));
+      band.hidden = !pick.list.length && !sp.low.length;
+    } catch (e) { /* 出せなくてもメニューは動く */ }
+  }
+  var tdShown = {};
+  /* 帯から押された回数（札の控えの名前だけ・役割が分かっている時だけ・SUMenu.bumpToday が端末に書く・送らない） */
+  try {
+    document.getElementById('todayBand').addEventListener('click', function (e) {
+      try {
+        var a = e.target && e.target.closest ? e.target.closest('a[data-td]') : null;
+        if (a && window.SUMenu && typeof SUMenu.bumpToday === 'function') SUMenu.bumpToday(role, a.getAttribute('data-td'), 'click');
+      } catch (e2) { /* 数えられなくても開く */ }
+    });
+  } catch (e) { /* 数えられなくても帯は動く */ }
   var cache = null, role = null, loggedIn = false;
   try { cache = window.SUMenu ? SUMenu.readCache() : null; } catch (e) { cache = null; }
   try { loggedIn = !!(window.SUMenu && SUMenu.hasLogin()); } catch (e) { loggedIn = false; }
@@ -910,7 +1512,9 @@ main {
   var curCfg = cache && cache.config;   // 今の組み立てに使った設定（施設のアプリが届いた時の組み直しに使う）
   build(arranged(curCfg, role));
   drawBall();
+  drawToday();
   if (window.SUMenu) drawRole(role || 'none');
+  try { if (window.SUSix) { SUSix.start(document.getElementById('sixBand'), main); SUSix.role(role); } } catch (e) { /* 出せなくてもメニューは動く */ }
   /* 「動作の速さの記録」のリンク（#perfLink）はこの script より後ろの footer にあるので、開いた時の出し分けは読み込みが終わってから
      （端末の控えの役割で出す。確かめが通信の失敗で終わっても控えの役割のまま）。
      「戻る」で前の表示のまま戻った時（bfcache）は、端末の用途が変わっていることがあるので出し分け直す */
@@ -926,6 +1530,16 @@ main {
     drawBall();
     staleApply();
     hlApply();
+    foApply();
+    pdApply();
+    drawToday();
+    try { if (window.SUSix) SUSix.role(role); } catch (e) { /* 出せなくてもメニューは動く */ }
+  }
+  /* 接続の確かめ（2026-12-13 本人指示・su-cs-health-auto.js）。ログインを確かめられた（ok）事務所・管理者の役割だけを覚え、
+     その日の分がまだ無ければ裏で1回回し、終わったら札だけ付け直す（refreshDue）。「戻る」で戻った時は、SUMenu.startSync がログインを確かめ直して ok の時に同じ道で呼ぶ */
+  var csAutoRole = null;
+  function csAutoTry() {
+    try { if (window.SUCsHealthAuto && csAutoRole) SUCsHealthAuto.maybe(csAutoRole, function () { refreshDue(); }); } catch (e2) { /* 回せなくてもメニューは動く */ }
   }
   try {
     if (window.SUMenu) SUMenu.startSync(function (cfg, r) {
@@ -933,13 +1547,17 @@ main {
       rebuild(cfg, r);
       drawRole(r || 'none');
       perfApply();
-    }, function (kind) {
+    }, function (kind, info) {
       // 役割が分からないまま（控えが無く、ログインしていない・確かめられない）なら、ログインしていない時の既定に倒す
       if (role === 'pending' && kind !== 'ok') { role = null; rebuild(null, null); }
       // ログアウトした後に「戻る」で戻った時（控えもログインの記録も消えていて onChange が呼ばれない）も、前の役割の並びを残さない
       else if (kind === 'out' && role !== null) { role = null; rebuild(null, null); }
+      /* 接続の確かめ（2026-12-13 本人指示・su-cs-health-auto.js）。ログインを確かめられた事務所・管理者の時だけ、その日の分がまだ無ければ裏で1回回し、終わったら札を付け直す */
+      if (kind === 'ok') { csAutoRole = role; csAutoTry(); } else if (kind === 'out') csAutoRole = null;
+      /* 薬の見守りの帯（2026-12-15）: ログアウトした・使えない人だった時は、氏名の入った帯をすぐ空にしてログインを確かめ直す */
+      if (kind === 'out') { try { if (window.SUMedWatchBand) SUMedWatchBand.out(); } catch (e3) { /* 空にできなくてもメニューは動く */ } }
       if (kind === 'error' && role !== null) return;   // 確かめられない時は、出している控えの役割のまま
-      drawRole(kind === 'error' ? 'unsure' : (role || 'none'));
+      drawRole(kind === 'error' ? 'unsure' : (role || 'none'), kind === 'ok' && info ? info.name : '');
       perfApply();
     });
   } catch (e) { /* 設定を読めなくても既定のメニューで動く */ }
@@ -950,6 +1568,35 @@ main {
   /* 本番の健康の札（2026-11-14 代表者の依頼・su-health-badge.js）。写しが止まっている時の札と同じ作り */
   function hlApply() { try { if (window.SUHealthBadge) SUHealthBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
   try { if (window.SUHealthBadge) SUHealthBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 貼り薬カレンダーの印なしの人数の札（2026-12-12 本人指示・su-patch-due-badge.js）。現場の端末にも出す（人数だけ・代表者「推奨どおり」） */
+  function pdApply() { try { if (window.SUPatchDueBadge) SUPatchDueBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
+  try { if (window.SUPatchDueBadge) SUPatchDueBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 家族の連絡の順番（1番）の決まっていない方の人数の札（2026-12-13 本人指示・su-fam-order-badge.js）。事務所の端末の管理者だけ */
+  function foApply() { try { if (window.SUFamOrderBadge) SUFamOrderBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
+    try { if (window.SUHvMedBadge) SUHvMedBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
+    try { if (window.SUMedWatchBadge) SUMedWatchBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
+    try { if (window.SUFsEmgBadge) SUFsEmgBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
+    try { if (window.SURcBadge) SURcBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
+    try { if (window.SUWwBadge) SUWwBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
+    try { if (window.SUInsBadge) SUInsBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
+    try { if (window.SUEventBadge) SUEventBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
+  try { if (window.SUFamOrderBadge) SUFamOrderBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 受診の結果の薬の変更の候補のうち、渡してから3日以上確定されていない数の札（2026-12-14 本人指示・su-hvmed-badge.js）。決められる方（看護職・薬剤師・管理者）だけ・数は共通 DB が決める */
+  try { if (window.SUHvMedBadge) SUHvMedBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 薬の見守りで「気になる」が付き、まだ確かめていない数の札（2026-12-15 本人指示・su-medwatch-badge.js）。確かめられる方（看護職・薬剤師・管理者）だけ・数は共通 DB が決める */
+  try { if (window.SUMedWatchBadge) SUMedWatchBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 病院・救急隊用の紙の項目（定期薬・アレルギーと禁忌・既往・ご家族の連絡の順番・意向・かかりつけ医）が欠けている入居者の人数の札（2026-12-21 本人指示・su-fsemg-badge.js）。看護職・薬剤師・管理者だけ・数は共通 DB が数える */
+  try { if (window.SUFsEmgBadge) SUFsEmgBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 記録の完成度で欠けのある方の人数の札（2026-12-17 本人指示・su-rc-badge.js）。管理者だけ・入居者マスタが管理者のログインで数えて残した人数と日付だけを読む */
+  try { if (window.SURcBadge) SURcBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 体重の見張り（減りの目安・BMI）に当たった方の人数の札（2026-12-18 本人指示・su-ww-badge.js）。事務所・管理者だけ・体重管理が数えて残した人数と日付だけを読む */
+  try { if (window.SUWwBadge) SUWwBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 証の期限（期限切れ・30日以内・60日以内）の数の札（本人依頼 2026-12-20・su-ins-badge.js）。事務所・管理者だけ・数だけ */
+  try { if (window.SUInsBadge) SUInsBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 出来事（入院・退院など）のまだ確定していない数の札（本人指示 2026-12-23・su-event-badge.js）。管理者だけ・数だけ */
+  try { if (window.SUEventBadge) SUEventBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* ボタンの中の注意の札を、赤い星の印と小窓にまとめる（2026-12-25 本人指示・su-tile-alert.js）。札が付く・外れるたびに自分で合わせる */
+  try { if (window.SUTileAlert) SUTileAlert.start(main); } catch (e) { /* 動かなくても札の文がボタンの中に出る */ }
   function fill() {
     if (!window.SUFacility || !SUFacility.ready || !SUFacility.ready()) return;
     var els = document.querySelectorAll('[data-fac-name]');
@@ -964,8 +1611,10 @@ main {
     var a = null;
     try { a = (window.SUFacility && SUFacility.apps) ? SUFacility.apps() : null; } catch (e) { a = null; }
     if (!Array.isArray(a)) a = null;
-    if (JSON.stringify(a) === JSON.stringify(apps)) return;
-    apps = a;
+    var ab = [];
+    try { if (window.SUFacility && typeof SUFacility.has === 'function') ['訪問', '通所'].forEach(function (k) { if (SUFacility.has(k) === false) ab.push(k); }); } catch (e) { ab = []; }
+    if (JSON.stringify(a) === JSON.stringify(apps) && JSON.stringify(ab) === JSON.stringify(absent)) return;
+    apps = a; absent = ab;
     rebuild(curCfg, role);
   }
   try {
@@ -991,6 +1640,7 @@ main {
         if (lb) tiles[i].appendChild(lb);
       }
     } catch (e) { /* 付け直せなくてもメニューは動く */ }
+    drawToday();
   }
   try {
     window.addEventListener('pageshow', function (e) { if (e.persisted) refreshDue(); });
@@ -1001,10 +1651,47 @@ main {
   } catch (e) { /* 付け直しの登録ができなくても動く */ }
   /* 毬の数え直し（「戻る」で前の表示のまま戻った時。現場端末の印は head の script が先に付け直す） */
   try { window.addEventListener('pageshow', function (e) { if (e.persisted) drawBall(); }); } catch (e) { /* 登録できなくても毬は開いた時の数のまま */ }
-  function build(view) {
-  if (view && typeof view === 'object') (Array.isArray(view.sections) ? view.sections : []).forEach(function (s) {
+  /* 「よく使う」の段（2026-12-08 本人指示）。この端末で押した回数（SUMenu.readFreq・役割ごと・端末の中だけ）の上位6つの写しを先頭の区分にする。
+     ★出すのは役割が分かっていて、管理者が固定の並びにしていない時だけ（SUMenu.freqOn）。下の区分の並びはそのまま（写しを足すだけ）。
+     ★選ぶのは組み立てる時だけ（押しても開いている間は並びを動かさない）。部品が無い・読めない時は段を出さない */
+  function freqSec(view) {
     try {
-      var sec = el('section', 'sec');
+      if (!window.SUMenu || typeof SUMenu.freqPick !== 'function' || !SUMenu.freqOn(curCfg, role)) return null;
+      var f = SUMenu.readFreq();
+      var tiles = SUMenu.freqPick(view, f.r[role] || {}, SUMenu.FREQ_N, document.documentElement.classList.contains('is-field'));
+      return tiles.length ? { id: 'sec-freq', mk: '⭐', title: 'よく使う', tiles: tiles } : null;
+    } catch (e) { return null; }
+  }
+  /* 押した回数を数える（ボタンの鍵だけ・役割が分かっている時だけ・SUMenu.bumpFreq が端末に書く・送らない）。
+     ほかの区分の同じボタンと「よく使う」の写しは同じ鍵（data-key か href）で数える */
+  try {
+    main.addEventListener('click', function (e) {
+      try {
+        var a = e.target && e.target.closest ? e.target.closest('a.tile') : null;
+        if (!a || !window.SUMenu || typeof SUMenu.bumpFreq !== 'function') return;
+        SUMenu.bumpFreq(role, a.getAttribute('data-key') || a.getAttribute('href'));
+      } catch (e2) { /* 数えられなくても開く */ }
+    });
+    /* 期限の札を押した時は、絞り込んだ一覧へ開く（2026-12-08 本人指示・設備・修繕の記録）。
+       札はタイルの中の文字なので、押した所が札の時だけタイルの行き先を差し替える。キーボードでタイルを開いた時・札の外を押した時は今までどおり */
+    main.addEventListener('click', function (e) {
+      try {
+        if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        var b = e.target && e.target.closest ? e.target.closest('.due') : null;
+        var a = b && b.closest ? b.closest('a.tile') : null;
+        /* 赤の札で赤の札だけの行き先があればそこ（2026-12-12）・ほかは札の行き先 */
+        var go = !a ? '' : ((b.classList.contains('legal') && a.getAttribute('data-legal-go')) || a.getAttribute('data-due-go') || '');
+        if (!go || !/^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(go)) return;
+        e.preventDefault();
+        location.href = go;
+      } catch (e3) { /* 差し替えられない時はタイルの行き先を開く */ }
+    });
+  } catch (e) { /* 登録できなくてもメニューは動く */ }
+  function build(view) {
+  var fqs = (view && typeof view === 'object') ? freqSec(view) : null;
+  if (view && typeof view === 'object') (fqs ? [fqs] : []).concat(Array.isArray(view.sections) ? view.sections : []).forEach(function (s) {
+    try {
+      var sec = el('section', s.id === 'sec-freq' ? 'sec sec-freq' : 'sec');
       sec.setAttribute('aria-labelledby', s.id);
       if (s.officeOnly) sec.setAttribute('data-office-only', '');
       var h2 = el('h2'); h2.id = s.id;
@@ -1019,11 +1706,20 @@ main {
         var a = el('a', 'tile' + (t.ext ? ' ext' : '') + (t.newrow ? ' newrow' : ''));
         if (t.officeOnly) a.setAttribute('data-office-only', '');
         a.setAttribute('href', t.href);
+        /* 開く先が鍵と違うタイル（統合した画面の前の URL を鍵に残す）は、開く先だけを直接にし、鍵は data-key に残す（本人指示 2026-12-06） */
+        /* 別のアプリ（排泄ケア記録・ケアログ・厨房）は、同じ持ち主の下の兄弟のアプリとして相対の住所（../アプリ/）で開く。
+           施設ごとの GitHub の組織（https://組織.github.io/care-tools/）から配っても同じ組織のアプリへ飛ぶ。鍵は今の住所のまま残し、保存した並び・非表示・よく使うの回数を保つ（2026-12-09） */
+        if (typeof t.go === 'string' && (/^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(t.go) || /^\.\.\/[a-z0-9-]+\/(?:[a-z0-9-]+\.html)?(?:#\/[a-z0-9\/-]+)?$/.test(t.go))) { a.setAttribute('href', t.go); a.setAttribute('data-key', t.href); }
         /* 絵の地の色の分野（毬のロゴの5色・2026-10-29 本人指示）。業務ツールでない区分（設定・困った時）と、毬の部品が無い時は付けない＝無地のまま出す */
-        if (s.id !== 'sec-setup' && s.id !== 'sec-help' && window.SUItomari && typeof SUItomari.familyOf === 'function') { var fam = SUItomari.familyOf(t.href); if (fam >= 0 && fam <= 4) a.setAttribute('data-fam', String(fam)); }
+        var home = (s.id === 'sec-freq' && typeof t.srcSec === 'string') ? t.srcSec : s.id;   // よく使うの写しは元の区分で決める（2026-12-08）
+        if (home !== 'sec-setup' && home !== 'sec-help' && window.SUItomari && typeof SUItomari.familyOf === 'function') { var fam = SUItomari.familyOf(t.href); if (fam >= 0 && fam <= 4) a.setAttribute('data-fam', String(fam)); }
         var ic = el('span', 'ic', t.ic); ic.setAttribute('aria-hidden', 'true');
         a.appendChild(ic); a.appendChild(facText('nm', t.nm)); a.appendChild(note(t.note));
         if (typeof t.due === 'string') { a.setAttribute('data-due', t.due); var db = dueBadge(t.due); if (db) a.appendChild(db); var lb = dueLegalBadge(t.due); if (lb) a.appendChild(lb); }
+        /* 札を押した時だけ開く先（2026-12-08 本人指示）。go と同じ形の同じサイトの画面の URL だけ受け、合わない時は付けない（札もタイルと同じ所を開く） */
+        if (typeof t.due === 'string' && typeof t.dueGo === 'string' && /^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(t.dueGo)) a.setAttribute('data-due-go', t.dueGo);
+        /* 赤の札だけの行き先（2026-12-12 本人指示・受診連絡の注意の表の確かめ）。dueGo と同じ形の検査。合わない時は付けない（赤の札も dueGo かタイルと同じ所を開く） */
+        if (typeof t.due === 'string' && typeof t.legalGo === 'string' && /^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(t.legalGo)) a.setAttribute('data-legal-go', t.legalGo);
         grid.appendChild(a);
         if (!t.officeOnly) open = true;
         } catch (e) { fail(e); }
@@ -1061,9 +1757,13 @@ main {
 
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-net.js?v=2026-11-12.2"></script>
-<script src="su-report.js?v=2026-11-23.2" data-tool="介護ツール メニュー"></script>
+<script src="su-report.js?v=2026-12-06.2" data-tool="介護ツール メニュー"></script>
 <!-- 事業所の呼び名は施設情報（facility-profile.json）から差し込む。読めない時は一般名のまま -->
-<script src="su-facility.js?v=2026-11-28"></script>
+<script src="su-facility.js?v=2026-12-23"></script>
+<!-- 使い方の「困っていることから探す」で数えた回数（当たった／見つからなかった・言葉のまとまりの印だけ・打った文字は無い）を、
+     ログインしている時に共通 DB へ送る（2026-12-06 本人指示・統合 0166）。ログインの部品を自分では読まない・読めなくてもメニューは動く -->
+<script src="help-find-calc.js?v=2026-12-08"></script>
+<script src="su-help-send.js?v=2026-12-08"></script>
 <script>
 (function () {
   function fill() {

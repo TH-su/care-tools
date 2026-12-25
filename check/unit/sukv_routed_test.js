@@ -431,16 +431,19 @@ function makeKv(o) {
         "var LS_KEY = 'care_schedule_v2';", 'var busy = false;', 'var DB = null;',
         'var careRev = 0, saveDirty = false, saverRunning = false, flagSeq = 0, saverRetry_ = null;',
         'var pendingFlags = new Map();',
+        'var dcrLmPending_ = new Map();',   /* 昼食薬を共通 DB の口で送る途中の分（2026-12-05）。この試験では空 */
         dDecl('DCR_DEVICE_KEY'), dDecl('DCR_FIELD_MSG'), dDecl('DCR_LOG_MAX'), dDecl('DCR_LOG_FIELDS'),
         'var dcrLogSeq_ = 0, dcrWhoAcct_ = "";',
         'var DCR_LIVE = false;',   /* 接続先の無い端末でログインだけで使えるか（2026-11-08）。この試験は接続先のある端末 */
         ...(DCR.indexOf('\nfunction dcrOn_(') >= 0 ? [dFn('dcrOn_')] : []),
         ...['suNormName_', 'findServerResident_', 'pendingKey_', 'dcrIsField_', 'dcrWho_', 'dcrStamp_', 'dcrMakeLog_',
-            'dcrAddLog_', 'dcrRemoveLogs_', 'applyPendingFlag_', 'getRemoteWithRev', 'queueFlags', 'runSaver', 'writeResidentFlag', 'writeLunchMed']
+            'dcrAddLog_', 'dcrRemoveLogs_', 'applyPendingFlag_', 'dcrLmRestore_', 'dcrLmApplyPending_', 'dcrLmStripPending_', 'getRemoteWithRev', 'queueFlags', 'runSaver', 'writeResidentFlag', 'writeLunchMed']
             .concat(DCR.indexOf('\nfunction dcrSaveErrText_(') >= 0 ? ['dcrSaveErrText_'] : []).concat(DCR.indexOf('\nfunction dcrSaveErrWords_(') >= 0 ? ['dcrSaveErrWords_'] : []).map(dFn)   /* 断りの言い換え（2026-10-12〜） */
       ].join('\n'), box, { filename: 'daycare-roster(切り出し)' });
       box.DB = clone(k.db.data); box.careRev = 5;
-      box.writeLunchMed([{ rid: 'r1', masterId: 101, name: '架空 一郎' }], true);
+      /* 2026-12-05: 昼食薬の画面の入口（writeLunchMed）は、切り替えた後は共通 DB の口 kv_put_lunchmed へ送る（試験は daycare_lunchmed_test.js）。
+         ここは塊の保存（queueFlags → runSaver）の断りの扱いを確かめるので、塊の保存の入口から昼食薬を送る */
+      box.writeResidentFlag([{ rid: 'r1', masterId: 101, name: '架空 一郎' }], 'lunchMed', true, '昼食薬');
       for (let i = 0; i < 200 && (box.saverRunning || box.pendingFlags.size); i++) await tick();
       return { box, toasts, k };
     }
@@ -607,6 +610,36 @@ function makeKv(o) {
     t('★F スイッチ（shift）が切なら、受け取った通信をそのまま Google（rawGas）へ流す（データベース・ログインに触れない）',
       k.raws.length === 2 && JSON.stringify(k.raws[0]) === JSON.stringify(p0) && k.raws[1].action === 'lockAcquire' && k.rpcs.length === 0 && k.banners.length === 0 && r.ok === true && r5.ok === true,
       { raws: k.raws, rpcs: k.rpcs });
+
+    /* F-5 通信の失敗の時の送り直し（2026-12-03 に本番の関数で確かめた今の振る舞いを固定する・仮置き）。
+       編集権の取得は同じ端末の2回目に新しい券を出す・延長と返却は2回目も害が無い＝1回だけ送り直す。
+       保存は二重に書かない＝届いていれば同じ版の2回目は conflict で、勤務表アプリの競合の道に乗る */
+    for (const [label, p, fn] of [
+      ['push', push(), 'shift_push'],
+      ['lockAcquire', { action: 'lockAcquire', deviceId: 'd', name: 'n' }, 'shift_lock_acquire'],
+      ['lockRenew', { action: 'lockRenew', deviceId: 'd', editToken: 'tok-1' }, 'shift_lock_renew'],
+      ['lockRelease', { action: 'lockRelease', deviceId: 'd', editToken: 'tok-1' }, 'shift_lock_release'],
+      ['pull', { action: 'pull' }, 'shift_pull']
+    ]) {
+      k = makeKv({ flags: ON, rpcThrowOnce: true, shiftRpc: shiftDb() });
+      r = await k.kv.callShift(p, k.raw);
+      t('F 通信の失敗（届かなかった）の時、' + label + '（' + fn + '）は1回だけ送り直し、通れば答える',
+        r.ok === true && k.rpcs.filter(x => x.name === fn).length === 2 && k.raws.length === 0, { r, rpcs: k.rpcs.map(x => x.name) });
+    }
+    /* 届いたのに応答だけ切れた保存: データベースは1回だけ書き、2回目は同じ版の conflict。su-kv はそれをそのまま返す */
+    {
+      const store = { rev: 3, writes: 0 }; let first = true;
+      const kk = makeKv({ flags: ON, role: 'office', shiftRpc: (name, args) => {
+        if (name !== 'shift_push') return shiftDb()(name, args);
+        if (args.p_base_rev !== store.rev) return { data: { ok: false, conflict: true, serverRev: store.rev } };
+        store.rev++; store.writes++;
+        if (first) { first = false; return { error: { message: 'Load failed' } }; }
+        return { data: { ok: true, rev: store.rev } };
+      } });
+      const rr = await kk.kv.callShift(push({ baseRev: 3 }), kk.raw);
+      t('★F 届いたのに応答だけ切れた保存は二重に書かず（書いたのは1回）、2回目の conflict をそのまま返す',
+        store.writes === 1 && rr.ok === false && rr.conflict === true && rr.serverRev === 4 && kk.raws.length === 0, { rr, store });
+    }
   }
 
   console.log('\n— L. 接続先の無い端末でもログインだけで使えるか（SUKv.liveReady・週間計画の起動の確かめ・2026-11-08 代表者の決定）—');
@@ -688,7 +721,7 @@ function makeKv(o) {
         SIM_ON: !!o.sim, CS_LIVE_ROLES: ['field'], CS_NO_TARGET_MSG: '同期先が入っていません。',
         localStorage: { getItem: x => (ls.has(x) ? ls.get(x) : null), setItem: (x, v) => ls.set(x, String(v)), removeItem: x => ls.delete(x) },
         suGetDeviceRole: () => o.device || 'office',
-        csNote_() {}, csRenderNoConnHint_: () => calls.push('hint'),
+        csNote_() {}, csFirstPullDone_() {}, csRenderNoConnHint_: () => calls.push('hint'),
         csApplyMasterIdParam: (r) => calls.push('master:' + r), csFinishMasterIdPending_: (p) => calls.push('pending:' + p),
         fetch: (...a) => { fetches.push(a); return Promise.reject(new Error('no')); },
         csFetchTimeout_: (...a) => { fetches.push(a); return Promise.reject(new Error('no')); },

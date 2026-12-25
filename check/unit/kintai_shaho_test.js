@@ -159,6 +159,8 @@ t('75歳以上は健保・厚年とも見ない（後期高齢者医療）＝加
 /* 12. 打刻の画面に出さない仮の枠は出さない */
 const r12 = KS.judge({ cfg: q, curYm: '2026-11', months: { '2026-11': mon('2026-11', [person('sU', OVER, 20, 0, 0, { staff: { staff_id: 'sU', name: '架空sU', clock_visible: false } })]) } });
 t('仮の枠（clock_visible が false）は出さない', r12.people.length === 0);
+const r12b = KS.judge({ cfg: q, curYm: '2026-11', months: { '2026-11': mon('2026-11', [person('sU', OVER, 20, 0, 0, { staff: { staff_id: 'sU', name: '架空sU', clock_visible: false, master_id: 'M9' } })]) } });
+t('名前を出さないだけの人（職員マスタと結んである）は見張りに残す（2026-12-23）', r12b.people.length === 1 && r12b.people[0].staff_id === 'sU');
 /* 9. 文は続けた月数を言い切らない */
 t('要対応の文に「3か月目」を書かない（続けた月数の設定と食い違わない）', !/3か月目/.test(j11.why), j11.why);
 
@@ -182,7 +184,7 @@ t('答えはすぐ取り出し（payDigest）にして元を捨てる・10分で
 t('端末に残さない（localStorage・lsSet を使わない）', !/localStorage|lsSet\(/.test(blk));
 t('金額を画面に出さない（wage を描かない）', !/\.wage\b/.test(blk));
 t('設定の保存に shaho を入れる・欄が無い時は今の設定のまま', /if \(shs && \('shaho' in cur \|\| JSON\.stringify\(shs\.vals\) !== JSON\.stringify\(KS\.fillConfig\(\{\}\)\)\)\) outCfg\.shaho = shs\.vals;/.test(js) && /\.concat\(shs \? \['shaho'\] : \[\]\)/.test(js));
-t('対象外の保存はほかの設定を全部残して送る（管理者だけ）', /function shExempt\(sid, on, btn\) \{\n    if \(busy \|\| !isAdmin\(\)/.test(blk) && /for \(k in cur\) out\[k\] = cur\[k\];/.test(blk));
+t('対象外の保存はほかの設定を全部残して送る（管理者か、設定の保存を任された勤怠の管理者だけ・統合 0227）', /function shExempt\(sid, on, btn\) \{\n    if \(busy \|\| !canSet\(\)/.test(blk) && /for \(k in cur\) out\[k\] = cur\[k\];/.test(blk));
 const ksrc = read('kintai-shaho.js');
 t('kintai-shaho.js は kintai-calc.js・payroll-calc.js を読まない・DOM と通信を持たない', !/require\(|KintaiCalc|PayrollCalc|document\.|fetch\(|XMLHttpRequest|localStorage/.test(ksrc));
 

@@ -7,8 +7,18 @@
 <meta name="robots" content="noindex,nofollow">
 <!-- Google から戻る時の引換券（?code=）を、よそのサイトへ Referer で渡さない -->
 <meta name="referrer" content="no-referrer">
-<!-- 読み込めるのはこのサイトのファイルと Supabase（care-log のプロジェクト）だけ。画面内に直書きのスクリプトは置かない -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<!-- 読み込めるのはこのサイトのファイルと Supabase（care-log のプロジェクト）だけ。画面内に直書きのスクリプトは置かない。
+     connect-src の 'self' は招待の案内の紙に施設名を入れるため（facility-profile.json・2026-12-05） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
+<link rel="preload" as="script" href="supabase-js-2.112.4.js">
+<link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
+<link rel="preload" as="script" href="su-mfa-self.js?v=2026-12-08">
+<link rel="preload" as="script" href="login-invite.js?v=2026-12-17">
+<link rel="preload" as="script" href="login.js?v=2026-12-12">
+<link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<!-- /su-preload -->
 <title>ログイン</title>
 <!--
   ログイン（統合 Phase 1・2026-09-26 新設）
@@ -24,15 +34,20 @@
   ★「登録の番号で登録（ホーム画面のアプリ）」（2026-11-16 代表者の決定 案A・care-backend 統合 0095）: iPhone のホーム画面に置いたアプリは
     Safari と保存場所が別で、カメラで読んだ QR のログインが届かない。管理者が QR の下に出す8文字を打つと、そろえてから
     端末の登録（enroll.html）へ # の後ろに入れて移り、このアプリが登録される。番号は端末に保存しない（入れた欄も移る前に空にする）。
+  ★「認証アプリをなくした時」（2026-12-05 本人指示）: 6桁を求める所に、外してもらう手順（管理者の依頼→別の管理者の承認・統合 0160）を出す。
+  ★「新しい職員への招待の案内」（2026-12-05 本人指示・代表者の決定「管理者のログイン後だけ」・login-invite.js）: 管理者としてログインしている時だけ
+    印刷のボタンを出す。紙はこのサイトのログインの住所・その QR・手順だけで、氏名・メール・施設名は文に書かない（見出しの右上の施設名と印刷日は
+    ほかの紙と同じく su-print.js が施設情報から入れる）。部品（su-facility.js・su-print.js・su-qr.js）は押した時に初めて読む＝現場の端末の読み込みは変えない。
 -->
 <link rel="stylesheet" href="su-auth.css?v=2026-09-26">
-<link rel="stylesheet" href="su-enroll.css?v=2026-11-16">
+<link rel="stylesheet" href="su-enroll.css?v=2026-12-12">
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-11-27">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
+<!-- 招待の案内の紙（印刷の時だけ・画面には出さない・2026-12-05） -->
 </head>
 <body>
 <header class="hdr">
-  <a class="back" href="index.html" aria-label="メニューへ戻る">‹ メニュー</a>
+  <a class="back" href="index.html" aria-label="メニューへ戻る">← メニュー</a>
   <h1>ログイン</h1>
 </header>
 
@@ -61,6 +76,7 @@
     <dl class="who"><dt>アカウント</dt><dd data-f="email"></dd></dl>
     <p>登録されていない、止められている、またはこのログイン方法では使えないアカウントです。
       別のアカウントでログインし直すか、管理者に確認してください。</p>
+    <p class="msg warn" id="denied-noemail" hidden>Google のアカウントが無い方は、Google ではログインできません。管理者に「招待の QR」を出し直してもらい、このスマホのカメラで読んでください。</p>
     <div class="acts">
       <button type="button" class="btn pri" data-act="switch">別のアカウントでログイン</button>
     </div>
@@ -99,11 +115,28 @@
     <h2>2段階認証</h2>
     <dl class="who"><dt>アカウント</dt><dd data-f="email"></dd></dl>
     <p>認証アプリに出ている6桁を入れてください。</p>
+    <!-- 予備の認証アプリを登録している人: どの認証アプリの6桁かを選ぶ（2つ以上ある時だけ出す・2026-12-08 本人指示・su-mfa-self.js） -->
+    <div id="verify-pick" hidden>
+      <label for="verify-factor" class="muted">どの認証アプリの6桁を入れますか</label>
+      <select id="verify-factor" class="sel"></select>
+    </div>
     <label for="code-verify" class="muted">認証アプリの6桁</label>
     <input id="code-verify" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*">
     <div class="acts"><button type="button" class="btn pri wide" id="b-verify">確認</button></div>
     <p class="muted mt" id="verify-skip-note">6桁を入れずに進むと、管理者ではなく「事務所」として使えます。</p>
     <div class="acts"><button type="button" class="btn" data-act="skip" id="verify-skip">事務所として進む</button></div>
+    <!-- 認証アプリをなくした時（2026-12-05 本人指示・使える人の管理の「2段階認証を外す」・care-backend 統合 0160） -->
+    <details class="secret lost" id="mfa-lost">
+      <summary>認証アプリをなくした時・スマートフォンを替えた時</summary>
+      <p>予備の認証アプリを登録している人は、上の欄で予備の方を選んでその6桁で入り、「ログインしています」の画面の「2段階認証の手段」で、なくした方の「なくしたので外す」を押し、手元の方の6桁を入れて外してください（ほかの管理者の承認は要りません）。</p>
+      <p>予備が無い人は、ご自分では2段階認証を外せません。次の順で外してもらいます。</p>
+      <ol class="steps">
+        <li>管理者に「2段階認証を外してほしい」と、口頭か電話で伝えます（チャットやメールで6桁や QR を送らないでください）。</li>
+        <li>管理者が「使える人の管理」で外す依頼を出し、別の管理者が承認すると外れます（依頼は24時間で切れます）。</li>
+        <li>外れたら、この画面で Google からログインし直し、新しいスマートフォンの認証アプリで登録します。管理者は登録の画面が出ます。事務所の人は「ログインしています」の画面で「2段階認証を登録する」を押します。</li>
+      </ol>
+      <p class="muted">外れるまでの間も、上のボタンで進めば、2段階認証の要らない画面は使えます。</p>
+    </details>
   </section>
 
   <!-- 使える -->
@@ -121,6 +154,19 @@
       <a class="btn" id="b-menu" href="menu-settings.html" hidden>メニューの設定</a>
       <a class="btn" id="b-access" href="app-access.html" hidden>アプリの使える人</a>
     </div>
+    <!-- 管理者: 新しい職員への招待の案内（印刷用・2026-12-05 本人指示・代表者の決定「管理者のログイン後だけ」・login-invite.js） -->
+    <div id="ok-invite" hidden>
+      <p class="muted mt">新しい職員に渡す、ログインの始め方の案内（A4 縦1枚）を印刷できます。氏名・メールは印刷せず、本人が手で書く欄にしてあります。</p>
+      <div class="acts"><button type="button" class="btn" id="b-invite">新しい職員への招待の案内を印刷</button></div>
+      <div id="invite-msg" class="msg" role="status" aria-live="polite"></div>
+      <!-- 最初の30分を1人で通してもらう日の紙（2026-12-15 本人指示・文は仮置き）。選んだ役割の入口の QR だけを載せる。招待の QR は10分で切れるので紙に載せない -->
+      <p class="muted mt">次に入る職員に、最初の30分を1人で通してもらう日の朝に渡す紙（A4 縦1枚）も印刷できます。選んだ役割の「最初の30分」の入口と、ログイン・メニューの QR だけを載せます（名前の欄はありません）。</p>
+      <div class="acts"><label for="day-role">役割</label>
+        <select id="day-role"><option value="care">介護職</option><option value="nurse">看護職</option><option value="office">事務所</option><option value="admin">管理者</option></select>
+        <button type="button" class="btn" id="b-day">最初の30分を通す日の紙を印刷</button></div>
+    </div>
+    <!-- 管理者（2段階認証を済ませた時）: 予備の認証アプリの登録となくした手段を外す（2026-12-08 本人指示・su-mfa-self.js） -->
+    <div id="ok-mfa-self" class="mt" hidden></div>
     <!-- 事務所のアカウント: 2段階認証（給与の画面など、要る画面を使う人だけ・2026-11-19 本人指示） -->
     <div id="ok-mfa" hidden>
       <p class="muted mt">給与の画面など、2段階認証（認証アプリの6桁）が要る画面を使う時だけ、ここで登録・入力します。</p>
@@ -139,6 +185,7 @@
   <section class="cd" id="v-short" hidden>
     <h2>登録の番号で登録（ホーム画面のアプリ）</h2>
     <p class="muted">ホーム画面に置いたアプリは、QR を読んでもログインが入りません。管理者が「使える人の管理」で出した QR の下の8文字（登録の番号）を入れてください。</p>
+    <p class="muted">新しい職員の方: 管理者から招待の8文字を聞いたら、ここに入れてください。Google のアカウントが無くても、このスマホで初めてのログインと端末の登録まで済みます（番号は1回だけ・10分まで）。</p>
     <label for="short-code" class="muted">登録の番号（8文字）</label>
     <input id="short-code" class="inp en-short-inp" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="20" placeholder="例: ABCD-EFGH" aria-label="登録の番号（8文字）">
     <div class="acts"><button type="button" class="btn pri wide" id="b-short">この番号で登録する</button></div>
@@ -150,12 +197,90 @@
   </section>
 </main>
 
+<!-- 招待の案内の紙（印刷の時だけ出す・中身は login-invite.js が開く時に入れる・施設名と印刷日は su-print.js が入れる） -->
+<section id="invite-sheet" class="inv-sheet" hidden>
+  <h1 class="inv-h su-print-head-host">介護ツールを使い始める方へ（ログインの案内）<span class="su-print-head su-print-head-abs" data-su-print-head="name date"></span></h1>
+  <p>事業所の介護ツール（記録・予定・勤怠など）を使い始める方への案内です。上から順に進めてください。</p>
+  <h2>1. 管理者にお名前を伝える</h2>
+  <p>下の欄に書いて管理者に渡してください。管理者が「使える人」に登録します。事務所・管理者の方は、ご自分の Google アカウント（Gmail など）を使います。現場の方は、Google のアカウントが無ければ空欄のままで構いません（4へ）。</p>
+  <table class="inv-form">
+    <tr><th scope="row">お名前</th><td></td></tr>
+    <tr><th scope="row">Google のメールアドレス（現場の方は無くてよい）</th><td></td></tr>
+    <tr><th scope="row">主に使う所（現場・事務所）</th><td></td></tr>
+  </table>
+  <h2>2. ログインの画面を開く</h2>
+  <div class="inv-open">
+    <div>
+      <p>スマートフォンかパソコンで、次の住所を開きます。右の QR コードをカメラで読んでも開けます。</p>
+      <p class="inv-url" id="invite-url"></p>
+    </div>
+    <div class="inv-qr" id="invite-qr"></div>
+  </div>
+  <h2>3. Google でログインする</h2>
+  <ol>
+    <li>「Google でログイン」を押します。</li>
+    <li>管理者に伝えたアカウントを選びます。</li>
+    <li>「ログインしています」と出れば準備ができました。「メニューへ」を押すと使い始められます。</li>
+  </ol>
+  <p>「このアカウントでは使えません」と出た時は、まだ登録が済んでいないか、別のアカウントを選んでいます。管理者に伝えてください。</p>
+  <h2>4. 現場の方（Google のアカウントが無くても使えます）</h2>
+  <p>2・3は飛ばします。管理者が画面に出す「招待の QR」を、ご自分のスマートフォンのカメラで読むと、ログインと端末の登録が済みます。ホーム画面に置いて使う時は、ログインの画面の「登録の番号」に、QR の下の8文字を入れます（1回だけ・10分まで）。</p>
+  <h2>5. 最初の30分で覚える5つを見る</h2>
+  <p>ログインできたら自分の役割の QR を読むと、最初に覚える5つの手順が絵つきで開きます。</p>
+  <div class="inv-start" id="invite-start">
+    <div class="inv-st"><div class="inv-st-qr" data-inv-start="care"></div><p>介護職</p></div>
+    <div class="inv-st"><div class="inv-st-qr" data-inv-start="nurse"></div><p>看護職</p></div>
+    <div class="inv-st"><div class="inv-st-qr" data-inv-start="office"></div><p>事務所</p></div>
+    <div class="inv-st"><div class="inv-st-qr" data-inv-start="admin"></div><p>管理者</p></div>
+  </div>
+  <h2>6. 守ってほしいこと</h2>
+  <ul>
+    <li>パスワード・認証アプリの6桁・登録の番号は、人に教えたり、チャットやメールで送ったりしないでください。</li>
+    <li>入居者・ご家族・職員の情報を、写真に撮ったり、外へ持ち出したりしないでください。</li>
+    <li>共用の端末で自分のアカウントに入った時は、使い終わったらログインの画面の「この端末でログアウト」を押してください。</li>
+  </ul>
+  <p>分からない時は、管理者に聞いてください。</p>
+</section>
+
+<!-- 最初の30分を通す日の紙（印刷の時だけ出す・中身は login-invite.js が開く時に入れる・2026-12-15 本人指示・文は仮置き） -->
+<section id="day-sheet" class="inv-sheet" hidden>
+  <h1 class="inv-h su-print-head-host">「最初の30分」を1人で通す日の案内<span class="su-print-head su-print-head-abs" data-su-print-head="name date"></span></h1>
+  <p>今日は、ご自分のスマートフォンで、介護ツールの「最初の30分で覚える5つ」を1人で通してもらいます。30分を目安に、上から順に進めてください。事務所の人は横で見ません。QR はどれもスマートフォンのカメラで読んでください（ホーム画面に置いたアプリからは開かないでください）。</p>
+  <h2>1. ログインする</h2>
+  <div class="inv-open">
+    <div>
+      <p>現場の方は、管理者が画面に出す「招待の QR」をカメラで読みます（10分で切れるので、この紙には載せていません）。</p>
+      <p>事務所・管理者の方は、右の QR でログインの画面を開き、「Google でログイン」を押します。</p>
+    </div>
+    <div class="inv-qr" id="day-qr-login"></div>
+  </div>
+  <h2>2. 最初の30分を開く（<span id="day-role-name"></span>）</h2>
+  <div class="inv-open">
+    <div>
+      <p>ログインできたら、右の QR を読みます。1から5まで、「次へ」で進んでください。</p>
+      <p>分からない所では、その手順の「ここで分からなかった」を押してから、次へ進んでください。</p>
+    </div>
+    <div class="inv-qr day-qr-big" id="day-qr-start"></div>
+  </div>
+  <h2>3. 終わったらメニューを開く</h2>
+  <div class="inv-open">
+    <div>
+      <p>5まで見終わったら、右の QR でメニューを開き、10秒ほどそのままにしてください（押した数が送られます）。</p>
+      <p>それから、管理者に「終わりました」と伝えてください。</p>
+    </div>
+    <div class="inv-qr" id="day-qr-menu"></div>
+  </div>
+  <p class="day-note">名前は記録しません。数えるのは、役割・手順の番号・端末の種類・押した回数と、かかった時間の目安だけです。</p>
+</section>
+
 <p class="foot">この画面は氏名や記録を表示しません。ここでのログインは、同じ端末の記録アプリ（care-log）と共通です。</p>
 
-<script src="su-errors.js?v=2026-11-21"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
 <script src="supabase-js-2.112.4.js"></script>
 <script src="su-auth.js?v=2026-11-21"></script>
-<script src="login.js?v=2026-11-19"></script>
+<script src="su-mfa-self.js?v=2026-12-08"></script>
+<script src="login-invite.js?v=2026-12-17"></script>
+<script src="login.js?v=2026-12-12"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 </body>
 </html>

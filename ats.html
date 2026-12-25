@@ -2,11 +2,29 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-sCL0Kgc2T3xeiKowQk8v1HuG2Mowzwy+v1Of5Max+hg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ePM9diFK2+HfiRpXF/Y3Ot8bmFZTE6lbMCyq0UA11rQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
+<link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
+<link rel="preload" as="script" href="su-stf.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-print.js?v=2026-11-13">
+<link rel="preload" as="script" href="staff-master-calc.js?v=2026-12-06">
+<link rel="preload" as="script" href="ats-calc.js?v=2026-12-12.2">
+<link rel="preload" as="script" href="su-sb-link.js?v=2026-12-16.2">
+<link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-health.js?v=2026-11-14">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<!-- /su-preload -->
 <!-- 拡大縮小を禁止しない（弱視の職員が読めなくなるため。HIG/WCAG準拠） -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- 書類（PDF）を左の枠に出すため、この画面だけ CSP の frame-src に blob: を足す（check/csp.mjs が読む印） -->
 <meta name="su-csp-frame" content="blob">
+<!-- 事務所の Mac の中の仕上げ番へ件数を聞くため、この画面だけ CSP の connect-src に 127.0.0.1:8971 を足す（check/csp.mjs が読む印・代表者の決定 2026-12-12） -->
+<meta name="su-csp-connect" content="local-shiageban">
 <meta name="color-scheme" content="light">
 <!-- 応募者の情報を扱うためキャッシュ無効 -->
 <meta http-equiv="Cache-Control" content="no-store">
@@ -15,14 +33,16 @@
 <title>採用管理</title>
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <!-- 画面が黙って壊れないようにする共通部品（いちばん先に読む）→ 速さの記録 → 施設情報 → 印刷 → 職員マスタの日付の規則 → 採用管理の計算 -->
-<script src="su-errors.js?v=2026-11-21"></script>
+<script src="su-errors.js?v=2026-12-23"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
-<script src="su-stf.js?v=2026-11-16"></script>
-<script src="su-perf.js?v=2026-10-27"></script>
-<script src="su-facility.js?v=2026-11-28"></script>
+<script src="su-stf.js?v=2026-12-06"></script>
+<script src="su-perf.js?v=2026-12-06.2"></script>
+<script src="su-facility.js?v=2026-12-23"></script>
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="staff-master-calc.js?v=2026-11-14"></script>
-<script src="ats-calc.js?v=2026-11-14"></script>
+<script src="staff-master-calc.js?v=2026-12-06"></script>
+<script src="ats-calc.js?v=2026-12-12.2"></script>
+<!-- 仕上げ番から届いた件数の帯と受け取りの窓（代表者の決定 2026-12-12）。住所の ?sb= の印を、ゲートより前に読む。読み込めなくても画面は今までどおり -->
+<script src="su-sb-link.js?v=2026-12-16.2"></script>
 <style>
 /* 採用管理（2026-10-26 代表者承認の凍結仕様 v1）。
    色は担当者会議のページと同じ濃さ（コントラスト7:1目標）。ライト固定。段階は色でなく番号と名前で示す。
@@ -159,9 +179,17 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .tbl th{background:var(--g1)}
 .tbl td.num,.tbl th.num{text-align:right; white-space:nowrap}
 .tbl tr.few td{color:var(--g6)}
+/* 経路ごとの歩留まりと採用費用（2026-12-08 本人指示）: 数の下に前の段階との比を小さく出す */
+.ys td small,.pv-t td small{display:block; color:var(--g6); font-size:.8125em; font-weight:400}
+.ys tr.ys-tot td,.pv-t tr.ys-tot td{font-weight:700; border-top:2px solid var(--g5)}
+.cost-t input{width:8.5em}
+@media screen{ .ys{min-width:760px} .ys th:first-child,.ys td:first-child{white-space:nowrap} .cost-t{min-width:640px} .cost-t th:first-child{white-space:nowrap} .d-src .tbl th:first-child,.d-src .tbl td:first-child{white-space:nowrap} }
+.cost-t input[type="month"]{width:10em}
 .tbl-wrap{overflow-x:auto}
 .tbl caption{text-align:left; font-weight:700; padding:4px 0}
 .imp-sum{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; margin:8px 0}
+/* 仕上げ番から届いた応募の「どうする」（取り込みのタブの中だけ・2026-12-12） */
+select[data-sbc]{font:inherit; min-height:44px; max-width:100%}
 .ok-t{color:var(--ok); font-weight:700}
 .ng-t{color:var(--ng); font-weight:700}
 
@@ -172,6 +200,14 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .pane-h h2{flex:1; margin:0; font-size:1.25rem}
 .sec{border-top:1px solid var(--g3); padding:8px 0 12px}
 .sec h3{margin:8px 0}
+/* 定着面談（2026-12-12）。状態は色だけでなく「期限を過ぎた」などの語で書く */
+.fu-hint{border-left:4px solid var(--g5); padding:6px 10px; background:var(--g1)}
+.fu-k{border:1px solid var(--g3); border-radius:10px; padding:8px 10px; margin:0 0 8px}
+.fu-k h4{margin:4px 0}
+.fu-k.fu-over{border-color:var(--ng); border-width:2px}
+.fu-st{margin:4px 0}
+.fu-note{overflow-wrap:anywhere}
+.fu-t tr.fu-over td:first-child{font-weight:700}
 .fgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr)); gap:10px 12px; margin:0 0 8px}
 .list{list-style:none; margin:0; padding:0; display:grid; gap:6px}
 .list li{border:1px solid var(--g3); border-radius:10px; padding:8px 10px}
@@ -204,12 +240,34 @@ body.split .pane{width:50vw}
 .dlg-in{padding:18px 20px 16px; max-height:86vh; overflow-y:auto}
 .dlg-in h2{margin:0 0 8px}
 .dlg-in p{margin:0 0 6px}
+/* メールから読み込む（2026-12-04）: 貼り付けの欄の上の区切りと、一覧の行の高さ */
+.mail-in{margin:4px 0 12px; padding-bottom:12px; border-bottom:1px solid var(--g3)}
+.mail-in .hint{margin:8px 0 0}
+.mail-tbl td{vertical-align:middle}
+.mail-tbl{min-width:520px}
+.mail-tbl td:first-child,.mail-tbl td:nth-child(2),.mail-tbl .btn{white-space:nowrap}
 .dlg-btns{display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:12px}
 .score{border:0; margin:0 0 10px; padding:0}
 .score legend{font-weight:700; padding:0}
 .score-r{display:flex; gap:6px; flex-wrap:wrap}
 .score-r label{display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; border:1px solid var(--g5); border-radius:8px; gap:4px; padding:0 8px; cursor:pointer}
 .score-r input{width:20px; height:20px}
+/* 評価の項目ごとの所見と、評価の比較の表（2026-12-06 本人指示・画面だけ） */
+.ev-nl{display:block; margin-top:6px; font-size:.9em; color:var(--g6)}
+.ev-n{width:100%; min-height:44px; font-size:16px}
+.ev-ng{border-left:4px solid var(--g5); padding-left:8px}
+.cmp-wrap{overflow-x:auto; max-width:100%}
+.cmp{border-collapse:collapse; min-width:100%}
+.cmp th,.cmp td{border-bottom:1px solid var(--g3); padding:6px 8px; text-align:left; vertical-align:top; min-width:9em}
+.cmp thead th{border-bottom:2px solid var(--g5)}
+.cmp .cmp-k{position:sticky; left:0; background:var(--ats-surface); min-width:7em; z-index:1}
+.cmp-v{font-size:1.15em}
+.cmp-best{background:var(--pri-l)}
+.cmp-top{display:inline-block; border:1px solid var(--g6); border-radius:6px; padding:0 4px; font-size:.9em}
+.cmp-nt{list-style:none; margin:4px 0 0; padding:0; font-size:.9em}
+.cmp-nt li{margin:2px 0}
+.cmp-all th,.cmp-all td{border-top:2px solid var(--g5)}
+.cmp-old th,.cmp-old td{opacity:.85}
 
 #toast{position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--g9); color:#fff;
   padding:10px 18px; border-radius:22px; font-size:1rem; z-index:200; opacity:0; transition:.25s; pointer-events:none; max-width:90%; text-align:center}
@@ -240,19 +298,220 @@ body.split .pane{width:50vw}
 .pv-t th{background:#eee}
 .pv-box{height:5em}
 .pv-sc{white-space:nowrap; letter-spacing:.6em}
+.pv-t td.num,.pv-t th.num{text-align:right; white-space:nowrap}
+.pv p{margin:.2em 0 .4em}
 @media print{
   html,body{background:#fff !important}
   body{padding:0 !important}
   .hdr,#a-main,#toast,.dlg,.pane,.undo{display:none !important}
   #a-print{display:block; font-size:var(--ap-fs,12px)}
 }
+/* ── 作り直し（2026-12-04 本人指示「シンプルで、1画面で多くの情報が確認できる」）。画面だけ・印刷の紙は変えない ──
+   一覧は1人1行（段階ごとのまとまり）・上の帯の数を押すと絞り込む・広い画面では詳細を右に並べて一覧を残す */
+@media screen{
+  #a-main{max-width:none; padding:8px 16px 12px}
+  .cd{padding:12px 14px; margin-bottom:10px}
+  /* タブ: 下線で今の画面を示す（高さ 44px のまま枠を外す） */
+  .tabs{gap:2px; margin:0 0 10px; border-bottom:1px solid var(--g3); flex-wrap:nowrap; overflow-x:auto}
+  .tab{border:0; border-bottom:3px solid transparent; border-radius:0; background:none; padding:8px 16px; color:var(--g7); white-space:nowrap}
+  .tab:hover{background:var(--g1)}
+  .tab[aria-selected="true"]{background:none; color:var(--pri-d); border-bottom-color:var(--pri)}
+  /* 上の帯（探す・絞り込み・表示の形・足す） */
+  .bar{align-items:center; gap:8px; margin:0 0 8px}
+  .fi.inl{flex-direction:row; align-items:center; gap:6px}
+  .fi.inl label{font-size:.9375rem; font-weight:600; color:var(--g7); white-space:nowrap}
+  .fi.inl select{width:auto; max-width:14em}
+  .fi-q{flex:1 1 200px; max-width:300px}
+  .fi-q input{padding-left:12px}
+  .bar-r{display:flex; flex-wrap:wrap; gap:8px; margin-left:auto; justify-content:flex-end}
+  .seg{display:inline-flex; border:1px solid var(--g5); border-radius:10px; overflow:hidden; flex:0 0 auto}
+  .seg button{min-height:44px; min-width:64px; padding:0 14px; border:0; background:var(--ats-surface); color:var(--g9); font-weight:600}
+  .seg button+button{border-left:1px solid var(--g5)}
+  .seg button[aria-pressed="true"]{background:var(--pri-l); color:var(--pri-d); box-shadow:inset 0 -3px 0 var(--pri)}
+  /* 段階と注意の数（押すと絞り込む） */
+  .sum{display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin:0 0 8px}
+  .chip{display:inline-flex; align-items:center; gap:5px; min-height:44px; padding:0 9px; border:1px solid var(--g3); border-radius:999px; background:var(--ats-surface); color:var(--g9); font-weight:600; font-size:.9375rem}
+  .chip b{font-size:1.0625rem; font-variant-numeric:tabular-nums}
+  .chip:hover{border-color:var(--g5); background:var(--g1)}
+  .chip[aria-pressed="true"]{background:var(--pri); border-color:var(--pri); color:#fff}
+  .chip.fl{color:var(--g7)}
+  .chip.fl.has{border-color:var(--warn-tx); color:var(--warn-tx)}
+  .chip.end{color:var(--g7)}
+  .chip.fl[aria-pressed="true"]{background:var(--warn-tx); border-color:var(--warn-tx); color:#fff}
+  .sum-sep{width:1px; height:28px; background:var(--g3); margin:0 3px}
+  /* 一覧（1人1行） */
+  /* 面接予定（1つの表・日のまとまり）と集計（合計の帯・段階と経路を横に） 2026-12-04 */
+  .s-bar h2,.d-bar h2{margin:0}
+  .s-bar .bar-gap{flex:1 1 0}
+  .s-sum{color:var(--g7); font-size:.9375rem} .s-sum b{color:var(--g9); font-size:1.0625rem; font-variant-numeric:tabular-nums}
+  .stbl th,.stbl td{padding:2px 10px; vertical-align:middle; border-width:0 0 1px; border-color:var(--g2)}
+  .stbl thead th{background:none; border-bottom:2px solid var(--g3); color:var(--g7); font-size:.9375rem; padding:4px 10px; white-space:nowrap}
+  .stbl tr.s-grp th{background:var(--g1); color:var(--g9); font-size:.9375rem; padding:4px 10px; border-top:2px solid var(--g3)}
+  .stbl tr.s-grp .n{margin-left:10px; color:var(--g7); font-weight:600}
+  .stbl .s-nm{white-space:nowrap; font-weight:400; background:none}
+  .stbl .s-t{width:1%; font-weight:700}
+  .stbl tr.s-none td{padding:8px 10px}
+  .stbl .s-act{width:1%; white-space:nowrap}
+  .stbl tbody tr:not(.s-grp):hover > *{background:var(--g0)}
+  .kps{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:0; margin:0 0 12px; border:1px solid var(--g3); border-radius:10px; overflow:hidden; max-width:900px}
+  .kp{padding:6px 12px; background:var(--ats-surface)} .kp+.kp{border-left:1px solid var(--g3)}
+  .kp dt{font-size:.9375rem; color:var(--g7)} .kp dd{margin:0; font-size:1.375rem; font-weight:700; font-variant-numeric:tabular-nums}
+  .d-grid{display:grid; grid-template-columns:minmax(0,1fr); gap:8px 20px}
+  .d-grid h3{margin:4px 0 6px}
+  .d-st-in{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; align-items:start}
+  .d-st-in .chart-box{max-width:none; height:300px}
+  .d-grid .tbl th,.d-grid .tbl td{padding:3px 8px}
+  .d-defs{margin:10px 0 0} .d-defs summary{display:list-item; padding:11px 0; cursor:pointer; font-weight:600; color:var(--pri-d)}
+  .d-defs .hint{margin:2px 0}
+  .alist{width:100%; border-collapse:separate; border-spacing:0; background:var(--ats-surface)}
+  .alist th,.alist td{padding:0 10px; border-bottom:1px solid var(--g2); text-align:left; vertical-align:middle; font-weight:400}
+  .alist thead th{font-size:.9375rem; font-weight:700; color:var(--g7); border-bottom:2px solid var(--g3); padding:3px 10px; white-space:nowrap}
+  .alist tbody+tbody tr.g1 > *{border-top:2px solid var(--g3)}
+  .alist .c-st{width:1%; white-space:nowrap; background:var(--g0); font-size:.9375rem}
+  .alist .st{font-weight:700; color:var(--g9)}
+  .alist .n{margin-left:8px; color:var(--g7); font-weight:600}
+  .alist tbody tr:hover > *{background:var(--g1)}
+  .alist tr.cur > *{background:var(--pri-l)}
+  .alist tr.cur > .c-st{box-shadow:inset 4px 0 0 var(--pri)}
+  .alist tr.late > .c-st{box-shadow:inset 4px 0 0 var(--ng)}
+  .alist .c-nm{white-space:nowrap}
+  .alist .c-job,.alist .c-src{max-width:16em}
+  .alist .c-act{text-align:right; white-space:nowrap; width:1%}
+  .alist .c-act .btn{min-height:44px; padding:2px 12px; margin:0}
+  .ln{background:none; border:0; padding:0; min-height:44px; font-weight:700; color:var(--pri-d); text-align:left; text-decoration:underline; text-underline-offset:3px}
+  .kana{margin-left:8px; font-size:.9375rem; color:var(--g6); font-weight:400}
+  .num{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+  .sub{margin-left:6px; color:var(--g6); font-size:.9375rem}
+  .c-fl span{display:inline-block; margin-right:10px; font-size:.9375rem; font-weight:700}
+  .fl-late{color:var(--ng)}
+  .fl-due{color:var(--warn-tx)} .fl-due.past{color:var(--ng)}
+  .c-fl .fl-muted{color:var(--g6); font-weight:400}
+  .empty{padding:28px 12px; text-align:center; color:var(--g7)}
+  .tbl-wrap.ended{margin:0 0 12px}
+  /* ボード（列のカードを詰める） */
+  .cols{gap:8px; grid-template-columns:repeat(6,minmax(170px,1fr))}
+  .col{padding:6px; min-height:120px}
+  .col.f-off{display:none}
+  @media (max-width:700px){ .col.f-off:not(.m-off){display:block} }
+  .col h3{display:flex; align-items:center; justify-content:space-between; font-size:.9375rem; margin:2px 4px 6px}
+  .cards{gap:6px}
+  .card{display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:6px; align-items:start; padding:4px 8px 6px; gap:0 6px}
+  .card > *{grid-column:1}
+  .card > .card-nx{grid-column:2; grid-row:1 / span 2; align-self:center}
+  .card.cur{outline:3px solid var(--pri); outline-offset:-1px}
+  .card-h{gap:0 6px; flex-wrap:wrap}
+  .card-n{padding:0; text-decoration:underline; text-underline-offset:3px}
+  .card-nx{min-height:44px; padding:2px 8px; font-size:.9375rem; white-space:nowrap}
+  .card-m{display:flex; flex-wrap:wrap; gap:0 10px}
+  .job-tag{font-size:.9375rem; padding:0 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%}
+  /* カレンダー（ます目を少し低く） */
+  .calw{margin-top:14px}
+  .cal td{height:76px}
+  /* 詳細（右）。広い画面では一覧を左に残す */
+  .pane{width:min(640px,100vw); padding:0 18px 80px}
+  .pane-h{flex-wrap:wrap; padding:10px 0 0; border-bottom:1px solid var(--g3); gap:4px 8px}
+  .ph-t{flex:1 1 auto; min-width:0; display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px}
+  .ph-t h2{margin:0; font-size:1.375rem; flex:0 1 auto}
+  .jump{flex:1 0 100%; display:flex; gap:2px; overflow-x:auto; margin:4px -6px 0}
+  .jump .jl{align-self:center; padding:0 2px 0 6px; color:var(--g7); font-size:.9375rem; white-space:nowrap}
+  .jump button{min-height:44px; padding:0 12px; border:0; border-bottom:3px solid transparent; background:none; color:var(--pri-d); font-weight:600; white-space:nowrap}
+  .jump button:hover{background:var(--g1); border-bottom-color:var(--g3)}
+  .ph-acts{display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 0 8px}
+  .kv{display:grid; grid-template-columns:repeat(auto-fill,minmax(9.5em,1fr)); gap:8px 14px; margin:0 0 8px; padding:10px 12px; background:var(--g1); border-radius:10px}
+  .kv div{min-width:0}
+  .kv dt{font-size:.9375rem; color:var(--g7)}
+  .kv dd{margin:0; font-weight:700; overflow-wrap:anywhere}
+  .kv .due dd{color:var(--warn-tx)} .kv .due.past dd{color:var(--ng)}
+  .sec{padding:2px 0 12px; scroll-margin-top:118px}
+  .sec h3{margin:12px 0 8px; padding-left:10px; border-left:4px solid var(--pri); font-size:1.0625rem}
+  .fgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr)); gap:8px 10px}
+  .fi.wide{grid-column:1/-1}
+  .fi label{font-size:.9375rem}
+  .fi textarea{min-height:66px}
+  .list li{padding:6px 10px}
+  .list .acts{margin-top:4px}
+}
+@media screen and (min-width:1200px){
+  body.dock:not(.split) #a-main{margin-right:min(620px,42vw)}
+  body.dock:not(.split) .sui-band{width:auto; max-width:calc(100% - min(620px,42vw))}
+  body.dock .pane{width:min(620px,42vw); box-shadow:none; border-left:1px solid var(--g3)}
+  body.dock.split .pane{width:50vw}
+  body.dock .cols{grid-template-columns:repeat(6,minmax(150px,1fr))}
+  /* 詳細を並べている間は一覧の幅が狭いので、経路とフリガナを畳み、職種は1行で切る */
+  body.dock .alist .c-src,body.dock .alist .kana,body.dock .alist .st .n{display:none}
+  body.dock .alist .c-job{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:9em}
+  body.dock .alist .c-fl span{display:block; margin:0}
+  body.dock .alist .c-day .sub,body.dock .alist .c-act .t{display:none}
+  body.dock .alist .c-act .btn{min-width:44px; padding:2px 8px}
+  body.dock .chip{padding:0 10px}
+}
+/* 中くらいの幅（小さいノートPC・iPad 横）: 一覧の列を詰める（フリガナと段階の人数を畳み、職種・経路は1行で切る） */
+@media screen and (min-width:701px) and (max-width:1279px){
+  .alist .kana,.alist .st .n{display:none}
+  .alist .c-job,.alist .c-src{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:8em}
+  .alist .c-fl span{display:block; margin:0}
+  .fi-q{flex:1 1 150px}
+  .fi.inl select{max-width:11em}
+}
+@media screen and (min-width:1280px){
+  .d-grid{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}
+  body.dock .d-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:700px){
+  .kps{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .kp:nth-child(4){border-left:0} .kp:nth-child(n+4){border-top:1px solid var(--g3)}
+  .d-st-in{grid-template-columns:minmax(0,1fr)}
+  .d-st-in .chart-box{height:240px}
+  /* 面接予定: 1件を札の形に（時刻・氏名の行の下に、職種・面接官・回・場所） */
+  .stbl thead{display:none}
+  .stbl,.stbl tbody,.stbl tr,.stbl th,.stbl td{display:block}
+  .stbl tr:not(.s-grp):not(.s-none){display:flex; flex-wrap:wrap; align-items:center; gap:0 8px; padding:4px 4px 8px; border-bottom:1px solid var(--g2)}
+  .stbl tr:not(.s-grp) > *{border:0; padding:0 4px}
+  .stbl .s-t{width:auto; flex:0 0 auto; text-align:left}
+  .stbl .s-nm{flex:1 1 0; min-width:0; white-space:normal}
+  .stbl .s-job{flex:1 0 100%; font-weight:600}
+  .stbl .s-iv,.stbl .s-rd,.stbl .s-pl{flex:0 0 auto; font-size:.9375rem; color:var(--g7); text-align:left}
+  .stbl .s-iv:empty,.stbl .s-pl:empty{display:none}
+}
+@media screen and (max-width:700px){
+  .cols{grid-template-columns:minmax(0,1fr)}
+  .fi-q{flex-basis:100%; max-width:none}
+  .sum-sep{display:none}
+  .bar-r{margin-left:0; justify-content:flex-start; flex:1 1 auto}
+  .sum{flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px}
+  .chip{flex:0 0 auto}
+  .fi.inl{flex:1 1 40%}
+  .fi.inl select{width:100%; max-width:none}
+  .alist thead{display:none}
+  .alist,.alist tbody,.alist tr,.alist th,.alist td{display:block}
+  .tabs{flex-wrap:wrap}
+  .kv{display:none}
+  .alist tr:not(.grp){display:grid; grid-template-columns:max-content max-content minmax(0,1fr) auto; column-gap:0; padding:4px 2px 8px; border-bottom:1px solid var(--g2)}
+  .alist tr:not(.grp) > *{border:0; padding:0 6px}
+  .alist .c-st{grid-column:1/-1; width:auto; background:none}
+  .alist tr:not(.g1) .c-st{position:absolute}
+  .alist tr.g1 .c-st{background:var(--g1); margin:-4px -2px 6px; padding:4px 8px}
+  .alist .c-nm{grid-column:1 / 4; white-space:normal}
+  .alist .c-act{grid-column:4; grid-row:1; width:auto}
+  .alist tr.g1 .c-act{grid-row:2}
+  .alist .c-job{grid-column:1} .alist .c-src{grid-column:2} .alist .c-day{grid-column:3}
+  .alist .c-src::before,.alist .c-day::before{content:"・"}
+  .alist .c-nx,.alist .c-fl{grid-column:1 / -1}
+  .alist .c-job,.alist .c-src,.alist .c-day,.alist .c-nx,.alist .c-fl{font-size:.9375rem; max-width:none}
+  .alist .c-job{color:var(--g9); font-weight:600}
+  .alist .c-src,.alist .c-day{color:var(--g7)}
+  .alist .c-day.num{text-align:left}
+  .alist .c-day::before{content:"・応募 "}
+  .alist .c-nx .muted,.alist .c-src:empty{display:none}
+  .kv{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 /* 初回の案内の帯（su-intro.js）は、現場端末などの止めの案内を出している間は出さない（個別機能訓練計画書と同じ・代表者の決定 2026-11-13・仮置き） */
 body:has(#a-gate:not([hidden])) .sui-band{display:none}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-11-27">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
 <!-- 見出しの右のログイン中の役割の札の見た目（画面だけ・印刷しない・2026-11-12） -->
-<link rel="stylesheet" href="su-shell.css?v=2026-11-13">
+<link rel="stylesheet" href="su-shell.css?v=2026-12-23">
 </head>
 <body>
 
@@ -268,9 +527,13 @@ body:has(#a-gate:not([hidden])) .sui-band{display:none}
   <div class="cd gate" id="a-gate" hidden></div>
 
   <section id="a-app" hidden>
+    <!-- 仕上げ番から届いた件数の帯（su-sb-link.js が中身を入れる・印のある事務所の端末で件数がある時だけ・幅700px以下と印刷では出さない） -->
+    <div id="a-sb" hidden></div>
     <nav class="tabs" role="tablist" aria-label="採用管理の画面">
       <button type="button" class="tab" role="tab" id="t-board" data-tab="board" aria-controls="p-board">選考</button>
       <button type="button" class="tab" role="tab" id="t-sched" data-tab="sched" aria-controls="p-sched">面接予定</button>
+      <button type="button" class="tab" role="tab" id="t-follow" data-tab="follow" aria-controls="p-follow">定着面談</button>
+      <button type="button" class="tab" role="tab" id="t-cmp" data-tab="cmp" aria-controls="p-cmp">評価の比較</button>
       <button type="button" class="tab" role="tab" id="t-dash" data-tab="dash" aria-controls="p-dash">集計</button>
       <button type="button" class="tab" role="tab" id="t-import" data-tab="import" aria-controls="p-import">取り込み</button>
       <button type="button" class="tab" role="tab" id="t-expire" data-tab="expire" aria-controls="p-expire">保管期限</button>
@@ -280,6 +543,8 @@ body:has(#a-gate:not([hidden])) .sui-band{display:none}
 
     <section class="cd" id="p-board" role="tabpanel" aria-labelledby="t-board" hidden></section>
     <section class="cd" id="p-sched" role="tabpanel" aria-labelledby="t-sched" hidden></section>
+    <section class="cd" id="p-follow" role="tabpanel" aria-labelledby="t-follow" hidden></section>
+    <section class="cd" id="p-cmp" role="tabpanel" aria-labelledby="t-cmp" hidden></section>
     <section class="cd" id="p-dash" role="tabpanel" aria-labelledby="t-dash" hidden></section>
     <section class="cd" id="p-import" role="tabpanel" aria-labelledby="t-import" hidden></section>
     <section class="cd" id="p-expire" role="tabpanel" aria-labelledby="t-expire" hidden></section>
@@ -305,7 +570,7 @@ body:has(#a-gate:not([hidden])) .sui-band{display:none}
      （最終の判定はデータベースの RLS と RPC）。この画面は読む・RPC を呼ぶだけ
    - 事務所PCだけ。現場端末（su_device_role==='field'）では何も取りに行かず、案内だけを出す（ログインの部品も読まない）
    - 端末に残すのは UI の状態だけ: localStorage の ats_view（タブ）、sessionStorage の ats_open（開いている応募者の id）と
-     ats_filter（職種・経路の絞り込み）、カレンダーの月（sessionStorage の ats_cal_ym）と出す種類（localStorage の ats_cal_kinds）。
+     ats_filter（職種・経路・段階・注意の絞り込み）、localStorage の ats_bview（一覧かボードか）、カレンダーの月（sessionStorage の ats_cal_ym）と出す種類（localStorage の ats_cal_kinds）、評価の比較で選んだ職種（sessionStorage の ats_cmp_job）。
      応募者の情報は端末に置かない。URL に氏名・番号を載せない
    - 「応募の知らせから足す」は、貼った文面をメモリで読むだけで、どこにも保存しない（拾った値を確かめてから足す）
    - 職員マスタへの登録は、職員マスタの接続先（stfm_cfg を読むだけ・書かない）へ、職員マスタと同じ形で送る。
@@ -326,9 +591,10 @@ var VIEW_KEY='ats_view';               // タブの名前だけ（localStorage�
 var OPEN_KEY='ats_open';               // 開いている応募者の id だけ（sessionStorage）
 var FILTER_KEY='ats_filter';           // 職種・経路の絞り込みだけ（sessionStorage）
 var CAL_YM_KEY='ats_cal_ym';           // カレンダーの月だけ（sessionStorage）
+var CMP_JOB_KEY='ats_cmp_job';         // 評価の比較で選んだ職種の名前だけ（sessionStorage・点・所見・氏名は残さない）
 var CAL_KINDS_KEY='ats_cal_kinds';     // カレンダーに出す種類の id だけ（localStorage）
 var STF_CFG_KEY='stfm_cfg';            // 職員マスタの接続設定（読むだけ・書かない）
-var TABS=['board','sched','dash','import','expire','settings'];
+var TABS=['board','sched','follow','cmp','dash','import','expire','settings'];
 var ID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var STF_URL_OK_RE=/^(https:\/\/|http:\/\/127\.0\.0\.1[:\/])/;
 /* 職員マスタの GAS（staff-api.gs）の FLUSH_FAIL_MSG の写し。★1文字も違えない（違うと「確かめ中」を見分けられない） */
@@ -365,8 +631,12 @@ var undoT=null;
 var importPlan=null;
 var importStaff='';     // 試算の時に職員マスタの一覧を読めたか（'ok'／'ng'／'nocfg'）
 var importMsg='';
+var sbCtx=null;         // 仕上げ番から届いた行の選び方 {nonce, rows:[{sbid,similar,prev,choice,fixed}]}（メモリだけ・代表者の決定 2026-12-12）
 var dashPeriod='';      // 集計の期間（'' は未選択＝初めて開いた時に今月の件数で決める）
 var stageLog=null;      // 集計のための段階の履歴（応募者の id と移った先だけ）
+var dashFrom='', dashTo='';   // 集計の「期間を指定」の始まりと終わり（メモリだけ・端末に残さない）
+var stfRetire=null, stfRetireState='', stfRetireGen=-1;   // 3か月定着のための職員マスタの退職日（職員ID → 日付だけ・メモリだけ）
+var costCol=true;       // 設定の表に経路ごとの費用の列（0181）があるか
 var chartObj=null;
 var chartLoading=null;
 var edDirty=false;      // 詳細の入力を保存していない
@@ -376,7 +646,9 @@ var pdfLibP=null;       // pdf.js を読む約束（初めて読み取る時だ�
 var PDFJS_DIR='pdfjs-4.10.38/';
 var ivEdit='';          // 直している面接の id（'' は新しい面接）
 var evalCtx=null;       // 評価の窓の中身
-var filter={job:'',src:''};
+var cmpData=null;       // 評価の比較の答え（メモリだけ）{job, rows, hidden, err}
+var cmpEnded=false;     // 評価の比較に選考が終わった方も出すか（メモリだけ）
+var filter={job:'',src:'',stage:'',flag:''};
 var calYm='';           // カレンダーの月（'YYYY-MM'）
 var calKinds=null;      // カレンダーに出す種類 {iv:true,...}
 var showEnded=false;
@@ -390,6 +662,23 @@ var MENU_DUE_KEY='ats_menu_due';
 /* help.html の「応募者の方へ 個人情報の取り扱い」に書いている保管の月数（check/unit/ats_page_test.js が文と一致を確かめる） */
 var HELP_RETAIN_MONTHS=6;
 var dlgDone_=null;
+/* メールから読み込む（代表者の決定 2026-12-04）。読んだ一覧はメモリだけ（端末・記録に残さない）。
+   窓を閉じた・タブを変えた・読み直した（gen）・10分操作が無い時は捨てる */
+var MAIL_TIMEOUT_MS=20000;
+var MAIL_IDLE_MS=600000;
+var MAIL_AUTH_MSG='管理者（2段階認証）でログインし直してから、もう一度お試しください。';
+var MAIL_NG_MSG='メールを読み込めませんでした。文面を貼って足してください。';
+var MAIL_NONE_MSG='この30日に、読み込める応募の知らせはありませんでした';
+var MAIL_MORE_MSG='新しい50通までを出しています';
+var MAIL_BUSY_MSG='メールを読み込んでいます…';
+var MAIL_IDLE_MSG='時間がたったので、読み込んだ知らせを閉じました。もう一度読み込んでください';
+var MAIL_RELOAD_MSG='台帳を読み直しました。「台帳にあり」になっていれば、足せています。';
+var MAIL_RELOAD_NG_MSG='台帳を読み直せませんでした。足せたかどうかは、選考のボードで確かめてください。';
+var mail=null;          // {gen, rows:[{at,site,p,added}], more, dlg} 読んだ一覧（メモリだけ）
+var mailSeq=0;          // 読み込みの番号。捨てた時に進め、出した時と違う応答は捨てる
+var mailBusy=false;     // 読んでいる間
+var mailAdding=false;   // 一覧から確かめの窓へ進んでいる間（一覧の窓が閉じても捨てない）
+var mailIdleT=null;
 
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
@@ -433,7 +722,7 @@ function authLoad_(){
     return has(/^su-auth\.js/) ? wait(function(){ return !!window.SUAuth; }) : load('su-auth.js?v=2026-11-21');
   });
 }
-/* データベースの窓口（読み・表への書き込み）。通信はこれと rpc_ と stfPost_ の3つだけを通す */
+/* データベースの窓口（読み・表への書き込み）。通信はこれと rpc_ と stfPost_ と、メールの読み込み口（mailFetch_）の4つだけを通す */
 function db_(){ return window.SUAuth.client(); }
 function rpc_(name,args){
   return Promise.resolve().then(function(){ return db_().rpc(name,args||{}); }).then(function(r){
@@ -567,8 +856,9 @@ function loadAll_(){
     c.auth.getSession()
   ]).then(function(r){
     if(my!==gen) return;
-    apps=rows_(r[0]); ivs=rows_(r[1]);
+    apps=rows_(r[0]); ivs=rows_(r[1]); cmpData=null;
     var st=rows_(r[2]); settings=AtsCalc.normSettings(st[0]||null);
+    costCol=!st[0]||Object.prototype.hasOwnProperty.call(st[0],'cost_json');   /* 行があって列が無い＝0181 の前 */
     myUid=(r[3]&&r[3].data&&r[3].data.session&&r[3].data.session.user&&r[3].data.session.user.id)||'';
     view='app';
     $('a-gate').hidden=true; $('a-app').hidden=false;
@@ -579,7 +869,10 @@ function loadAll_(){
     var open=readOpen_();
     if(open&&rowById_(open)) openDetail_(open);
     saveMenuDue_();
+    followBy=null; followSt=''; followEdit={}; followMsg=null; paintFollowTab_();
+    loadFollow_();
     loadPurgeLog_();
+    sbStart_();
   })['catch'](function(e){
     if(my!==gen) return;
     setSync('');
@@ -597,7 +890,7 @@ function replaceRow_(row){
 function onStorage_(e){
   if(!e||e.key!==DEVICE_KEY) return;
   if(e.newValue==='field'){
-    gen++; apps=[]; ivs=[]; contacts=[]; importPlan=null; evalCtx=null;
+    gen++; apps=[]; ivs=[]; contacts=[]; importPlan=null; evalCtx=null; cmpData=null; followBy=null; followSt='';
     try{ $('a-pane').innerHTML=''; $('a-print').innerHTML=''; }catch(_){}
     try{ location.reload(); }catch(err){ atsNote_('読み込み直し', err); }
   }
@@ -609,14 +902,15 @@ function saveView_(t){ try{ localStorage.setItem(VIEW_KEY,t); }catch(e){ atsNote
 function readOpen_(){ try{ var v=sessionStorage.getItem(OPEN_KEY); return (v&&ID_RE.test(v))?v:''; }catch(e){ return ''; } }
 function saveOpen_(id){ try{ if(id&&ID_RE.test(id)) sessionStorage.setItem(OPEN_KEY,id); else sessionStorage.removeItem(OPEN_KEY); }catch(e){ atsNote_('開いている応募者の保存', e); } }
 function readFilter_(){
-  try{ var o=JSON.parse(sessionStorage.getItem(FILTER_KEY)||'null'); if(o&&typeof o==='object') return {job:String(o.job||'').slice(0,60),src:String(o.src||'').slice(0,60)}; }catch(e){ atsNote_('絞り込みの読込', e); }
-  return {job:'',src:''};
+  try{ var o=JSON.parse(sessionStorage.getItem(FILTER_KEY)||'null'); if(o&&typeof o==='object') return {job:String(o.job||'').slice(0,60),src:String(o.src||'').slice(0,60),stage:isStage_(o.stage)?o.stage:'',flag:isFlag_(o.flag)?o.flag:''}; }catch(e){ atsNote_('絞り込みの読込', e); }
+  return {job:'',src:'',stage:'',flag:''};
 }
-function saveFilter_(){ try{ sessionStorage.setItem(FILTER_KEY,JSON.stringify({job:filter.job,src:filter.src})); }catch(e){ atsNote_('絞り込みの保存', e); } }
+function saveFilter_(){ try{ sessionStorage.setItem(FILTER_KEY,JSON.stringify({job:filter.job,src:filter.src,stage:filter.stage||'',flag:filter.flag||''})); }catch(e){ atsNote_('絞り込みの保存', e); } }
 function tabFromHash_(){ var h=String(location.hash||'').replace(/^#/,''); return TABS.indexOf(h)>=0?h:''; }
 function restoreUi_(){
   tab=tabFromHash_()||readView_()||'board';
   filter=readFilter_();
+  if(filter.stage) mStage=filter.stage;
   calYm=readCalYm_();
   calKinds=readCalKinds_();
 }
@@ -634,9 +928,10 @@ function readCalKinds_(){
 function saveCalKinds_(){ try{ localStorage.setItem(CAL_KINDS_KEY,JSON.stringify(AtsCalc.CAL_KINDS.filter(function(k){ return calKinds[k.id]; }).map(function(k){ return k.id; }))); }catch(e){ atsNote_('カレンダーの種類の保存', e); } }
 function setTab_(t){
   if(TABS.indexOf(t)<0) t='board';
+  mailDrop_();   /* タブを変えたらメールから読んだ一覧を捨てる */
   tab=t; saveView_(t);
   try{ if(location.hash!=='#'+t) history.replaceState(null,'','#'+t); }catch(e){ atsNote_('タブの印', e); }
-  try{ if(window.SUPrint) SUPrint.setActive(t==='sched'?'sched':null); }catch(e){ atsNote_('印刷の対象', e); }
+  try{ if(window.SUPrint) SUPrint.setActive(t==='sched'?'sched':(t==='dash'?'dash':null)); }catch(e){ atsNote_('印刷の対象', e); }
   paintAll_();
 }
 function onHash_(){ var t=tabFromHash_()||'board'; if(t!==tab) setTab_(t); }
@@ -651,6 +946,8 @@ function paintAll_(){
   });
   if(tab==='board') paintBoard_();
   else if(tab==='sched') paintSched_();
+  else if(tab==='follow') paintFollow_();
+  else if(tab==='cmp') paintCmp_();
   else if(tab==='dash') paintDash_();
   else if(tab==='import') paintImport_();
   else if(tab==='expire') paintExpire_();
@@ -680,48 +977,163 @@ function fmtDT_(iso){
   var d=new Date(t+9*3600000);
   return (d.getUTCMonth()+1)+'/'+d.getUTCDate()+' '+String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');
 }
+/* ── 選考の一覧とボード（2026-12-04 本人指示「シンプルで、1画面で多くの情報が確認できる」） ──
+   既定は一覧（1人1行・段階ごとのまとまり）。「ボード」に切り替えると段階の列のカード（つかんで動かせる）。
+   上の帯の段階の数・注意の数は押すと絞り込む。名前・フリガナ・電話で探す文字はメモリだけ（端末に残さない） */
+var BVIEW_KEY='ats_bview';             // 一覧かボードかだけ（localStorage・原則11）
+var bView=readBView_();
+var qText='';                          // 探す文字（メモリだけ）
+var FLAGS=[['late','⚠ 初動遅れ'],['due','⏰ 返答期限'],['week','7日内の面接']];
+function readBView_(){ try{ var v=localStorage.getItem(BVIEW_KEY); return v==='board'?'board':'list'; }catch(e){ return 'list'; } }
+function saveBView_(){ try{ localStorage.setItem(BVIEW_KEY,bView); }catch(e){ atsNote_('表示の形の保存', e); } }
+function qNorm_(s){ return String(s==null?'':s).replace(/[\s\u3000\-\uff0d\u2010\u2212]/g,'').toLowerCase(); }
+function hitQ_(a,q){
+  if(!q) return true;
+  if(qNorm_(a.name).indexOf(q)>=0||qNorm_(a.kana).indexOf(q)>=0) return true;
+  return (a.phones||[]).some(function(p){ return qNorm_(p&&p.num).indexOf(q)>=0; });
+}
+function flagOf_(a,k,today,now){
+  if(k==='late') return !!AtsCalc.firstContactLate(a,now);
+  if(k==='due') return !!AtsCalc.replyDueState(a.reply_due,today);
+  if(k==='week'){ var nx=nextIv_(a.id); return !!(nx&&Date.parse(nx.held_at)<=now+7*86400000); }
+  return false;
+}
+function isFlag_(k){ return FLAGS.some(function(f){ return f[0]===k; }); }
+function isStage_(k){ return AtsCalc.STAGES.some(function(s){ return s.id===k; }); }
+/* 段階・注意の絞り込みの前の一覧（職種・経路・探す文字だけ・ボードに出す方） */
+function activeBase_(){
+  var today=today_(), q=qNorm_(qText);
+  return filtered_().filter(function(a){ return !AtsCalc.boardHidden(a,today)&&hitQ_(a,q); });
+}
+function activeList_(base){
+  var today=today_(), now=Date.now();
+  return base.filter(function(a){ return !filter.flag||flagOf_(a,filter.flag,today,now); });
+}
+function nextText_(a){
+  var nx=nextIv_(a.id);
+  if(nx) return '面接 '+fmtDT_(nx.held_at)+(nx.round?'（第'+nx.round+'回）':'');
+  if(a.start_on&&(a.stage==='offer'||a.stage==='prep'||a.stage==='hired')) return '入職 '+a.start_on;
+  return '';
+}
+function flagsHtml_(a,today,now){
+  var late=AtsCalc.firstContactLate(a,now), due=AtsCalc.replyDueState(a.reply_due,today), h='';
+  var md=function(d){ d=String(d||''); return /^\d{4}-\d{2}-\d{2}$/.test(d)?Number(d.slice(5,7))+'/'+Number(d.slice(8,10)):d; };
+  if(late) h+='<span class="fl-late">⚠ 初動遅れ '+esc(late>=48?Math.floor(late/24)+'日':late+'時間')+'</span>';
+  if(due) h+='<span class="fl-due'+(due==='past'?' past':'')+'">⏰ 返答 '+esc(md(a.reply_due))+(due==='past'?'（過ぎた）':'')+'</span>';
+  else if(a.reply_due) h+='<span class="fl-muted">返答 '+esc(md(a.reply_due))+'</span>';
+  return h;
+}
 function cardHtml_(a){
-  var late=AtsCalc.firstContactLate(a,Date.now()), due=AtsCalc.replyDueState(a.reply_due,today_()), nx=nextIv_(a.id);
-  var days=AtsCalc.daysBetween(a.received_on,today_());
+  var today=today_(), now=Date.now();
+  var late=AtsCalc.firstContactLate(a,now), due=AtsCalc.replyDueState(a.reply_due,today), nx=nextIv_(a.id);
+  var days=AtsCalc.daysBetween(a.received_on,today);
   var next=AtsCalc.nextStage(a.stage);
-  return '<li class="card'+(late?' late':'')+(due?' soon':'')+'" draggable="true" data-id="'+esc(a.id)+'">'+
+  return '<li class="card'+(late?' late':'')+(due?' soon':'')+(a.id===curId?' cur':'')+'" draggable="true" data-id="'+esc(a.id)+'">'+
     '<div class="card-h"><button type="button" class="card-n" data-act="open" data-id="'+esc(a.id)+'">'+esc(a.name)+'</button>'+
-    ((a.jobs||[]).length?'<span class="job-tag">'+esc(a.jobs.join('・'))+'</span>':'<span class="job-tag none">職種未入力</span>')+'</div>'+
-    '<span class="card-s">'+esc((a.sources||[]).join('・')||'経路なし')+'</span>'+
+    ((a.jobs||[]).length?'<span class="job-tag">'+esc(a.jobs.join('・'))+'</span>':'<span class="job-tag none">職種未入力</span>')+
+    '</div>'+
+    '<div class="card-m"><span class="card-s">'+esc((a.sources||[]).join('・')||'経路なし')+'</span>'+
     '<span class="card-s">応募から '+esc(days==null?'—':days+'日')+'</span>'+
+    (nx?'<span class="card-s">面接 '+esc(fmtDT_(nx.held_at))+'</span>':'')+'</div>'+
     (late?'<span class="card-late">⚠ 初動遅れ（'+esc(late)+'時間）</span>':'')+
-    (nx?'<span class="card-s">次の面接 '+esc(fmtDT_(nx.held_at))+'</span>':'')+
     (due?'<span class="card-due'+(due==='past'?' past':'')+'">⏰ 返答期限 '+esc(a.reply_due)+(due==='past'?'（過ぎています）':'')+'</span>':'')+
-    (next?'<button type="button" class="btn sm" data-act="next" data-id="'+esc(a.id)+'">次の段階へ</button>':'')+
+    (next?'<button type="button" class="btn sm card-nx" data-act="next" data-id="'+esc(a.id)+'" aria-label="'+esc(a.name+'さんを次の段階へ')+'">次へ →</button>':'')+
     '</li>';
+}
+/* 一覧の1行（氏名を押すと詳細） */
+function rowHtml_(a,today,now,st){
+  var days=AtsCalc.daysBetween(a.received_on,today), next=AtsCalc.nextStage(a.stage), nt=nextText_(a), rv=String(a.received_on||'');
+  var cur=a.id===curId;
+  return '<tr class="'+(AtsCalc.firstContactLate(a,now)?'late':'')+(cur?' cur':'')+(st&&st.first?' g1':'')+'" data-id="'+esc(a.id)+'"'+(cur?' aria-current="true"':'')+'>'+
+    '<td class="c-st">'+(st?(st.first?'<span class="st">'+esc(st.label)+'<span class="n">'+esc(st.n)+'人</span></span>':'<span class="sr">'+esc(st.label)+'</span>'):'')+'</td>'+
+    '<th scope="row" class="c-nm"><button type="button" class="ln" data-act="open" data-id="'+esc(a.id)+'">'+esc(a.name)+'</button>'+(a.kana?'<span class="kana">'+esc(a.kana)+'</span>':'')+'</th>'+
+    '<td class="c-job">'+((a.jobs||[]).length?esc(a.jobs.join('・')):'<span class="muted">未入力</span>')+'</td>'+
+    '<td class="c-src">'+esc((a.sources||[]).join('・')||'—')+'</td>'+
+    '<td class="c-day num">'+esc(/^\d{4}-\d{2}-\d{2}$/.test(rv)?Number(rv.slice(5,7))+'/'+Number(rv.slice(8,10)):'—')+'<span class="sub">'+esc(days==null?'':days+'日')+'</span></td>'+
+    '<td class="c-nx">'+(nt?esc(nt):'<span class="muted">—</span>')+'</td>'+
+    '<td class="c-fl">'+flagsHtml_(a,today,now)+'</td>'+
+    '<td class="c-act">'+(next?'<button type="button" class="btn sm" data-act="next" data-id="'+esc(a.id)+'" aria-label="'+esc(a.name+'さんを次の段階へ')+'"><span class="t">次へ </span>→</button>':'')+'</td></tr>';
+}
+function listHtml_(list){
+  var today=today_(), now=Date.now();
+  var stages=AtsCalc.STAGES.filter(function(s){ return !filter.stage||filter.stage===s.id; });
+  var body=stages.map(function(s){
+    var cs=list.filter(function(a){ return a.stage===s.id; }).sort(function(x,y){ return String(y.received_on||'').localeCompare(String(x.received_on||'')); });
+    if(!cs.length) return '';
+    /* 段階の名前は先頭の行にだけ見せる（まとまりの見出しの行を作らず縦を詰める・読み上げには各行で伝える） */
+    return '<tbody data-stage="'+esc(s.id)+'">'+cs.map(function(a,i){ return rowHtml_(a,today,now,{first:i===0,label:s.no+'. '+s.label,n:cs.length}); }).join('')+'</tbody>';
+  }).join('');
+  if(!body) return '<p class="empty">'+(apps.length?'条件に合う方はいません。上の絞り込みを「すべて」に戻すと出ます。':'まだ応募者はいません。「＋ 応募者を足す」から足せます。')+'</p>';
+  return '<div class="tbl-wrap"><table class="alist"><caption class="sr">選考中の応募者</caption><thead><tr><th scope="col" class="c-st">段階</th><th scope="col" class="c-nm">氏名</th><th scope="col" class="c-job">職種</th><th scope="col" class="c-src">経路</th><th scope="col" class="c-day num">応募日</th><th scope="col" class="c-nx">次の予定</th><th scope="col" class="c-fl">期限・注意</th><th scope="col" class="c-act"><span class="sr">操作</span></th></tr></thead>'+body+'</table></div>';
+}
+function sumHtml_(base,nEnded){
+  var today=today_(), now=Date.now();
+  var byFlag=activeList_(base);
+  var byStage=base.filter(function(a){ return !filter.stage||a.stage===filter.stage; });
+  var chip=function(kind,val,label,n,on,cls){ return '<button type="button" id="b-sf-'+kind+'-'+(val||'all')+'" class="chip'+(cls?' '+cls:'')+'" data-act="sf" data-k="'+kind+'" data-v="'+esc(val)+'" aria-pressed="'+(on?'true':'false')+'">'+esc(label)+'<b>'+esc(n)+'</b></button>'; };
+  return '<div class="sum" id="b-sum" role="group" aria-label="段階と注意で絞り込む">'+
+    chip('stage','','すべて',byFlag.length,!filter.stage)+
+    AtsCalc.STAGES.map(function(s){ return chip('stage',s.id,s.label,byFlag.filter(function(a){ return a.stage===s.id; }).length,filter.stage===s.id); }).join('')+
+    '<span class="sum-sep" aria-hidden="true"></span>'+
+    FLAGS.map(function(f){ var n=byStage.filter(function(a){ return flagOf_(a,f[0],today,now); }).length; return chip('flag',f[0],f[1],n,filter.flag===f[0],'fl'+(n?' has':'')); }).join('')+
+    (nEnded==null?'':'<span class="sum-sep" aria-hidden="true"></span><button type="button" class="chip end" id="b-ended" data-act="ended" aria-expanded="'+(showEnded?'true':'false')+'">終わった人 '+esc(nEnded)+'件 '+(showEnded?'▴':'▾')+'</button>')+
+    '</div>';
 }
 function boardHtml_(){
   /* 取り込み元で入職済みの方・入職日が60日より前の入職完了の方はボードに出さず、「終わった人」の一覧から開く（2026-10-27 本人指示） */
   var today=today_(), all=filtered_();
-  var list=all.filter(function(a){ return !AtsCalc.boardHidden(a,today); });
+  var base=activeBase_(), list=activeList_(base);
   var ended=all.filter(function(a){ return AtsCalc.isEnd(a.stage)||AtsCalc.boardHidden(a,today); });
   var jobs=optionsOf_('jobs'), srcs=optionsOf_('sources');
-  var opt=function(vals,cur){ return '<option value="">すべて</option>'+vals.map(function(v){ return '<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(v)+'</option>'; }).join(''); };
-  var h='<h2 id="b-h">選考</h2><div class="bar">'+
-    '<div class="fi"><label for="b-job">職種</label><select id="b-job" data-filter="job">'+opt(jobs,filter.job)+'</select></div>'+
-    '<div class="fi"><label for="b-src">経路</label><select id="b-src" data-filter="src">'+opt(srcs,filter.src)+'</select></div>'+
-    '<div class="fi m-stage"><label for="b-mstage">段階</label><select id="b-mstage">'+AtsCalc.STAGES.map(function(s){
+  var opt=function(vals,cur,lab){ return '<option value="">'+esc(lab)+'：すべて</option>'+vals.map(function(v){ return '<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(lab+'：'+v)+'</option>'; }).join(''); };
+  var h='<h2 id="b-h" class="sr">選考</h2><div class="bar">'+
+    '<div class="fi fi-q"><label for="b-q" class="sr">名前・フリガナ・電話で探す</label><input id="b-q" type="search" placeholder="名前・フリガナ・電話で探す" autocomplete="off" maxlength="60" value="'+esc(qText)+'"></div>'+
+    '<div class="fi inl"><label for="b-job" class="sr">職種で絞り込む</label><select id="b-job" data-filter="job">'+opt(jobs,filter.job,'職種')+'</select></div>'+
+    '<div class="fi inl"><label for="b-src" class="sr">経路で絞り込む</label><select id="b-src" data-filter="src">'+opt(srcs,filter.src,'経路')+'</select></div>'+
+    (bView==='board'?'<div class="fi m-stage"><label for="b-mstage">段階</label><select id="b-mstage">'+AtsCalc.STAGES.map(function(s){
       var n=list.filter(function(a){ return a.stage===s.id; }).length;
-      return '<option value="'+esc(s.id)+'"'+(s.id===mStage?' selected':'')+'>'+esc(s.no+'. '+s.label+'（'+n+'件）')+'</option>'; }).join('')+'</select></div>'+
-    '<button type="button" class="btn pri" data-act="new">＋ 応募者を足す</button>'+
-    '<button type="button" class="btn" data-act="paste">📋 応募の知らせから足す</button>'+
-    '<button type="button" class="btn" data-act="ended" aria-expanded="'+(showEnded?'true':'false')+'">終わった人 '+esc(ended.length)+'件</button></div>'+
-    '<p class="hint pc-only">カードをつかんで別の列へ動かせます（置ける列は青い点線になります。Esc でやめます）。終わりにする時は名前を押して「終わりにする…」から。</p>';
+      return '<option value="'+esc(s.id)+'"'+(s.id===mStage?' selected':'')+'>'+esc(s.no+'. '+s.label+'（'+n+'件）')+'</option>'; }).join('')+'</select></div>':'')+
+    '<div class="seg" role="group" aria-label="表示の形"><button type="button" id="b-v-list" data-act="bview" data-v="list" aria-pressed="'+(bView==='list'?'true':'false')+'">一覧</button><button type="button" id="b-v-board" data-act="bview" data-v="board" aria-pressed="'+(bView==='board'?'true':'false')+'">ボード</button></div>'+
+    '<div class="bar-r"><button type="button" class="btn" data-act="paste">📋 応募の知らせから足す</button>'+
+    '<button type="button" class="btn pri" data-act="new">＋ 応募者を足す</button></div></div>'+
+    sumHtml_(base,ended.length);
   if(showEnded){
-    h+='<div class="tbl-wrap"><table class="tbl"><caption class="sr">終わった人</caption><thead><tr><th>氏名</th><th>終わり方</th><th>終わった日</th><th>理由</th></tr></thead><tbody>'+
-      (ended.length?ended.map(function(a){ var hired=a.stage==='hired'; return '<tr><td><button type="button" class="btn sm" data-act="open" data-id="'+esc(a.id)+'">'+esc(a.name)+'</button></td><td>'+esc(AtsCalc.stageLabel(a.stage))+(hired&&a.legacy_hired?'（取り込み元で入職済み）':'')+'</td><td>'+esc(hired?(a.start_on||a.closed_on||''):(a.closed_on||''))+'</td><td>'+esc(a.outcome_reason||'')+'</td></tr>'; }).join('')
+    h+='<div class="tbl-wrap ended"><table class="tbl"><caption class="sr">終わった人</caption><thead><tr><th>氏名</th><th>終わり方</th><th>終わった日</th><th>理由</th></tr></thead><tbody>'+
+      (ended.length?ended.map(function(a){ var hired=a.stage==='hired'; return '<tr><td><button type="button" class="ln" data-act="open" data-id="'+esc(a.id)+'">'+esc(a.name)+'</button></td><td>'+esc(AtsCalc.stageLabel(a.stage))+(hired&&a.legacy_hired?'（取り込み元で入職済み）':'')+'</td><td>'+esc(hired?(a.start_on||a.closed_on||''):(a.closed_on||''))+'</td><td>'+esc(a.outcome_reason||'')+'</td></tr>'; }).join('')
         :'<tr><td colspan="4">終わった人はいません。</td></tr>')+'</tbody></table></div>';
   }
-  h+='<div class="cols">'+AtsCalc.STAGES.map(function(s){
-    var cs=list.filter(function(a){ return a.stage===s.id; });
-    return '<section class="col'+(s.id===mStage?'':' m-off')+'" data-stage="'+esc(s.id)+'" aria-label="'+esc(s.no+'. '+s.label)+'"><h3>'+esc(s.no+'. '+s.label)+'（'+esc(cs.length)+'）</h3><ul class="cards">'+cs.map(cardHtml_).join('')+'</ul></section>';
-  }).join('')+'</div>';
+  h+='<div id="b-body">'+bodyHtml_(list)+'</div>';
   return h+calHtml_(all);
+}
+/* 一覧かボードの本体（上の帯の下・カレンダーの上） */
+function bodyHtml_(list){
+  var h='';
+  if(bView==='list') h=listHtml_(list);
+  else{
+    h+='<p class="hint pc-only">カードをつかんで別の列へ動かせます（置ける列は青い点線・Esc でやめる）。終わりにする時は名前を押して「終わりにする…」から。</p>';
+    h+='<div class="cols">'+AtsCalc.STAGES.map(function(s){
+      var cs=list.filter(function(a){ return a.stage===s.id; });
+      return '<section class="col'+(s.id===mStage?'':' m-off')+(filter.stage&&filter.stage!==s.id?' f-off':'')+'" data-stage="'+esc(s.id)+'" aria-label="'+esc(s.no+'. '+s.label)+'"><h3>'+esc(s.no+'. '+s.label)+'<span class="n">'+esc(cs.length)+'</span></h3><ul class="cards">'+cs.map(cardHtml_).join('')+'</ul></section>';
+    }).join('')+'</div>';
+  }
+  return h;
+}
+/* 探す文字は、打つたびに一覧と上の数だけを描き直す（帯ごと描き直すと打っている欄から手元が外れるため） */
+function onQuery_(t){
+  qText=String(t.value||'').slice(0,60);
+  var b=$('b-body'), s=$('b-sum');
+  if(b&&s){ var base=activeBase_(); b.innerHTML=bodyHtml_(activeList_(base)); s.outerHTML=sumHtml_(base,endedCount_()); return; }
+  paintBoard_(); refocus_('b-q');
+}
+/* 段階・注意の札を押した（同じ札をもう一度押すと外す） */
+function endedCount_(){ var today=today_(); return filtered_().filter(function(a){ return AtsCalc.isEnd(a.stage)||AtsCalc.boardHidden(a,today); }).length; }
+function setSumFilter_(k,v){
+  if(k==='stage') filter.stage=(v&&isStage_(v)&&filter.stage!==v)?v:'';
+  else if(k==='flag') filter.flag=(v&&isFlag_(v)&&filter.flag!==v)?v:'';
+  else return;
+  if(k==='stage'&&filter.stage) mStage=filter.stage;
+  saveFilter_(); paintBoard_();
+  refocus_('b-sf-'+k+'-'+(v&&(k==='stage'?isStage_(v):isFlag_(v))?v:'all'));
 }
 /* ── カレンダー（ボードの下。上の職種・経路の絞り込みがそのまま効く。押すとその方の詳細を開く） ── */
 var WD=['日','月','火','水','木','金','土'];
@@ -760,7 +1172,13 @@ function calHtml_(list){
 }
 /* 描き直した後も、押したボタン・チェックに手元を戻す（キーボード・読み上げで迷わせない） */
 function refocus_(id){ var e=id?$(id):null; if(e&&!e.disabled&&e.focus) try{ e.focus(); }catch(err){ atsNote_('手元を戻す', err); } }
-function paintBoard_(){ var p=$('p-board'); if(p) p.innerHTML=boardHtml_(); }
+function paintBoard_(){
+  var p=$('p-board'); if(!p) return;
+  var keep=function(sel){ try{ var e=p.querySelector?p.querySelector(sel):null; return e?e.scrollLeft:0; }catch(err){ return 0; } };
+  var cx=keep('.cols'), sx=keep('#b-sum');
+  p.innerHTML=boardHtml_();
+  try{ var c=p.querySelector?p.querySelector('.cols'):null, sm=p.querySelector?p.querySelector('#b-sum'):null; if(c&&cx) c.scrollLeft=cx; if(sm&&sx) sm.scrollLeft=sx; }catch(err){ atsNote_('横の位置を戻す', err); }
+}
 
 /* ── ドラッグ（マウス・HTML5）。置ける列だけ強調し、Esc（ブラウザが止める）・外で離した時は何もしない ── */
 function onDragStart_(e){
@@ -869,8 +1287,9 @@ function openDetail_(id){
     if(contactsFor!==id){ contacts=[]; contactsFor=''; }
     if(filesFor!==id){ files=[]; filesFor=id; filesState='idle'; }
     fileMsg=''; fileMsgKind='';
-    $('a-pane').hidden=false;
+    $('a-pane').hidden=false; dock_(true);
     paintDetail_();
+    if(tab==='board') paintBoard_();
     loadContacts_(id); loadEvalStat_(id); loadFiles_(id);
     if(!enums&&enumsState!=='loading') loadEnums_();
     /* 開いた時の自動の確かめは、ほかの画面の送り直しで読み直した直後には走らせない（読み直し→開く→確かめ…の繰り返しを止める） */
@@ -880,8 +1299,10 @@ function openDetail_(id){
   if(curId&&curId!==id) return leaveGuard_(go,'別の方を開く').then(function(){});
   go(); return Promise.resolve();
 }
+/* 詳細を開いている間の印（広い画面で一覧を左に残す・CSS だけが読む） */
+function dock_(on){ try{ var b=document.body; if(b&&b.classList) b.classList[on?'add':'remove']('dock'); }catch(e){ atsNote_('詳細の並び', e); } }
 function closeDetail_(force){
-  var go=function(){ curId=''; saveOpen_(''); edDirty=false; clearDrafts_(); closeViewer_(); contacts=[]; contactsFor=''; files=[]; filesFor=''; filesState='idle'; fileMsg=''; var p=$('a-pane'); p.hidden=true; p.innerHTML=''; };
+  var go=function(){ curId=''; saveOpen_(''); edDirty=false; clearDrafts_(); closeViewer_(); contacts=[]; contactsFor=''; files=[]; filesFor=''; filesState='idle'; fileMsg=''; var p=$('a-pane'); p.hidden=true; p.innerHTML=''; dock_(false); if(tab==='board') paintBoard_(); };
   if(!force) return leaveGuard_(go,'閉じる');
   go(); return Promise.resolve(true);
 }
@@ -891,7 +1312,7 @@ function val_(id){ var e=$(id); return e?String(e.value==null?'':e.value).trim()
 /* ── 打った値を守る（2026-10-29 本人指示「入力した欄が消えないように・常に保存が前提」）──
    詳細の板は読み込みのたびに描き直すので、打った値を控え、描き直した後に戻す。節（基本情報 f-・入職準備 p-・連絡 c-・面接 i-）ごとに、保存できたら消す */
 var DRAFT_SKIP={'d-file':1,'d-stage':1};
-var DRAFT_SECS=[['f-','基本情報'],['p-','入職準備'],['c-','連絡の記録'],['i-','面接']];
+var DRAFT_SECS=[['f-','基本情報'],['p-','入職準備'],['c-','連絡の記録'],['i-','面接'],['u1-','定着面談（1か月）'],['u3-','定着面談（3か月）']];
 function draftKey_(t){
   if(!t||!t.id||DRAFT_SKIP[t.id]) return '';
   var p=$('a-pane'); if(!p||typeof p.contains!=='function'||!p.contains(t)) return '';
@@ -913,12 +1334,14 @@ function draftSecs_(){ return DRAFT_SECS.filter(function(x){ return hasDraft_(x[
 /* 保存していない値をまとめて保存する（基本情報 → 入職準備 → 連絡の記録 → 面接の順）。1つでも保存できなければ false（板に理由が出る） */
 function saveDrafts_(){
   /* 前の保存を送っている最中は黙って止めず、終わってから押し直すよう知らせる */
-  if(basicBusy||contactBusy){ dMsg_('保存の途中です。終わってからもう一度押してください。','warn'); return Promise.resolve(false); }
+  if(basicBusy||contactBusy||followBusy){ dMsg_('保存の途中です。終わってからもう一度押してください。','warn'); return Promise.resolve(false); }
   var steps=[];
   if(hasDraft_('f-')) steps.push(function(){ return saveBasic_().then(function(r){ return r==='ok'; }); });
   if(hasDraft_('p-')) steps.push(function(){ return savePrep_().then(function(r){ return r==='ok'; }); });
   if(hasDraft_('c-')) steps.push(function(){ if(!val_('c-sum')){ clearDrafts_('c-'); return true; } return addContact_().then(function(r){ return r===true; }); });
   if(hasDraft_('i-')) steps.push(function(){ return saveInterview_().then(function(r){ return r===true; }); });
+  if(hasDraft_('u1-')) steps.push(function(){ return saveFollow_('m1').then(function(r){ return r===true; }); });
+  if(hasDraft_('u3-')) steps.push(function(){ return saveFollow_('m3').then(function(r){ return r===true; }); });
   return steps.reduce(function(p,f){ return p.then(function(ok){ return ok?Promise.resolve().then(f):false; }); },Promise.resolve(true));
 }
 /* 離れる前の確かめ。保存していない値があれば「保存して進む／保存せずに進む／やめる」 */
@@ -936,7 +1359,7 @@ function leaveGuard_(go,what){
 function fi_(id,label,value,type,extra){
   return '<div class="fi"><label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+(type||'text')+'" value="'+esc(value==null?'':value)+'"'+(extra||'')+' data-dirty="1"></div>';
 }
-function ta_(id,label,value,extra){ return '<div class="fi"><label for="'+id+'">'+esc(label)+'</label><textarea id="'+id+'"'+(extra||'')+' data-dirty="1">'+esc(value||'')+'</textarea></div>'; }
+function ta_(id,label,value,extra,wide){ return '<div class="fi'+(wide?' wide':'')+'"><label for="'+id+'">'+esc(label)+'</label><textarea id="'+id+'"'+(extra||'')+' data-dirty="1">'+esc(value||'')+'</textarea></div>'; }
 /* 生年月日の欄（西暦・和暦のどちらでも打てる。打つたびに和暦と満年齢を下に出す。欄を離れた時に 'YYYY-MM-DD' へ直す）。
    dirty が false の欄（足す窓の中）は詳細の「保存していない入力」に数えない */
 function birthFi_(id,label,value,extra,dirty){
@@ -955,13 +1378,26 @@ function birthNote_(el){
 function birthNorm_(el){ var b=birthNote_(el); if((b.state==='ok'||b.state==='warn')&&el.value!==b.ymd) el.value=b.ymd; return b; }
 function detailHtml_(a){
   var ended=AtsCalc.isEnd(a.stage), next=AtsCalc.nextStage(a.stage);
-  var h='<div class="pane-h"><h2 id="a-pane-h" tabindex="-1">'+esc(a.name)+'</h2><button type="button" class="btn" data-act="close" aria-label="詳細を閉じる">閉じる</button></div>';
-  h+='<div class="acts" style="margin:10px 0"><div class="fi"><label for="d-stage">段階</label><select id="d-stage">'+
+  var nx=nextIv_(a.id), days=AtsCalc.daysBetween(a.received_on,today_()), ph=(a.phones||[]).filter(function(p){ return p&&p.label!=='旧'; })[0];
+  var h='<div class="pane-h"><div class="ph-t"><h2 id="a-pane-h" tabindex="-1">'+esc(a.name)+'</h2>'+(a.kana?'<span class="kana">'+esc(a.kana)+'</span>':'')+'</div>'+
+    '<button type="button" class="btn sm" data-act="close" aria-label="詳細を閉じる">閉じる ✕</button>'+
+    '<nav class="jump" aria-label="この方の節へ移る"><span class="jl" aria-hidden="true">移る：</span>'+[['s-basic','基本情報'],['s-docs','書類'],['s-ct','連絡'],['s-iv','面接'],['s-prep','入職準備']].concat(AtsCalc.followTarget(a)?[['s-fu','定着面談']]:[]).map(function(x){
+      return '<button type="button" data-act="jump" data-to="'+x[0]+'">'+esc(x[1])+'</button>'; }).join('')+'</nav></div>';
+  h+='<div class="ph-acts"><div class="fi inl"><label for="d-stage">段階</label><select id="d-stage">'+
     (ended?'<option value="'+esc(a.stage)+'" selected>'+esc(AtsCalc.stageLabel(a.stage)+'（終わり）')+'</option>':'')+
     AtsCalc.STAGES.map(function(s){ return '<option value="'+esc(s.id)+'"'+(s.id===a.stage?' selected':'')+'>'+esc(s.no+'. '+s.label)+'</option>'; }).join('')+'</select></div>'+
-    (next&&!ended?'<button type="button" class="btn pri" data-act="next" data-id="'+esc(a.id)+'">次の段階へ</button>':'')+
-    (!ended&&a.stage!=='hired'&&!isPending_(a)?'<button type="button" class="btn ng" data-act="end">終わりにする…</button>':'')+'</div>';
+    (next&&!ended?'<button type="button" class="btn sm" data-act="next" data-id="'+esc(a.id)+'">次の段階へ →</button>':'')+
+    (!ended&&a.stage!=='hired'&&!isPending_(a)?'<button type="button" class="btn sm ng" data-act="end">終わりにする…</button>':'')+'</div>';
+  /* 要点（読むだけ）。直す時は下の基本情報で */
+  var kv=function(k,v,cls){ return '<div'+(cls?' class="'+cls+'"':'')+'><dt>'+esc(k)+'</dt><dd>'+(v===''||v==null?'<span class="muted">—</span>':esc(v))+'</dd></div>'; };
+  var due=AtsCalc.replyDueState(a.reply_due,today_());
+  h+='<dl class="kv">'+kv('職種',(a.jobs||[]).join('・'))+kv('経路',(a.sources||[]).join('・'))+
+    kv('受付日',a.received_on?a.received_on+(days==null?'':'（'+days+'日）'):'')+kv('電話',ph?ph.num:'')+
+    kv('次の面接',nx?fmtDT_(nx.held_at)+(nx.round?' 第'+nx.round+'回':''):'')+kv('返答期限',a.reply_due||'',due?'due'+(due==='past'?' past':''):'')+
+    kv('入職予定日',a.start_on||'')+kv('年齢',(function(){ var g=/^\d{4}-\d{2}-\d{2}$/.test(String(a.birth_date||''))?AtsCalc.ageOn(a.birth_date,today_()):null; return typeof g==='number'&&isFinite(g)?g+'歳':''; })())+'</dl>';
   if(ended) h+='<p class="hint">終わり方: '+esc(AtsCalc.stageLabel(a.stage))+'（'+esc(a.closed_on||'')+'・'+esc(a.outcome_reason||'')+'）。保管期限 '+esc(a.retain_until||'')+'</p>';
+  /* 取り込み元の一覧の番号（前の採用の一覧から取り込んだ方だけ・読むだけ）。番号から元の一覧の行を探せるように */
+  if(a.legacy_no) h+='<p class="hint">取り込み元の一覧の番号: No.'+esc(a.legacy_no)+'</p>';
   h+='<div class="msg" id="d-msg" role="status"></div>';
   /* 基本情報 */
   var lk=isPending_(a)?' disabled':'';
@@ -972,14 +1408,15 @@ function detailHtml_(a){
     fi_('f-src','経路（「・」で区切る）',(a.sources||[]).join('・'),'text',' maxlength="400"')+fi_('f-jobs','職種（「・」で区切る）',(a.jobs||[]).join('・'),'text',' maxlength="400"'+lk)+
     fi_('f-quals','資格',a.quals_text,'text',' maxlength="1000"')+fi_('f-addr','住所',a.address,'text',' maxlength="200"'+lk)+
     ta_('f-phones','電話（1行に1つ。古い番号は先頭に「旧」）',(a.phones||[]).map(function(p){ return (p.label?p.label+' ':'')+p.num; }).join('\n'),' maxlength="300"'+lk)+
-    fi_('f-email','メール',a.email,'email',' maxlength="200"')+ta_('f-wish','本人希望',a.wish_text,' maxlength="20000"')+ta_('f-cond','条件',a.cond_text,' maxlength="20000"')+ta_('f-note','備考',a.note_text,' maxlength="20000"')+
-    fi_('f-due','返答期限',a.reply_due,'date')+fi_('f-start','入職予定日',a.start_on,'date',lk)+
-    '</div><button type="button" class="btn pri" data-act="save-basic">基本情報を保存</button></section>';
+    fi_('f-email','メール',a.email,'email',' maxlength="200"')+fi_('f-due','返答期限',a.reply_due,'date')+fi_('f-start','入職予定日',a.start_on,'date',lk)+
+    ta_('f-wish','本人希望',a.wish_text,' maxlength="20000"',true)+ta_('f-cond','条件',a.cond_text,' maxlength="20000"',true)+ta_('f-note','備考',a.note_text,' maxlength="20000"',true)+
+    '</div><div class="acts"><button type="button" class="btn pri" data-act="save-basic">基本情報を保存</button></div></section>';
   /* 書類（PDF） */
   h+='<section class="sec" aria-labelledby="s-docs"><h3 id="s-docs">書類（履歴書など・PDF）</h3><div id="d-files">'+filesInner_(a)+'</div></section>';
   /* 連絡の記録 */
   h+='<section class="sec" aria-labelledby="s-ct"><h3 id="s-ct">連絡の記録</h3>'+
-    (contactsFor===a.id?(contacts.length?'<ul class="list">'+contacts.map(function(c){ return '<li><b>'+esc(fmtDT_(c.at))+'</b> '+esc(c.channel||'')+'（'+esc(c.direction==='out'?'こちらから':'先方から')+'）<br>'+esc(c.summary||'')+'</li>'; }).join('')+'</ul>':'<p class="muted">まだありません。</p>'):'<p class="muted">読み込んでいます…</p>')+
+    (contactsFor===a.id?(contacts.length?'<ul class="list">'+contacts.map(function(c){ return '<li><b>'+esc(fmtDT_(c.at))+'</b> '+esc(c.channel||'')+'（'+esc(c.direction==='out'?'こちらから':'先方から')+'）<br>'+esc(c.summary||'')+
+        '<div class="acts"><button type="button" class="btn sm ng" data-act="ct-del" data-cid="'+esc(c.id)+'"'+(delBusy?' disabled':'')+'>消す</button></div></li>'; }).join('')+'</ul>':'<p class="muted">まだありません。</p>'):'<p class="muted">読み込んでいます…</p>')+
     '<div class="fgrid"><div class="fi"><label for="c-ch">手段</label><select id="c-ch">'+AtsCalc.CHANNELS.map(function(c){ return '<option>'+esc(c)+'</option>'; }).join('')+'</select></div>'+
     '<div class="fi"><label for="c-dir">向き</label><select id="c-dir"><option value="out">こちらから</option><option value="in">先方から</option></select></div></div>'+
     '<div class="fi"><label for="c-sum">内容</label><textarea id="c-sum" maxlength="2000"></textarea></div>'+
@@ -990,10 +1427,17 @@ function detailHtml_(a){
       var st=evalStat[v.id], tot=(st&&st.total!=null)?st.total:(v.interviewers||[]).length;
       return '<li><b>第'+esc(v.round)+'回</b> '+esc(fmtDT_(v.held_at))+' '+esc(v.place||'')+'<br>面接官: '+esc((v.interviewers||[]).join('・')||'未定')+
         '<br>評価: '+esc(st?AtsCalc.evalStatusText(st.submitted,tot):'数えています…')+(v.memo?'<br>'+esc(v.memo):'')+
-        '<div class="acts"><button type="button" class="btn sm pri" data-act="eval" data-iv="'+esc(v.id)+'">評価を入れる</button><button type="button" class="btn sm" data-act="iv-edit" data-iv="'+esc(v.id)+'">直す</button></div></li>';
+        '<div class="acts"><button type="button" class="btn sm pri" data-act="eval" data-iv="'+esc(v.id)+'">評価を入れる</button><button type="button" class="btn sm" data-act="iv-edit" data-iv="'+esc(v.id)+'">直す</button><button type="button" class="btn sm ng" data-act="iv-del" data-iv="'+esc(v.id)+'"'+(delBusy?' disabled':'')+'>消す</button></div></li>';
     }).join('')+'</ul>':'<p class="muted">まだありません。</p>')+ivFormHtml_(a,mine)+'</section>';
   /* 入職準備と職員マスタへの登録 */
   h+=prepHtml_(a);
+  /* 定着面談（入職完了で職員マスタへ登録した方だけ・2026-12-12） */
+  h+=followSecHtml_(a);
+  /* 応募者ごと消す（間違えて登録した時・0151・2026-12-04 本人指示）。職員マスタへ登録した方・確かめている間の方は消せない */
+  h+='<section class="sec" aria-labelledby="s-del"><h3 id="s-del">この応募者を消す</h3>'+
+    (a.staff_id?'<p class="hint">職員マスタへ登録した方は消せません。</p>':isPending_(a)?'<p class="hint">'+esc(PENDING_MSG)+'。確かめ終わるまで消せません。</p>':
+      '<p class="hint">間違えて登録した時に使います。連絡の記録・面接・評価・書類（PDF）も一緒に消え、元に戻せません。</p>'+
+      '<button type="button" class="btn ngf" data-act="app-del"'+(delBusy?' disabled':'')+'>この応募者を消す…</button>')+'</section>';
   return h;
 }
 function ivFormHtml_(a,mine){
@@ -1093,6 +1537,11 @@ function newApplicant_(){
    同じ会員番号の方・同じ氏名と受付日の方がもういる時は足さない（取り込み済みの方を二重に作らない） */
 function pasteApplicant_(){
   var body='<div class="fi"><label for="d-paste">知らせの文面</label><textarea id="d-paste" rows="10" maxlength="60000"></textarea></div>';
+  /* 読み込み口（設定）がある時だけ「メールから読み込む」を出す。押した時だけ通信する */
+  /* メールの区画の分だけ文面の欄を低くし、窓の下の「やめる」「読み取る」を窓の中に収める */
+  if(settings&&settings.mailUrl) body='<div class="mail-in"><button type="button" class="btn" data-act="mail-read">📧 メールから読み込む</button>'+
+    '<p class="hint">代表のメールに届いた、この30日の応募の知らせ（ジョブメドレー・Indeed）を読み込みます。読んだ文面は保存しません。</p>'+
+    '<p id="d-mail-msg" class="msg" role="status" aria-live="polite"></p></div>'+body.replace('rows="10"','rows="5"');
   return openDlg_({title:'応募の知らせから足す',lines:['求人サイトの応募の知らせ（メールの本文、または求人サイトの応募者の画面）を全部選んでコピーし、下に貼ってください。','貼った文面は読むだけで、保存しません。'],
     bodyHtml:body,ok:'読み取る',
     collect:function(){ var v=$('d-paste')?String($('d-paste').value||''):''; if(!v.trim()){ toast('文面を貼ってください'); return null; } return v.slice(0,60000); }})
@@ -1102,7 +1551,8 @@ function pasteApplicant_(){
     return pasteConfirm_(p);
   });
 }
-function pasteConfirm_(p){
+/* opt.stay: 足した後に詳細を開かない（メールの一覧へ戻る時）。省いた時は今までどおり */
+function pasteConfirm_(p,opt){
   var srcs=p.site?[p.site]:[];
   var gsel=function(v){ return '<option value="">—</option><option value="M"'+(v==='M'?' selected':'')+'>男</option><option value="F"'+(v==='F'?' selected':'')+'>女</option>'; };
   var lines=[p.found.length?'読み取れた項目: '+p.found.join('・')+'。':'読み取れた項目はありませんでした。入力欄に入れてください。'].concat(p.warns);
@@ -1138,13 +1588,170 @@ function pasteConfirm_(p){
   .then(function(row){
     if(!row) return false;
     var my=gen;
+    /* opt.fail: 足せなかった時の文の出し先（メールの一覧の窓の中へ出す時）。省いた時は今までどおり画面の上の欄 */
+    var fail=(opt&&typeof opt.fail==='function')?opt.fail:function(m){ setMsg(m); };
     setSync('足しています…');
     return rpc_('ats_put',{p_row:row,p_rev:null}).then(function(d){
       if(my!==gen) return false;
       setSync('');
-      if(d&&d.ok===true&&d.row){ replaceRow_(d.row); paintAll_(); openDetail_(d.row.id); toast('足しました'); return true; }
-      setMsg(d&&d.error==='badvalue'?'足せませんでした（1件も入っていません）。入れた値をデータベースが受け付けませんでした。日付・メールの形を確かめてください。':'足せませんでした（1件も入っていません）。'); return false;
-    },function(e){ if(my!==gen) return false; setSync(''); atsNote_('応募の知らせから足す', e); setMsg(friendly_(e)); return false; });
+      if(d&&d.ok===true&&d.row){ replaceRow_(d.row); paintAll_(); if(!(opt&&opt.stay)) openDetail_(d.row.id); toast('足しました'); return true; }
+      fail(d&&d.error==='badvalue'?'足せませんでした（1件も入っていません）。入れた値をデータベースが受け付けませんでした。日付・メールの形を確かめてください。':'足せませんでした（1件も入っていません）。',null); return false;
+    },function(e){ if(my!==gen) return false; setSync(''); atsNote_('応募の知らせから足す', e); fail(friendly_(e),e); return false; });
+  });
+}
+
+/* ── メールから読み込む（代表者の決定 2026-12-04）──
+   「応募の知らせから足す」の窓で押した時だけ、代表のアカウントの専用の GAS（URL は設定の ats_settings.mail_url）から、
+   この30日の応募の知らせを読む。ログインの証明（管理者＋2段階認証）を添え、取れない時は送らない。
+   読んだ文面・一覧はメモリの変数だけに置き、端末・記録（su-errors の note）・console に出さない。足すのは人が確かめた時だけ */
+function mailDrop_(){
+  var d=mail&&mail.dlg;
+  mailSeq++; mail=null; mailBusy=false; mailAdding=false;
+  if(mailIdleT){ clearTimeout(mailIdleT); mailIdleT=null; }
+  /* 一覧・確かめの窓が開いていれば閉じる（氏名を窓に残さない） */
+  if(d&&dlgDone_===d) d(null);
+}
+/* 操作のたびに10分の時計を巻き直す（読んだ一覧がある時だけ） */
+function mailTouch_(){
+  if(!mail&&!mailBusy) return;
+  if(mailIdleT) clearTimeout(mailIdleT);
+  mailIdleT=setTimeout(function(){ mailIdleT=null; mailDrop_(); setMsg(MAIL_IDLE_MSG+'。','warn'); toast(MAIL_IDLE_MSG); },MAIL_IDLE_MS);
+}
+function mailMsg_(t,kind){ var e=$('d-mail-msg'); if(!e) return; e.className='msg'+(t?' '+(kind||'ng'):''); e.textContent=t||''; }
+/* 読み込み口へ1回だけ送る（凍結した形: POST・text/plain・redirect:'follow'・res.json()）。
+   職員マスタの送信（stfPost_・SUStf）には乗せない。失敗は {mailKind} だけで投げる（応答の文・中身は持たない） */
+function mailFetch_(url){
+  if(!AtsCalc.normMailUrl(url)) return Promise.reject({mailKind:'config'});
+  return stfToken_().then(function(tok){
+    if(!tok) throw {mailKind:'auth'};
+    var ctl=(typeof AbortController==='function')?new AbortController():null, timer=0;
+    var opt={method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'list',accessToken:tok}),redirect:'follow'};
+    if(ctl) opt.signal=ctl.signal;
+    var late=new Promise(function(ok,ng){
+      timer=setTimeout(function(){
+        try{ if(ctl) ctl.abort(); }catch(e){ atsNote_('メールの読み込みの打ち切り', {message:'abort'}); }
+        ng({mailKind:'timeout'});
+      },MAIL_TIMEOUT_MS);
+    });
+    var go=Promise.resolve().then(function(){ return fetch(url,opt); }).then(function(res){
+      if(!res||!res.ok) throw {mailKind:'http'};
+      return res.json();
+    });
+    return Promise.race([go,late]).then(function(d){ if(timer) clearTimeout(timer); return d; },
+      function(e){ if(timer) clearTimeout(timer); throw (e&&e.mailKind)?{mailKind:e.mailKind}:{mailKind:'net'}; });
+  });
+}
+function mailRead_(){
+  if(mailBusy){ mailMsg_(MAIL_BUSY_MSG,'busy'); return Promise.resolve('busy'); }
+  var url=settings&&settings.mailUrl;
+  if(!url) return Promise.resolve('nourl');
+  mailDrop_();
+  mailBusy=true;
+  var my=gen, seq=mailSeq, w1=dlgDone_;
+  /* 出した時と同じ世代・同じ番号で、窓1が開いたままの時だけ答えを使う */
+  var fresh=function(){ return my===gen&&seq===mailSeq&&dlgDone_===w1; };
+  actBusy_('mail-read',true); mailMsg_(MAIL_BUSY_MSG,'busy');
+  var end=function(){ mailBusy=false; actBusy_('mail-read',false); };
+  /* 古い答え: 捨てる。新しい読み込みが走っていなければ、今の窓1のボタンの止めと「読み込んでいます…」を片づける（押し直せるように） */
+  var stale=function(){
+    if(seq===mailSeq) mailDrop_();
+    if(!mailBusy){ actBusy_('mail-read',false); var e=$('d-mail-msg'); if(e&&e.textContent===MAIL_BUSY_MSG) mailMsg_(''); }
+    return 'stale';
+  };
+  return mailFetch_(url).then(function(d){
+    if(!fresh()) return stale();
+    end();
+    var r=AtsCalc.mailResult(d);
+    if(r.kind!=='ok'){
+      atsNote_('メールの読み込み', {message:r.kind});
+      mailMsg_(r.kind==='auth'?MAIL_AUTH_MSG:MAIL_NG_MSG,'ng');
+      return r.kind;
+    }
+    var rows=AtsCalc.mailRows(r.items,{today:today_(),knownJobs:optionsOf_('jobs')});
+    if(!rows.length){ mailMsg_(MAIL_NONE_MSG+(r.more?'（'+MAIL_MORE_MSG+'）':'')+'。','busy'); return 'none'; }
+    mail={gen:my,rows:rows.map(function(x){ return {at:x.at,site:x.site,p:x.p,added:false}; }),more:r.more,dlg:null};
+    /* 窓1を自分の閉じ方で閉じてから一覧を開く（openDlg_ の前の窓を閉じる所は、前の窓の約束を返さず聞き手も残すため） */
+    if(w1) w1(null);
+    mailTouch_();
+    mailList_();
+    return 'ok';
+  },function(e){
+    if(!fresh()) return stale();
+    end();
+    var k=(e&&e.mailKind)||'net';
+    atsNote_('メールの読み込み', {message:k});
+    mailMsg_(k==='auth'?MAIL_AUTH_MSG:MAIL_NG_MSG,'ng');
+    return k;
+  });
+}
+/* 行の状態: 足した印があるか、postingDup（貼り付けと同じ判定）で台帳に重なる方がいれば「台帳にあり」 */
+function mailInLedger_(r){
+  if(r.added) return true;
+  return !!AtsCalc.postingDup({name:r.p.name,received_on:r.p.received_on,member_no:r.p.member_no,receivedGuess:r.p.receivedGuess},apps);
+}
+function mailListHtml_(){
+  var rows=(mail&&mail.rows)||[];
+  return '<div class="tbl-wrap"><table class="tbl mail-tbl"><caption class="sr">メールから読み込んだ応募の知らせ</caption><thead><tr><th scope="col">届いた日</th><th scope="col">サイト</th><th scope="col">氏名</th><th scope="col">台帳</th></tr></thead><tbody>'+
+    rows.map(function(r,i){
+      var have=mailInLedger_(r);
+      return '<tr><td>'+esc(fmtDT_(r.at))+'</td><td>'+esc(AtsCalc.mailSite(r.site))+'</td><td>'+esc(AtsCalc.mailName(r.p))+'</td><td>'+
+        (have?'台帳にあり':'まだ <button type="button" class="btn sm" data-act="mail-add" data-i="'+esc(i)+'">確かめて足す</button>')+'</td></tr>';
+    }).join('')+'</tbody></table></div>';
+}
+/* msg: 足せなかった時の文（一覧の窓の中に出す・画面の上の欄は一覧の陰に隠れるため） */
+function mailList_(msg){
+  if(!mail||mail.gen!==gen){ mailDrop_(); return Promise.resolve(false); }
+  mailTouch_();
+  var m=mail;
+  var pr=openDlg_({title:'メールから読み込んだ応募の知らせ',lines:(m.more?[MAIL_MORE_MSG+'。']:[]).concat(['台帳に無い方は「確かめて足す」で、読み取った内容を確かめてから足します。']),
+    bodyHtml:(msg?'<p class="msg ng" role="alert">'+esc(msg)+'</p>':'')+mailListHtml_(),ok:'',noOk:true,no:'閉じる'});
+  var me=dlgDone_; m.dlg=me;
+  return pr.then(function(){
+    /* 人が閉じた時だけ捨てる（確かめの窓へ進んだ時・ほかで捨てた後は何もしない） */
+    if(mail===m&&m.dlg===me&&!mailAdding) mailDrop_();
+    return true;
+  });
+}
+function mailAdd_(i){
+  if(!mail||mail.gen!==gen||mailAdding) return Promise.resolve(false);
+  var m=mail, r=m.rows[i];
+  if(!r||mailInLedger_(r)) return Promise.resolve(false);
+  mailAdding=true; mailTouch_();
+  /* 一覧を自分の閉じ方で閉じてから確かめの窓へ（mailAdding を先に立てたので一覧は捨てない） */
+  if(m.dlg&&dlgDone_===m.dlg) m.dlg(null);
+  var failed=null;   /* 足せなかった時の {msg, unsure}（unsure: 通信の失敗・時間切れで、書けたか分からない） */
+  var pr=pasteConfirm_(JSON.parse(JSON.stringify(r.p)),{stay:true,fail:function(msg,e){ failed={msg:msg,unsure:!!(e&&mailNoAnswer_(e))}; }});
+  m.dlg=dlgDone_;
+  var back=function(ok){
+    if(mail!==m) return false;   /* 確かめている間に捨てた（タブ・読み直し・10分）: 一覧へ戻らない */
+    mailAdding=false;
+    if(ok===true) r.added=true;
+    /* 応答を待つ間にほかの窓を開いていた: その窓を消さないよう一覧へは戻らず、読んだ一覧を捨てる */
+    if(dlgDone_){ mailDrop_(); if(failed) setMsg(failed.msg); return ok===true; }
+    if(!failed){ mailList_(); return ok===true; }
+    if(!failed.unsure){ mailList_(failed.msg); return false; }
+    /* 書けたか分からない: 台帳を読み直してから一覧を出し直す（読み直せない時は一覧を出さず、文だけ出して閉じる） */
+    var my=gen;
+    return mailReloadApps_().then(function(){
+      if(mail!==m||my!==gen) return false;
+      if(dlgDone_){ mailDrop_(); setMsg(failed.msg+MAIL_RELOAD_MSG); return false; }
+      mailList_(failed.msg+MAIL_RELOAD_MSG); return false;
+    },function(e2){
+      if(mail!==m||my!==gen) return false;
+      atsNote_('メールから足した後の読み直し', {message:'reload'});
+      mailDrop_(); setMsg(failed.msg+MAIL_RELOAD_NG_MSG); return false;
+    });
+  };
+  return pr.then(back,function(e){ atsNote_('メールから足す', {message:'error'}); return back(false); });
+}
+/* 届いたか分からない失敗か（通信の失敗・時間切れ）。friendly_ の「通信できませんでした」と同じ見分け方 */
+function mailNoAnswer_(e){ var m=String(e&&e.message||e||''); return /failed to fetch|network|load failed|timeout|タイムアウト/i.test(m); }
+/* 台帳（応募者）だけを読み直す */
+function mailReloadApps_(){
+  var my=gen;
+  return Promise.resolve().then(function(){ return db_().from('ats_applicants').select('*').order('received_on',{ascending:false}); }).then(function(res){
+    if(my!==gen) return;
+    apps=rows_(res); paintAll_();
   });
 }
 
@@ -1524,12 +2131,96 @@ function saveInterview_(){
   })['catch'](function(e){ atsNote_('面接の保存', e); dMsg_(friendly_(e)); return false; });
 }
 
+/* ── 間違えて入れた記録を消す（0151 の ats_del・2026-12-04 本人指示「どの項目も削除機能がほしい」）──
+   連絡の記録・面接（評価も一緒に消える）・応募者（書類を先に置き場から消してから）を1件ずつ消す。
+   消すのは管理者だけ（データベースが確かめる）。「消しました」と出すのは、消えた件数が1の時だけ。0 は「もう消えています」と出して読み直す */
+var delBusy=false;
+function delFriendly_(e){ return (e&&e.atsFiles)?'書類（PDF）を消せませんでした。応募者は消していません。もう一度押してください。':noDb_(e)?'この機能はまだ使えません（データベースの準備ができていません）。':friendly_(e); }
+function delRun_(kind,id){ return rpc_('ats_del',{p_kind:kind,p_id:id}); }
+function delSet_(on){ delBusy=!!on; ['ct-del','iv-del','app-del'].forEach(function(k){ actBusy_(k,on); }); }
+function delContact_(cid){
+  if(delBusy||!cid) return Promise.resolve(false);
+  var c=null; contacts.forEach(function(x){ if(x&&x.id===cid) c=x; }); if(!c) return Promise.resolve(false);
+  return askConfirm_('この連絡の記録を消しますか？',[fmtDT_(c.at)+' '+(c.channel||'')+' の記録を消します。元に戻せません。'],'消す',true).then(function(ok){
+    if(!ok) return false;
+    var my=gen, id=curId; delSet_(true); dMsg_('消しています…','busy');
+    return delRun_('contact',cid).then(function(d){
+      if(my!==gen) return false;
+      if(d&&d.ok===true&&Number(d.deleted)===1){ contacts=contacts.filter(function(x){ return x.id!==cid; }); if(curId===id){ paintDetail_(); dMsg_('連絡の記録を消しました。','ok'); } return true; }
+      if(curId===id){ dMsg_('もう消えています。読み込み直します。','warn'); loadContacts_(id); }
+      return false;
+    })['catch'](function(e){ atsNote_('連絡の記録を消す', e); if(curId===id) dMsg_(delFriendly_(e)); return false; }).then(function(v){ delSet_(false); return v; });
+  });
+}
+function delInterview_(ivId){
+  if(delBusy||!ivId) return Promise.resolve(false);
+  var v=null; ivs.forEach(function(x){ if(x&&x.id===ivId) v=x; }); if(!v) return Promise.resolve(false);
+  var st=evalStat[ivId], n=st?Number(st.submitted)||0:0;
+  var lines=['第'+(v.round||'')+'回の面接（'+fmtDT_(v.held_at)+'）を消します。'+(n?'この面接の評価（提出済み'+n+'件・下書きも）も一緒に消えます。':'この面接に入れた評価があれば、一緒に消えます。'),'元に戻せません。'];
+  if(ivEdit===ivId&&hasDraft_('i-')) lines.push('直している面接の入力も捨てます。');
+  return askConfirm_('この面接を消しますか？',lines,'消す',true).then(function(ok){
+    if(!ok) return false;
+    var my=gen, id=curId; delSet_(true); dMsg_('消しています…','busy');
+    return delRun_('interview',ivId).then(function(d){
+      if(my!==gen) return false;
+      ivs=ivs.filter(function(x){ return x.id!==ivId; }); delete evalStat[ivId];
+      if(ivEdit===ivId){ ivEdit=''; clearDrafts_('i-'); }
+      paintAll_(); if(curId===id) paintDetail_();
+      if(d&&d.ok===true&&Number(d.deleted)===1){ if(curId===id) dMsg_('面接を消しました'+(Number(d.evals)?'（評価'+Number(d.evals)+'件も）':'')+'。','ok'); return true; }
+      if(curId===id) dMsg_('もう消えています。','warn');
+      return false;
+    })['catch'](function(e){ atsNote_('面接を消す', e); if(curId===id) dMsg_(delFriendly_(e)); return false; }).then(function(v2){ delSet_(false); return v2; });
+  });
+}
+var DEL_APP_NG={staff:'職員マスタへ登録した方は消せません。',pending:PENDING_MSG+'。確かめ終わるまで消せません。',files:'書類（PDF）が置き場に残っているため消していません。もう一度押してください。'};
+function delApplicant_(){
+  var a=rowById_(curId); if(delBusy||!a) return Promise.resolve(false);
+  if(a.staff_id||isPending_(a)){ dMsg_(a.staff_id?DEL_APP_NG.staff:DEL_APP_NG.pending); return Promise.resolve(false); }
+  var nIv=ivs.filter(function(v){ return v.applicant_id===a.id; }).length;
+  var lines=['「'+(a.name||'')+'」さんを消します。','面接'+nIv+'件と、その評価・連絡の記録・段階の記録・書類（PDF）も一緒に消えます。元に戻せません。'];
+  return openDlg_({title:'この応募者を消しますか？',lines:lines,ok:'消す',danger:true}).then(function(ok){
+    if(!ok) return false;
+    var my=gen, id=a.id; delSet_(true); dMsg_('書類を消しています…','busy');
+    /* 書類を先に置き場から消し、台帳の行も消す（応募者だけが消えて書類が残る形を作らない。データベースも書類が残る方は断る）。
+       消す直前に応募者をデータベースから読み直し、別の端末で職員マスタへ登録した・確かめ中になった方の書類は消さない（保管期限の削除と同じ守り） */
+    return Promise.resolve().then(function(){ return db_().from('ats_applicants').select('id,tenant_id,staff_id,staff_pending_at').eq('id',id); }).then(function(r){
+      var x=rows_(r)[0];
+      if(!x) return {ok:true,deleted:0,gone:true};
+      if(x.staff_id||x.staff_pending_at) return {ok:false,error:x.staff_id?'staff':'pending'};
+      return null;
+    }).then(function(pre){
+      if(pre) return pre;
+      return purgeFilesOf_([{id:a.id,tenant_id:a.tenant_id}]).then(function(fr){
+      if(fr.ng&&fr.ng.length) throw {atsFiles:true};
+      var chain=Promise.resolve();
+      (fr.ledger||[]).forEach(function(f){ chain=chain.then(function(){ return rpc_('ats_file_del',{p_id:f.id}); }); });
+      return chain;
+      }).then(function(){
+        if(my!==gen) return null;
+        dMsg_('消しています…','busy');
+        return delRun_('applicant',id);
+      });
+    }).then(function(d){
+      if(my!==gen||d===null) return false;
+      if(d&&d.ok===true){
+        apps=apps.filter(function(x){ return x.id!==id; }); ivs=ivs.filter(function(v){ return v.applicant_id!==id; });
+        if(curId===id) closeDetail_(true);
+        paintAll_(); setMsg(Number(d.deleted)===1?'応募者を消しました。':'もう消えています。',Number(d.deleted)===1?'ok':'warn');
+        return Number(d.deleted)===1;
+      }
+      if(curId===id){ dMsg_(DEL_APP_NG[d&&d.error]||'消せませんでした。'); loadFiles_(id); }
+      return false;
+    })['catch'](function(e){ atsNote_('応募者を消す', e); if(curId===id){ dMsg_(delFriendly_(e)); loadFiles_(id); } return false; }).then(function(v){ delSet_(false); return v; });
+  });
+}
+
 /* ── 評価の入力（面接官ごとに1件。管理者が紙の評価を代わりに入れられる＝面接官をその面接の面接官から選ぶ） ──
    表から読めるのは自分が入れた行だけ。ほかの評価は ats_eval_peek（提出済みだけ）で見る */
 function evalRowOf_(e,who){ var r=null; e.mine.forEach(function(x){ if(x&&x.interviewer===who) r=x; }); return r; }
 function evalLoad_(e,who){
   e.who=who; e.row=evalRowOf_(e,who);
   e.scores=Object.assign({},e.row&&e.row.scores||{}); e.overall=e.row?e.row.overall:null; e.comment=e.row?e.row.comment||'':'';
+  e.notes=Object.assign({},e.row&&e.row.notes&&typeof e.row.notes==='object'?e.row.notes:{});
   e.dirty=false; e.peek=null; e.msg='';
 }
 function openEval_(ivId){
@@ -1557,13 +2248,15 @@ function evalHtml_(){
     '<p class="hint">1（よくない）〜5（とてもよい）。ほかの面接官の評価は、評価を1つ提出すると見られます。</p>'+
     (e.row&&e.row.edited_after_peek?'<p class="msg warn">この評価は、ほかの評価を見た後に入力されています。</p>':'')+
     (e.row&&e.row.peeked_at&&!e.row.edited_after_peek?'<p class="msg warn">ほかの面接官の評価を見た後に直すと、直した印が残ります。</p>':'')+
-    items.map(function(k,i){ return '<fieldset class="score"><legend>'+esc(k)+'</legend><div class="score-r">'+radios('ev'+i,e.scores[k])+'</div></fieldset>'; }).join('')+
+    '<p class="hint ev-ng" id="ev-nh">'+esc(EVAL_NOTE_HINT)+'</p>'+
+    items.map(function(k,i){ return '<fieldset class="score"><legend>'+esc(k)+'</legend><div class="score-r">'+radios('ev'+i,e.scores[k])+'</div>'+
+      '<label class="ev-nl" for="ev-n'+i+'">所見（'+esc(AtsCalc.EVAL_NOTE_MAX)+'字まで）</label><input type="text" class="ev-n" id="ev-n'+i+'" maxlength="'+esc(AtsCalc.EVAL_NOTE_MAX)+'" aria-describedby="ev-nh" value="'+esc(e.notes&&typeof e.notes[k]==='string'?e.notes[k]:'')+'"></fieldset>'; }).join('')+
     '<fieldset class="score"><legend>総合の点</legend><div class="score-r">'+radios('evo',e.overall)+'</div></fieldset>'+
-    '<div class="fi"><label for="ev-c">コメント</label><textarea id="ev-c" maxlength="4000">'+esc(e.comment)+'</textarea></div>'+
+    '<div class="fi"><label for="ev-c">コメント</label><textarea id="ev-c" maxlength="4000" aria-describedby="ev-nh">'+esc(e.comment)+'</textarea></div>'+
     '<div class="msg'+(e.msg?' warn':'')+'" role="status">'+esc(e.msg)+'</div>';
   if(e.peek) h+='<h3>ほかの面接官の評価（提出済み）</h3>'+(e.peek.length?'<ul class="list">'+e.peek.map(function(p){
       return '<li><b>'+esc(p.interviewer||'')+'</b> 総合 '+esc(p.overall==null?'—':p.overall)+(p.edited_after_peek?'（ほかの評価を見た後に入力）':'')+'<br>'+
-        items.map(function(k){ return esc(k)+' '+esc(p.scores&&p.scores[k]!=null?p.scores[k]:'—'); }).join('・')+(p.comment?'<br>'+esc(p.comment):'')+'</li>'; }).join('')+'</ul>':'<p class="muted">ほかの提出済みの評価はまだありません。</p>');
+        items.map(function(k){ var nt=p.notes&&typeof p.notes[k]==='string'?p.notes[k]:''; return esc(k)+' '+esc(p.scores&&p.scores[k]!=null?p.scores[k]:'—')+(nt?'（'+esc(nt)+'）':''); }).join('・')+(p.comment?'<br>'+esc(p.comment):'')+'</li>'; }).join('')+'</ul>':'<p class="muted">ほかの提出済みの評価はまだありません。</p>');
   h+='<div class="dlg-btns">'+(submitted?'<button type="button" class="btn" data-ev="peek">ほかの評価を見る</button>':'<span class="muted">提出すると見られます</span>')+
     '<button type="button" class="btn" data-ev="close">閉じる</button><button type="button" class="btn" data-ev="draft">下書き保存</button><button type="button" class="btn pri" data-ev="submit">提出</button></div></div>';
   return h;
@@ -1574,6 +2267,8 @@ function readEval_(){
   settings.evalItems.forEach(function(k,i){ var c=document.querySelector('input[name="ev'+i+'"]:checked'); if(c) e.scores[k]=Number(c.value); });
   var o=document.querySelector('input[name="evo"]:checked'); if(o) e.overall=Number(o.value);
   var t=$('ev-c'); if(t) e.comment=String(t.value);
+  if(!e.notes||typeof e.notes!=='object') e.notes={};
+  settings.evalItems.forEach(function(k,i){ var n=$('ev-n'+i); if(n) e.notes[k]=String(n.value); });
 }
 function evalKeep_(e,row){
   if(!row) return;
@@ -1585,6 +2280,7 @@ function evalKeep_(e,row){
 function evalSwitch_(who){
   var e=evalCtx; if(!e||who===e.who) return Promise.resolve(false);
   var go=function(){ evalLoad_(e,who); paintEval_(); return true; };
+  readEval_();
   if(e.dirty) return askConfirm_('保存していない評価があります',['書きかけの評価を捨てて、面接官を変えますか？'],'捨てて変える',true).then(function(ok){ if(ok) return go(); paintEval_(); return false; });
   return Promise.resolve(go());
 }
@@ -1596,15 +2292,36 @@ function saveEval_(submit){
   settings.evalItems.forEach(function(k){ var n=Number(e.scores[k]); if(n>=1&&n<=5) scores[k]=n; });
   var chk=AtsCalc.evalCheck(settings.evalItems,scores,e.overall,submit);
   if(!chk.ok){ e.msg='提出するには全部の点を選んでください（'+chk.missing.join('・')+'）。'; paintEval_(); return Promise.resolve(false); }
+  var notes=AtsCalc.normEvalNotes(settings.evalItems,e.notes), comment=String(e.comment).slice(0,4000);
+  /* 前の項目の所見（設定を変える前に入れた分）は消さずにそのまま送る */
+  Object.keys(e.row&&e.row.notes&&typeof e.row.notes==='object'?e.row.notes:{}).forEach(function(k){ if(settings.evalItems.indexOf(k)<0&&typeof e.row.notes[k]==='string') notes[k]=e.row.notes[k]; });
+  /* 聞いてはいけない事項の手がかりの語があれば、保存の前に確かめる（初めの手元は「戻って直す」） */
+  var ng=AtsCalc.evalNgCheck(settings.evalItems,notes,comment);
+  var gate=ng.length?openDlg_({title:'聞いてはいけない事項が書かれていないか確かめてください',
+    lines:['次の欄に、採用の選考で聞かない・書かない事項に当たりそうな言葉があります。'].concat(ng.map(function(x){ return x.field+'：'+x.kinds.join('・'); }),
+      ['本人が自分から話した時も、所見には「夜勤は月4回まで可」のように仕事の条件の結論だけを書いてください。']),
+    ok:'このまま保存',no:'戻って直す'}).then(function(v){ return v===true; }):Promise.resolve(true);
+  return gate.then(function(go){ if(!go||evalCtx!==e) return false; return putEval_(e,scores,notes,comment,submit); });
+}
+function putEval_(e,scores,notes,comment,submit){
   var my=gen;
-  return rpc_('ats_eval_put',{p_interview_id:e.iv.id,p_interviewer:e.who,p_scores:scores,p_overall:e.overall||null,p_comment:String(e.comment).slice(0,4000),p_submit:!!submit,p_rev:e.row?e.row.rev:null}).then(function(d){
+  var args={p_interview_id:e.iv.id,p_interviewer:e.who,p_scores:scores,p_notes:notes,p_overall:e.overall||null,p_comment:comment,p_submit:!!submit,p_rev:e.row?e.row.rev:null};
+  var newNotes=Object.keys(AtsCalc.normEvalNotes(settings.evalItems,notes)).length>0;
+  return rpc_('ats_eval_put_v2',args)['catch'](function(err){
+    /* 所見つきの口がまだ無い（0165 の前・戻した後）: 所見を入れていなければ前の口で点だけを保存する。所見がある時は保存しない */
+    if(!noDb_(err)||newNotes) throw err;
+    var a1={}; Object.keys(args).forEach(function(k){ if(k!=='p_notes') a1[k]=args[k]; });
+    return rpc_('ats_eval_put',a1);
+  }).then(function(d){
     if(my!==gen||evalCtx!==e) return false;
+    if(d&&d.ok===true&&d.row){ cmpData=null; if(tab==='cmp') paintCmp_(); }
     if(d&&d.ok===true&&d.row){ evalKeep_(e,d.row); e.dirty=false; e.msg=submit?'提出しました。':'下書きを保存しました。'; paintEval_(); loadEvalStat_(e.iv.applicant_id); return true; }
     if(d&&d.conflict){ if(d.row) evalKeep_(e,d.row); e.msg='他で直されました。閉じてから、もう一度開いてください。'; paintEval_(); return false; }
     if(d&&d.reason==='other_author'){ e.msg='この評価はほかの方が入れたため直せません。'; paintEval_(); return false; }
     if(d&&d.error==='badinterviewer'){ e.msg='面接官は、この面接の面接官から選んでください。'; paintEval_(); return false; }
+    if(d&&d.error==='badnotes'){ e.msg='所見が長すぎて保存できませんでした（1項目'+AtsCalc.EVAL_NOTE_MAX+'字まで）。短くしてから、もう一度押してください。保存していません。'; paintEval_(); return false; }
     e.msg='保存できませんでした。'; paintEval_(); return false;
-  },function(err){ atsNote_('評価の保存', err); e.msg=friendly_(err); paintEval_(); return false; });
+  },function(err){ atsNote_('評価の保存', err); e.msg=noDb_(err)?'所見を保存する仕組みがまだ使えません（データベースの更新が必要です）。保存していません。':friendly_(err); paintEval_(); return false; });
 }
 function peekEval_(){
   var e=evalCtx; if(!e) return Promise.resolve(false);
@@ -1687,6 +2404,191 @@ function savePrep_(){
     else if(r==='ng') dMsg_('保存できませんでした。');
     return r;
   },function(e){ atsNote_('入職準備の保存', e); dMsg_(friendly_(e)); return 'error'; });
+}
+/* ═══════════ 定着面談（入職から1か月・3か月・2026-12-12 本人指示） ═══════════
+   予定は入職日から数える（AtsCalc.followPlan・保存しない）。記録は共通 DB 統合 0204 の ats_follow（読む ats_follow_list・書く ats_follow_put・消す ats_follow_del）。
+   記録はメモリだけ（端末に残さない）。メニューの札には、まだの面談の期限の日付だけを ats_menu_due の follow に残す（氏名・番号は残さない）。
+   口が無い DB（0204 の前・戻した後）では「まだ使えません」と出し、予定と札は入職日から数える（記録は無い＝まだ）。
+   聞いてはいけない事項の注意（AtsCalc.FOLLOW_HINT）を記録の欄の上に常に出し、所見に当たりそうな語があれば保存の前に確かめる（止めない） */
+var followBy=null;      // 応募者の id → {m1: 行, m3: 行}（メモリだけ）
+var followSt='';        // '' まだ／'loading'／'ok'／'nodb' 口が無い／'ng' 読めない
+var followBusy=false;
+var followEdit={};      // 済みの記録を直している回（応募者の id + 回）
+var followMsg=null;     // {id, text, kind} 定着面談の節の知らせ（その方の板だけ）
+var FOLLOW_PRE={m1:'u1-',m3:'u3-'};
+function followRecs_(){ return followSt==='ok'?(followBy||{}):(followSt==='nodb'?{}:null); }
+function followNeedStaff_(){ return apps.some(function(a){ return AtsCalc.followTarget(a); }); }
+var followSeq=0;        // 記録の読み直しの番号（後から出した読み直しの答えだけを使う）
+function loadFollow_(){
+  var my=gen, seq=++followSeq; followSt='loading';
+  return rpc_('ats_follow_list',{}).then(function(d){
+    if(my!==gen||seq!==followSeq) return;
+    if(d&&d.ok===true){ followBy=AtsCalc.normFollowRows(d.rows); followSt='ok'; }
+    else { followBy=null; followSt='ng'; }
+    afterFollow_();
+  },function(e){
+    if(my!==gen||seq!==followSeq) return;
+    followBy=null;
+    if(noDb_(e)) followSt='nodb'; else { atsNote_('定着面談の読み込み', e); followSt='ng'; }
+    afterFollow_();
+  });
+}
+/* 記録・職員マスタの一覧が届いた後: 札の控えを書き直し、開いている画面の定着面談の所だけを描き直す */
+function afterFollow_(){
+  /* 職員マスタの一覧（退職日）は、定着面談の対象の方がいる時だけ読む（期限より前に退職した方の分を札に数えないため）。
+     読み終わるまでの札は前に数えた日付のまま（saveMenuDue_）。読めない時は退職を確かめずに数える（出さないより出す方に倒す・仮置き） */
+  if(followNeedStaff_()&&!stfRetireState) loadRetire_();
+  saveMenuDue_();
+  paintFollowTab_();
+  if(tab==='follow') paintFollow_();
+  else if(tab==='dash') paintDash_();
+  var a=curId?rowById_(curId):null, box=$('d-follow');
+  if(a&&box){ box.innerHTML=followInner_(a); restoreDrafts_(); }
+}
+function putFollowRow_(row){
+  if(followSt!=='ok'||!followBy) return;   // 全部の読み直しの途中（記録はこの後に読み直す）
+  var m=AtsCalc.normFollowRows([row]);
+  Object.keys(m).forEach(function(id){ var o=followBy[id]||(followBy[id]={}); Object.keys(m[id]).forEach(function(k){ o[k]=m[id][k]; }); });
+}
+function followListNow_(){
+  var recs=followRecs_();
+  return AtsCalc.followList(apps,recs||{},stfRetire,today_());
+}
+/* タブの名前の横に、期限を過ぎた・近い数を出す（色だけに頼らず数で） */
+function paintFollowTab_(){
+  var b=$('t-follow'); if(!b) return;
+  var c=AtsCalc.followCounts(followListNow_()), n=c.over+c.soon;
+  b.textContent='定着面談'+(n?'（'+n+'）':'');
+  b.setAttribute('aria-label',n?'定着面談（期限を過ぎた'+c.over+'・期限が近い'+c.soon+'）':'定着面談');
+}
+function followStateText_(p){
+  if(p.state==='done') return '済み（面談の日 '+p.rec.heldOn+'）';
+  if(p.state==='left') return '期限より前に退職されたため、いりません';
+  if(p.state==='before') return 'この機能を始める前の期限のため、数えていません（記録は入れられます）';
+  if(p.state==='over') return '期限を '+(-p.days)+'日 過ぎています';
+  if(p.state==='soon') return p.days===0?'今日が期限です':'期限まで あと'+p.days+'日';
+  return '予定（期限まで あと'+p.days+'日）';
+}
+function followStNote_(){
+  if(followSt==='nodb') return '<p class="msg warn">定着面談の記録はまだ使えません（データベースの更新が必要です）。予定だけを出しています。</p>';
+  if(followSt==='ng') return '<p class="msg warn">定着面談の記録を読めませんでした。 <button type="button" class="btn sm" data-act="fu-reload">読み直す</button></p>';
+  if(followSt==='loading'||!followSt) return '<p class="muted" role="status">定着面談の記録を読んでいます…</p>';
+  return '';
+}
+function followStaffNote_(){
+  if(stfRetireState==='loading') return '<p class="muted" role="status">退職された方を確かめるため、職員マスタの一覧を読んでいます…</p>';
+  if(stfRetireState==='nocfg'||stfRetireState==='ng') return '<p class="msg warn">職員マスタを読めないため、退職された方の分も出しています。 <button type="button" class="btn sm" data-act="dash-stf">職員マスタを読み直す</button></p>';
+  return '';
+}
+/* 詳細の板の「定着面談」の節（入職完了で職員マスタへ登録した方だけ） */
+function followSecHtml_(a){
+  if(!AtsCalc.followTarget(a)) return '';
+  return '<section class="sec" aria-labelledby="s-fu"><h3 id="s-fu">定着面談</h3><div id="d-follow">'+followInner_(a)+'</div></section>';
+}
+function followInner_(a){
+  var plan=AtsCalc.followPlan(a,followRecs_()||{},stfRetire,today_());
+  var h=followStNote_()+'<p class="hint fu-hint" id="fu-hint">'+esc(AtsCalc.FOLLOW_HINT)+'</p>';
+  if(followMsg&&followMsg.id===a.id) h+='<p class="msg '+esc(followMsg.kind||'ng')+'" role="status">'+esc(followMsg.text)+'</p>';
+  plan.forEach(function(p){
+    var pre=FOLLOW_PRE[p.kind], rec=p.rec, editing=!!(rec&&followEdit[a.id+p.kind]);
+    h+='<div class="fu-k fu-'+esc(p.state)+'"><h4>'+esc(p.label)+'の面談（期限 '+esc(p.due)+'）</h4><p class="fu-st"><b>'+esc(AtsCalc.FOLLOW_STATE_LABEL[p.state])+'</b>：'+esc(followStateText_(p))+'</p>';
+    if(rec&&!editing){
+      h+='<dl class="kv">'+AtsCalc.FOLLOW_ITEMS.map(function(it){ return '<div><dt>'+esc(it.label)+'</dt><dd>'+esc(AtsCalc.followOpt(it.key,rec[it.key]))+'</dd></div>'; }).join('')+'</dl>'+
+        (rec.note?'<p class="fu-note"><span class="muted">所見：</span>'+esc(rec.note)+'</p>':'')+
+        (followSt==='ok'?'<div class="acts"><button type="button" class="btn sm" data-act="fu-edit" data-kind="'+esc(p.kind)+'">直す</button><button type="button" class="btn sm ng" data-act="fu-del" data-kind="'+esc(p.kind)+'"'+(followBusy?' disabled':'')+'>消す</button></div>':'');
+    } else if(p.state!=='left'&&followSt==='ok'){
+      var v=rec||{};
+      h+='<div class="fgrid">'+fi_(pre+'date','面談の日',v.heldOn||'','date',' max="'+esc(today_())+'"'+(a.start_on?' min="'+esc(a.start_on)+'"':''))+
+        AtsCalc.FOLLOW_ITEMS.map(function(it){
+          return '<div class="fi"><label for="'+pre+it.key+'">'+esc(it.label)+'</label><select id="'+pre+it.key+'" data-dirty="1"><option value="">選んでください</option>'+
+            it.opts.map(function(o){ return '<option value="'+esc(o[0])+'"'+(v[it.key]===o[0]?' selected':'')+'>'+esc(o[1])+'</option>'; }).join('')+'</select></div>';
+        }).join('')+'</div>'+
+        '<div class="fi"><label for="'+pre+'note">所見（'+esc(AtsCalc.FOLLOW_NOTE_MAX)+'字まで・仕事の配慮の結論だけ）</label><textarea id="'+pre+'note" maxlength="'+esc(AtsCalc.FOLLOW_NOTE_MAX)+'" aria-describedby="fu-hint" data-dirty="1">'+esc(v.note||'')+'</textarea></div>'+
+        '<div class="acts"><button type="button" class="btn pri" data-act="fu-save" data-kind="'+esc(p.kind)+'"'+(followBusy?' disabled':'')+'>'+esc(p.label)+'の面談を保存</button>'+
+        (editing?'<button type="button" class="btn" data-act="fu-cancel" data-kind="'+esc(p.kind)+'">直すのをやめる</button>':'')+'</div>';
+    }
+    h+='</div>';
+  });
+  return h;
+}
+function fuMsg_(id,text,kind){ followMsg=text?{id:id,text:text,kind:kind||'ng'}:null; var a=rowById_(id), box=$('d-follow'); if(a&&box&&curId===id){ box.innerHTML=followInner_(a); restoreDrafts_(); } }
+function saveFollow_(kind){
+  if(followBusy) return Promise.resolve(false);
+  var a=rowById_(curId), pre=FOLLOW_PRE[kind], k=AtsCalc.followKind(kind);
+  if(!a||!pre||!k) return Promise.resolve(false);
+  var sid=a.id;
+  if(followSt!=='ok'){ fuMsg_(sid,followSt==='nodb'?'定着面談の記録はまだ使えません（データベースの更新が必要です）。保存していません。':'定着面談の記録を読めていないため、保存できません。「読み直す」を押してください。'); return Promise.resolve(false); }
+  var rec=followBy&&followBy[sid]&&followBy[sid][kind]||null;
+  var nt=$(pre+'note');
+  var v={heldOn:val_(pre+'date'),work:val_(pre+'work'),people:val_(pre+'people'),health:val_(pre+'health'),intent:val_(pre+'intent'),note:AtsCalc.normFollowNote(nt?nt.value:'')};
+  var errs=AtsCalc.followCheck(v,a.start_on,today_());
+  if(errs.length){ fuMsg_(sid,errs.join('。')+'。保存していません。'); return Promise.resolve(false); }
+  var ng=AtsCalc.followNgHits(v.note);
+  var gate=ng.length?openDlg_({title:'聞いてはいけない事項が書かれていないか確かめてください',
+    lines:['所見に、定着面談で聞かない・書かない事項に当たりそうな言葉があります。',ng.join('・'),'本人が自分から話した時も、所見には「夜勤は月4回までにしたい」のように、仕事の配慮の結論だけを書いてください。'],
+    ok:'このまま保存',no:'戻って直す'}).then(function(x){ return x===true; }):Promise.resolve(true);
+  return gate.then(function(go){
+    if(!go||curId!==sid||followBusy) return false;
+    var my=gen; followBusy=true; actBusy_('fu-save',true); fuMsg_(sid,'保存しています…','busy');
+    var end=function(r){ followBusy=false; actBusy_('fu-save',false); return r; };
+    return rpc_('ats_follow_put',{p_applicant:sid,p_kind:kind,p_held_on:v.heldOn,p_work:v.work,p_people:v.people,p_health:v.health,p_intent:v.intent,p_note:v.note,p_rev:rec?rec.rev:null}).then(function(d){
+      end();
+      if(my!==gen) return false;
+      if(d&&d.ok===true&&d.row){
+        putFollowRow_(d.row); delete followEdit[sid+kind]; followMsg={id:sid,text:k.label+'の定着面談を保存しました。',kind:'ok'};
+        /* 待つ間に別の方を開いていたら、その方の打った値（同じ欄の名前）を消さない */
+        if(curId===sid){ clearDrafts_(pre); edDirty=hasDraft_(); }
+        afterFollow_(); return true;
+      }
+      if(d&&d.conflict){
+        /* 欄は開いたまま（打った値を見せたまま）にし、次の保存はほかで入れた記録の版で送る */
+        if(d.row) putFollowRow_(d.row); else loadFollow_();
+        if(rec||d.row) followEdit[sid+kind]=1;
+        followMsg={id:sid,text:'ほかで入れた記録があります。打った値は欄に残しています。ほかで入れた中身と見比べてから、もう一度「保存」を押してください。',kind:'warn'}; afterFollow_(); return false;
+      }
+      var why={nothired:'この方は入職完了ではないため、定着面談を記録できません。',baddate:'面談の日は、入職日から今日までの日を入れてください。',notfound:'この方の記録が見つかりません。画面を読み込み直してください。',badvalue:'入れた値を読めませんでした。選び直してください。'}[d&&d.error]||'保存できませんでした。';
+      fuMsg_(sid,why+'保存していません。'); return false;
+    },function(e){ end(); atsNote_('定着面談の保存', e); if(my===gen) fuMsg_(sid,noDb_(e)?'定着面談の記録はまだ使えません（データベースの更新が必要です）。保存していません。':friendly_(e)); return false; });
+  });
+}
+function delFollow_(kind){
+  if(followBusy) return Promise.resolve(false);
+  var a=rowById_(curId), k=AtsCalc.followKind(kind); if(!a||!k) return Promise.resolve(false);
+  var sid=a.id, rec=followBy&&followBy[sid]&&followBy[sid][kind]||null; if(!rec) return Promise.resolve(false);
+  return askConfirm_('この定着面談の記録を消しますか？',[k.label+'の面談（'+rec.heldOn+'）の記録を消します。元に戻せません。'],'消す',true).then(function(ok){
+    if(!ok||curId!==sid) return false;
+    var my=gen; followBusy=true; actBusy_('fu-del',true);
+    return rpc_('ats_follow_del',{p_id:rec.id,p_rev:rec.rev}).then(function(d){
+      followBusy=false;
+      if(my!==gen) return false;
+      if(d&&d.ok===true&&Number(d.n)===1){ if(followBy&&followBy[sid]) delete followBy[sid][kind]; followMsg={id:sid,text:k.label+'の定着面談の記録を消しました。',kind:'ok'}; afterFollow_(); return true; }
+      followMsg={id:sid,text:'ほかで直されたか、もう消えています。読み直します。',kind:'warn'}; loadFollow_(); return false;
+    },function(e){ followBusy=false; atsNote_('定着面談を消す', e); if(my===gen) fuMsg_(sid,friendly_(e)); return false; });
+  });
+}
+/* 「定着面談」のタブ: まだの面談（期限を過ぎた→近い→予定）と、済み・いらない分。氏名は押すと詳細を開く。画面だけで印刷しない */
+function paintFollow_(){
+  var p=$('p-follow'); if(!p) return;
+  if(followNeedStaff_()&&!stfRetireState) loadRetire_();
+  var list=followListNow_(), c=AtsCalc.followCounts(list);
+  var h='<div class="bar"><h2>定着面談</h2></div>'+
+    '<p class="hint">職員マスタへ登録した入職完了の方に、入職日から1か月・3か月の定着面談の予定を出します。期限を過ぎた面談と、期限まで'+esc(AtsCalc.FOLLOW_SOON_DAYS)+'日以内の面談はメニューの札にも出ます。記録は氏名を押して開く詳細の「定着面談」で入れます。</p>'+
+    followStNote_()+followStaffNote_()+
+    '<dl class="kv fu-cnt"><div><dt>期限を過ぎた</dt><dd>'+esc(c.over)+'</dd></div><div><dt>期限が近い（'+esc(AtsCalc.FOLLOW_SOON_DAYS)+'日以内）</dt><dd>'+esc(c.soon)+'</dd></div><div><dt>予定</dt><dd>'+esc(c.later)+'</dd></div><div><dt>済み</dt><dd>'+esc(c.done)+'</dd></div></dl>';
+  var row=function(x){
+    var a=rowById_(x.applicantId)||{};
+    return '<tr class="fu-r fu-'+esc(x.state)+'"><td><b>'+esc(AtsCalc.FOLLOW_STATE_LABEL[x.state])+'</b></td><td><button type="button" class="ln" data-act="open" data-id="'+esc(a.id||'')+'">'+esc(a.name||'')+'</button></td>'+
+      '<td>'+esc((a.jobs||[]).join('・'))+'</td><td>'+esc(a.start_on||'')+'</td><td>'+esc(x.label)+'</td><td>'+esc(x.due)+'</td><td>'+esc(followStateText_(x))+'</td></tr>';
+  };
+  var head='<thead><tr><th scope="col">状態</th><th scope="col">氏名</th><th scope="col">職種</th><th scope="col">入職日</th><th scope="col">回</th><th scope="col">期限</th><th scope="col">いまの様子</th></tr></thead>';
+  var open=list.filter(function(x){ return x.state==='over'||x.state==='soon'||x.state==='later'; });
+  var rest=list.filter(function(x){ return !(x.state==='over'||x.state==='soon'||x.state==='later'); });
+  if(!list.length) h+='<p class="muted">定着面談の対象の方（職員マスタへ登録した入職完了の方）はまだいません。</p>';
+  else {
+    h+='<h3>まだの面談</h3>'+(open.length?'<div class="tbl-wrap" role="region" aria-label="まだの定着面談の表" tabindex="0"><table class="tbl fu-t">'+head+'<tbody>'+open.map(row).join('')+'</tbody></table></div>':'<p class="muted">まだの面談はありません。</p>');
+    if(rest.length) h+='<details class="fu-rest"><summary>済み・いらない・数えていない面談（'+esc(rest.length)+'）</summary><div class="tbl-wrap" role="region" aria-label="済み・いらない定着面談の表" tabindex="0"><table class="tbl fu-t">'+head+'<tbody>'+rest.map(row).join('')+'</tbody></table></div></details>';
+  }
+  p.innerHTML=h;
 }
 function regOf_(id){ return reg[id]||(reg[id]={state:'',msg:'',resend:null,busy:false,staffId:''}); }
 function regHtml_(a){
@@ -1912,18 +2814,25 @@ function regResend_(){
 }
 
 /* ═══════════ 面接予定 ═══════════ */
-function schedRows_(list){
+/* 今日・明日は時刻だけ、それ以降は日付と時刻（同じ日のまとまりの中で日付をくり返さない） */
+function schedWhen_(v,dayOnly){ var s=fmtDT_(v.held_at); if(dayOnly){ var m=/(\d{1,2}:\d{2})\s*$/.exec(s); if(m) return m[1]; } return s; }
+function schedRows_(list,dayOnly){
   return list.map(function(v){
     var a=rowById_(v.applicant_id)||{};
-    return '<tr><td>'+esc(fmtDT_(v.held_at))+'</td><td><button type="button" class="btn sm" data-act="open" data-id="'+esc(v.applicant_id)+'">'+esc(a.name||'')+'</button></td><td>'+esc((a.jobs||[]).join('・'))+'</td><td>'+esc((v.interviewers||[]).join('・'))+'</td><td class="num">'+esc(v.round)+'</td><td>'+esc(v.place||'')+'</td>'+
-      '<td class="pc-only"><button type="button" class="btn sm" data-act="print-sheet" data-iv="'+esc(v.id)+'">白紙の評価シート</button></td></tr>';
+    return '<tr><td class="s-t num">'+esc(schedWhen_(v,dayOnly))+'</td><th scope="row" class="s-nm"><button type="button" class="ln" data-act="open" data-id="'+esc(v.applicant_id)+'">'+esc(a.name||'')+'</button></th><td class="s-job">'+esc((a.jobs||[]).join('・'))+'</td><td class="s-iv">'+esc((v.interviewers||[]).join('・'))+'</td><td class="s-rd num">第'+esc(v.round)+'回</td><td class="s-pl">'+esc(v.place||'')+'</td>'+
+      '<td class="s-act pc-only"><button type="button" class="btn sm" data-act="print-sheet" data-iv="'+esc(v.id)+'">白紙の評価シート</button></td></tr>';
   }).join('');
 }
 function paintSched_(){
   var b=AtsCalc.scheduleBuckets(ivs,Date.now()), p=$('p-sched'); if(!p) return;
-  var tb=function(title,list){ return '<h3>'+esc(title)+'（'+esc(list.length)+'件）</h3>'+(list.length?'<div class="tbl-wrap"><table class="tbl"><thead><tr><th>時刻</th><th>氏名</th><th>職種</th><th>面接官</th><th class="num">回</th><th>場所</th><th class="pc-only">印刷</th></tr></thead><tbody>'+schedRows_(list)+'</tbody></table></div>':'<p class="muted">ありません。</p>'); };
-  var html='<h2>面接予定</h2><div class="acts pc-only"><button type="button" class="btn" data-act="print-sched">面接予定（今日・明日）を印刷</button></div>'+
-    tb('今日',b.today)+tb('明日',b.tomorrow)+tb('それ以降（7日先まで）',b.later);
+  var n=b.today.length+b.tomorrow.length+b.later.length;
+  var grp=function(title,list,dayOnly){ return '<tbody><tr class="s-grp"><th colspan="7" scope="rowgroup">'+esc(title)+'<span class="n">'+esc(list.length)+'件</span></th></tr>'+
+    (list.length?schedRows_(list,dayOnly):'<tr class="s-none"><td colspan="7" class="muted">ありません</td></tr>')+'</tbody>'; };
+  var html='<div class="bar s-bar"><h2>面接予定</h2><span class="s-sum">今日 <b>'+esc(b.today.length)+'</b>・明日 <b>'+esc(b.tomorrow.length)+'</b>・それ以降 <b>'+esc(b.later.length)+'</b> 件（7日先まで）</span><span class="bar-gap"></span>'+
+    '<button type="button" class="btn pc-only" data-act="print-sched">面接予定（今日・明日）を印刷</button></div>';
+  html+=n?'<div class="tbl-wrap"><table class="tbl stbl"><thead><tr><th class="num">時刻</th><th>氏名</th><th>職種</th><th>面接官</th><th class="num">回</th><th>場所</th><th class="pc-only">印刷</th></tr></thead>'+
+    grp('今日',b.today,true)+grp('明日',b.tomorrow,true)+grp('それ以降（7日先まで）',b.later,false)+'</table></div>'
+    :'<p class="empty">7日先までの面接はありません。面接は応募者の詳細の「面接」から足します。</p>';
   p.innerHTML=html;
 }
 /* 印刷の前に施設情報を待つ（入居者マスタ・デイ利用表・フェイスシートと同じ作り） */
@@ -1968,6 +2877,11 @@ function definePrint_(){
     when:function(){ return view==='app'&&tab==='sched'&&!printIv; },
     before:function(){ var p=$('a-print'); if(p) p.innerHTML=printSchedHtml_(); },
     after:function(){ var p=$('a-print'); if(p) p.innerHTML=''; }});
+  SUPrint.define('dash',{label:'採用の集計',paper:'A4 landscape',margin:10,root:'#a-print',
+    fit:{mode:'height',cssVar:'--ap-fs',base:11,min:7,max:12,step:0.25},
+    when:function(){ return view==='app'&&tab==='dash'&&!printIv; },
+    before:function(){ var p=$('a-print'); if(p) p.innerHTML=printDashHtml_(); },
+    after:function(){ var p=$('a-print'); if(p) p.innerHTML=''; }});
   SUPrint.define('evalsheet',{label:'面接評価シート',paper:'A4 portrait',margin:10,root:'#a-print',
     fit:{mode:'height',cssVar:'--ap-fs',base:13,min:8,max:16,step:0.25},
     when:function(){ return view==='app'&&!!printIv; },
@@ -1993,16 +2907,179 @@ function loadStageLog_(){
     stageLog=rows_(r); if(tab==='dash') paintDash_();
   })['catch'](function(e){ atsNote_('段階の履歴', e); stageLog=[]; if(tab==='dash') paintDash_(); });
 }
-var DASH_PERIODS=[['month','今月'],['3m','3か月'],['fy','今年度'],['all','全期間'],['year','年ごと']];
+var DASH_PERIODS=[['month','今月'],['3m','3か月'],['fy','今年度'],['pfy','前年度'],['all','全期間'],['year','年ごと'],['custom','期間を指定']];
 function dashData_(){
   var reached={}, ivn={};
   (stageLog||[]).forEach(function(l){ var k=l.applicant_id; if(AtsCalc.stageRank(l.to_stage)>AtsCalc.stageRank(reached[k])) reached[k]=l.to_stage; });
   ivs.forEach(function(v){ ivn[v.applicant_id]=(ivn[v.applicant_id]||0)+1; });
-  var list=apps.map(function(a){ return {stage:a.stage,sources:a.sources,received_on:a.received_on,reached:reached[a.id]||'',interviews:ivn[a.id]||0,legacy_hired:a.legacy_hired===true,interview_on:a.interview_on||''}; });
-  var rg=AtsCalc.periodRange(dashPeriod,today_());
+  /* 集計に渡すのは段階・経路・日付・職員IDだけ（氏名・電話は渡さない） */
+  var frecs=followRecs_();
+  var list=apps.map(function(a){ return {stage:a.stage,sources:a.sources,received_on:a.received_on,reached:reached[a.id]||'',interviews:ivn[a.id]||0,legacy_hired:a.legacy_hired===true,interview_on:a.interview_on||'',start_on:a.start_on||'',staff_id:a.staff_id||'',
+    follow:frecs?AtsCalc.followTally(a,frecs,stfRetire,today_()):null}; });
+  var rg=AtsCalc.periodRange2(dashPeriod,today_(),dashFrom,dashTo);
   var f=AtsCalc.funnel(list,rg.from,rg.to);
   if(dashPeriod==='year') f.years=AtsCalc.yearTable(list);
+  f.range=rg;
+  f.yield=AtsCalc.sourceYield(list,{today:today_(),range:rg,staffMap:stfRetire,costs:settings&&settings.costs});
+  f.needStaff=apps.some(function(a){ return a&&(a.stage==='hired'||a.legacy_hired===true)&&a.staff_id; });
   return f;
+}
+/* 3か月定着のために職員マスタの一覧を1回読み、職員ID → 退職日だけを持つ（氏名などは捨てる・端末に残さない）。
+   読めない時は定着を「確かめられない」に数える（0 と言わない） */
+function loadRetire_(){
+  if(stfRetireState==='loading'&&stfRetireGen===gen) return;
+  var my=gen; stfRetireState='loading'; stfRetireGen=gen;
+  stfEnsure_().then(function(ok){ return ok?stfPost_({action:'list'},45000):Promise.reject({nocfg:true}); }).then(function(d){
+    if(my!==gen) return;
+    if(!(d&&d.ok===true&&Array.isArray(d.rows))) throw {noAnswer:true,why:'一覧を読めません'};
+    var m={};
+    d.rows.forEach(function(r){
+      var id=r&&r.id!=null?String(r.id).trim():''; if(!id) return;
+      var raw=String(r.retireDate==null?'':r.retireDate).trim(), nd=!raw?'':(AtsCalc.isDate(raw)?raw:(/^\d{4}-\d{2}-\d{2}T/.test(raw)?jstDate_(raw):AtsCalc.normDate(raw)));
+      m[id]=raw?(nd&&AtsCalc.isDate(nd)?nd:'?'):'';
+    });
+    stfRetire=m; stfRetireState='ok';
+    if(tab==='dash') paintDash_();
+    afterFollow_();
+  })['catch'](function(e){
+    if(my!==gen) return;
+    if(!(e&&(e.noAnswer||e.nocfg))) atsNote_('定着の職員マスタの一覧', e);
+    stfRetire=null; stfRetireState=(e&&e.nocfg)?'nocfg':'ng';
+    if(tab==='dash') paintDash_();
+    afterFollow_();
+  });
+}
+/* 時刻つきの日付（2026-03-30T15:00:00.000Z など）→ 日本時間の日付。読めなければ '' */
+function jstDate_(v){ var t=Date.parse(v); if(!isFinite(t)) return ''; return new Date(t+9*3600*1000).toISOString().slice(0,10); }
+/* 設定の箱を描き直す時、保存しなかった方の欄の入力を残す（ids の頭が prefix の欄だけ・メモリだけ） */
+function keepInputs_(prefix){
+  var p=$('p-settings'), keep={};
+  if(p&&p.querySelectorAll) Array.prototype.forEach.call(p.querySelectorAll('input,textarea'),function(e){ if(e.id&&e.id.indexOf(prefix)===0) keep[e.id]=e.value; });
+  return function(){ Object.keys(keep).forEach(function(id){ var e=$(id); if(e) e.value=keep[id]; }); };
+}
+function periodText_(rg){
+  if(!rg||(!rg.from&&!rg.to)) return '全期間';
+  return (rg.from||'はじめ')+' 〜 '+(rg.to||'今日');
+}
+/* 経路ごとの歩留まりと採用費用の表（画面と紙で同じ表・氏名は出さない）。cls は table の class */
+function yieldTable_(y,cls){
+  var cell=function(n,prev){ return '<td class="num">'+esc(n)+(prev==null?'':'<small>'+esc(AtsCalc.stepRate(n,prev))+'</small>')+'</td>'; };
+  var ret=function(b){
+    var main=b.judged>0?b.retained+'/'+b.judged+'（'+AtsCalc.stepRate(b.retained,b.judged)+'）':(b.hired?'—':'0');
+    var sub=[]; if(b.wait) sub.push('判定待ち'+b.wait); if(b.unknown) sub.push('確かめられない'+b.unknown);
+    return '<td class="num">'+esc(main)+(sub.length?'<small>'+esc(sub.join('・'))+'</small>':'')+'</td>';
+  };
+  var money=function(b){ return '<td class="num">'+esc(AtsCalc.yen(b.cost))+(b.months?'<small>'+esc('月額×'+b.months+'か月')+'</small>':(b.noFrom?'<small>'+esc('月額は入れていません')+'</small>':''))+'</td><td class="num">'+esc(AtsCalc.yen(b.perHired))+'</td><td class="num">'+esc(AtsCalc.yen(b.perRetained))+'</td>'; };
+  /* 定着面談の実施率（2026-12-12 本人指示）: 済み÷期限が来た面談（1か月・3か月を1回ずつ数える） */
+  var fol=function(b){
+    var main=b.fDue>0?b.fDone+'/'+b.fDue+'（'+AtsCalc.stepRate(b.fDone,b.fDue)+'）':'—';
+    return '<td class="num">'+esc(main)+(b.fUnk?'<small>'+esc('確かめられない'+b.fUnk)+'</small>':'')+'</td>';
+  };
+  var row=function(b,tot){ return '<tr class="'+(tot?'ys-tot':(b.few?'few':''))+'"><td>'+esc(b.source)+(!tot&&b.few?'（少数）':'')+'</td>'+cell(b.n,null)+cell(b.interviewed,b.n)+cell(b.offered,b.interviewed)+cell(b.hired,b.offered)+ret(b)+fol(b)+money(b)+'</tr>'; };
+  return '<table class="'+cls+'"><thead><tr><th scope="col">経路</th><th scope="col" class="num">応募</th><th scope="col" class="num">面接</th><th scope="col" class="num">内定</th><th scope="col" class="num">入職</th><th scope="col" class="num">3か月定着</th><th scope="col" class="num">定着面談の実施</th>'+
+    '<th scope="col" class="num">費用</th><th scope="col" class="num">入職1人あたり</th><th scope="col" class="num">定着1人あたり</th></tr></thead><tbody>'+
+    (y.rows.length?y.rows.map(function(b){ return row(b,false); }).join('')+row(y.tot,true):'<tr><td colspan="10">この期間の応募はありません。</td></tr>')+'</tbody></table>';
+}
+function yieldNotes_(y){
+  return ['面接・内定・入職の下の小さな数は、1つ前の段階からの歩留まり（面接÷応募・内定÷面接・入職÷内定）です。先の段階に進んだ方は、記録が無くても前の段階を通ったと数えます。',
+    '3か月定着は、入職日から3か月たった方のうち、その日より前に職員マスタで退職していない方です（定着÷3か月たった入職）。3か月たっていない方は「判定待ち」、職員マスタにつながっていない・読めない方は「確かめられない」に数え、率に入れません。',
+    '費用は「設定」の経路ごとの費用から、月額×月数＋成功報酬×入職の人数で出します。月数は、期間と掲載の期間が重なる月の数です（期間が月の途中から始まる時は次の月から数えます）。期間が「全期間」で掲載の始まりが空の経路は、何か月分か決められないため月額を入れません（成功報酬だけ）。',
+    '定着1人あたりは、その行に「判定待ち」「確かめられない」の方がいない時だけ出します。',
+    '定着面談の実施は、入職日から1か月・3か月の面談のうち、期限が来た面談（記録を入れた面談は期限の前でも数えます）の中で記録を入れた数の割合です。期限より前に退職された方の分と、'+AtsCalc.FOLLOW_START+'（定着面談を始めた日）より前の期限で記録の無い分は数えません。職員マスタを読めず退職を確かめられない方の分（記録を入れた面談も）は「確かめられない」に数え、率に入れません。'+(followSt==='nodb'?'（定着面談の記録はまだ使えないため、記録は0として数えています）':(followSt!=='ok'?'（定着面談の記録を読めていないため、—と出しています）':'')),
+    (y.multiSource?'経路が2つ以上の応募（'+y.multiSource+'件）は、それぞれの経路に1件ずつ数えます（成功報酬もそれぞれの経路の行に入ります）。合計の行は1人を1回だけ数え、成功報酬もその方の経路のうちいちばん高い額を1回だけ入れます。':'合計の行は1人を1回だけ数えます。'),
+    '上の人数の「面接」は面接の記録がある方だけを数え、この表は先の段階に進んだ方も面接を通ったと数えるため、数が違うことがあります。',
+    '経路は決まった名前にそろえ、表に無い書き方は「紹介」か「その他」にまとめます。10件未満の経路は灰色で「少数」と出します。'];
+}
+
+/* ═══════════ 評価の比較（同じ職種の応募者を項目ごとに並べる・2026-12-06 本人指示） ═══════════
+   読むのは ats_eval_compare（0165）。返るのは自分が入れた評価と、自分が提出済みの面接のほかの方の提出済みだけ
+   （自分の評価を出す前にほかの評価を見ない決まり＝ats_eval_peek と同じ門）。出せなかった件数は hidden で知らせる。
+   画面だけで印刷しない。端末に残すのは選んだ職種の名前だけ（sessionStorage の ats_cmp_job） */
+var EVAL_NOTE_HINT='所見は短く、仕事に関わることだけを書きます（例：「夜勤は月4回まで可」「車で15分」「入浴介助の経験3年」）。病歴・健康、家族、結婚・妊娠・出産・育児、本籍・出身地、住まい・資産、宗教・支持政党などは、聞かない・書かない事項です。本人が自分から話した時も、仕事の条件の結論だけを書いてください。';
+var CMP_ENDED=['rejected','declined','lost'];
+function readCmpJob_(){ try{ return String(sessionStorage.getItem(CMP_JOB_KEY)||'').slice(0,200); }catch(e){ atsNote_('比較の職種の読込', e); return ''; } }
+function saveCmpJob_(j){ try{ if(j) sessionStorage.setItem(CMP_JOB_KEY,String(j).slice(0,200)); else sessionStorage.removeItem(CMP_JOB_KEY); }catch(e){ atsNote_('比較の職種の保存', e); } }
+function cmpJobNow_(){
+  var jobs=AtsCalc.jobList(apps), j=readCmpJob_();
+  return jobs.indexOf(j)>=0?j:(jobs[0]||'');
+}
+function loadCmp_(job){
+  var my=gen, ended=!!cmpEnded;
+  cmpData={job:job,ended:ended,loading:true};
+  return rpc_('ats_eval_compare',{p_job:job,p_ended:ended}).then(function(d){
+    if(my!==gen||!cmpData||cmpData.job!==job||cmpData.ended!==ended) return false;
+    if(d&&d.ok===true){ cmpData={job:job,ended:ended,rows:Array.isArray(d.rows)?d.rows:[],hidden:Number(d.hidden)||0}; }
+    else cmpData={job:job,ended:ended,err:'読み込めませんでした。「読み直す」を押してください。'};
+    if(tab==='cmp') paintCmp_();
+    return true;
+  },function(err){
+    atsNote_('評価の比較', err);
+    if(my!==gen||!cmpData||cmpData.job!==job||cmpData.ended!==ended) return false;
+    cmpData={job:job,ended:ended,err:noDb_(err)?'評価の比較はまだ使えません（データベースの更新が必要です）。':friendly_(err)};
+    if(tab==='cmp') paintCmp_();
+    return false;
+  });
+}
+function cmpCell_(c,best){
+  if(!c||c.avg==null) return '<td class="cmp-c"><span class="muted">—</span>'+cmpNotes_(c)+'</td>';
+  var top=best!=null&&c.avg===best;
+  return '<td class="cmp-c'+(top?' cmp-best':'')+'"><b class="cmp-v">'+esc(c.avg.toFixed(1))+'</b> <span class="muted">（'+esc(c.n)+'件）</span>'+(top?' <span class="cmp-top">最も高い</span>':'')+cmpNotes_(c)+'</td>';
+}
+function cmpNotes_(c){
+  if(!c||!c.notes||!c.notes.length) return '';
+  return '<ul class="cmp-nt">'+c.notes.map(function(n){ return '<li>'+(n.who?'<span class="muted">'+esc(n.who)+'：</span>':'')+esc(n.text)+'</li>'; }).join('')+'</ul>';
+}
+function paintCmp_(){
+  var p=$('p-cmp'); if(!p) return;
+  var jobs=AtsCalc.jobList(apps), job=cmpJobNow_();
+  var h='<div class="bar cmp-bar"><h2>評価の比較</h2>';
+  if(!jobs.length){ p.innerHTML=h+'</div><p class="muted">職種の入った応募者がいません。詳細の「応募の職種」を入れると比べられます。</p>'; return; }
+  h+='<div class="fi inl"><label for="cmp-job">職種</label><select id="cmp-job">'+
+    jobs.map(function(j){ return '<option value="'+esc(j)+'"'+(j===job?' selected':'')+'>'+esc(j)+'</option>'; }).join('')+'</select></div>'+
+    '<label class="chk"><input type="checkbox" id="cmp-ended"'+(cmpEnded?' checked':'')+'>選考が終わった方（不採用・辞退・連絡途絶）も出す</label>'+
+    '<button type="button" class="btn" data-act="cmp-reload">読み直す</button></div>'+
+    '<p class="hint">同じ職種の応募者を、設定の評価項目ごとに並べます。数は提出済みの評価の平均（1〜5）で、下に面接官ごとの所見を出します。いちばん高い方に「最も高い」と出します。この表は画面だけで、印刷しません。</p>';
+  if(!cmpData||cmpData.job!==job||cmpData.ended!==!!cmpEnded){ p.innerHTML=h+'<p class="muted" role="status">読み込んでいます…</p>'; loadCmp_(job); return; }
+  if(cmpData.loading){ p.innerHTML=h+'<p class="muted" role="status">読み込んでいます…</p>'; return; }
+  if(cmpData.err){ p.innerHTML=h+'<p class="msg warn" role="alert">'+esc(cmpData.err)+'</p>'; return; }
+  var list=apps.filter(function(a){ return (a.jobs||[]).some(function(j){ return String(j).trim()===job; })&&(cmpEnded||CMP_ENDED.indexOf(a.stage)<0); });
+  var m=AtsCalc.evalCompare(cmpData.rows,list,settings.evalItems);
+  if(cmpData.hidden) h+='<p class="msg warn">あなたがまだ評価を提出していない面接の評価が '+esc(cmpData.hidden)+' 件あります。自分の評価を出す前にほかの方の評価を見ない決まりのため、表に入れていません。</p>';
+  if(!m.cols.length){ p.innerHTML=h+'<p class="muted">この職種で、提出済みの評価のある方はまだいません'+(m.none?'（評価の無い方 '+esc(m.none)+' 人）':'')+'。</p>'; return; }
+  h+='<div class="cmp-wrap" role="region" aria-label="評価の比較の表" tabindex="0"><table class="cmp"><thead><tr><th scope="col" class="cmp-k">項目</th>'+
+    m.cols.map(function(c){ return '<th scope="col"><button type="button" class="ln" data-act="open" data-id="'+esc(c.id)+'">'+esc(c.name)+'</button><br><span class="muted">'+esc(AtsCalc.stageLabel(c.stage))+'・評価'+esc(c.evals)+'件</span></th>'; }).join('')+
+    '</tr></thead><tbody>'+
+    m.rows.map(function(r){ return '<tr'+(r.old?' class="cmp-old"':'')+'><th scope="row" class="cmp-k">'+esc(r.item)+(r.old?'<br><span class="muted">（前の設定の項目）</span>':'')+'</th>'+r.cells.map(function(c){ return cmpCell_(c,r.best); }).join('')+'</tr>'; }).join('')+
+    '<tr class="cmp-all"><th scope="row" class="cmp-k">総合の点</th>'+m.overall.cells.map(function(c){ return cmpCell_(c,m.overall.best); }).join('')+'</tr>'+
+    '</tbody></table></div>'+
+    (m.none?'<p class="muted">この職種で評価がまだ無い方：'+esc(m.none)+' 人（表に出していません）</p>':'');
+  p.innerHTML=h;
+}
+
+function dashYieldHtml_(f){
+  var y=f.yield, st='';
+  if(f.needStaff){
+    if(stfRetireState==='loading') st='<p class="muted" role="status">3か月定着のために職員マスタの一覧を読んでいます…</p>';
+    else if(stfRetireState==='nocfg'||stfRetireState==='ng') st='<p class="msg warn">職員マスタを読めないため、3か月定着は「確かめられない」に数えています。'+(stfRetireState==='nocfg'?'この端末では職員マスタの接続先が見つかりません。':'')+' <button type="button" class="btn sm" data-act="dash-stf">職員マスタを読み直す</button></p>';
+  }
+  var hasCost=settings&&settings.costs&&Object.keys(settings.costs).length>0;
+  var cn=!costCol?'<p class="msg warn">経路ごとの費用はまだ使えません（データベースの更新が必要です）。人数と歩留まりは出ています。</p>'
+    :(hasCost?(y.noFrom&&y.noFrom.length?'<p class="msg warn">'+esc('「'+y.noFrom.join('」「')+'」は掲載の始まりが空のため、全期間の月額を入れていません。「設定」の「経路ごとの費用」で掲載の始まりを入れるか、期間を選んでください。')+'</p>':''):'<p class="hint">費用は「設定」の「経路ごとの費用」で月額や成功報酬を入れると出ます。</p>');
+  return '<section class="d-ys"><h3>経路ごとの歩留まりと採用費用</h3>'+st+cn+
+    '<div class="tbl-wrap" role="region" aria-label="経路ごとの歩留まりと採用費用の表" tabindex="0">'+yieldTable_(y,'tbl ys')+'</div>'+
+    '<details class="d-defs"><summary>歩留まり・定着・費用の数え方</summary>'+yieldNotes_(y).map(function(t){ return '<p class="hint">'+esc(t)+'</p>'; }).join('')+'</details></section>';
+}
+/* 集計の紙（A4 横）。期間・人数・経路ごとの表だけで、氏名は出さない */
+function printDashHtml_(){
+  var f=dashData_(), t=f.tot||{}, lab='';
+  DASH_PERIODS.forEach(function(x){ if(x[0]===dashPeriod) lab=x[1]; });
+  var kp=[['応募',t.n],['面接',t.interviewed],['内定',t.offered],['採用',t.accepted],['入職',t.hired],['辞退',t.declined]];
+  return '<div class="pv"><h1 class="su-print-head-host">採用の集計（'+esc(today_())+' 現在）<span class="su-print-head su-print-head-abs at-fac" data-su-print-head="name"></span></h1>'+
+    '<p>期間（受付日）：'+esc(lab)+(periodText_(f.range)!==lab?'（'+esc(periodText_(f.range))+'）':'')+'</p>'+
+    '<table class="pv-t"><thead><tr>'+kp.map(function(k){ return '<th class="num">'+esc(k[0])+'</th>'; }).join('')+'</tr></thead><tbody><tr>'+kp.map(function(k){ return '<td class="num">'+esc(k[1]==null?0:k[1])+'</td>'; }).join('')+'</tr></tbody></table>'+
+    '<h2>経路ごとの歩留まりと採用費用</h2>'+yieldTable_(f.yield,'pv-t')+
+    yieldNotes_(f.yield).map(function(x){ return '<p style="font-size:.85em">'+esc(x)+'</p>'; }).join('')+
+    (f.needStaff&&stfRetireState!=='ok'?'<p style="font-size:.85em">'+(stfRetireState==='loading'?'職員マスタを読んでいる途中のため':'職員マスタを読めなかったため')+'、3か月定着は「確かめられない」に数えています。</p>':'')+'</div>';
 }
 function paintDash_(){
   var p=$('p-dash'); if(!p) return;
@@ -2010,20 +3087,29 @@ function paintDash_(){
   if(!dashPeriod) dashPeriod=AtsCalc.defaultPeriod(apps,today_());
   var f=dashData_(), all=AtsCalc.STAGES.concat(AtsCalc.END_STAGES);
   var per=DASH_PERIODS;
-  var html='<h2>集計</h2><div class="fi" style="max-width:260px"><label for="dash-per">期間（受付日）</label><select id="dash-per">'+per.map(function(x){ return '<option value="'+x[0]+'"'+(x[0]===dashPeriod?' selected':'')+'>'+esc(x[1])+'</option>'; }).join('')+'</select></div>'+
+  var t=f.tot||{}, kp=function(k,v){ return '<div class="kp"><dt>'+esc(k)+'</dt><dd>'+esc(v==null?0:v)+'</dd></div>'; };
+  if(f.needStaff&&!stfRetireState) loadRetire_();
+  var html='<div class="bar d-bar"><h2>集計</h2><div class="fi inl"><label for="dash-per">期間（受付日）</label><select id="dash-per">'+per.map(function(x){ return '<option value="'+x[0]+'"'+(x[0]===dashPeriod?' selected':'')+'>'+esc(x[1])+'</option>'; }).join('')+'</select></div>'+
+    (dashPeriod==='custom'?'<div class="fi inl"><label for="dash-from">始まり</label><input id="dash-from" type="date" value="'+esc(dashFrom)+'"></div><div class="fi inl"><label for="dash-to">終わり</label><input id="dash-to" type="date" value="'+esc(dashTo)+'"></div>':'')+
+    '<span class="muted">'+esc(periodText_(f.range))+'</span>'+
+    '<button type="button" class="btn pc-only" data-act="print-dash">集計を印刷</button></div>'+
+    '<dl class="kps" aria-label="この期間の人数（1人を1回だけ数える）">'+kp('応募',t.n)+kp('面接',t.interviewed)+kp('内定',t.offered)+kp('採用',t.accepted)+kp('入職',t.hired)+kp('辞退',t.declined)+'</dl>'+
     (f.years?'<h3>年ごと（受付日の年）</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>年</th><th class="num">応募</th><th class="num">面接</th><th class="num">採用</th><th class="num">入職</th><th class="num">辞退</th></tr></thead><tbody>'+
       (f.years.length?f.years.map(function(y){ return '<tr><td>'+esc(y.year)+'</td><td class="num">'+esc(y.n)+'</td><td class="num">'+esc(y.interviewed)+'</td><td class="num">'+esc(y.accepted)+'</td><td class="num">'+esc(y.hired)+'</td><td class="num">'+esc(y.declined)+'</td></tr>'; }).join(''):'<tr><td colspan="6">応募はありません。</td></tr>')+'</tbody></table></div>':'')+
-    '<h3>段階ごとの人数（'+esc(f.total)+'人）</h3><div class="chart-box"><canvas id="dash-chart" role="img" aria-label="段階ごとの人数の横棒（下の表と同じ数）"></canvas></div>'+
-    '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>段階</th><th class="num">人数</th></tr></thead><tbody>'+all.map(function(s){ return '<tr><td>'+esc(AtsCalc.stageLabel(s.id))+'</td><td class="num">'+esc(f.stages[s.id])+'</td></tr>'; }).join('')+'</tbody></table></div>'+
-    '<h3>経路ごと</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>経路</th><th class="num">応募</th><th class="num">面接率</th><th class="num">内定率</th><th class="num">採用率</th><th class="num">入職率</th><th class="num">辞退率</th></tr></thead><tbody>'+
+    '<div class="d-grid"><section class="d-st"><h3>今の段階ごとの人数（'+esc(f.total)+'人）</h3><div class="d-st-in"><div class="chart-box"><canvas id="dash-chart" role="img" aria-label="段階ごとの人数の横棒（横の表と同じ数）"></canvas></div>'+
+    '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>段階</th><th class="num">人数</th></tr></thead><tbody>'+all.map(function(s){ return '<tr><td>'+esc(AtsCalc.stageLabel(s.id))+'</td><td class="num">'+esc(f.stages[s.id])+'</td></tr>'; }).join('')+'</tbody></table></div></div></section>'+
+    '<section class="d-src"><h3>経路ごと</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>経路</th><th class="num">応募</th><th class="num">面接率</th><th class="num">内定率</th><th class="num">採用率</th><th class="num">入職率</th><th class="num">辞退率</th></tr></thead><tbody>'+
     (f.sources.length?f.sources.map(function(s){ return '<tr'+(s.few?' class="few"':'')+'><td>'+esc(s.source)+(s.few?'（少数）':'')+'</td><td class="num">'+esc(s.n)+'</td><td class="num">'+esc(AtsCalc.rate(s.interviewed,s.n))+'</td><td class="num">'+esc(AtsCalc.rate(s.offered,s.n))+'</td><td class="num">'+esc(AtsCalc.rate(s.accepted,s.n))+'</td><td class="num">'+esc(AtsCalc.rate(s.hired,s.n))+'</td><td class="num">'+esc(AtsCalc.rate(s.declined,s.n))+'</td></tr>'; }).join('')
-      :'<tr><td colspan="7">この期間の応募はありません。</td></tr>')+'</tbody></table></div>'+
+      :'<tr><td colspan="7">この期間の応募はありません。</td></tr>')+'</tbody></table></div></section></div>'+
+    dashYieldHtml_(f)+
+    '<details class="d-defs"><summary>率の数え方</summary>'+
     '<p class="hint">面接率＝面接の記録がある人（取り込みで入れた面接日を含む）／応募。</p>'+
     '<p class="hint">内定率＝内定以上に進んだ人／応募。</p>'+
     '<p class="hint">採用率＝内定以上に進んだ人と、取り込み元で入職済みの人／応募。</p>'+
     '<p class="hint">入職率＝入職完了（取り込み元で入職済みを含む）／応募。</p>'+
     '<p class="hint">辞退率＝辞退／応募。</p>'+
-    '<p class="hint">10件未満の経路は灰色で「少数」と出します。'+(f.multiSource?'経路が2つ以上の応募（'+esc(f.multiSource)+'件）は、それぞれの経路に1件ずつ数えています。':'')+'</p>';
+    '<p class="hint">10件未満の経路は灰色で「少数」と出します。'+(f.multiSource?'経路が2つ以上の応募（'+esc(f.multiSource)+'件）は、それぞれの経路に1件ずつ数えています。':'')+'</p>'+
+    '<p class="hint">上の人数（応募・面接・内定・採用・入職・辞退）は、経路が2つ以上の方も1人として数えます。</p></details>';
   p.innerHTML=html;
   drawChart_(f);
 }
@@ -2047,7 +3133,8 @@ function paintImport_(){
     '<p class="hint">前の採用の一覧（CSV・UTF-8 か Shift_JIS）を選ぶと、取り込む前に試算の一覧を出します。氏名と受付日が同じ方は1人として数え、取り込み済みの方は外します。選んだファイルの中身は端末に保存しません。</p>'+
     '<div class="fi" style="max-width:420px"><label for="imp-file">CSV のファイル</label><input id="imp-file" type="file" accept=".csv,text/csv"></div>'+
     '<div class="msg'+(importMsg?' ok':'')+'" role="status">'+esc(importMsg)+'</div>';
-  if(importPlan){
+  if(importPlan&&sbCtx&&importPlan.ok) h+=sbPlanHtml_();
+  else if(importPlan){
     if(!importPlan.ok) h+='<p class="msg ng">'+esc(importPlan.error)+'</p>';
     else{
       var n=importPlan.count;
@@ -2062,6 +3149,7 @@ function paintImport_(){
 }
 function onImportFile_(file){
   if(!file) return Promise.resolve(false);
+  sbCancel_();   /* 仕上げ番から届いた分の選びの途中でファイルを選んだら、届いた分は何も入れずに返す（件数は仕上げ番に残る） */
   importMsg='';
   return new Promise(function(ok){
     var fr=new FileReader();
@@ -2089,6 +3177,8 @@ function planFromText_(text){
   }).then(function(r){
     if(my!==gen) return false;
     setSync('');
+    /* 一覧を待つ間に仕上げ番の分が届いた（選びの途中）時は、このファイルの試算を捨てる（帯の分の試算を上書きしない・審査の指摘 2026-12-12） */
+    if(sbCtx) return false;
     var have=apps.map(function(a){ return a.import_key; }).filter(Boolean);
     importPlan=AtsCalc.planImport(text,today_(),settings,have,r.rows);
     importStaff=r.state;
@@ -2096,14 +3186,15 @@ function planFromText_(text){
   });
 }
 /* 試算のまとめ（取り込む前に件数を見る・2026-10-27 本人指示） */
-function importSummaryHtml_(pl){
+function importSummaryHtml_(pl,sb){
   var sm=pl.summary||{}, li=function(k,v){ return '<tr><td>'+esc(k)+'</td><td class="num">'+esc(v)+'</td></tr>'; };
   var tbl=function(cap,rows){ return '<div class="tbl-wrap"><table class="tbl"><caption>'+esc(cap)+'</caption><thead><tr><th>内訳</th><th class="num">件数</th></tr></thead><tbody>'+(rows||'<tr><td colspan="2">ありません。</td></tr>')+'</tbody></table></div>'; };
   var st=AtsCalc.STAGES.concat(AtsCalc.END_STAGES).filter(function(x){ return sm.stages&&sm.stages[x.id]; }).map(function(x){ return li(AtsCalc.stageLabel(x.id),sm.stages[x.id]); }).join('');
   var src=Object.keys(sm.sources||{}).sort(function(a,b){ return sm.sources[b]-sm.sources[a]||(a<b?-1:1); }).map(function(k){ return li(k,sm.sources[k]); }).join('');
   var rs=Object.keys(sm.reasons||{}).sort().map(function(k){ return li(k,sm.reasons[k]); }).join('');
   var staffMsg=importStaff==='ok'?'':(importStaff==='nocfg'?'職員マスタの接続先が見つからないため（接続設定）、':'職員マスタの一覧を読めなかったため、')+(importStaff==='ok'?'':'職員IDは付けず「取り込み元で入職済み」の印だけで入れます。');
-  return '<h3>試算のまとめ</h3><p class="hint">取り込んだ記録は保管期限の対象外です（ずっと残ります）。</p>'+
+  /* 仕上げ番から届いた分（sb）は普段の応募と同じく保管期限の対象になる（ats_import_live）ので、「対象外」の文を出さない */
+  return '<h3>試算のまとめ</h3>'+(sb?'':'<p class="hint">取り込んだ記録は保管期限の対象外です（ずっと残ります）。</p>')+
     (staffMsg?'<p class="msg warn">'+esc(staffMsg)+'</p>':'')+
     '<div class="imp-sum">'+tbl('段階ごと（入れられる行）',st)+
     tbl('職員マスタとの照合（取り込み元で入職済みの方）',li('職員マスタで見つかった',sm.staffFound||0)+li('見つからなかった',sm.staffMissing||0))+
@@ -2132,6 +3223,151 @@ function runImport_(){
   });
 }
 
+/* ═══════════ 仕上げ番から届いた応募（届く帯・代表者の決定 2026-12-12）═══════════
+   事務所の Mac の中の仕上げ番が判を押した応募の件数だけを su-sb-link.js が聞き、帯に出す（全部の読み込みが成功した後・タブによらず）。
+   ［選んで受け取る］で取り込みのタブへ移り、仕上げ番の窓を開く。代表が窓で［渡す］を押した時だけ、選んだ行（6列）が届く。
+   届いた行は今の取り込みの試算（planImport）に通し、1件ずつ「似ている今の記録」を並べ、［新しく足す］［もうある（足さない）］［取り込まない］を選ぶ。
+   似ている記録がある行・取り込み済みの行・上の行と同じ方かもしれない行は、初めは［もうある］。
+   足すのは ats_import_live（ats_import と同じ守り・普段の応募と同じく保管期限の対象・面接日は面接の記録）。関数が無い時は ats_import に落とさない。
+   仕上げ番へ返す番号（sb-ack）は、サーバーに載った行と［もうある］［取り込まない］を選んだ行だけで、ats_import_live が成功した後に1回だけ。
+   中身はメモリだけ（端末に残さない・console に出さない・外部の AI へ送らない） */
+var SB_CHOICE={add:'新しく足す',have:'もうある（足さない）',skip:'取り込まない',keep:'このまま（入れられません）'};
+function sbStart_(){
+  try{
+    if(!window.SUSbLink||view!=='app'||isField()) return;
+    var my=gen;
+    window.SUSbLink.start({kind:'ats',el:'a-sb',pc:true,alive:function(){ return my===gen&&view==='app'&&!isField(); },onPress:sbPress_});
+  }catch(e){ atsNote_('仕上げ番の帯', e); }
+}
+function sbPress_(){
+  if(view!=='app'||isField()||!window.SUSbLink) return;
+  setTab_('import');
+  window.SUSbLink.open('ats',sbOnItems_);
+}
+/* 返事を送れた時だけ真（部品が断った＝もう返した・仕上げ番の窓が閉じていた等は偽。偽の時は「知らせました」と出さず、SB_NOT_TOLD を出す） */
+var SB_NOT_TOLD='仕上げ番の窓が閉じていたので知らせていません。次に受け取る時に［もうある］で片づけてください。';   /* 文は仮置き */
+function sbAck_(nonce,done){ try{ return !!(window.SUSbLink&&window.SUSbLink.ack(nonce,done||[])); }catch(e){ atsNote_('仕上げ番への返事', e); return false; } }
+/* 番号を返さずに部品の待ちを外す（返す物が無い時。外さないと読み込み直すまで次の窓を開けない・2026-12-12）。部品が仕上げ番の窓へ空の返事を送る（2026-12-16） */
+function sbDrop_(nonce){ try{ if(window.SUSbLink&&typeof window.SUSbLink.drop==='function') window.SUSbLink.drop(nonce); }catch(e){ atsNote_('仕上げ番の手放し', e); } }
+/* 選びの途中でやめた・別のファイルを選んだ時は、何も入れずに返す（仕上げ番は何も記録しない＝件数は残る） */
+function sbCancel_(){ if(!sbCtx) return; var n=sbCtx.nonce; sbCtx=null; importPlan=null; sbAck_(n,[]); }
+function sbOnItems_(items,nonce){
+  if(view!=='app'||isField()){ sbAck_(nonce,[]); return; }
+  if(sbCtx) sbCancel_();
+  var csv=AtsCalc.sbCsv(items.map(function(x){ return x.row; }));
+  var have=apps.map(function(a){ return a.import_key; }).filter(Boolean);
+  /* 帯から来た行の受付日は録音の日。連絡途絶の日数より前でも、終わった選考（連絡途絶・閉じた日＝受付日）にしない。
+     帯の道だけ設定の写しの連絡途絶の日数を最大にして渡す（ファイルの取り込みの道と planImport は変えない・反証レビュー 2026-12-12） */
+  var sbSet={}; Object.keys(settings||{}).forEach(function(k){ sbSet[k]=settings[k]; }); sbSet.lostDays=Number.MAX_SAFE_INTEGER;
+  var plan=AtsCalc.planImport(csv.text,today_(),sbSet,have,null);
+  if(!plan.ok||plan.items.length!==csv.keep.length){ sbAck_(nonce,[]); importMsg=''; setMsg('仕上げ番から届いた物を読めませんでした。何も入れていません。'); return; }
+  /* 受付日が空の行は、試算では受付日の無い行＝終わった選考（連絡途絶・閉じた日＝今日）になる。帯の道だけ、取り込めない行にする（反証レビュー 2026-12-12・文は仮置き） */
+  var noRec=plan.items.map(function(it,i){ var raw=items[csv.keep[i]].row; return !String((raw&&raw['受付日'])||'').trim()||!it.row.received_on; });
+  plan.items.forEach(function(it,i){ if(noRec[i]) sbNoRec_(plan,it); });
+  var sim=window.SUSbLink&&window.SUSbLink.similarName;
+  var rows=plan.items.map(function(it,i){
+    var p={name:it.row.name,received_on:it.row.received_on};
+    var similar=AtsCalc.sbSimilar(p,apps,sim);
+    var prev=AtsCalc.sbSimilar(p,plan.items.slice(0,i).map(function(x,j){ return {id:String(j+1),name:x.row.name,received_on:x.row.received_on}; }),sim,1)[0]||null;
+    var done=it.issues.some(function(w){ return w==='取り込み済みです'||/の行が上にあります$/.test(w); });
+    var choice=noRec[i]?'keep':(done?'have':(!it.ok?'keep':((similar.length||prev)?'have':'add')));
+    return {sbid:items[csv.keep[i]].sbid,similar:similar,prev:prev,choice:choice,fixed:noRec[i]?'norec':(done?'done':(it.ok?'':'ng'))};
+  });
+  sbCtx={nonce:nonce,rows:rows};
+  plan.sb=sbCtx;   /* この試算が帯から作った物である印（sbRun_ が帯の行と試算の行を番号で対応させる前に確かめる） */
+  importPlan=plan; importStaff='ok'; importMsg='';
+  setMsg('');
+  if(tab!=='import') setTab_('import'); else paintImport_();
+}
+/* 試算の1行を、帯の道だけ「受付日がありません」で取り込めない行にする（試算のまとめの数も入れられない行へ移す・planImport は変えない） */
+function sbNoRec_(pl,it){
+  var W='受付日がありません', sm=pl.summary||(pl.summary={});
+  var dec=function(o,k){ if(o&&o[k]){ o[k]--; if(!o[k]) delete o[k]; } };
+  if(it.ok){
+    dec(sm.stages,it.row.stage);
+    if(it.row.legacy_hired){ if(it.row.staff_id) sm.staffFound--; else sm.staffMissing--; }
+    if(it.row.interview_on) sm.interviewOn--;
+    if(it.warns&&it.warns.length) sm.warned--;
+    ((it.row.sources&&it.row.sources.length)?it.row.sources:['（経路なし）']).forEach(function(k){ dec(sm.sources,k); });
+    it.ok=false; pl.count=Math.max(0,(pl.count||0)-1);
+  }
+  if(it.issues.indexOf(W)<0){ it.issues.push(W); sm.reasons=sm.reasons||{}; sm.reasons[W]=(sm.reasons[W]||0)+1; }
+}
+/* 受付日の無い行（norec）は［このまま］か［取り込まない］（足さない。［取り込まない］を選んだ時だけ仕上げ番へ返す＝ほかの［取り込まない］と同じ・代表者の決定 2026-12-12） */
+function sbOptions_(r){ return r.fixed==='norec'?['keep','skip']:(r.fixed==='done'?['have','skip']:(r.fixed==='ng'?['keep','skip']:['add','have','skip'])); }
+function sbPlanHtml_(){
+  var pl=importPlan, c=sbCtx, add=0;
+  c.rows.forEach(function(r,i){ if(r.choice==='add'&&pl.items[i].ok) add++; });
+  return '<h3>仕上げ番から届いた応募（'+esc(pl.items.length)+'件）</h3>'+
+    '<p class="hint">1件ずつ「どうする」を選んでから押してください。似ている今の記録がある行・取り込み済みの行は、初めは「もうある（足さない）」にしています。足した応募は普段の応募と同じく保管期限の対象です。</p>'+
+    importSummaryHtml_(pl,true)+
+    '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="num">番号</th><th>氏名</th><th>受付日</th><th>段階</th><th>似ている今の記録</th><th>入れられない理由</th><th>どうする</th></tr></thead><tbody>'+
+    pl.items.map(function(it,i){
+      var r=c.rows[i];
+      var sim=r.similar.map(function(s){ return esc(s.name)+(s.received_on?'（'+esc(s.received_on)+' 受付）':''); }).join('<br>');
+      if(r.prev) sim+=(sim?'<br>':'')+'上の行と同じ方かもしれません（'+esc(r.prev.id)+'番）';
+      return '<tr><td class="num">'+esc(i+1)+'</td><td>'+esc(it.row.name)+'</td><td>'+esc(it.row.received_on||'')+'</td><td>'+esc(it.row.stage?AtsCalc.stageLabel(it.row.stage):'')+(it.row.interview_on?'（面接日 '+esc(it.row.interview_on)+'）':'')+'</td>'+
+        '<td>'+(sim||'<span class="muted">ありません</span>')+'</td><td>'+esc(it.issues.join('・'))+'</td>'+
+        '<td><select data-sbc="'+esc(i)+'" aria-label="'+esc((i+1)+'番の行をどうするか')+'">'+sbOptions_(r).map(function(k){ return '<option value="'+esc(k)+'"'+(r.choice===k?' selected':'')+'>'+esc(SB_CHOICE[k])+'</option>'; }).join('')+'</select></td></tr>';
+    }).join('')+
+    '</tbody></table></div><div class="acts" style="margin-top:10px"><button type="button" class="btn pri" data-act="sb-run">'+(add?esc(add)+'件を足して、仕上げ番に知らせる':'足さずに、選んだ物を仕上げ番に知らせる')+'</button><button type="button" class="btn" data-act="sb-clear">やめる</button></div>';
+}
+function sbChoose_(t){
+  if(!sbCtx) return;
+  var i=Number(t.getAttribute('data-sbc')), r=sbCtx.rows[i];
+  if(!r||sbOptions_(r).indexOf(t.value)<0) return;
+  r.choice=t.value;
+  paintImport_();
+  try{ var s=document.querySelector('[data-sbc="'+i+'"]'); if(s) s.focus(); }catch(e){ atsNote_('選んだ欄へ戻る', e); }
+}
+function sbRun_(){
+  if(!sbCtx||!importPlan||!importPlan.ok) return Promise.resolve(false);
+  /* 試算が帯から作った物でなければ（ファイルの試算に入れ替わっていた等）、足さず返事もしない（審査の指摘 2026-12-12） */
+  if(importPlan.sb!==sbCtx) return Promise.resolve(false);
+  var c=sbCtx, add=[], addRows=[], other=[];
+  importPlan.items.forEach(function(it,i){
+    var r=c.rows[i];
+    if(r.choice==='add'&&it.ok){ add.push(r.sbid); addRows.push(it.row); }
+    else if(r.choice==='have'||r.choice==='skip') other.push(r.sbid);
+  });
+  if(!addRows.length){
+    sbCtx=null; importPlan=null;
+    /* 返す番号が空（［このまま］の行だけ等）の時は番号を返さず、知らせたとも言わない（部品が窓へ空の返事を送り、窓が閉じる・入居申込・調整と同じ・2026-12-16・仮置き） */
+    if(!other.length){ sbDrop_(c.nonce); importMsg='足した応募はありません。仕上げ番に知らせる物はありません。'; paintImport_(); return Promise.resolve(true); }
+    importMsg='足した応募はありません。'+(sbAck_(c.nonce,other)?'選んだ '+other.length+'件を仕上げ番に知らせました。':SB_NOT_TOLD);
+    paintImport_(); return Promise.resolve(true);
+  }
+  return askConfirm_(addRows.length+'件を足しますか？',['「新しく足す」の行だけを入れます。取り込み済みの方は、データベースでも外します。','面接日のある行は、面接の記録も作ります。'],'足す',false).then(function(ok){
+    if(!ok||sbCtx!==c) return false;
+    var my=gen;
+    setSync('取り込んでいます…');
+    return rpc_('ats_import_live',{p_rows:addRows}).then(function(d){
+      if(my!==gen) return false;
+      setSync('');
+      if(d&&d.ok===true){
+        /* 答えを待つ間にやめた・ファイルを選んだ（空の返事を送った）時は、返事を送らず、今の試算（importPlan）も触らない。
+           サーバーには足されたので、足した件数と「知らせていない」ことだけを出して一覧を読み直す（審査の指摘 2026-12-12・文は仮置き） */
+        if(sbCtx!==c){ setMsg(Number(d.inserted||0)+'件を足しました（仕上げ番には知らせていません）。','warn'); return loadAll_().then(function(){ return true; }); }
+        /* サーバーに載った（足した・もう入っていて外した）行と、もうある・取り込まないを選んだ行を返す */
+        var told=sbAck_(c.nonce,add.concat(other));
+        sbCtx=null; importPlan=null;
+        importMsg=Number(d.inserted||0)+'件を足しました（もう入っていて外した行 '+Number(d.skipped||0)+'件）。'+(told?'仕上げ番に知らせました。':SB_NOT_TOLD);
+        return loadAll_().then(function(){ return true; });
+      }
+      if(d&&d.error==='notlive'){ setMsg('足せませんでした（1件も入っていません）。'+(typeof d.index==='number'&&addRows[d.index]?(d.index+1)+'件目の行は入職済みの記録のため、この道では足せません。':'')); return false; }
+      if(d&&d.error==='badshape'){ setMsg('足せませんでした（1件も入っていません）。データベースの更新がまだです。代表者に確かめてください。'); return false; }
+      if(d&&d.error==='oldscreen'){ setMsg('足せませんでした（1件も入っていません）。画面が古いままです。読み込み直してください。'); return false; }
+      setMsg('足せませんでした（1件も入っていません）。'); return false;
+    },function(e){
+      if(my!==gen) return false;
+      setSync('');
+      /* 関数がまだ無い（共通 DB に ats_import_live が入る前）時は、過去の記録の取り込み（ats_import）に落とさない。仕上げ番へも返さない */
+      if(e&&e.code==='PGRST202'){ setMsg('仕上げ番からの取り込みはまだ使えません（データベースの更新が必要です）。1件も入っていません。'); return false; }
+      atsNote_('仕上げ番からの取り込み', e); setMsg(friendly_(e)); return false;
+    });
+  });
+}
+
 /* ═══════════ 保管期限 ═══════════ */
 /* メニューの札に使う保管期限の日付を端末に残す。読み込めた時だけ書く（読めない時は前の値のまま＝メニューに数えた日が出る）。
    数えるのは消せる見込みの方（職員の番号なし・確かめ中でない）。取り込んだ過去の記録は保管期限が空なので入らない */
@@ -2140,7 +3376,16 @@ function saveMenuDue_(){
     if(isField()) return;
     var ex=apps.filter(function(a){ return a&&!a.staff_id&&!a.staff_pending_at&&AtsCalc.isDate(a.retain_until); })
       .map(function(a){ return a.retain_until; }).sort().slice(0,2000);
-    localStorage.setItem(MENU_DUE_KEY,JSON.stringify({v:1,at:today_(),overdue:0,warn:0,none:0,expire:ex}));
+    var o={v:1,at:today_(),overdue:0,warn:0,none:0,expire:ex};
+    /* 定着面談のまだの期限の日付（2026-12-12・日付だけ・500件まで）。記録を読めていない間は前に数えた日付をそのまま残す（札を消さない） */
+    var recs=followRecs_();
+    /* 職員マスタの一覧を読んでいる途中・まだ読んでいない時も前の日付のまま（退職した方の分が出たり消えたりしないように） */
+    var stfWait=followNeedStaff_()&&(stfRetireState===''||stfRetireState==='loading');
+    if(recs&&!stfWait) o.follow=AtsCalc.followMenuDates(AtsCalc.followList(apps,recs,stfRetire,today_()));
+    else {
+      try{ var prev=JSON.parse(localStorage.getItem(MENU_DUE_KEY)||'null'); if(prev&&Array.isArray(prev.follow)) o.follow=prev.follow.filter(function(x){ return typeof x==='string'&&AtsCalc.isDate(x); }).slice(0,500); }catch(_){ /* 前の控えが崩れていれば follow を書かない */ }
+    }
+    localStorage.setItem(MENU_DUE_KEY,JSON.stringify(o));
   }catch(e){ atsNote_('メニューの札', e); }
 }
 /* 保管期限で消した記録（操作記録 audit_log の ats_purge の行。読めるのは管理者だけ）。読めなくても画面は動く */
@@ -2225,8 +3470,48 @@ function paintSettings_(){
     '<div class="fi"><label for="set-lost">連絡途絶とみなす日数（取り込みで使う）</label><input id="set-lost" type="number" min="7" max="365" value="'+esc(settings.lostDays)+'"></div></div>'+
     (settings.retainMonths!==HELP_RETAIN_MONTHS?'<p class="msg warn" style="max-width:520px">応募者向けの「個人情報の取り扱い」（使い方・困った時の画面）には、保管期間を「選考が終わった日から'+esc(HELP_RETAIN_MONTHS)+'か月」と書いています。今の設定（'+esc(settings.retainMonths)+'か月）と合いません。文も直す必要があります。</p>':'')+
     '<div class="fi" style="max-width:520px"><label for="set-iv">いつもの面接官（面接を足す時に初めから入る。臨時の時だけ面接の欄で打ち替える）</label><input id="set-iv" type="text" maxlength="80" value="'+esc(settings.defaultInterviewer)+'"></div>'+
-    '<button type="button" class="btn pri" data-act="save-settings">設定を保存</button></div>';
+    '<div class="fi" style="max-width:520px"><label for="set-mail">応募の知らせのメールの読み込み口（URL）</label><input id="set-mail" type="url" inputmode="url" maxlength="300" autocomplete="off" spellcheck="false" value="'+esc(settings.mailUrl)+'" aria-describedby="set-mail-h">'+
+    '<p class="hint" id="set-mail-h">代表のアカウントの専用の読み込み口（https://script.google.com/macros/s/…/exec）を入れると、「応募の知らせから足す」に「メールから読み込む」が出ます。空にすると出しません。</p></div>'+
+    '<button type="button" class="btn pri" data-act="save-settings">設定を保存</button>'+costEditorHtml_()+'</div>';
   p.innerHTML=html;
+}
+/* 経路ごとの費用（2026-12-08 本人指示）。集計の「経路ごとの歩留まりと採用費用」に使う。人の情報は入れない */
+function costEditorHtml_(){
+  var c=settings.costs||{};
+  var rows=AtsCalc.SOURCE_NAMES.map(function(n,i){
+    var v=c[n]||{};
+    return '<tr><th scope="row">'+esc(n)+'</th>'+
+      '<td><input id="cost-m-'+i+'" type="text" inputmode="numeric" maxlength="11" value="'+esc(v.monthly?v.monthly:'')+'" aria-label="'+esc(n)+'の月額（円）"></td>'+
+      '<td><input id="cost-h-'+i+'" type="text" inputmode="numeric" maxlength="11" value="'+esc(v.perHire?v.perHire:'')+'" aria-label="'+esc(n)+'の成功報酬（入職1人あたり・円）"></td>'+
+      '<td><input id="cost-f-'+i+'" type="month" placeholder="2026-04" value="'+esc(v.from||'')+'" aria-label="'+esc(n)+'の掲載の始まり（年月）"></td>'+
+      '<td><input id="cost-t-'+i+'" type="month" placeholder="2026-12" value="'+esc(v.to||'')+'" aria-label="'+esc(n)+'の掲載の終わり（年月）"></td></tr>';
+  }).join('');
+  return '<h3 style="margin-top:24px">経路ごとの費用</h3>'+
+    (!costCol?'<p class="msg warn" style="max-width:760px">経路ごとの費用はまだ使えません（データベースの更新が必要です）。</p>':'')+
+    '<p class="hint" style="max-width:760px">集計の「経路ごとの歩留まりと採用費用」に使います。月額（掲載料など）と、入職1人あたりの成功報酬を円で入れます。掲載の始まり・終わりの年月を入れると、その月の間だけ月額を数えます（空なら期間の全部）。使わない経路は空のままにします。</p>'+
+    '<div class="tbl-wrap"><table class="tbl cost-t"><thead><tr><th scope="col">経路</th><th scope="col">月額（円）</th><th scope="col">成功報酬（入職1人・円）</th><th scope="col">掲載の始まり</th><th scope="col">掲載の終わり</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '<button type="button" class="btn pri" data-act="save-costs" style="margin-top:8px">費用を保存</button>';
+}
+function saveCosts_(){
+  var out={}, bad=[];
+  AtsCalc.SOURCE_NAMES.forEach(function(n,i){
+    var m=AtsCalc.costAmount(val_('cost-m-'+i)), h=AtsCalc.costAmount(val_('cost-h-'+i));
+    var f=String(val_('cost-f-'+i)||'').trim(), t=String(val_('cost-t-'+i)||'').trim();
+    if(m===null||h===null||(f&&!AtsCalc.isYm(f))||(t&&!AtsCalc.isYm(t))||(f&&t&&f>t)){ bad.push(n); return; }
+    if(m||h) out[n]={monthly:m,perHire:h,from:f,to:t};
+  });
+  if(bad.length){ setMsg('「'+bad.join('」「')+'」の費用を確かめてください（金額は0〜10,000,000円の整数・年月は 2026-04 の形・始まりは終わりより前）。保存していません。'); return Promise.resolve(false); }
+  var my=gen;
+  return rpc_('ats_cost_put',{p_cost:out}).then(function(d){
+    if(my!==gen) return false;
+    if(!(d&&d.ok===true)){ setMsg('経路ごとの費用を保存できませんでした。'); return false; }
+    settings.costs=AtsCalc.normCosts(d.row&&d.row.cost_json!==undefined?d.row.cost_json:out); costCol=true;
+    var rk=keepInputs_('set-'); paintAll_(); rk(); setMsg('経路ごとの費用を保存しました。','ok'); return true;
+  },function(e){
+    atsNote_('経路ごとの費用の保存', noDb_(e)?{message:'nodb'}:e);
+    if(noDb_(e)){ costCol=false; var rk=keepInputs_(''); paintAll_(); rk(); setMsg('経路ごとの費用はまだ使えません（データベースの更新が必要です）。保存していません。'); return false; }
+    setMsg(friendly_(e)); return false;
+  });
 }
 function saveSettings_(){
   var items=AtsCalc.normEvalItems(val_('set-items').split('\n'));
@@ -2234,19 +3519,38 @@ function saveSettings_(){
   if(!items.length){ setMsg('評価項目を1つ以上入れてください。'); return Promise.resolve(false); }
   if(!(rm>=1&&rm<=60)||!(ld>=7&&ld<=365)){ setMsg('月数は1〜60、日数は7〜365で入れてください。'); return Promise.resolve(false); }
   var iv=val_('set-iv').slice(0,80), ivChanged=iv!==settings.defaultInterviewer;
+  /* メールの読み込み口（代表者の決定 2026-12-04）。決まった形か空だけ。違う形なら何も保存しない */
+  var mraw=String(val_('set-mail')||''), mu=AtsCalc.normMailUrl(mraw);
+  if(mraw.trim()&&!mu){ setMsg('メールの読み込み口は https://script.google.com/macros/s/…/exec の形で入れてください（空にもできます）。保存していません。'); return Promise.resolve(false); }
+  var mailChanged=mu!==settings.mailUrl;
   var my=gen;
   return rpc_('ats_settings_put',{p_eval_items:items,p_retain_months:Math.floor(rm),p_lost_days:Math.floor(ld)}).then(function(d){
     if(my!==gen) return false;
     if(!(d&&d.ok===true)){ setMsg('設定を保存できませんでした。'); return false; }
-    var keepIv=settings.defaultInterviewer;
-    settings=AtsCalc.normSettings({eval_items:items,retain_months:rm,lost_days:ld,default_interviewer:keepIv});
-    if(!ivChanged){ paintAll_(); setMsg('設定を保存しました。','ok'); return true; }
-    /* いつもの面接官（0035）。ほかの設定は保存済み */
-    return rpc_('ats_iv_default_put',{p_name:iv}).then(function(d2){
-      if(my!==gen) return false;
-      if(d2&&d2.ok===true){ settings=AtsCalc.normSettings({eval_items:items,retain_months:rm,lost_days:ld,default_interviewer:d2.row&&d2.row.default_interviewer}); paintAll_(); setMsg('設定を保存しました。','ok'); return true; }
-      paintAll_(); setMsg('いつもの面接官を保存できませんでした（ほかの設定は保存しました）。'); return false;
-    },function(e){ atsNote_('いつもの面接官の保存', e); paintAll_(); setMsg('いつもの面接官を保存できませんでした（ほかの設定は保存しました）。'+(noDb_(e)?'データベースの更新（0035）がまだです。':friendly_(e))); return false; });
+    var keepIv=settings.defaultInterviewer, keepMail=settings.mailUrl, keepCost=settings.costs;
+    settings=AtsCalc.normSettings({eval_items:items,retain_months:rm,lost_days:ld,default_interviewer:keepIv,mail_url:keepMail,costs:keepCost});
+    if(!ivChanged&&!mailChanged){ var rk=keepInputs_('cost-'); paintAll_(); rk(); setMsg('設定を保存しました。','ok'); return true; }
+    /* いつもの面接官（0035）。ほかの設定は保存済み。断りの文を返す（'' は保存できた） */
+    var ivStep=!ivChanged?Promise.resolve(''):rpc_('ats_iv_default_put',{p_name:iv}).then(function(d2){
+      if(my!==gen) return null;
+      if(d2&&d2.ok===true){ settings=AtsCalc.normSettings({eval_items:items,retain_months:rm,lost_days:ld,default_interviewer:d2.row&&d2.row.default_interviewer,mail_url:settings.mailUrl,costs:settings.costs}); return ''; }
+      return 'いつもの面接官を保存できませんでした（ほかの設定は保存しました）。';
+    },function(e){ atsNote_('いつもの面接官の保存', e); return 'いつもの面接官を保存できませんでした（ほかの設定は保存しました）。'+(noDb_(e)?'データベースの更新（0035）がまだです。':friendly_(e)); });
+    /* メールの読み込み口（列・RPC がまだ無い本番では「まだ使えません」）。空は null で送る */
+    var mailStep=function(prev){
+      if(prev===null||!mailChanged) return prev;
+      return rpc_('ats_mail_url_put',{p_url:mu||null}).then(function(d3){
+        if(my!==gen) return null;
+        if(d3&&d3.ok===true){ settings.mailUrl=AtsCalc.normMailUrl(d3.row&&d3.row.mail_url!==undefined?d3.row.mail_url:mu); return prev; }
+        return prev+'メールの読み込み口を保存できませんでした（ほかの設定は保存しました）。'+(d3&&d3.error==='bad-url'?'URL の形を確かめてください。':'');
+      },function(e){ atsNote_('メールの読み込み口の保存', noDb_(e)?{message:'nodb'}:e); return prev+'メールの読み込み口を保存できませんでした（ほかの設定は保存しました）。'+(noDb_(e)?'メールからの読み込みはまだ使えません（データベースの更新が必要です）。':friendly_(e)); });
+    };
+    return ivStep.then(mailStep).then(function(ng){
+      if(ng===null) return false;
+      var rk2=keepInputs_('cost-'); paintAll_(); rk2();
+      if(ng){ setMsg(ng); return false; }
+      setMsg('設定を保存しました。','ok'); return true;
+    });
   },function(e){ atsNote_('設定の保存', e); setMsg(friendly_(e)); return false; });
 }
 
@@ -2263,7 +3567,7 @@ function openDlg_(o){
   if(dlgDone_){ var old=dlgDone_; dlgDone_=null; old(null); }
   var back=document.activeElement;
   d.innerHTML='<div class="dlg-in"><h2 id="a-dlg-h">'+esc(o.title)+'</h2>'+(o.lines||[]).map(function(l){ return '<p>'+esc(l)+'</p>'; }).join('')+(o.bodyHtml||'')+
-    '<div class="dlg-btns"><button type="button" class="btn" data-dlg="no">やめる</button>'+(o.alt?'<button type="button" class="btn ng" data-dlg="alt">'+esc(o.alt)+'</button>':'')+'<button type="button" class="btn '+(o.danger?'ngf':'pri')+'" data-dlg="ok">'+esc(o.ok)+'</button></div></div>';
+    '<div class="dlg-btns"><button type="button" class="btn" data-dlg="no">'+esc(o.no||'やめる')+'</button>'+(o.alt?'<button type="button" class="btn ng" data-dlg="alt">'+esc(o.alt)+'</button>':'')+(o.noOk?'':'<button type="button" class="btn '+(o.danger?'ngf':'pri')+'" data-dlg="ok">'+esc(o.ok)+'</button>')+'</div></div>';
   return new Promise(function(resolve){
     var done=function(v){
       if(dlgDone_!==done) return;
@@ -2292,6 +3596,7 @@ function askConfirm_(title,lines,ok,danger){ return openDlg_({title:title,lines:
 
 /* ═══════════ 操作の受け口（インラインの on〜 は使わない・CSP） ═══════════ */
 function onClick_(e){
+  mailTouch_();
   var t=e.target&&e.target.closest?e.target.closest('[data-act],[data-tab],[data-ev]'):null; if(!t) return;
   if(t.hasAttribute('data-tab')){ setTab_(t.getAttribute('data-tab')); return; }
   if(t.hasAttribute('data-ev')){
@@ -2300,12 +3605,17 @@ function onClick_(e){
     return;
   }
   var act=t.getAttribute('data-act'), id=t.getAttribute('data-id')||'', a=id?rowById_(id):rowById_(curId);
-  if(act==='open'&&id) openDetail_(id);
+  if(act==='mail-read') mailRead_();
+  else if(act==='mail-add') mailAdd_(Number(t.getAttribute('data-i')));
+  else if(act==='open'&&id) openDetail_(id);
   else if(act==='next'&&a){ var nx=AtsCalc.nextStage(a.stage); if(nx) tryMove_(a,nx); }
   else if(act==='new') newApplicant_();
   else if(act==='paste') pasteApplicant_();
   else if(act==='cal-go'){ var ym=t.getAttribute('data-ym')||''; if(AtsCalc.isYm(ym)){ calYm=ym; saveCalYm_(); paintBoard_(); refocus_(t.id==='cal-now'?'cal-prev':t.id); } }
-  else if(act==='ended'){ showEnded=!showEnded; paintBoard_(); }
+  else if(act==='ended'){ showEnded=!showEnded; paintBoard_(); refocus_('b-ended'); }
+  else if(act==='bview'){ var bv=t.getAttribute('data-v')==='board'?'board':'list'; if(bv!==bView){ bView=bv; saveBView_(); paintBoard_(); refocus_('b-v-'+bv); } }
+  else if(act==='sf') setSumFilter_(t.getAttribute('data-k')||'',t.getAttribute('data-v')||'');
+  else if(act==='jump'){ var jt=$(t.getAttribute('data-to')||''); if(jt&&jt.scrollIntoView) try{ jt.scrollIntoView({block:'start'}); }catch(err){ atsNote_('節へ移る', err); } }
   else if(act==='undo'){ var fn=showUndo_.fn; hideUndo_(); if(fn) fn(); }
   else if(act==='close') closeDetail_(false);
   else if(act==='end'&&a&&!isPending_(a)) askEnd_(a);
@@ -2319,15 +3629,28 @@ function onClick_(e){
     else swIv();
   }
   else if(act==='eval') openEval_(t.getAttribute('data-iv')||'');
+  else if(act==='ct-del') delContact_(t.getAttribute('data-cid')||'');
+  else if(act==='iv-del') delInterview_(t.getAttribute('data-iv')||'');
+  else if(act==='app-del') delApplicant_();
   else if(act==='save-prep') savePrep_();
   else if(act==='reg-start') regStart_();
   else if(act==='reg-check'&&curId) regCheck_(curId,false);
   else if(act==='reg-resend') regResend_();
   else if(act==='enums-retry') loadEnums_();
   else if(act==='print-sched') printGo_('sched','');
+  else if(act==='print-dash') printGo_('dash','');
+  else if(act==='dash-stf'){ stfRetireState=''; stfRetire=null; loadRetire_(); if(tab==='dash') paintDash_(); else afterFollow_(); }
+  else if(act==='fu-save') saveFollow_(t.getAttribute('data-kind')||'');
+  else if(act==='fu-del') delFollow_(t.getAttribute('data-kind')||'');
+  else if(act==='fu-edit'||act==='fu-cancel'){ var fk=t.getAttribute('data-kind')||'', fa=rowById_(curId); if(fa&&FOLLOW_PRE[fk]){ if(act==='fu-edit') followEdit[fa.id+fk]=true; else { delete followEdit[fa.id+fk]; clearDrafts_(FOLLOW_PRE[fk]); edDirty=hasDraft_(); } followMsg=null; afterFollow_(); } }
+  else if(act==='fu-reload'){ followMsg=null; loadFollow_(); afterFollow_(); }
+  else if(act==='save-costs') saveCosts_();
   else if(act==='print-sheet') printGo_('evalsheet',t.getAttribute('data-iv')||'');
+  else if(act==='cmp-reload'){ cmpData=null; paintCmp_(); }
   else if(act==='imp-run') runImport_();
   else if(act==='imp-clear'){ importPlan=null; importStaff=''; paintImport_(); }
+  else if(act==='sb-run') sbRun_();
+  else if(act==='sb-clear'){ sbCancel_(); importStaff=''; paintImport_(); }
   else if(act==='purge') runPurge_();
   else if(act==='file-pick'){ var fp=$('d-file'); if(fp&&!upBusy) fp.click(); }
   else if(act==='file-open') openFile_(t.getAttribute('data-fid')||'');
@@ -2339,29 +3662,37 @@ function onClick_(e){
   else if(act==='save-settings') saveSettings_();
 }
 function onChange_(e){
+  mailTouch_();
   var t=e.target; if(!t) return;
   if(t.hasAttribute&&t.hasAttribute('data-filter')){ filter[t.getAttribute('data-filter')]=String(t.value||''); saveFilter_(); paintBoard_(); return; }
   if(t.hasAttribute&&t.hasAttribute('data-calk')){ var ck=t.getAttribute('data-calk'); if(AtsCalc.CAL_KINDS.some(function(k){ return k.id===ck; })){ calKinds=calKinds||calKindAll_(); calKinds[ck]=!!t.checked; saveCalKinds_(); paintBoard_(); refocus_('cal-k-'+ck); } return; }
-  if(t.id==='b-mstage'){ mStage=String(t.value); paintBoard_(); return; }
+  if(t.id==='b-mstage'){ mStage=String(t.value); if(filter.stage&&isStage_(mStage)){ filter.stage=mStage; saveFilter_(); } paintBoard_(); refocus_('b-mstage'); return; }
   if(t.id==='d-stage'){ var a=rowById_(curId); if(a&&t.value!==a.stage){ tryMove_(a,t.value).then(function(){ paintDetail_(); }); } return; }
   if(t.id==='ev-who'){ evalSwitch_(String(t.value)); return; }
-  if(t.id==='dash-per'){ dashPeriod=DASH_PERIODS.some(function(x){ return x[0]===t.value; })?t.value:'month'; paintDash_(); return; }
+  if(t.id==='cmp-job'){ saveCmpJob_(String(t.value)); cmpData=null; paintCmp_(); refocus_('cmp-job'); return; }
+  if(t.id==='cmp-ended'){ cmpEnded=!!t.checked; paintCmp_(); refocus_('cmp-ended'); return; }
+  if(t.id==='dash-per'){ dashPeriod=DASH_PERIODS.some(function(x){ return x[0]===t.value; })?t.value:'month'; paintDash_(); refocus_('dash-per'); return; }
+  if(t.id==='dash-from'||t.id==='dash-to'){ var dv=String(t.value||''); dv=AtsCalc.isDate(dv)?dv:''; if(t.id==='dash-from') dashFrom=dv; else dashTo=dv; paintDash_(); refocus_(t.id); return; }
   if(t.id==='d-file'){ uploadFiles_(t.files); try{ t.value=''; }catch(err){ atsNote_('書類の選択', err); } return; }
   if(t.hasAttribute&&t.hasAttribute('data-birth')) birthNorm_(t);
   noteDraft_(t);
   if(t.id==='imp-file'){ onImportFile_(t.files&&t.files[0]); try{ t.value=''; }catch(err){ atsNote_('ファイルの選択', err); } return; }
+  if(t.hasAttribute&&t.hasAttribute('data-sbc')){ sbChoose_(t); return; }
   if(t.hasAttribute&&t.hasAttribute('data-exp')){ expireSel[t.getAttribute('data-exp')]=!!t.checked; paintExpire_(); return; }
   if(t.closest&&t.closest('#a-evdlg')&&evalCtx){ evalCtx.dirty=true; return; }
   if(t.hasAttribute&&t.hasAttribute('data-dirty')) edDirty=true;
 }
 function onInput_(e){
+  mailTouch_();
   var t=e.target; if(!t) return;
+  if(t.id==='b-q'){ onQuery_(t); return; }
   if(t.hasAttribute&&t.hasAttribute('data-birth')) birthNote_(t);
   noteDraft_(t);
   if(t.closest&&t.closest('#a-evdlg')&&evalCtx){ evalCtx.dirty=true; return; }
   if(t.hasAttribute&&t.hasAttribute('data-dirty')) edDirty=true;
 }
 function onKey_(e){
+  mailTouch_();
   if(e.key==='Escape'){
     if(dragId){ dragId=''; clearDrop_(); return; }
     var ev=$('a-evdlg'); if(ev&&ev.open) return;
@@ -2410,11 +3741,11 @@ boot_();
 </script>
 
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
-<script src="su-shell.js?v=2026-11-28.2"></script>
+<script src="su-shell.js?v=2026-12-23"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
-<script src="su-intro.js?v=2026-11-18"></script>
+<script src="su-intro.js?v=2026-12-06"></script>
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
-<script src="su-report.js?v=2026-11-23.2" data-tool="採用管理"></script>
+<script src="su-report.js?v=2026-12-06.2" data-tool="採用管理"></script>
 </body>
 </html>

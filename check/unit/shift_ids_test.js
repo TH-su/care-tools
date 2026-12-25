@@ -15,12 +15,19 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..', '..');
-const HTML = fs.readFileSync(process.env.SHIFT_HTML || path.join(ROOT, 'shift-app.html'), 'utf8');
+/* 2026-12-07 から画面のスクリプトは部品 shift-app-*.js にある。画面が読む部品を元の位置へ戻した形で読む（前の1枚の形もそのまま通る・shift-app-view.js） */
+const HTML_FILE = process.env.SHIFT_HTML || path.join(ROOT, 'shift-app.html');
+const HTML = require('./shift-app-view.js').shiftAppView(path.dirname(HTML_FILE), fs.readFileSync(HTML_FILE, 'utf8'));
 
 /* 組み立ての区切り「/* ===== src/logic/<名前> ===== *\/」から、次の行頭の区切りの手前までを切り出す */
+/* 勤務表の解析の3つ（symbols・timecalc・aggregate）は、2026-12-05 から共通の部品 shift-parse.js に1本だけある（本人指示「二重の解析を共通の部品にまとめる」）。
+   画面の1枚の中に区切りが無く、1枚が部品を読んでいる時は、部品から切り出す（前の1枚の形でもそのまま通る） */
+const SHIFT_PARSE_PARTS = ['src/logic/symbols.js', 'src/logic/timecalc.js', 'src/logic/aggregate.js'];
+function shiftParseSrc_() { return fs.readFileSync(process.env.SHIFT_PARSE_JS || path.join(__dirname, '..', '..', 'shift-parse.js'), 'utf8') + '\n</script>'; }
 function section(html, file) {
   const head = '/* ===== ' + file + ' ===== */';
   const s = html.indexOf(head);
+  if (s < 0 && SHIFT_PARSE_PARTS.includes(file) && html.indexOf('shift-parse.js?v=') >= 0) return section(shiftParseSrc_(), file);
   if (s < 0) throw new Error('shift-app.html に ' + file + ' がありません');
   const e = html.indexOf('\n/* ===== src/', s + head.length);   /* 区切りは行頭の「/* ===== src/…」だけ（中身のコメントの ===== で切らない） */
   return html.slice(s, e < 0 ? html.indexOf('</script>', s) : e);
