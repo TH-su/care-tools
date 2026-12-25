@@ -117,7 +117,7 @@ async function open(vp, o = {}) {
   return { ctx, page, st, errors };
 }
 /* 指で押すのと同じく、ボタンの真ん中の位置を押す（重なった別の物があれば、それが押される） */
-const tap = async (page, sel) => { await page.waitForTimeout(900); const b = await page.$(sel); await b.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(100); const r = await b.boundingBox();   /* 真ん中へ送ってから押す（iPhone の幅では右下の「不具合を報告」が下の段に重なるため） */ await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await page.waitForTimeout(500); };
+const tap = async (page, sel) => { await page.clock.fastForward(900); await page.waitForTimeout(150);   /* 二度押しの止め（画面の時計で 0.4秒）は時計を送って外す。本物の待ちは描き終わりの分だけ */ const b = await page.$(sel); await b.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(100); const r = await b.boundingBox();   /* 真ん中へ送ってから押す（iPhone の幅では右下の「不具合を報告」が下の段に重なるため） */ await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await page.waitForTimeout(500); };
 const keys = async (page, s) => { for (const c of s) { await page.click('#k-panel [data-k="' + c + '"]'); await page.waitForTimeout(60); } };
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); };
 const byCode = async (page, code) => { await tap(page, '#k-panel [data-k="bycode"]'); await keys(page, code); await tap(page, '#k-panel [data-k="ok"]'); await page.waitForTimeout(500); };
@@ -581,7 +581,7 @@ try {
     const html = fs.readFileSync(path.join(ROOT, 'kintai-clock.html'), 'utf8').replace(/kintai-clock\.js\?v=[0-9.-]+/g, 'kintai-clock.js?v=2099-01-01');
     await ctx.route(/\/kintai-clock\.html/, (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
     await page.evaluate(() => { window.__old = 1; });
-    await page.clock.runFor(29 * 60000); const before = await page.evaluate(() => window.__old === 1);
+    await page.clock.fastForward(29 * 60000);   /* 29分は一気に送る（1秒ごとの時計を1740回回さない）。版の確かめが走る最後の3分だけ、1つずつ回す */ const before = await page.evaluate(() => window.__old === 1);
     const nav = page.waitForEvent('load', { timeout: 15000 }).then(() => true, () => false);
     await page.clock.runFor(3 * 60000); const ok = await nav;
     await page.waitForSelector('#k-body:not([hidden])', { timeout: 15000 });
