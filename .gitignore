@@ -65,6 +65,7 @@
 !/check/kintai_oncall_e2e.mjs
 # freee と同じ形の帳票の通しの試験（2026-12-25・架空データだけ）
 !/check/payroll_forms_e2e.mjs
+!/check/payroll_net_e2e.mjs
 !/check/kintai_forms_e2e.mjs
 !/check/staff_roster_e2e.mjs
 !/check/cmt_meet_e2e.mjs
@@ -454,6 +455,8 @@
 !/payroll.html
 !/payroll.js
 !/payroll-list.js
+# 社会保険の等級の見直し（随時改定）の判定（2026-12-26・試験は check/unit/payroll_getsuhen_test.js）
+!/payroll-getsuhen.js
 !/office-list.css
 !/kintai-list.js
 !/kintai-names.js
