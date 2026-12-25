@@ -9,6 +9,7 @@
  *   4. 入居予定を足すと、その月の施設の利用料（当月の日割り＋翌月分）が増え、2か月後に介護報酬の日割りが入る
  *   5. 入居者マスタ・週間計画へ書く要求を1本も送らない。端末に残すのは表示の選びと料金表だけ（氏名を残さない）
  *   6. 現場端末では出さない（週間計画も入院の記録も読まない）
+ *   0・9. 管理者だけに出す（事務所のアカウント・直リンク・前の表示の控えでは出さない・読まない。代表者の決定 2026-12-25）
  *   7. 印刷に出ない（@media print で消える）・横にはみ出さない（PC と iPhone の幅）
  * ★架空データだけ（CLAUDE.md §2-1）。通信は全部横取りし、外へは出ない。
  */
@@ -43,14 +44,21 @@ const RM_DC = { '要介護1': 370, '要介護2': 423, '要介護3': 479, '要介
 
 const srv = await startServer(process.cwd(), 0);
 const browser = await chromium.launch();
-async function open(role, width) {
+/* 収支の見通しは管理者（2段階認証まで済ませたログイン）だけ（代表者の決定 2026-12-25）。ログインの確かめの答えをこの試験の中で差し替える。
+   who.role: my_account の役割／who.mfa: 6桁を通したか／who.row: 使える人の行の役割／who.fail: 確かめの通信を落とす */
+const ADMIN = { role: 'admin', mfa: true, row: 'admin' }, OFFICE = { role: 'office', mfa: false, row: 'office' };
+const T_REV = '.vtab[data-v="rev"]';
+const seen = (p, q) => p.evaluate((s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }, q);
+async function open(role, width, o) {
+  o = o || {};
+  const who = Object.assign({}, o.who || ADMIN);
   const ctx = await browser.newContext({ viewport: { width: width || 1280, height: 900 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
   const sent = [];
   let roster = null;
   await ctx.route(fx.match, (route) => {
     let body = {};
     try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) { /* 本文の無い要求 */ }
-    sent.push(body.action);
+    sent.push(body.action === 'medCand' ? 'medCand:' + body.op + (body.countOnly === true ? ':count' : '') : body.action);   /* 薬の変更候補は op で読み書きを分ける（管理者で開くと数えに行く） */
     let res = fx.respond(body);
     /* 1人目（架空）に入院の記録を持たせる: 9/11 入院 → 9/21 戻る（10日）。2人目は今入院中（10/30〜） */
     if (body.action === 'getRoster' && res && res.roster) roster = res.roster;
@@ -71,21 +79,35 @@ async function open(role, width) {
   });
   await ctx.route('**/facility-profile.json*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(sample) }));
   for (const rt of (fx.routes || [])) await ctx.route(rt.match, rt.handle);
-  const st = Object.assign({}, fx.storage, { su_device_role: role || 'office', su_sync_common: JSON.stringify({ endpoint: CS_URL, token: 'check-dummy' }) });
+  await ctx.route(/\/rest\/v1\/(rpc\/my_account|rpc\/app_access_mine|allowed_accounts)/, (route) => {
+    const u = route.request().url(), h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+    if (who.fail) return route.abort();
+    const v = /my_account/.test(u) ? { role: who.role, mfa: who.mfa } : (/allowed_accounts/.test(u) ? { role: who.row, label: '' } : { ok: true, role: who.role, rules: null, mine: null, updatedAt: null });
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: h, body: JSON.stringify(v) });
+  });
+  if (!who.mfa && who.row === 'admin') await ctx.route(/\/auth\/v1\/user/, (route) => {   /* 6桁の前の管理者: 登録済みの認証アプリの一覧（架空・まだ登録なし） */
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: h, body: JSON.stringify({ id: '00000000-0000-4000-8000-0000000c4eck', email: 'check-office@example.invalid', aud: 'authenticated', role: 'authenticated', factors: [] }) });
+  });
+  const st = Object.assign({}, fx.storage, o.st || {}, { su_device_role: role || 'office', su_sync_common: JSON.stringify({ endpoint: CS_URL, token: 'check-dummy' }) });
   await ctx.addInitScript((s) => { for (const k of Object.keys(s)) localStorage.setItem(k, s[k]); }, st);
   const p = await ctx.newPage();
   await p.clock.setFixedTime(NOW);
   const errs = [];
   p.on('pageerror', (e) => errs.push(String(e && e.message)));
-  await p.goto(srv.url + '/resident-master.html', { waitUntil: 'load' });
-  return { ctx, p, sent, errs };
+  await p.goto(srv.url + '/resident-master.html' + (o.q || ''), { waitUntil: 'load' });
+  return { ctx, p, sent, errs, who };
 }
 
 try {
   /* ── 事務所PC ── */
   const { ctx, p, sent, errs } = await open('office', 1280);
   await p.waitForFunction(() => window.roster && roster.length > 0, null, { timeout: 20000 });
-  await p.click('.vtab[data-v="rev"]');
+  await p.waitForSelector(T_REV, { state: 'visible', timeout: 20000 });
+  t('0. 管理者には「💴 収支の見通し（管理者機能）」のボタンが出る', (await p.textContent(T_REV)).trim() === '💴 収支の見通し（管理者機能）');
+  await p.click(T_REV);
   await p.waitForSelector('#revRoot .rev-tbl tbody tr', { timeout: 20000 });
   await p.waitForFunction(() => window.REV && REV.st && !REV.stLoading && window.bkRows && window.csRateMaster_, null, { timeout: 30000 });
   await p.waitForTimeout(300);
@@ -160,7 +182,7 @@ try {
   t('4b. 2か月後（2月）の入金に12月分の介護報酬の日割り（5日以降なので差し引かない）', after.feb - before.feb === Math.round(LIMITS['要介護3'] * 22 / 31 * 10), { before, after });
 
   /* 5. 書かない・残さない */
-  const writes = sent.filter((a) => a && !/^(getRoster|getBulk|getResident|stateRev|ping|getMealList|getListFull|getMedDict|getSection|getMedsBulk|cs:get:care_schedule_v2)$/.test(a));
+  const writes = sent.filter((a) => a && !/^(getRoster|getBulk|getResident|stateRev|ping|getMealList|getListFull|getMedDict|getSection|getMedsBulk|medCand:ping|medCand:list|medCand:yjAudit:count|cs:get:care_schedule_v2)$/.test(a));
   t('5. 入居者マスタ・週間計画へ書く要求が0本', writes.length === 0, writes);
   const ls = await p.evaluate(() => ({ ui: localStorage.getItem('rmaster_rev_ui'), fees: localStorage.getItem('rmaster_rev_fees'), all: Object.keys(localStorage).map((k) => k + '=' + localStorage.getItem(k)).join('\n') }));
   const names = await p.evaluate(() => roster.map((r) => r.name));
@@ -214,6 +236,7 @@ try {
   {
     const o2 = await open('office', 390);
     await o2.p.waitForFunction(() => window.roster && roster.length > 0, null, { timeout: 20000 });
+    await o2.p.waitForSelector(T_REV, { state: 'visible', timeout: 20000 });
     await o2.p.evaluate(() => setView('rev'));
     await o2.p.waitForSelector('#revRoot .rev-tbl tbody tr', { timeout: 20000 });
     await o2.p.waitForTimeout(800);
@@ -235,6 +258,54 @@ try {
     t('6. 現場端末では週間計画・入院の記録・入居日を読まない', csRead.length === 0, csRead);
     await o3.ctx.close();
   }
+
+  /* 9. 管理者でない人には出さない（同時に確かめる） */
+  const ready = (q, noRoster) => q.p.waitForFunction((nr) => window.roster && (nr || roster.length > 0) && typeof revSt_ !== 'undefined' && revSt_ !== 'wait', !!noRoster, { timeout: 20000 });
+  const shut = async (name, o) => {
+    const q = await open('office', 1280, o);
+    await ready(q, o.noRoster);
+    await q.p.waitForTimeout(500);
+    const r = { btn: await seen(q.p, T_REV), view: await q.p.evaluate(() => curView), num: await seen(q.p, '#revMain') };
+    await q.p.evaluate(() => setView('rev'));
+    r.forced = await seen(q.p, '#revMain');
+    /* 矢印キーで隠れたタブへ移らない（隣の「未入力」から右へ） */
+    await q.p.focus('.vtab[data-v="miss"]'); await q.p.keyboard.press('ArrowRight'); await q.p.waitForTimeout(200);
+    r.key = await q.p.evaluate(() => document.activeElement.getAttribute('data-v') + '/' + curView);
+    r.read = q.sent.filter((a) => a === 'getResident' || /^cs:/.test(a || '')).length;
+    t('9. ' + name + '：ボタンも中身も出ない・入院の記録と週間計画を読まない・矢印キーは次のタブへ', !r.btn && r.view !== 'rev' && !r.num && !r.forced && r.read === 0 && !/rev/.test(r.key) && r.key.split('/')[0] === r.key.split('/')[1] && q.errs.length === 0, { r, e: q.errs });
+    await q.ctx.close();
+  };
+  await Promise.all([
+    shut('事務所のアカウント', { who: OFFICE }),
+    shut('事務所のアカウントの直リンク', { who: OFFICE, q: '?view=rev' }),
+    /* この架空の材料は6桁の前の名簿を返さないので、名簿は待たない（見るのはボタン・中身・週間計画の読み取り） */
+    shut('6桁をまだ入れていない管理者', { noRoster: true, who: { role: 'office', mfa: false, row: 'admin' }, q: '?view=rev' }),
+    shut('事務所のアカウント・前に開いていた表示が収支', { who: OFFICE, st: { rmaster_view: 'rev' } }),
+    (async () => {   /* 管理者 → 別のタブで事務所に替わる → 管理者に戻る */
+      const q = await open('office', 1280, { q: '?view=rev' });
+      await q.p.waitForSelector('#revMain .rev-tbl tbody tr', { timeout: 20000 });
+      t('9b. 管理者は直リンクでも開ける', await seen(q.p, T_REV));
+      const fire = () => q.p.evaluate(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'sb-check-auth-token' })); });
+      q.who.fail = true; await fire(); await q.p.waitForTimeout(1500);
+      t('9c. 開いた後に確かめの通信だけ落ちても、今の表示のまま', await seen(q.p, '#revMain') && await seen(q.p, T_REV));
+      /* 期限の切れたログインの更新が通信で失敗した形（印は残る・確かめの答えは「ログインしていない」） */
+      await q.p.evaluate(() => { REV.plan.push({ check: 1 }); window.__chk = SUAuth.check; SUAuth.check = () => Promise.resolve({ status: SUAuth.STATUS.SIGNED_OUT, message: '' }); });
+      await fire(); await q.p.waitForTimeout(500);
+      const keep = await q.p.evaluate(() => { const v = { st: revSt_, v: curView, plan: REV.plan.length }; REV.plan = []; SUAuth.check = window.__chk; return v; });
+      t('9c2. 期限の更新が通信で失敗しても、今の表示と足した予定が残る', keep.st === 'ok' && keep.v === 'rev' && keep.plan === 1 && await seen(q.p, '#revMain'), keep);
+      Object.assign(q.who, OFFICE, { fail: false }); await fire();
+      await q.p.waitForFunction(() => revSt_ === 'no', null, { timeout: 10000 });
+      const r = await q.p.evaluate(() => ({ v: curView, st: REV.st, plan: REV.plan.length, rm: csRateMaster_, html: !!document.querySelector('#revMain') }));
+      t('9d. 開いた後に事務所のアカウントへ替わると、中身を捨てて標準の一覧へ戻る', r.v === 'std' && r.st === null && r.plan === 0 && r.rm === null && !r.html && !(await seen(q.p, T_REV)), r);
+      Object.assign(q.who, ADMIN); await fire();
+      await q.p.waitForSelector(T_REV, { state: 'visible', timeout: 10000 });
+      await q.p.click(T_REV);
+      await q.p.waitForSelector('#revMain .rev-tbl tbody tr', { timeout: 20000 });
+      const back = await q.p.waitForFunction(() => !!csRateMaster_ && !!csShare_, null, { timeout: 10000 }).then(() => true, () => false);
+      t('9e. 管理者に戻るとボタンがまた出て、開き直すと週間計画の限度額も読み直す・画面の例外0件', back && q.errs.length === 0, { back, e: q.errs });
+      await q.ctx.close();
+    })(),
+  ]);
 } finally {
   await browser.close();
   srv.close();

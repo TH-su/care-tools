@@ -1144,6 +1144,7 @@ function paintTabs(){
 }
 async function setView(v){
   var next=VIEWS.indexOf(v)>=0?v:'std';
+  if(next==='rev'&&!revOk_()) next='std';   /* 収支の見通しは管理者だけ（代表者の決定 2026-12-25） */
   var dg0=devGen, cv0=curView;   /* 窓の答えを待つ間に端末の用途・表示が変わったら切り替えない（画面の中の窓・2026-11-13・仮置き） */
   /* ★食形態一覧に未保存の変更があるまま離れさせない（変更はメモリにしか無い）。
      止めた時はタブの点灯も元へ戻す（押した見た目だけ変わって中身が変わらないのを防ぐ） */
