@@ -31,6 +31,7 @@ function applyDeviceGuard(){
     if(typeof RmGenoFam!=='undefined'&&RmGenoFam) RmGenoFam.purge();   /* 家族構成図からの直しの候補（候補と家族の欄を持つ）も捨てる（2026-12-12） */
     if(typeof RmMedWatch!=='undefined'&&RmMedWatch) RmMedWatch.purge();   /* 薬の見守り（氏名と変わった薬の行を持つ）も捨てる（2026-12-15） */
     if(typeof RmEvent!=='undefined'&&RmEvent) RmEvent.purge();   /* 出来事の窓（氏名と出来事を持つ）も捨てる（2026-12-23） */
+    if(typeof RmSvc!=='undefined'&&RmSvc) RmSvc.purge();   /* 自費サービス（氏名と使用・額を持つ）も捨てる（2026-12-26） */
     if(typeof RmIns!=='undefined'&&RmIns) RmIns.purge();   /* 証の期限（氏名と証の期限・割合を持つ）も捨てる（2026-12-20） */
     /* 取得中の印も下ろす。応答側は世代（devGen）で捨てるので、ここで下ろさないと
        事務所PCへ戻した時に「取得中」のまま二度と取りに行かない（fullLoading と同じ）（2026-10-01）。

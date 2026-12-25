@@ -15,6 +15,11 @@ paths:
   - "rm-hvmed.js"
   - "rm-genofam.js"
   - "rm-lazy.js"
+  - "rm-svc.js"
+  - "res-svc-calc.js"
+  - "check/unit/rm_svc_test.js"
+  - "check/unit/res_svc_calc_test.js"
+  - "check/res_svc_e2e.mjs"
   - "su-hvmed-badge.js"
   - "check/unit/rm_lazy_test.js"
   - "check/rm_lazy_e2e.mjs"
@@ -99,6 +104,17 @@ paths:
 
 - 入居者マスタの画面のスクリプト（2026-11-13 に HTML から移した1本のファイル）は、13の部品（`resident-master-core.js` 共通・名簿・一覧／`resident-master-sheets.js` 一覧の帳票／`resident-master-meds.js` 薬効辞書・用法の読み取り／`resident-master-medcand.js` 薬の変更候補／`resident-master-yakujo.js` 薬情の取り込み／`resident-master-yjphoto.js` 薬情・お薬シールの写真の帯／`resident-master-detail.js` 詳細の画面／`resident-master-yjreview.js` 薬情の反映記録と見直し／`resident-master-view.js` 詳細の描き方／`resident-master-edit.js` 編集・保存／`resident-master-revenue.js` 収支の見通し／`resident-master-a4.js` A4 様式とデイ利用日／`resident-master-boot.js` 端末の守り・接続設定・一括編集・起動）に、分ける前の1本と同じ並び・同じ中身で置き、部品を同時に読み始める指示（su-preload）に載せる。部品は同じ大域の名前を使い合う普通のスクリプトなので、並べる順を変えない・読み込み中（出来事の受け口の外）に後ろの部品の関数や変数を使う文を書かない。部品の中を直したら13とも同じ `?v=` にそろえ、CSP の指紋と先読みの指示を作り直す（CLAUDE.md §1・§5 の道具）。画面の文字を読む試験は `check/master-page.cjs` の readMaster（HTML）か masterJs（部品をつないだ1本）で読み、部品のファイルを1つだけ読んで確かめない。分け方の見張りは `check/unit/master_parts_test.js`。薬の変更候補の判定の区間（MC-JUDGE）は今までどおり HTML の中に残す。
 - 入居者マスタの開いた直後に要らない窓の部品（本人指示 2026-12-13・どの窓を後から読むかは仮置き）: 「🏥 受診の結果の薬」（`hv-med-calc.js` → `hv-med-alert.js` → `rm-hvmed.js`）と「👪 家族構成図からの直しの候補」（家族構成図の照らす決まりの部品 → `rm-genofam.js`）の部品は画面の札にも先読みの指示にも載せず、`rm-lazy.js`（画面の部品の最後 `resident-master-boot.js` の後に読む）の表（FILES）にだけ名前と版を書き、その窓のボタンを押した時に読む。入口（ボタン・反映待ちの件数・window.RmHvMed／window.RmGenoFam の gate・purge・isOpen・close・反映に添えるメール）は `rm-lazy.js` が最初から持ち、窓の部品は包みの中に閉じて `RmLazy.mount` で open・close・purge だけを渡す（大域の名前を足さない）。最初から読む部品は計算の窓口（HvMedCalc・HvMedAlert・GenoFamCalc）を直接使わない。押した時に「…を読み込んでいます…」と出し、読めなかった時は職員に分かる文で知らせ、もう一度押せば読めなかった部品だけを読み直す（20秒待っても読めない時は知らせるだけで、差し込んだ部品は外さずに読み続ける・同じ部品を2回動かさない）。知らせの印の部品（`hv-med-alert.js`）は読めなくても窓を開く（前と同じ・印を出さないだけ）。読んでいる間に端末の用途が変わった・別の窓を開いた・後から別の窓のボタンを押した時は開かない（もう一度押せば開く）・現場の端末では読まない。版は受診連絡の画面など同じ部品を読むほかの画面とそろえ、部品の中を直したら FILES の `?v=` も上げる。画面の見た目は `resident-master.css`（前の <style> を一字一句そのまま移した物・試験は `check/master-page.cjs` の withStyle で HTML に戻して読む）、ログインの部品（supabase-js・su-auth.js）は役割の確かめが差し込む物と同じ版で、接続先の部品より前に読む（開いた時の確かめを待たせないため）。試験は `check/unit/rm_lazy_test.js`・通しは `check/rm_lazy_e2e.mjs`。
+
+## 自費サービス（本人指示 2026-12-25・文と位置・見せる相手・◯月分からの持ち方は仮置き）
+
+- 入居者マスタの「💴 自費サービス（管理者機能）」（`rm-svc.js`・後から読む窓・入口と人数は `rm-lazy.js` の svc・計算は `res-svc-calc.js`）で、在籍の方ごとに3つのパックの使用・自費支援の1か月の量・トロミの使用と月額（税込）を入れる。保存先は共通 DB（統合 0260 の res_svc・res_svc_rates）だけ。
+- 出すのは事務所PCで2段階認証まで済ませた管理者がログインしている時だけ（「収支の見通し」と同じ）。事務所・現場のアカウントと現場の端末では、ボタンも中身も出さず口も呼ばない。最終判定は共通 DB の関数（has_role('admin')）。ログインが替わった時・端末の用途が変わった時は中身を捨てる。
+- 使用も単価も「◯月分からの内容」の行で持ち、その月に効くのは、いつからがその月以前でいちばん新しい行（'2000-01' は「前から」）。前の月の内容は後の変更で変えない。入れた内容を変えた時は「◯月分から変わる（前の月はそのまま）」を既定にし、「入れ間違いを直す（前の月も直る）」は人が選んだ時だけ。
+- ほかのアプリは res_svc_list を読み、額は `res-svc-calc.js` の at・monthTotal と同じ数え方で出す（税別の単価に消費税を足して1つずつ四捨五入・自費支援は15分ごとに切り上げ・トロミ代は税込の月額のまま）。自費サービスの使用・単価の正本はここだけで、ほかのアプリに入力欄を作らない。
+- 自費支援は分で持つ。回数で開いただけでは分の端数を変えない（打った時だけ読む）。トロミは「使う・使わない・未確認」を区別し、食事・水分の欄にトロミの記載があるのに未確認の方だけに知らせを出す。
+- 保存は変えた方を1人ずつ順に送る。先に変わっていた時は今の保存を見せて入力を残し、同じ内容なら保存済みとして扱う。答えを受け取れない時は「確かめられませんでした」と出して次の方を送らない。単価の行が無い施設では額を0円と出さない。退居した方は、入っている分だけを下に出して直せる。
+- 共通 DB へ送るのは番号・使用・額・月だけ（氏名は送らない）。氏名・使用・額は端末・URL・console に残さず、外部の AI へ送らず、印刷しない。実際の単価をこのリポジトリ（試験の見本も）に書かない。
+- 試験は `check/unit/res_svc_calc_test.js`・`check/unit/rm_svc_test.js`・`check/res_svc_e2e.mjs` と care-backend の 0260 の試験。
 
 ## 証の期限（本人依頼 2026-12-20・文と位置・区切りの日数・1行の文・6月から次の期にすることは仮置き）
 

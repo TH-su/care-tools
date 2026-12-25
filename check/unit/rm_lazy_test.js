@@ -28,7 +28,7 @@ const group = (s) => console.log('\n' + s);
 
 const HTML = rd('resident-master.html');
 const LZ = rd('rm-lazy.js');
-const LAZY = ['hv-med-calc.js', 'hv-med-alert.js', 'rm-hvmed.js', 'geno-fam-calc.js', 'rm-genofam.js', 'res-ins-calc.js', 'rm-ins.js', 'res-event-calc.js', 'su-res-event.js', 'rm-event.js'];   // 証の期限（2026-12-20）の2本・出来事を入れる（2026-12-23）の3本を足した
+const LAZY = ['hv-med-calc.js', 'hv-med-alert.js', 'rm-hvmed.js', 'geno-fam-calc.js', 'rm-genofam.js', 'res-ins-calc.js', 'rm-ins.js', 'res-event-calc.js', 'su-res-event.js', 'rm-event.js', 'res-svc-calc.js', 'rm-svc.js'];   // 証の期限（2026-12-20）の2本・出来事を入れる（2026-12-23）の3本・自費サービス（2026-12-26）の2本を足した
 const noComments = (h) => h.replace(/<!--[\s\S]*?-->/g, '');
 const srcs = [...noComments(HTML).matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
 const pre = [...HTML.matchAll(/<link rel="preload" as="script" href="([^"]+)"/g)].map((m) => m[1]);
@@ -69,7 +69,8 @@ const FILES = (() => { const ctx = { window: {}, document: { addEventListener() 
 const all = [].concat(...Object.values(FILES).map((f) => f.deps.concat([f.main])));
 /* 2026-12-20: 証の期限の窓（ins・計算の部品・添付の部品・窓の部品の3本）を足したので、表の数を 5本から 8本へ直した（前の2つの窓の5本は下の C の行で今までどおり確かめる） */
 /* 2026-12-23: 出来事を入れる窓（event・計算・帯と行の部品・連絡の順番の箱・窓の部品の4本）を足したので 8本から 12本へ直した */
-t('読む表に12本（受診の結果の薬3本・家族構成図の直しの候補2本・証の期限3本・出来事4本）', JSON.stringify(Object.keys(FILES)) === '["hvmed","genofam","ins","event"]' && LAZY.every((f) => all.some((s) => base(s) === f)) && all.length === 12, all);
+/* 2026-12-26: 自費サービスの窓（svc・計算・窓の部品の2本）を足したので 12本から 14本へ直した */
+t('読む表に14本（受診の結果の薬3本・家族構成図の直しの候補2本・証の期限3本・出来事4本・自費サービス2本）', JSON.stringify(Object.keys(FILES)) === '["hvmed","genofam","ins","event","svc"]' && LAZY.every((f) => all.some((s) => base(s) === f)) && all.length === 14, all);
 const HV = rd('hospital-visit.html');
 for (const f of ['hv-med-calc.js', 'hv-med-alert.js']) {
   const v1 = all.find((s) => base(s) === f), v2 = (new RegExp('<script src="(' + f.replace('.', '\\.') + '\\?v=[^"]+)"').exec(HV) || [])[1];

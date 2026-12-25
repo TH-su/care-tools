@@ -760,6 +760,70 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
   .ins-f input[type=file]{width:100%; box-sizing:border-box}
 }
 @media print{#mIns,#insOpen{display:none !important}}
+/* 自費サービス（2026-12-25 代表者の指示・rm-svc.js）。画面だけ（窓とボタンは印刷しない）。色は今の変数と証の期限の窓（.ins-）にそろえる */
+#mSvc .box{max-width:1240px; width:96vw; max-height:92vh}
+#mSvc .btn{min-height:44px}
+.rsv-sub{margin:4px 0 8px; color:var(--g7); font-size:.9375rem; line-height:1.6}
+.rsv-sub strong{color:var(--g9)}
+.rsv-head{margin:8px 0; padding:8px 12px; border-radius:8px; background:var(--g1); color:var(--g9); font-weight:700}
+.rsv-rates{border:1px solid var(--g3); border-radius:8px; padding:8px 12px 12px; margin:0 0 8px}
+.rsv-rg{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:flex-end}
+.rsv-f{display:grid; gap:2px; font-size:.9375rem}
+.rsv-f>span{color:var(--g7); font-weight:700}
+.rsv-f input{width:9em}
+.rsv-act{display:flex; flex-wrap:wrap; gap:8px 12px; margin:10px 0 0}
+.rsv-unit{display:flex; flex-wrap:wrap; gap:4px 20px; border:0; margin:0 0 4px; padding:0; font-size:.9375rem}
+.rsv-unit legend{float:left; margin-right:16px; line-height:44px; padding:0; color:var(--g7); font-weight:700}
+.rsv-chk{display:inline-flex; gap:8px; align-items:center; justify-content:center; min-height:44px; min-width:44px; cursor:pointer}
+.rsv-chk input{width:22px; height:22px; flex:0 0 auto; margin:0}
+.rsv-tbl{width:100%; border-collapse:collapse; font-size:.9375rem}
+.rsv-tbl th,.rsv-tbl td{padding:4px 6px; text-align:start; vertical-align:middle}
+.rsv-tbl thead th{position:sticky; top:-18px; z-index:1; background:var(--g1); color:var(--g7); font-size:.875rem; line-height:1.35; border-bottom:1px solid var(--g3)}
+.rsv-tbl thead th:nth-child(2),.rsv-tbl thead th:nth-child(3),.rsv-tbl thead th:nth-child(4){text-align:center}
+.rsv-tbl thead th:last-child{text-align:end}
+.rsv-tbl tbody tr:not(.rsv-st) th,.rsv-tbl tbody tr:not(.rsv-st) td{border-top:1px solid var(--g3)}
+.rsv-name{word-break:keep-all; font-weight:700; color:var(--g9)}
+.rsv-room{color:var(--g7); font-weight:400; white-space:nowrap}
+.rsv-pk{text-align:center}
+.rsv-in{white-space:nowrap}
+.rsv-f input,.rsv-tbl input[type=text],.rsv-tbl select{min-height:44px; box-sizing:border-box; font:inherit; font-size:1rem; padding:0 8px; border:1px solid #767676; border-radius:6px; background:#fff; color:var(--g9)}
+.rsv-tbl input:disabled,.rsv-f input:disabled{background:var(--g1); color:var(--g7); border-color:var(--g3)}
+.rsv-mi input{width:4.5em; text-align:end}
+.rsv-ty input{width:6.5em; text-align:end}
+.rsv-ym select{max-width:11em}
+.rsv-mi{white-space:nowrap}
+.rsv-mi .rsv-note{display:inline-block; min-width:4.6em; margin-left:6px}
+.rsv-sum{text-align:end !important; white-space:nowrap}
+.rsv-lbl{display:none}
+.rsv-st td{padding:0 6px 8px !important; font-size:.9375rem}
+.rsv-st[hidden]{display:none !important}
+.rsv-st span{margin-right:12px}
+.rsv-mode{display:flex; flex-wrap:wrap; gap:0 20px; color:var(--g9)}
+.rsv-err,.rsv-msg.err{color:#a50e0e; font-weight:700}
+.rsv-dirty,.rsv-warn{color:#8a3a00; font-weight:700}
+.rsv-ok{color:var(--g9); font-weight:700}
+.rsv-note{color:var(--g7); font-size:.875rem}
+.rsv-msg{margin:6px 0; color:var(--g9); font-weight:700; font-size:.9375rem}
+.rsv-foot{position:sticky; bottom:-18px; margin-bottom:-18px; display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center; padding:10px 0; background:#fff; border-top:1px solid var(--g3)}
+@media (max-width:899px){
+  /* 1人を縦のカードにする（表を横に送らない） */
+  .rsv-tbl,.rsv-tbl tbody{display:block}
+  .rsv-tbl thead{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+  .rsv-tbl tbody tr:not(.rsv-st){display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; padding:10px 4px 6px; border-top:1px solid var(--g3)}
+  .rsv-tbl tbody tr:not(.rsv-st) th,.rsv-tbl tbody tr:not(.rsv-st) td{border:0; padding:0; min-width:0}
+  .rsv-nm,.rsv-pk{grid-column:1 / -1}
+  .rsv-pk{text-align:start}
+  .rsv-pk .rsv-chk{justify-content:flex-start; width:100%}
+  .rsv-pk .rsv-lbl{display:inline; font-size:1rem}
+  .rsv-lbl{display:block; color:var(--g7); font-size:.875rem}
+  .rsv-tbl td select{width:100%}
+  .rsv-ym{grid-column:1 / -1}
+  .rsv-ym select{max-width:none}
+  .rsv-sum{grid-column:1 / -1; text-align:start !important}
+  .rsv-sum .rsv-lbl{display:inline; margin-right:8px}
+  .rsv-st,.rsv-st td{display:block}
+}
+@media print{#mSvc,#svcOpen{display:none !important}}
 /* 家族構成図からの直しの候補（rm-genofam.js・本人指示 2026-12-12） */
 .gfm-row{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; border:1px solid var(--g2); border-radius:8px; padding:8px 10px; margin:0 0 6px}
 .gfm-row .btn{min-height:44px}

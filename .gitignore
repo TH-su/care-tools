@@ -162,6 +162,7 @@
 !/check/facesheet_emg_e2e.mjs
 !/check/rm_lazy_e2e.mjs
 !/check/res_event_e2e.mjs
+!/check/res_svc_e2e.mjs
 !/check/build-yakka-yj.py
 # 使い方の「見つからなかった言葉」を数える語の一覧を作る道具と、毎週の言い換えの候補を選ぶ道具（2026-12-08）
 !/check/build-help-vocab.mjs
@@ -354,6 +355,8 @@
 !/rm-lazy.js
 !/res-ins-calc.js
 !/rm-ins.js
+!/res-svc-calc.js
+!/rm-svc.js
 !/su-ins-badge.js
 # 出来事から届いた変更（2026-12-23 本人指示・届け先の表・帯・入居者マスタの窓・画面の確定・メニューの札）
 !/res-event-calc.js
