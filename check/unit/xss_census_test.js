@@ -205,6 +205,7 @@ const CENSUS = {
   "su-res-event.js": [],     // 出来事から届いた変更の帯（2026-12-23）: 代入なし（createElement と textContent だけ）
   "rm-event.js": [],         // 入居者マスタの出来事の窓（2026-12-23）: 代入なし（createElement・Option・textContent だけ）
   "su-ins-badge.js": [],   // メニューの証の期限の札（2026-12-20）: 代入なし（su-tile-badge.js が textContent で出す）
+  "res-svc-calc.js": [],   // 自費サービスの月の額と入力の読み取りの純関数（2026-12-26）: 画面に触らない
   "res-ins-calc.js": [],   // 証の期限の日数・区分・負担割合証の確かめの一覧と1行の純関数（2026-12-20）: 画面に触らない
   "su-medwatch-badge.js": [],   // メニューの薬の見守りの「気になる」の札（2026-12-15）: 代入なし（textContent だけ）
   "su-fsemg-badge.js": [],   // メニューの救急の紙の項目なしの札（2026-12-21）: 代入なし（textContent だけ）
@@ -531,6 +532,12 @@ const CENSUS = {
     [E, "tr.innerHTML = julyCells(S, L[i], i)"],   // 7月の一覧の1行だけ（氏名・居室・割合・日付は h を通す・2026-12-20 検品）
     [N, "sum.innerHTML = julySumHtml(S)"],          // 確かめ済みの数と期の年だけ
     [E, "b.innerHTML = o"]
+  ],
+  "rm-svc.js": [   /* 入居者マスタの自費サービスの窓（2026-12-26）。氏名・居室・番号・打った文字・額・断りの文は h（esc と同じ）を通す */
+    [F, "if (b) b.innerHTML = ''"],
+    [E, "if (st === S && b) b.innerHTML = ratesHtml(S)"],   // 単価の行と入力（打った文字・額は h を通す）
+    [E, "b.innerHTML = o"],
+    [E, "if (s) s.innerHTML = x"]               // 1行の知らせ（文は h を通す・名前は入れない）
   ],
   "rm-medwatch.js": [   /* 入居者マスタの薬の見守りの窓（2026-12-15）。氏名・居室・変わった行・見る点・申し送りの候補の文は h（esc と同じ）を通す */
     [F, "if (b) b.innerHTML = ''"],
