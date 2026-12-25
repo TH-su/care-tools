@@ -42,7 +42,7 @@
 <link rel="preload" as="script" href="su-xlsx.js?v=2026-12-25">
 <link rel="preload" as="script" href="kintai-freee-forms.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
-<link rel="preload" as="script" href="kintai.js?v=2026-12-26">
+<link rel="preload" as="script" href="kintai.js?v=2026-12-26.2">
 <link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-board.js?v=2026-11-25">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
@@ -264,7 +264,12 @@ html.kn-only-on #g-app > :not(#g-main),html.kn-only-on .sui-band,html.kn-only-on
 .sfs-no{min-width:1.6em;color:var(--muted);font-variant-numeric:tabular-nums}
 .sfs-r input[type=text]{width:10em}.sfs-r input[type=number]{width:4.5em}.sfs-r input[id^="sf-k-"]{width:10em}
 }
+/* iPhone の幅: タブは4段に折り返さず横1列（指で送る・右の端を薄くして続きがあると分かるように）。選んだタブは kintai.js が見える所へ送る（2026-12-26・仮置き） */
 @media screen and (max-width:700px){
+.tabs{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding-right:36px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:0 0 auto;white-space:nowrap}
+.tabs button:focus-visible{outline-offset:-3px}
 .tdr.tdh{display:none}
 .tdr{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;row-gap:2px;padding:8px 2px}
 /* 1行目に名前・事業所・状態、2行目に予定・出勤・退勤 */
@@ -449,7 +454,7 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
 <script src="su-xlsx.js?v=2026-12-25"></script>
 <script src="kintai-freee-forms.js?v=2026-12-25"></script>
 <script src="su-qr.js?v=2026-11-08"></script>
-<script src="kintai.js?v=2026-12-26"></script>
+<script src="kintai.js?v=2026-12-26.2"></script>
 <script src="kintai-board-calc.js?v=2026-12-23"></script>
 <script src="kintai-board.js?v=2026-11-25"></script>
 <script src="su-shell.js?v=2026-12-23"></script>
