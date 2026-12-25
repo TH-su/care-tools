@@ -79,7 +79,7 @@ console.log('\n— 7. 管理画面の v2 の形 —');
 /* ★v5 段2（2026-11-20）: 仕様で先頭に「ホーム」（home）のタブを足したので、ホワイトリストの期待をその並びの完全一致に改め、HTML でもホームが日ごとの前にあるかを足した（緩めていない） */
 /* ★v5 段5（2026-11-21）: 仕様で「申請」（requests・要確認の次）のタブを足したので、ホワイトリストの期待をその並びの完全一致に改め、HTML でも申請が要確認の次にあるかを足した（緩めていない） */
 /* ★年別・事業所別・休日のタブ（2026-11-25・kintai-views.js）と社保の知らせ（shaho）を末尾に足した（入り切りの鍵が入の時だけボタンを出す） */
-t('タブのホワイトリストに要確認（日ごとの次）・申請（要確認の次）・先頭はホーム', /var TABS = \['home', 'day', 'review', 'requests', 'grid', 'list', 'shift', 'person', 'staff', 'leave', 'close', 'settings', 'year', 'site', 'holiday', 'shaho', 'cert'\]/.test(K) && /data-tab="home">ホーム<\/button>\s*<button type="button" role="tab" data-tab="day">日ごと<\/button>\s*<button type="button" role="tab" data-tab="review">要確認<span class="tab-n" id="g-rv-n" aria-hidden="true"><\/span><\/button>\s*<button type="button" role="tab" data-tab="requests">申請/.test(H));
+t('タブのホワイトリストに要確認（日ごとの次）・申請（要確認の次）・先頭はホーム', /var TABS = \['home', 'day', 'review', 'requests', 'grid', 'list', 'shift', 'person', 'staff', 'leave', 'close', 'settings', 'year', 'site', 'holiday', 'shaho', 'cert', 'daitai'\]/.test(K) && /data-tab="home">ホーム<\/button>\s*<button type="button" role="tab" data-tab="day">日ごと<\/button>\s*<button type="button" role="tab" data-tab="review">要確認<span class="tab-n" id="g-rv-n" aria-hidden="true"><\/span><\/button>\s*<button type="button" role="tab" data-tab="requests">申請/.test(H));
 t('要確認の色・件数は needsReview・reviewList・totals にそろえる（印と C.REVIEW で数えない）', /C\.needsReview\(/.test(K) && /C\.reviewList\(month\)/.test(K) && /month\.totals\.reviewCount/.test(K) && !/flags\.some\(function \(f\) \{ return C\.REVIEW\[f\]; \}\)/.test(K));
 t('CSV は新しい列つき（extraCols: true）', /C\.buildCsv\(src, \{ nameOf: nameOfOffice, extraCols: true \}\)/.test(K));
 /* 2026-11-20 の6回目（代表者の指示）: 1分ごとの手元だけの数え直しを、30秒ごとの読み直し＋数え直しに変えた（読めない時も手元で数え直す・下の 14） */
@@ -110,7 +110,7 @@ t('印刷の時だけの見出し（.ph は画面で出さない）', /\.ph\{dis
 /* ★freee の月の集計の取り込み（2026-11-23・統合 0123）で kintai.js・kintai-calc.js を ?v=2026-11-23.1 に上げたので期待の版を改めた */
 /* ★v6（2026-11-24・打刻漏れの知らせと休暇の申請）で kintai.js だけを ?v=2026-11-24 に上げたので期待の版を改めた（kintai-calc.js は変えていない・23.1 のまま） */
 /* ★段A1（2026-11-25・日ごとの補助項目）で kintai.js を ?v=2026-11-25 に上げたので期待の版を改めた（この行と下の 311 行あたりの1つ） */
-t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-2…（kintai.js は 2026-11-25 に上げた・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-26/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2/.test(H) && /kintai-calc\.js\?v=2026-12-21/.test(HC));
+t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-2…（kintai.js は 2026-11-25 に上げた・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-26/.test(H) && /kintai-calc\.js\?v=2026-12-26/.test(H) && /kintai-calc\.js\?v=2026-12-26/.test(HC));
 
 console.log('\n— 8. 打刻画面の v3（出勤を押す → 氏名 → パスコード） —');
 const pendClock = [];
@@ -199,7 +199,7 @@ const pressFn = fn('press', 'updCode'), updFn = fn('updCode', 'lookup');
 t('数字・消すを押した時はテンキーを描き直さない（●の欄と決定だけ・textContent で書く。速い連打を落とさない）', /code \+= k;\s*updCode\(\);\s*\}/.test(pressFn) && !/paint(Pass|Code)\(\)/.test(pressFn.replace(/k === 'abc'\)[\s\S]*?return;/, '')) && /box\.textContent = /.test(updFn) && /ok\.disabled = !isPass\(code\)/.test(updFn) && !/innerHTML/.test(updFn));
 t('重ね押しの守りは画面が入れ替わった時だけ（同じ画面の中では paintAt を進めない）', /function mark\(\) \{ if \(\$\('k-main'\)\.getAttribute\('data-v'\) !== view\) paintAt = Date\.now\(\);/.test(KC));
 /* ★総点検（2026-11-20）: 名前で選んだ控えの照合を足したので ?v= を 2026-11-20 に上げた（CLAUDE.md の決まり）。期待をその版に改めた */
-t('kintai-clock.js の読み込みは ?v=2026-12-26（打刻を捨てない直しで上げた）', /<script src="kintai-clock\.js\?v=2026-12-26"><\/script>/.test(HC));
+t('kintai-clock.js の読み込みは ?v=2026-12-26（打刻を捨てない直しで上げた）', /<script src="kintai-clock\.js\?v=2026-12-26\.2"><\/script>/.test(HC));
 
 console.log('\n— 9. 打刻画面の v3.1（画面の並び・今日の打刻） —');
 const recentFn = fn('loadRecent', 'paintRecent'), paintRecentFn = fn('paintRecent', 'paintFoot');
@@ -321,7 +321,7 @@ t('反証レビューの指摘1:「今日」は今日のカレンダー月へ移
 /* ★freee の月の集計の取り込み（2026-11-23・統合 0123）で kintai.js・kintai-calc.js を ?v=2026-11-23.1 に上げたので期待の版を改めた */
 /* ★v6（2026-11-24）で kintai.js を ?v=2026-11-24 に上げたので期待の版を改めた（kintai-calc.js は 2026-11-23.1 のまま・給与の画面と同じ版） */
 /* ★年別・事業所別・休日のタブ（2026-11-25）で kintai.js を ?v=2026-11-25.1、段B（統合 0130）で .2、社保の知らせで .3、資格の期限で .5（#679 が .4） に上げた */
-t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-28.2（今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・勤怠一覧で .1・今日の人員配置で .2・シフト表の升から予定を直すで .3・個人の月のタイムカードの並びで 2026-11-30・労働基準時間と週の適用前・適用後で 2026-12-02・移動距離の申請の許可で 2026-12-09.4・要確認を決める窓の理由の欄で 2026-12-17.1・シフトの読み込みで変わった予定で 2026-12-17.2）・2026-12-01（両画面と給与の画面でそろえる・締めて給与へ渡すで 2026-11-23.1・夜勤の有給の記号で 2026-12-01・労働基準時間と週の適用前・適用後で 2026-12-02・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-26\.2"/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(H) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(HC) && /kintai-calc\.js\?v=2026-12-21\.2"/.test(read('payroll.html')));
+t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-28.2（今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・勤怠一覧で .1・今日の人員配置で .2・シフト表の升から予定を直すで .3・個人の月のタイムカードの並びで 2026-11-30・労働基準時間と週の適用前・適用後で 2026-12-02・移動距離の申請の許可で 2026-12-09.4・要確認を決める窓の理由の欄で 2026-12-17.1・シフトの読み込みで変わった予定で 2026-12-17.2）・2026-12-01（両画面と給与の画面でそろえる・締めて給与へ渡すで 2026-11-23.1・夜勤の有給の記号で 2026-12-01・労働基準時間と週の適用前・適用後で 2026-12-02・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-26\.3"/.test(H) && /kintai-calc\.js\?v=2026-12-26"/.test(H) && /kintai-calc\.js\?v=2026-12-26"/.test(HC) && /kintai-calc\.js\?v=2026-12-26"/.test(read('payroll.html')));
 
 const await_pending = [];   /* 動かして確かめる試験（Promise）を最後に待つ */
 console.log('\n— 12. v4 職員マスタ・勤務時間の手入力・有給（2026-11-20・凍結した仕様書 ROOT-v4-master-leave.md） —');
@@ -342,7 +342,7 @@ console.log('\n— 12. v4 職員マスタ・勤務時間の手入力・有給（
   /* ★再確認の反証の直し（2026-11-20）: kintai-calc.js を 2026-11-20.7 に上げたので、その期待の版を改めた */
   /* ★反証レビュー（2026-11-21）: kintai-calc.js を 2026-11-21.2 に上げたので、その期待の版を改めた */
   /* ★予定の手直しの休憩と打刻の2組以上の日の直し（2026-12-20）: kintai-calc.js を 2026-12-20 に上げたので、その期待の版を改めた（並びの確かめは同じ） */
-  t('kintai-leave.js は kintai-calc.js の後・kintai.js の前に読む（?v=2026-12-24・反証レビューの直しで上げた）', H.indexOf('<script src="kintai-calc.js?v=2026-12-21.2"></script>') >= 0 && H.indexOf('<script src="kintai-leave.js?v=2026-12-24"></script>') > H.indexOf('kintai-calc.js?v=') && H.indexOf('kintai-leave.js?v=') < H.indexOf('kintai.js?v='));
+  t('kintai-leave.js は kintai-calc.js の後・kintai.js の前に読む（?v=2026-12-24・反証レビューの直しで上げた）', H.indexOf('<script src="kintai-calc.js?v=2026-12-26"></script>') >= 0 && H.indexOf('<script src="kintai-leave.js?v=2026-12-24"></script>') > H.indexOf('kintai-calc.js?v=') && H.indexOf('kintai-leave.js?v=') < H.indexOf('kintai.js?v='));
   /* iPhone の幅（640px 以下）だけの見た目の直し（2026-11-20）: 窓の欄の見出しを縦1字にしない・枠（fieldset）を窓の外へ広げない・突き合わせの表は1人ずつの並び */
   {
     const mq = (H.match(/@media \(max-width:640px\)\{[\s\S]*?\n\s*table\.mt td\.empty\{display:block\}\}/) || [''])[0];
