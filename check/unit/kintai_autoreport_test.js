@@ -109,7 +109,7 @@ const kh = new Function(cut(K, 'function isNetErr(') + '\n' + (K.match(/var DENI
     /* 箱: 読み直しが使う画面の状態と部品を差し替えて、quietReload を本物の本文のまま動かす */
     const box = new Function('kh', 'env', [
       'var isNetErr = kh.isNetErr, okOr = kh.okOr;',
-      'var quietBusy = 0, quietSeq = 0, quietNetFails = 0, quietRev = null, quietRevNo = false;',
+      'var quietBusy = 0, quietSeq = 0, quietNetFails = 0, quietRev = null, quietRevNo = false, impYm = null, readOk = function () { quietNetFails = 0; };',   /* 総点検 2026-12-26 */
       'function noDb(e) { return !!(e && e.code === "PGRST202"); }',
       "var view = 'app', busy = false, month = {}, data = {}, dlgCtx = null, printAll = false, tab = 'day', gen = 1, ym = '2026-11';",
       "var document = { visibilityState: 'visible', activeElement: null };",
@@ -149,7 +149,7 @@ const kh = new Function(cut(K, 'function isNetErr(') + '\n' + (K.match(/var DENI
     const src = /var QUIET_TABS = \[[^\]]*\];/.exec(K)[0] + '\n' + cut(K, 'function quietOk(') + '\n' + cut(K, 'function quietPaint(') + '\n' + cut(K, 'function quietReload(');
     const box = new Function('kh', 'env', [
       'var isNetErr = kh.isNetErr, okOr = kh.okOr;',
-      'var quietBusy = 0, quietSeq = 0, quietNetFails = 0, quietRev = null, quietRevNo = false;',
+      'var quietBusy = 0, quietSeq = 0, quietNetFails = 0, quietRev = null, quietRevNo = false, impYm = null, readOk = function () { quietNetFails = 0; };',   /* 総点検 2026-12-26 */
       'function noDb(e) { var c = e && e.code; return c === "42P01" || c === "PGRST205" || c === "PGRST202"; }',
       "var view = 'app', busy = false, month = {}, data = {}, dlgCtx = null, printAll = false, tab = 'day', gen = 1, ym = '2026-11';",
       "var document = { visibilityState: 'visible', activeElement: null };",
@@ -199,7 +199,7 @@ const kh = new Function(cut(K, 'function isNetErr(') + '\n' + (K.match(/var DENI
     t("断りの見分けは「管理者でない」時だけ（var denied = isDenied(e) && role !== 'admin'）", /var denied = isDenied\(e\) && role !== 'admin';/.test(tail));
     t('断り（管理者でない）だけ note しない・通信の失敗を含むそのほかは note する（反証の指摘2）', /if \(!denied\) note\('読み込み', e\);/.test(tail) && (tail.match(/note\(/g) || []).length === 1);
     t('断りの時は許可が無いことと、管理者に確かめてもらうことを帯で出す（断定しない言い方）', /var bandMsg = denied \? 'このアカウントには勤怠管理を使う許可がありません（/.test(tail) && /: msgOf\(e\);/.test(tail) && /esc\(bandMsg\)/.test(tail));
-    t('load が読めたら、読み直しの続けての通信の失敗を数え直す（反証の指摘4）', /busy = false; quietNetFails = 0;/.test(load));
+    t('load が読めたら、読み直しの続けての通信の失敗を数え直す（反証の指摘4）', /busy = false; readOk\(\);/.test(load) && /function readOk\(\) \{ quietNetFails = 0;/.test(K));
     /* 帯の出し方を箱で動かして確かめる（note の有無と帯の文） */
     const run = (e, role) => {
       const notes = [], main = { innerHTML: '', removeAttribute() {} };
@@ -228,7 +228,7 @@ const kh = new Function(cut(K, 'function isNetErr(') + '\n' + (K.match(/var DENI
   /* ★v6（2026-11-24・打刻漏れの知らせと休暇の申請）で kintai.js を ?v=2026-11-24 に上げたので期待の版を改めた */
   /* ★段A1（2026-11-25・日ごとの補助項目）で kintai.js を ?v=2026-11-25 に上げたので期待の版を改めた */
   /* ★年別・事業所別・休日のタブ（2026-11-25）で .1、段B（お知らせと補助項目の申請・統合 0130）で .2、社保の知らせで .3 に上げたので期待の版を改めた */
-  t('kintai.html の kintai.js の ?v= を上げた（2026-11-26・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・締めて給与へ渡すで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・検品の残りで 2026-11-26.3・保存の穴の直しで 2026-11-28・シフトの読み込みで変わった予定で 2026-12-17.2・予定の手直しの休憩で 2026-12-20・手当と別に支給する残業の印で 2026-12-21）', /<script src="kintai\.js\?v=2026-12-25\.3"><\/script>/.test(read('kintai.html')));
+  t('kintai.html の kintai.js の ?v= を上げた（2026-11-26・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・締めて給与へ渡すで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・検品の残りで 2026-11-26.3・保存の穴の直しで 2026-11-28・シフトの読み込みで変わった予定で 2026-12-17.2・予定の手直しの休憩で 2026-12-20・手当と別に支給する残業の印で 2026-12-21）', /<script src="kintai\.js\?v=2026-12-26\.1"><\/script>/.test(read('kintai.html')));
 
   console.log('\n結果: ' + pass + ' 合格 / ' + fail + ' 不合格');
   process.exit(fail ? 1 : 0);

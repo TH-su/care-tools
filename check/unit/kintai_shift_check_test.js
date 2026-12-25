@@ -61,7 +61,7 @@ test('材料が空でも落ちない・理由の文がそろっている', () =>
 });
 test('画面のつなぎ: 取り込んだ後の予定で比べ、材料を捨てる・公開の許可・読み込みの順', () => {
   const K = fs.readFileSync(path.join(ROOT, 'kintai.js'), 'utf8'), H = fs.readFileSync(path.join(ROOT, 'kintai.html'), 'utf8');
-  assert.match(K, /if \(my === gen\) \{ data = d2; checkShift\(\); \}/);
+  assert.match(K, /data = d; checkShift\(\); show\(\);/);
   assert.match(K, /var s = shiftInfo\.src; shiftInfo\.src = null;/);
   assert.match(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8'), /^!\/kintai-shift-check\.js$/m);
   const at = (n) => H.indexOf('<script src="' + n + '?v=');
