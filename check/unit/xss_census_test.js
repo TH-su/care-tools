@@ -415,6 +415,7 @@ const CENSUS = {
   "payroll-yearend-ui.js": [],
   "payroll-santei.js": [],   // 定時決定の純関数（2026-11-26）: 代入なし（DOM に触れない）
   "payroll-santei-ui.js": [],   // 定時決定のタブ（2026-11-26）: 代入なし（文字を返し、入れるのは payroll.js の put・外の値は全部 esc を通す）
+  "payroll-zuiji.js": [],   // 随時改定の純関数（2026-11-28）: 代入なし（DOM に触れない）
   "payroll-freee-forms.js": [],   /* 2026-12-25: 帳票（freee と同じ形）の文を作るだけ（入れるのは payroll.js の put・外からの値は esc を通す） */
   "kintai-freee-forms.js": [],   /* 2026-12-25: 勤怠の freee と同じ形の紙・CSV の文を作るだけ（外からの値は esc を通す） */
   "staff-roster.js": [   /* 2026-12-25: 労働者名簿の紙。html() が氏名・住所・日付・職種を全部 esc で入れる（ほかは固定の文） */
