@@ -382,7 +382,7 @@ console.log('\n— 12. v4 職員マスタ・勤務時間の手入力・有給（
     const run = (second) => {
       const log = [];
       const f = new Function('LOG', 'SECOND', `
-        var busy = false, dlgCtx = { mode: 'leave' }, warnAfter = '', isAbs = false, at = null, at2 = null, act = 'lv-grant-add';
+        var busy = false, dlgCtx = { mode: 'leave' }, warnAfter = '', isAbs = false, lkKind = false, at = null, at2 = null, act = 'lv-grant-add';
         var ctx = { sid: 'sA', rev: 1 }, msg = { textContent: '' }, btn = {}, open = true;
         var call = ['kintai_leave_grant_add', { p_kind: 'opening' }], then2 = ['kintai_leave_profile_put', { p_patch: { opening_date: '2026-11-28' } }];
         function keepOf() { return null; }
