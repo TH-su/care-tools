@@ -11,6 +11,7 @@
  *   6. 現場端末では出さない（週間計画も入院の記録も読まない）
  *   0・9. 管理者だけに出す（事務所のアカウント・直リンク・前の表示の控えでは出さない・読まない。代表者の決定 2026-12-25）
  *   10. 「空室と案件」の節（2026-12-25 本人指示）: 空室・入院・案件・止まっている案件が金額で並ぶ／出来事で空室が変わる／読むだけで残さない／管理者でない人は部品も案件も読まない
+ *   17. 自費サービスと生活保護の方の利用料（本人指示 2026-12-26）: 自動で足される／額の登録／使用を直すと入る／読めない・額が無い時は知らせる／管理者でない人は読まない
  *   7. 印刷に出ない（@media print で消える）・横にはみ出さない（PC と iPhone の幅）
  * ★架空データだけ（CLAUDE.md §2-1）。通信は全部横取りし、外へは出ない。
  */
@@ -66,6 +67,8 @@ async function open(role, width, o) {
   const sent = [], vac = { cases: [], events: 0, rows: [], fail: false };
   /* 入院中に止まる額の登録（統合 0261）の偽物。o.stop: 初めの行・'none' は口が無い時 */
   const stopDb = { row: o.stop || { rev: 0, meal: null, utility: null, base: null }, gets: 0, puts: [], fail: false };
+  /* 生活保護の方の利用料（統合 0266）と自費サービス（統合 0260）の偽物。o.wel＝'none' は口が無い時・o.svc＝使用と単価。生活保護の印は o.welIds の方（架空） */
+  const more = { wel: o.wel || { rev: 0, fee: null, meal: null, utility: null }, welGets: 0, welPuts: [], svc: o.svc || { rates: [], rows: [] }, svcGets: 0, svcFail: false };
   let roster = null;
   await ctx.route(fx.match, (route) => {
     let body = {};
@@ -75,6 +78,7 @@ async function open(role, width, o) {
     /* 1人目（架空）に入院の記録を持たせる: 9/11 入院 → 9/21 戻る（10日）。2人目は今入院中（10/30〜） */
     /* 3人目（103）は 10/20 に退去した方にする（空室と案件の節を確かめる時だけ） */
     if (o.vac && res) for (const x of (res.roster || res.rows || [])) if (x.id === 'R03') { x.active = false; x.dischargeDate = '2026-10-20'; }
+    if (o.welIds && body.action === 'getBulk' && res) for (const x of (res.rows || [])) if (o.welIds.includes(x.id)) x.welfare = true;
     if (body.action === 'getRoster' && res && res.roster) roster = res.roster;
     if (body.action === 'getResident' && res && res.record && roster) {
       if (String(body.id) === String(roster[0].id)) res.record.stateLog = [
@@ -122,6 +126,19 @@ async function open(role, width, o) {
     if (stopDb.lost) return route.abort();   /* 登録は済んだが返事が届かない */
     return out({ ok: true, written: true, rev: stopDb.row.rev });
   });
+  await ctx.route(/\/rest\/v1\/rpc\/(rev_welfare_fee_(get|put)|res_svc_list)/, (route) => {
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }, q = route.request(), u = q.url();
+    if (q.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+    const out = (v, st) => route.fulfill({ status: st || 200, contentType: 'application/json', headers: h, body: JSON.stringify(v) });
+    if (/res_svc_list/.test(u)) { more.svcGets++; return more.svcFail ? route.abort() : out({ ok: true, ver: 1, ym: '2026-11', people: [], rates: more.svc.rates, rows: more.svc.rows }); }
+    if (/_get/.test(u)) more.welGets++;
+    if (more.wel === 'none') return out({ code: 'PGRST202', message: 'none' }, 404);
+    if (/_get/.test(u)) return out(Object.assign({ ok: true, ver: 1 }, more.wel));
+    const b = JSON.parse(q.postData() || '{}'); more.welPuts.push(b);
+    if (b.p_rev !== more.wel.rev) return out(Object.assign({ ok: false, error: 'conflict' }, more.wel));
+    more.wel = { rev: b.p_rev + 1, fee: b.p_fee, meal: b.p_meal, utility: b.p_utility };
+    return out({ ok: true, written: true, rev: more.wel.rev });
+  });
   if (!who.mfa && who.row === 'admin') await ctx.route(/\/auth\/v1\/user/, (route) => {   /* 6桁の前の管理者: 登録済みの認証アプリの一覧（架空・まだ登録なし） */
     const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
@@ -136,7 +153,7 @@ async function open(role, width, o) {
   p.on('request', (q) => { if (/(rm-vacancy|vacancy-calc|admission-kpi-calc)\.js/.test(q.url())) files.push(q.url()); });
   p.on('pageerror', (e) => errs.push(String(e && e.message)));
   await p.goto(srv.url + '/resident-master.html' + (o.q || ''), { waitUntil: 'load' });
-  return { ctx, p, sent, errs, who, vac, logs, files, stopDb };
+  return { ctx, p, sent, errs, who, vac, logs, files, stopDb, more };
 }
 
 try {
@@ -430,6 +447,59 @@ try {
     await m.ctx.close();
   }
 
+  /* 17. 自費サービスと生活保護の方の利用料（金額は架空） */
+  {
+    const SVC = { rates: [{ from: '2000-01', ex: 1000, me: 2000, ti: 3000, unit: 100, tax: 10, rev: 1 }],
+      rows: [{ rid: 'R01', active: true, from: '2000-01', ex: true, me: false, ti: false, mi: 30, to: true, ty: 900, rev: 1 }, { rid: 'R05', active: true, from: '2026-11', ex: false, me: true, ti: false, mi: 0, to: null, ty: 0, rev: 1 }] };
+    const q = await open('office', 1280, { q: '?view=rev', welIds: ['R02'], svc: { rates: SVC.rates, rows: SVC.rows.slice() } }), v = q.p, more = q.more;
+    await v.waitForFunction(() => document.querySelector('#revMain .rev-tbl') && REV.st && !REV.stLoading && REV.svc.st === 'ok' && REV.welDb.st === 'ok' && bkRows && document.querySelector('#revVac .vac-two'), null, { timeout: 30000 });
+    await v.waitForTimeout(400);
+    const look = () => v.evaluate(() => { const o = revCompute_(), g = (ym, k) => (o.months.find((x) => x.ym === ym).rows.find((x) => x.key === k) || {}), M = o.months.find((x) => x.ym === '2026-11'), T = document.querySelector('#revMain .rev-tbl:not(.det)');
+      const n = (e) => Number(e.textContent.replace(/[^\d]/g, ''));
+      return { heads: [...T.tHead.rows[0].cells].map((c) => c.textContent), self: M.self, total: M.total, shown: n(T.querySelector('tr[data-ym="2026-11"] td.tot')), det: [...document.querySelectorAll('#revMain .rev-tbl.det tbody td.tot')].reduce((s, e) => s + n(e), 0),
+        r1: g('2026-11', 'R01').self, r1acc9: g('2026-09', 'R01').selfAccrual, r1cash10: g('2026-10', 'R01').self, r5: [g('2026-11', 'R05').self, g('2026-12', 'R05').self], w: g('2027-02', 'R02').facilityAccrual, wl: o.F.fees[g('2027-02', 'R02').level],
+        warn: (document.querySelector('#revMain .rev-warn') || {}).textContent || '', detail: document.querySelector('#revMain .rev-tbl.det').textContent, vac: document.querySelector('#revVac').innerText, tip: document.querySelector('#revRoot g.bar[data-ym="2026-11"] title').textContent }; });
+    const a = await look();
+    t('17. 自費サービスが自動で入り、表・内訳・グラフの説明に出て、足すと合計に一致する', a.heads.includes('自費サービス') && a.self === 2220 && a.r1 === 2220 && a.total === a.shown && a.total === a.det && /自費サービス 2,220円/.test(a.tip) && /10月分の自費サービス/.test(a.detail), a);
+    t('17b. 入院の10日分は支援とトロミ代だけが減り、翌月に入る・「◯月分から」の方は11月分から（入るのは12月）', a.r1acc9 === 1100 + Math.round(1120 * 20 / 30) && a.r1cash10 === a.r1acc9 && a.r5[0] === 0 && a.r5[1] === 2200, a);
+    t('17c. 生活保護の額がまだ無い時は、ほかの方と同じ表で数えて知らせる', a.w === a.wl && /生活保護の方が1名いますが/.test(a.warn) && /今は額が入っていないので/.test(await v.$eval('[data-vac="how"]', (e) => e.textContent)), a.warn);
+    const F = (k) => '#revRoot input[data-rev="wel"][data-k="' + k + '"]';
+    await v.fill(F('fee'), '20000'); await v.fill(F('meal'), '30000'); await v.click('[data-rev="welsave"]'); await v.waitForTimeout(200);
+    t('17d. 食費・光熱費が利用料より多い時は登録しない', more.welPuts.length === 0);
+    await v.fill(F('fee'), '60000'); await v.fill(F('utility'), '3000'); await v.click('[data-rev="welsave"]');
+    await v.waitForFunction(() => REV.welDb.rev === 1 && !REV.welDb.busy); await v.waitForTimeout(200);
+    const b = await look();
+    t('17e. 登録すると、その方の利用料がすぐ生活保護の額になり、知らせが消える（ほかの方は変わらない）', b.w === 60000 && !/生活保護/.test(b.warn) && JSON.stringify(more.welPuts) === JSON.stringify([{ p_fee: 60000, p_meal: 30000, p_utility: 3000, p_rev: 0 }]) && q.stopDb.puts.length === 0 && /登録済みの額/.test(await v.$eval('#revWelSrc', (e) => e.textContent)), { b, puts: more.welPuts });
+    const hz = await v.evaluate(() => { const L = revLimits_(), lv = RevenueCalc.normLevel(roster[1].careLevel); return RevenueCalc.yen(((L.limits[lv] - 2000) * L.feePerUnit + 33000) / 30); });
+    t('17f. 「空室と案件」の入院中の減収も、生活保護の食費・光熱費で数える', b.vac.includes(hz + '円') || b.vac.replace(/\s/g, '').includes(hz + '円'), { hz, v: b.vac.slice(0, 500) });
+    t('17g. PC の幅で横にはみ出さず、表の見出しと数字の列がそろう', await v.evaluate(() => { const T = document.querySelector('#revMain .rev-tbl:not(.det)'); return document.documentElement.scrollWidth <= document.documentElement.clientWidth && T.tHead.rows[0].cells.length === T.tBodies[0].rows[0].cells.length && (() => { const D = document.querySelector('#revMain .rev-tbl.det'); return D.tHead.rows[0].cells.length === D.tBodies[0].rows[0].cells.length && D.tFoot.rows[0].cells.length === D.tHead.rows[0].cells.length; })(); }));
+    if (shots) { await v.screenshot({ path: path.join(shots, 'svc-pc.png'), fullPage: true }); }
+    await v.check('#revRoot input[data-rev="split"]');
+    t('17h. 訪問と通所に分けても、列の数がそろう', await v.evaluate(() => [...document.querySelectorAll('#revMain .rev-tbl')].every((T) => [...T.rows].filter((x) => !x.querySelector('caption')).every((x) => x.cells.length === T.tHead.rows[0].cells.length))));
+    await v.uncheck('#revRoot input[data-rev="split"]');
+    more.svc.rows[0] = Object.assign({}, more.svc.rows[0], { me: true, rev: 2 });
+    await v.evaluate(() => { revSvcChanged_(); });
+    t('17i. 自費サービスの窓で直した使用が、閉じた時の合図で入る', await v.waitForFunction(() => revCompute_().months.find((x) => x.ym === '2026-11').self === 4420, null, { timeout: 5000 }).then(() => true, () => false));
+    more.svcFail = true; await v.evaluate(() => { revSvcChanged_(); });
+    t('17j. 読み直せない時は、前に読んだ内容で数えて知らせる', await v.waitForFunction(() => /自費サービスを読めなかったため、前に読んだ内容/.test((document.querySelector('#revMain .rev-warn') || {}).textContent || ''), null, { timeout: 5000 }).then(() => true, () => false) && (await look()).self === 4420);
+    more.svcFail = false; more.svc.rates = [];
+    await v.evaluate(() => { revSvcChanged_(); });
+    t('17k. 単価が無い時は0円で数えて知らせる', await v.waitForFunction(() => /自費サービスの単価が無い月/.test((document.querySelector('#revMain .rev-warn') || {}).textContent || ''), null, { timeout: 5000 }).then(() => true, () => false));
+    const left = await v.evaluate(() => Object.entries(localStorage).concat(Object.entries(sessionStorage)).filter(([k, x]) => /svc|welfare|wel_/.test(k) || (/^rmaster_rev/.test(k) && /60000|welfare|svc/.test(x))));
+    t('17l. 使用・単価・生活保護の額を端末に残さない・画面の例外0件', left.length === 0 && q.errs.length === 0, { left, e: q.errs });
+    Object.assign(q.who, OFFICE);
+    await v.evaluate(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'sb-check-auth-token' })); });
+    await v.waitForFunction(() => revSt_ === 'no', null, { timeout: 10000 });
+    t('17m. 事務所のアカウントへ替わると、使用・単価・額を捨てる', await v.evaluate(() => !REV.svc.st && !REV.welDb.st && !REV.svc.by));
+    await q.ctx.close();
+    const n = await open('office', 390, { q: '?view=rev', welIds: ['R02'], svc: SVC, wel: 'none' });
+    await n.p.waitForFunction(() => document.querySelector('#revMain .rev-tbl') && REV.svc.st === 'ok' && REV.welDb.st === 'none' && bkRows, null, { timeout: 30000 });
+    await n.p.waitForTimeout(500);
+    t('17n. 口が無い時（統合 0266 の前）も今までどおり動き、準備がまだと知らせる・iPhone の幅ではみ出さない', await n.p.evaluate(() => /額を登録する準備がまだです/.test(document.querySelector('#revMain .rev-warn').textContent) && document.querySelector('[data-rev="welsave"]').disabled && document.documentElement.scrollWidth <= document.documentElement.clientWidth) && n.errs.length === 0, n.errs);
+    if (shots) await n.p.screenshot({ path: path.join(shots, 'svc-iphone.png'), fullPage: true });
+    await n.ctx.close();
+  }
+
   /* 6. 現場端末 */
   {
     const fee1 = sample.residenceFees.monthly['要介護1'];
@@ -450,7 +520,7 @@ try {
     await o3.p.waitForTimeout(1500);
     const csRead = o3.sent.filter((a) => /^cs:|getResident|getBulk/.test(a || ''));
     t('6. 現場端末では週間計画・入院の記録・入居日を読まない', csRead.length === 0, csRead);
-    t('6b. 現場端末では空室と案件の部品・案件・出来事を読まない', o3.vac.cases.length === 0 && o3.vac.events === 0 && o3.files.length === 0 && o3.stopDb.gets === 0, o3.files);
+    t('6b. 現場端末では空室と案件の部品・案件・出来事を読まない', o3.vac.cases.length === 0 && o3.vac.events === 0 && o3.files.length === 0 && o3.stopDb.gets === 0 && o3.more.welGets === 0 && o3.more.svcGets === 0, o3.files);
     await o3.ctx.close();
   }
 
@@ -468,7 +538,7 @@ try {
     r.key = await q.p.evaluate(() => document.activeElement.getAttribute('data-v') + '/' + curView);
     r.read = q.sent.filter((a) => a === 'getResident' || /^cs:/.test(a || '')).length;
     t('9. ' + name + '：ボタンも中身も出ない・入院の記録と週間計画を読まない・矢印キーは次のタブへ', !r.btn && r.view !== 'rev' && !r.num && !r.forced && r.read === 0 && !/rev/.test(r.key) && r.key.split('/')[0] === r.key.split('/')[1] && q.errs.length === 0, { r, e: q.errs });
-    t('9. ' + name + '：空室と案件の部品・案件・出来事の一覧を読まない', q.vac.cases.length === 0 && q.vac.events === 0 && q.files.length === 0 && q.stopDb.gets === 0 && !(await seen(q.p, '#revVac')), { f: q.files, v: q.vac });
+    t('9. ' + name + '：空室と案件の部品・案件・出来事の一覧を読まない', q.vac.cases.length === 0 && q.vac.events === 0 && q.files.length === 0 && q.stopDb.gets === 0 && q.more.welGets === 0 && q.more.svcGets === 0 && !(await seen(q.p, '#revVac')), { f: q.files, v: q.vac });
     await q.ctx.close();
   };
   await Promise.all([
