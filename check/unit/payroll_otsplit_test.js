@@ -18,7 +18,10 @@ const PERIOD = { from: '2026-11-16', to: '2026-12-15' };
 const NOINS = { health: { on: false }, pension: { on: false }, emp: { on: false } };
 const MO = (base, o) => Object.assign({ pay_type: 'monthly', base, avg_month_hours: 160, day_hours: 8, allowances: [], ins: NOINS }, o || {});
 const HR = (base, o) => Object.assign({ pay_type: 'hourly', base, day_hours: 8, allowances: [], ins: NOINS }, o || {});
-const run = (profile, att, more, set) => C.computeItem(Object.assign({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: Object.assign({ absence_deduct: true }, set || {}), profile, allowanceDefs: [], att }, more || {}));
+/* 2026-12-26: 勤務も有休も無い月は月給を払わない決まりにした。勤怠を {} や一部の鍵だけで渡す場面は「ふつうに働いた月」のつもりなので、
+   実働（workMin）を書いていない時だけ 9600分を補う（額の期待は変えない）。勤務の無い月の試験は payroll_nowork_test.js */
+const CI = (o) => C.computeItem(o && o.att && o.att.workMin === undefined ? Object.assign({}, o, { att: Object.assign({ workMin: 9600 }, o.att) }) : o);
+const run = (profile, att, more, set) => CI(Object.assign({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: Object.assign({ absence_deduct: true }, set || {}), profile, allowanceDefs: [], att }, more || {}));
 const OS = (o) => [Object.assign({ kind: 'ot_split', name: '残業の分け方', amount: 0, reason: '架空' }, o)];
 const seg = (from, to, profile, att) => ({ from, to, profile, att });
 const ON = { mid_change: true };

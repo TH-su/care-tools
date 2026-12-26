@@ -82,6 +82,8 @@
     }
     if (noAtt) return cal;
     if (!r) return null;
+    /* 勤務も有休も無い月は給与を払わない（2026-12-26 本人指示・payroll-calc.js の NO_WORK）ので、基礎日数も 0（数字の無い控えは今までどおり） */
+    if (r.workMin != null && r.workDays != null && !['workMin', 'workDays', 'schedInMin', 'legalInOverMin', 'legalOverMin', 'holidayMin', 'paidDays', 'paidMin', 'hourlyPaidMin', 'specialPaidDays', 'specialPaidMin'].some(function (k) { return num(r[k]) > 0; })) return 0;
     var ab = num(r.absentDays) + num(r.specialUnpaidDays) + num(r.compDays);
     if (!(ab > 0)) return cal;
     return num(r.schedDays) > 0 ? Math.max(0, num(r.schedDays) - ab) : null;
