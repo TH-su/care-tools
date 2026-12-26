@@ -17,6 +17,8 @@
  *   J. 5分触らなければ画面を消す（2026-12-25 本人指示）: 4分50秒では消えない・触ると数え直す・5分で真っ黒の覆いになり Wake Lock を放す・押した1回は戻すだけ（出勤に当たらない）・
  *      送信待ちの打刻がある間は放さず、送り終えたら放す・本体が点いて戻った時は押さなくても戻る・キーは戻すだけ
  *   K. 打刻を捨てない（2026-12-26）: サーバーの不調でも控えて自動で送る・新しい版が出たら自分で読み込み直す・起動の時に通信できなくても自分で開く
+ *   L. 休憩の打刻（設定 breakPunch・2026-12-26）: 設定が切の時は休憩のボタンを出さない・入の時は待受に出て、名前→パスコードで break_start／break_end を送る・
+ *      休憩中に退勤を押すと確かめが出る・4つのボタンが見えて押せる・横にはみ出さない
  * --old-css: 直す前の覆いの決まり（裸の .sug）を出して回す。A が落ちることを確かめる時だけ使う。
  * ★架空データだけ（職員の名前は「見本 …」・本物の Supabase へは出ない）。
  */
@@ -70,9 +72,9 @@ async function open(vp, o = {}) {
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     let p = {}; try { p = JSON.parse(req.postData() || '{}'); } catch (e) { p = {}; }
     const json = (v) => route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(v) });
-    const who = (sid) => { const s = STAFF.find((x) => x[0] === sid); return { name: s[1], state: sid === 's2' ? 'in' : null, last_at: sid === 's2' ? at('08:58') : null }; };
+    const who = (sid) => { const s = STAFF.find((x) => x[0] === sid); return { name: s[1], state: sid === 's2' ? 'in' : null, last_at: sid === 's2' ? at('08:58') : null, ...(o.brk ? { on_break: sid === 's2' && !!st.onBreak } : {}) }; };
     if (st.down5 && (name === 'check' || name === 'punch' || name === 'lookup')) { if (name === 'punch') st.punches.push(p); return route.fulfill({ status: 503, contentType: 'application/json', headers: cors, body: JSON.stringify({ code: 'PGRST002', message: 'Could not query the database for the schema cache. Retrying.', details: null, hint: null }) }); }
-    if (name === 'roster') return json({ ok: true, staff: (o.roster || STAFF).map(([id, nm, off, hire, kana, row]) => Object.assign({ id, name: nm, office: off }, hire === undefined ? {} : { hire_order: hire, kana_order: kana, kana_row: row }, o.bd && BD[id] ? { bd: BD[id][1] } : {})) });
+    if (name === 'roster') return json({ ok: true, ...(o.brk ? { break_punch: true } : {}), staff: (o.roster || STAFF).map(([id, nm, off, hire, kana, row]) => Object.assign({ id, name: nm, office: off }, hire === undefined ? {} : { hire_order: hire, kana_order: kana, kana_row: row }, o.bd && BD[id] ? { bd: BD[id][1] } : {})) });
     if (o.bd) {
       /* 0255 の後のデータベースの答えのまね: 照合・記録は「選んだ人の番号か」・番号だけは当てはまる人が1人の時だけ */
       const hit = Object.keys(BD).filter((k) => BD[k][0] === String(p.p_code).toLowerCase());
@@ -607,6 +609,41 @@ try {
     t('K 起動の時に通信できなくても、つながれば押さずに開く・覆いは消える', ok && !/もう一度確かめる/.test(await page.evaluate(() => document.body.innerText)));
     await ctx.close();
   })()]);
+
+  for (const [vn, vp] of [['iPad 横', { width: 1024, height: 768 }], ['iPhone', { width: 390, height: 844 }]]) {
+    console.log('\n— L. 休憩の打刻（' + vn + '） —');
+    const vis = (page, sel) => page.evaluate((q) => { const b = document.querySelector(q); if (!b) return false; const r = b.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && r.height >= 44 && r.right <= innerWidth && r.bottom <= innerHeight && !!h && (h === b || b.contains(h)); }, sel);
+    let o = await open(vp);
+    t('L ' + vn + ': 設定が切の時は、待受に休憩のボタンを出さない', !(await vis(o.page, '#k-brk [data-g="break_start"]')) && await vis(o.page, '#k-kinds [data-g="in"]'));
+    await o.ctx.close();
+    o = await open(vp, { brk: true });
+    const four = []; for (const q of ['#k-kinds [data-g="in"]', '#k-kinds [data-g="out"]', '#k-brk [data-g="break_start"]', '#k-brk [data-g="break_end"]']) four.push(await vis(o.page, q));
+    t('L ' + vn + ': 設定が入の時は、待受の4つのボタンが送らずに見えて押せる', four.every(Boolean), four);
+    t('L ' + vn + ': 横にはみ出さない', await o.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await shot(o.page, 'clock-brk-home-' + vp.width);
+    for (const k of ['break_start', 'break_end']) {
+      await tap(o.page, '#k-brk [data-g="' + k + '"]');
+      await o.page.waitForSelector('#k-panel [data-sid="s2"]', { timeout: 5000 });
+      await shot(o.page, 'clock-brk-pick-' + k + '-' + vp.width);
+      await tap(o.page, '#k-panel [data-sid="s2"]');
+      await keys(o.page, '2345'); await tap(o.page, '#k-panel [data-k="ok"]'); await o.page.waitForTimeout(600);
+      if (await o.page.$('#k-panel [data-sure="1"]')) await tap(o.page, '#k-panel [data-sure="1"]');
+      await o.page.waitForTimeout(500);
+      const last = o.st.punches[o.st.punches.length - 1];
+      t('L ' + vn + ': ' + k + ' を1件だけ、選んだ人の職員ID つきで送る', o.st.punches.length === (k === 'break_start' ? 1 : 2) && last.p_kind === k && last.p_staff_id === 's2', o.st.punches);
+      await shot(o.page, 'clock-brk-done-' + k + '-' + vp.width);
+      await tap(o.page, '#k-panel'); await o.page.waitForTimeout(400);
+      o.st.onBreak = k === 'break_start';
+    }
+    o.st.onBreak = true;
+    await byCode(o.page, '2345');
+    await o.page.waitForSelector('#k-panel [data-p="out"]', { timeout: 5000 });
+    t('L ' + vn + ': 休憩中の人には「休憩から戻る」を勧める', await o.page.evaluate(() => { const b = document.querySelector('#k-panel [data-p="break_end"]'); return !!b && b.classList.contains('sug'); }) && await vis(o.page, '#k-panel [data-p="break_end"]') && await vis(o.page, '#k-panel [data-k="back"]'));
+    await tap(o.page, '#k-panel [data-p="out"]'); await o.page.waitForTimeout(300);
+    t('L ' + vn + ': 休憩中に「退勤」を押すと確かめる（まだ送らない）', /休憩から戻る打刻がまだです/.test(await o.page.textContent('#k-panel')) && o.st.punches.length === 2);
+    t('L ' + vn + ': 画面の例外 0', o.errors.length === 0, o.errors);
+    await o.ctx.close();
+  }
 
   console.log('\n— D. 覆い（ログインしていない時） —');
   for (const pg of ['kintai-clock.html', 'kintai.html']) {

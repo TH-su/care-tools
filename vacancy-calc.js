@@ -21,6 +21,8 @@
  *      名簿の方が後で変わっている時（出来事の後の再入居・出来事の後に付け外しした入院の印）は名簿を使い、使わなかった数を返す。
  *      確定した入院・退院は、印を付けた日ではなく出来事の日で数える。
  *   8. 下の「収支の見通し」の本体へは forecast が、出来事と、入居決定・契約済の案件（入居の予定日が今日から先で、介護度が分かる分）を自動で重ねて渡す（本人指示 2026-12-25）。
+ *   9. 生活保護の方と、入居申込・調整で生活保護が「有」の案件は、生活保護の月額で数える。自費サービスは、今居る方の平均と入院の減りにだけ入れる
+ *      （案件は使う自費サービスが分からないので入れない）。どちらも額は revenue-calc.js の数え方（本人指示 2026-12-26・仮置き）。
  */
 (function (root) {
   'use strict';
@@ -51,27 +53,33 @@
     return out.length ? out.sort(function (a, b) { return a.localeCompare(b, 'ja', { numeric: true }); }) : null;
   }
 
-  /* 介護度ごとの、1か月まるごと居た月の額（lostDay＝入院の1日で減る額）。p: { limits, fees, absentStop, feePerUnit, deductUnits, cutoffDay } */
+  /* 介護度ごとの、1か月まるごと居た月の額（lostDay＝入院の1日で減る額）。p: { limits, fees, absentStop, welfareFee, svc, feePerUnit, deductUnits, cutoffDay } */
   function pricer(R, p, today) {
     var ym = today.slice(0, 7), md = R.daysIn(ym), memo = Object.create(null);
     function run(residents, start) {
       return R.compute({ residents: residents, start: start || ym, months: 1, limits: p.limits, fees: p.fees, feePerUnit: p.feePerUnit,
-        absentStop: p.absentStop, deductUnits: p.deductUnits, cutoffDay: p.cutoffDay, lagMonths: 0 }).months[0];
+        absentStop: p.absentStop, welfareFee: p.welfareFee, svc: p.svc, deductUnits: p.deductUnits, cutoffDay: p.cutoffDay, lagMonths: 0 }).months[0];
     }
-    function of(level) {
-      var lv = R.normLevel(level);
-      if (memo[lv]) return memo[lv];
-      if (!lv) return (memo[lv] = { level: '', why: 'level' });
-      if (!own(p.fees || {}, lv) || !own(p.limits || {}, lv)) return (memo[lv] = { level: lv, why: 'fee', lostDay: own(p.limits || {}, lv) ? run([{ key: 'x', careLevel: lv, admit: '2000-01-01' }]).careAccrual / md : null });
-      var stop = (R.normStop(p.absentStop) || { total: 0 }).total, M = run([{ key: 'x', careLevel: lv, admit: '2000-01-01' }]);
-      return (memo[lv] = { level: lv, why: '', facility: M.facilityAccrual, care: M.careAccrual, month: M.totalAccrual, day: M.totalAccrual / md, lostDay: (M.careAccrual + Math.min(stop, M.facilityAccrual)) / md });
+    function of(level, welfare) {
+      var lv = R.normLevel(level), wf = welfare ? R.normWelfare(p.welfareFee) : null, k = lv + (wf ? '|w' : '');
+      if (memo[k]) return memo[k];
+      if (!lv) return (memo[k] = { level: '', why: 'level' });
+      if ((!wf && !own(p.fees || {}, lv)) || !own(p.limits || {}, lv)) return (memo[k] = { level: lv, why: 'fee', lostDay: own(p.limits || {}, lv) ? run([{ key: 'x', careLevel: lv, admit: '2000-01-01' }]).careAccrual / md : null });
+      var stop = wf ? wf.stop : (R.normStop(p.absentStop) || { total: 0 }).total, M = run([{ key: 'x', careLevel: lv, admit: '2000-01-01', welfare: !!wf }]);
+      return (memo[k] = { level: lv, why: '', facility: M.facilityAccrual, care: M.careAccrual, month: M.totalAccrual, day: M.totalAccrual / md, lostDay: (M.careAccrual + Math.min(stop, M.facilityAccrual)) / md });
     }
     /* 入居日が決まっている時の、入居した月の額（日割り） */
-    function first(level, ymd) {
-      if (of(level).why || !R.isYmd(ymd)) return null;
-      return run([{ key: 'x', careLevel: of(level).level, admit: ymd }], ymd.slice(0, 7)).totalAccrual;
+    function first(level, ymd, welfare) {
+      if (of(level, welfare).why || !R.isYmd(ymd)) return null;
+      return run([{ key: 'x', careLevel: of(level, welfare).level, admit: ymd, welfare: !!welfare }], ymd.slice(0, 7)).totalAccrual;
     }
-    return { of: of, first: first, run: run, md: md, ym: ym };
+    /* その方の自費サービス: month＝1か月まるごと居た月の額・lostDay＝入院の1日で減る額（パックは減らない） */
+    function self(r) {
+      if (!p.svc || !(r.svc || []).length) return { month: 0, lostDay: 0 };
+      var z = p.svc.calc.monthTotal(p.svc.calc.at(r.svc, ym), p.svc.calc.at(p.svc.rates, ym));
+      return z ? { month: z.total, lostDay: (z.mi + z.to) / md } : { month: 0, lostDay: 0 };
+    }
+    return { of: of, self: self, first: first, run: run, md: md, ym: ym };
   }
 
   /* まだ名簿に入っていない出来事を、入居者の並びに重ねる。返すのは写し（元は変えない） */
@@ -159,17 +167,19 @@
     var out = { today: today, md: P.md, unused: lay.unused };
 
     /* 1日の額（今居る方の平均・介護度ごと） */
-    var sum = 0, n = 0;
-    here.forEach(function (r) { var q = P.of(r.level); if (!q.why) { sum += q.month; n++; } });
-    out.avg = n ? { month: sum / n, day: sum / n / P.md, n: n, skipped: here.length - n } : { month: null, day: null, n: 0, skipped: here.length };
+    var sum = 0, own1 = 0, n = 0;
+    here.forEach(function (r) { var q = P.of(r.level, r.welfare); if (!q.why) { sum += q.month; own1 += P.self(r).month; n++; } });
+    /* month・day＝自費サービスを含む今の平均・base＝含まない1日の額（案件の「平均で」に使う） */
+    out.avg = n ? { month: (sum + own1) / n, day: (sum + own1) / n / P.md, base: sum / n / P.md, n: n, skipped: here.length - n } : { month: null, day: null, base: null, n: 0, skipped: here.length };
+    out.welfare = here.filter(function (r) { return r.welfare; }).length;
     out.levels = R.LEVELS.map(function (lv) { var q = P.of(lv); return q.why ? null : { level: lv, month: q.month, day: q.day, now: here.filter(function (r) { return R.normLevel(r.level) === lv; }).length }; }).filter(Boolean);
 
     /* 入院で減っている額（介護報酬＋入院中に止まる食費・光熱費） */
     var hosp = here.filter(function (r) { return r.hospitalized; }), hDay = 0, hSkip = 0;
-    hosp.forEach(function (r) { var q = P.of(r.level); if (q.lostDay == null) hSkip++; else hDay += q.lostDay; });
+    hosp.forEach(function (r) { var q = P.of(r.level, r.welfare); hDay += P.self(r).lostDay; if (q.lostDay == null) hSkip++; else hDay += q.lostDay; });
     var tomorrow = addDays(today, 1);
     var sf = P.run(res.filter(function (r) { return r.active !== false || r.leave; }).map(function (r) {
-      return { key: r.key, careLevel: r.level, admit: r.admit, leave: r.leave, absences: r.absences.map(function (a) { return { from: a.from, to: a.to && a.to < tomorrow ? a.to : tomorrow }; }).filter(function (a) { return a.from < a.to; }) };
+      return { key: r.key, careLevel: r.level, welfare: r.welfare, svc: r.svc, admit: r.admit, leave: r.leave, absences: r.absences.map(function (a) { return { from: a.from, to: a.to && a.to < tomorrow ? a.to : tomorrow }; }).filter(function (a) { return a.from < a.to; }) };
     })), soFar = sf.lostAbsentAccrual;
     out.oddLeave = res.filter(function (r) { return r.active !== false && !r.fromEvent && r.leave && r.leave < today; }).length;
     out.hosp = { n: hosp.length, day: hDay, skipped: hSkip, soFar: soFar, unread: here.filter(function (r) { return r.known === false; }).length };
@@ -214,11 +224,11 @@
         .filter(function (c) { return !c.deleted && c.stage !== 'lost' && c.stage !== 'movedin'; })
         .map(function (c) {
           var st = STAGES.some(function (s) { return s[0] === c.stage; }) ? c.stage : 'inquiry';
-          var q = P.of(c.careLevel), day = A.ymd(c.stageDates.movedin) || A.ymd(c.desiredDate), last = A.lastStageDate(c, today), rk = roomKey(c.room);
-          return { id: str(c.id), name: str(c.name), stage: st, level: q.level, rawLevel: str(c.careLevel), why: q.why, month: q.why ? null : q.month,
-            day: day, late: !!day && day < today, first: day ? P.first(c.careLevel, day) : null, room: rk, roomEmpty: rk && emptyBy[rk] ? emptyBy[rk] : null,
+          var q = P.of(c.careLevel, c.welfare), day = A.ymd(c.stageDates.movedin) || A.ymd(c.desiredDate), last = A.lastStageDate(c, today), rk = roomKey(c.room);
+          return { id: str(c.id), name: str(c.name), stage: st, level: q.level, rawLevel: str(c.careLevel), welfare: !!c.welfare, why: q.why, month: q.why ? null : q.month,
+            day: day, late: !!day && day < today, first: day ? P.first(c.careLevel, day, c.welfare) : null, room: rk, roomEmpty: rk && emptyBy[rk] ? emptyBy[rk] : null,
             stop: last ? A.daysBetween(last, today) : null, inMaster: !!(c.masterId && inMaster[String(c.masterId)]),
-            week: q.why ? (out.avg.day == null ? null : out.avg.day * WEEK) : q.day * WEEK, weekByAvg: !!q.why };
+            week: q.why ? (out.avg.base == null ? null : out.avg.base * WEEK) : q.day * WEEK, weekByAvg: !!q.why };
         });
       out.stages = STAGES.map(function (s) {
         var cs = out.cases.filter(function (c) { return c.stage === s[0]; }), ok = cs.filter(function (c) { return !c.why; });
@@ -236,7 +246,7 @@
       /* もう過ぎた入居・退去は今の数に入っている */
       if (r.leave && r.leave >= today) plan.push({ type: r.leaveKind === 'death' ? 'death' : 'leave', day: r.leave, eff: addDays(r.leave, 1), name: r.name, room: roomKey(r.room), fromEvent: !!r.fromEvent });
       if (r.admit && r.admit > today && hereOn(r, r.admit)) plan.push({ type: 'admit', day: r.admit, eff: r.admit, name: r.name, room: roomKey(r.room) });
-      r.next.forEach(function (x) { if (!r.leave || x.day <= r.leave) plan.push({ type: x.kind, day: x.day, eff: x.day, name: r.name, room: roomKey(r.room), fromEvent: true, lost: P.of(r.level).lostDay == null ? null : P.of(r.level).lostDay }); });
+      r.next.forEach(function (x) { if (!r.leave || x.day <= r.leave) plan.push({ type: x.kind, day: x.day, eff: x.day, name: r.name, room: roomKey(r.room), fromEvent: true, lost: P.of(r.level, r.welfare).lostDay == null ? null : P.of(r.level, r.welfare).lostDay + P.self(r).lostDay }); });
     });
     var sure = (out.cases || []).filter(function (c) { return SURE[c.stage] && !c.inMaster; });
     sure.forEach(function (c) { if (c.day && c.day >= today) plan.push({ type: 'case', day: c.day, eff: c.day, name: c.name, room: c.room }); });
@@ -281,7 +291,7 @@
       if (!day) { noDate++; return; }
       if (day < today) { late++; return; }
       if (!lv) { noLevel++; return; }
-      out.push({ key: 'case-' + str(c.id), name: str(c.name) || '（名前なし）', careLevel: lv, admit: day, planned: true, auto: true, absences: [] });
+      out.push({ key: 'case-' + str(c.id), name: str(c.name) || '（名前なし）', careLevel: lv, admit: day, planned: true, auto: true, welfare: !!c.welfare, absences: [] });
       auto.push({ type: 'case', day: day, name: str(c.name), level: lv });
     });
     auto.sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : 0; });
