@@ -246,6 +246,36 @@ t('対象外は確かめてから入り、表の「対象外」を押すと対�
 t('この通しの間に、画面のエラーは無い', R1.errs.length === 0, R1.errs);
 await R1.ctx.close();
 
+/* ── 12. 職員マスタの「選択肢」で足した資格（記号だけが届く）を、選択肢の名前で見分ける（統合 0270・2026-12-26 本人の依頼） ── */
+console.log('12. 選択肢で足した資格');
+{
+  const add = [
+    fx.staffRow('S0101', '選択 甲', 'センタク コウ', '2024-04-01', 'f', ['x1'], []),   /* x1＝歯科衛生士（受けなくてよい） */
+    fx.staffRow('S0102', '選択 乙', 'センタク オツ', '2024-04-01', 'f', ['x2'], []),   /* x2＝手話通訳（医療・福祉の資格でない） */
+    fx.staffRow('S0103', '選択 丙', 'センタク ヘイ', '2024-04-01', 'f', ['x9'], []),   /* x9＝選択肢の表に無い記号 */
+  ];
+  const opts = [{ code: 'cw', label: '介護福祉士' }, { code: 'x1', label: '歯科衛生士' }, { code: 'x2', label: '手話通訳' }, { code: 'cook', label: '看護師' }, { bad: 1 }];
+  const cellsOf = async (o) => {
+    const P = await open(Object.assign({ role: 'office', staffAdd: add }, o)); await ready(P.page);
+    await P.page.click('#anp-tabs [data-tab="staff"]'); await P.page.waitForSelector('#anp-staff');
+    const r = await P.page.evaluate(() => {
+      const tb = document.getElementById('anp-staff'), ths = [...tb.querySelectorAll('thead th')].map((x) => x.textContent);
+      const col = ths.findIndex((x) => /認知症介護基礎研修/.test(x)), out = {};
+      [...tb.querySelectorAll('tbody tr')].forEach((tr) => { out[tr.querySelector('th').textContent] = tr.children[col] ? tr.children[col].textContent : null; });
+      return { col, out };
+    });
+    const errs = P.errs.slice(); await P.ctx.close();
+    return Object.assign(r, { errs });
+  };
+  const withOpts = await cellsOf({ qualOpts: opts });
+  t('選択肢の名前が届くと、歯科衛生士の方は「—」・医療や福祉でない資格の方と、表に無い記号の方は「まだ」', withOpts.col > 0 && withOpts.out['選択 甲'] === '—' && /まだ/.test(withOpts.out['選択 乙']) && /まだ/.test(withOpts.out['選択 丙']) && withOpts.errs.length === 0, withOpts);
+  t('初めからある資格の方の判定は変わらない（介護福祉士は「—」・資格の無い方は「まだ」か受けた日）', withOpts.out['架空 甲'] === '—' && withOpts.out['模擬 庚'] !== '—', withOpts.out);
+  const noOpts = await cellsOf({});
+  t('共通 DB が古く選択肢が届かない時は、前と同じ「まだ」で、画面は落ちない', noOpts.col > 0 && /まだ/.test(noOpts.out['選択 甲']) && noOpts.out['架空 甲'] === '—' && noOpts.errs.length === 0, noOpts);
+  const badOpts = await cellsOf({ qualOpts: { x1: '歯科衛生士' } });
+  t('選択肢の形が違う答え（配列でない）でも落ちず、「まだ」のまま', /まだ/.test(badOpts.out['選択 甲']) && badOpts.errs.length === 0, badOpts);
+}
+
 await browser.close(); srv.close && srv.close();
 console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
 process.exit(fail ? 1 : 0);

@@ -132,9 +132,10 @@
 
   /* ── 読み込み ── */
   function parseArr(v) { if (Array.isArray(v)) return v; try { var a = JSON.parse(txt(v) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-  function normStaff(r) {
+  /* qmap: 選択肢で足した資格の 記号 → 名前（A.qualOptMap）。名前を付けてから持つ（受けなくてよい資格の判定が名前で見るため） */
+  function normStaff(r, qmap) {
     if (!r || !txt(r.id)) return null;
-    var quals = parseArr(r.qualsJson);
+    var quals = A.qualsNamed(parseArr(r.qualsJson), qmap);
     return { id: txt(r.id), name: txt(r.name), kana: txt(r.kana), hireDate: txt(r.hireDate), retireDate: txt(r.retireDate), onLeave: r.onLeave === true,
       employmentType: txt(r.employmentType), jobTitle: txt(r.jobTitle), position: txt(r.position),
       siteFacility: r.siteFacility === true, siteVisit: r.siteVisit === true, siteDay: r.siteDay === true, siteCm: r.siteCm === true, primarySite: txt(r.primarySite),
@@ -179,7 +180,8 @@
       var st = r[1];
       S.staff = []; S.byId = {}; S.externals = {}; S.staffState = '';
       if (st && st.ok === true && Array.isArray(st.rows)) {
-        S.staff = st.rows.map(normStaff).filter(Boolean);
+        var qmap = A.qualOptMap(st.qualOpts);   /* 古い共通 DB は qualOpts を返さない＝空の表（前と同じ動き） */
+        S.staff = st.rows.map(function (x) { return normStaff(x, qmap); }).filter(Boolean);
         S.staff.forEach(function (x) { S.byId[x.id] = x; });
         try { if (Array.isArray(st.committees) && st.committees.length) SCc.setCommittees(st.committees); } catch (e) { note('委員会の表', e); }
         if (st.externals && typeof st.externals === 'object' && !Array.isArray(st.externals)) S.externals = st.externals;
