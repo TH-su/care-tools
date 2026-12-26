@@ -138,6 +138,12 @@ async function makeEnv(browser, srv, { seeded, floorNos, daycare, dcIdx }) {
         '/rest/v1/rpc/med_trace_month': { ok: true, ver: 1, today: TODAY, months: [] },
         '/rest/v1/rpc/res_ins_count': { ok: true, ver: 1, over: 0, d30: 0, d60: 0 },
         '/rest/v1/rpc/res_paper_count': { ok: true, ver: 1, due: 0, teikyo: 0 },
+        /* 2026-12-26 に足された口（委員会・研修・訓練 統合 0269 と、同じ画面が読む委員会の会議の記録 統合 0259）。空の答え（形は移行と画面が読む形） */
+        '/rest/v1/rpc/anp_list': { ok: true, rows: [], files: [] },
+        '/rest/v1/rpc/anp_staff': { ok: true, rows: [], committees: [], externals: {} },
+        '/rest/v1/rpc/anp_put': { ok: true, rev: 1, at: TODAY + 'T00:00:00Z' },
+        '/rest/v1/rpc/anp_badge': { ok: true, over: 0, staff: 0, asOf: null },
+        '/rest/v1/rpc/cmt_meet_list': { ok: true, rows: [] },
         '/rest/v1/rpc/res_svc_count': { ok: true, ver: 1, n: 0 },
         '/rest/v1/rpc/ww_act_list': { ok: true, rows: [] },
         '/rest/v1/rpc/fs_emg_miss_count': { ok: true, ver: 1, today: TODAY, n: 0, total: 0 },
