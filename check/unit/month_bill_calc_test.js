@@ -42,6 +42,18 @@ say('— 施設の利用料 —');
 {
   const b = run({ residents: [res('度なし', { careLevel: '' }), res('額なし', { careLevel: '要介護5' }), res('生保', { welfare: true }), res('日なし', { admit: '' })] });
   t('介護度・額・入居日が無い方と生活保護の方を、額を推測せずに知らせる', b.noLevel === 1 && b.noFee === 1 && ['度なし', '額なし', '生保', '日なし'].every((k) => row(b, k) && row(b, k).check), b.rows);
+  const wf = { fee: 60000, meal: 30000, utility: 3000 }, L = [res('生保', { welfare: true, absences: [{ from: '2026-11-11', to: '2026-11-21' }] }), res('生保度なし', { welfare: true, careLevel: '' }), res('生保退去', { welfare: true, leave: '2026-12-10' }), res('ふつう')];
+  const w = run({ residents: L, welfareFee: wf }), M = R.compute({ residents: L, start: '2026-12', months: 1, fees: FEES, absentStop: STOP, welfareFee: wf }).months[0];
+  t('生活保護の方は登録した月額で数え、収支の見通しと一致する（介護度が無くても数える・退去で返す分もその額で出す）', w.total === M.facility && row(w, '生保').fac === 60000 && row(w, '生保').off === -11000 && row(w, '生保度なし').total === 60000 && w.noLevel === 0 && w.welfareN === 3 && !/生活保護/.test(row(w, '生保').notes.join()) && row(w, '生保退去').notes.join().includes(R.yen(60000 - Math.round(60000 * 10 / 31)) + '円を返す分') && row(w, 'ふつう').total === 100000, w.rows);
+}
+{
+  const SV = { ex: true, me: true, mi: 40, to: true, ty: 1501 }, L = [res('全部'), res('入院', { absences: [{ from: '2026-11-11', to: '2026-11-21' }] }), res('途中', { admit: '2026-11-18' }), res('ずっと入院', { absences: [{ from: '2026-10-11', to: '2026-12-21' }] }), res('トロミだけ', { absences: [{ from: '2026-11-03', to: '2026-11-10' }] }), res('支援だけ', { leave: '2026-11-19' })];
+  const rows = L.map((x) => svcRow(x.key, '2000-01', x.key === 'トロミだけ' ? { to: true, ty: 1501 } : x.key === '支援だけ' ? { mi: 45 } : SV));
+  const b = run({ residents: L, svc: { rates: RATES, rows } });
+  const M = R.compute({ residents: L.map((x, i) => Object.assign({ svc: [rows[i]] }, x)), start: '2026-12', months: 1, fees: FEES, absentStop: STOP, svc: { rates: RATES, calc: V } }).months[0];
+  const got = L.map((x) => [x.key, (row(b, x.key) || { svc: 0 }).svc, (M.rows.find((r) => r.key === x.key) || { self: 0 }).self]);
+  t('入院・途中の入退居がある月も、自費サービスが収支の見通しと1円まで一致する（内訳の合計も同じ）', got.every((g) => g[1] === g[2]) && b.sums.svc === M.self && got[3][1] === 0 && got[1][1] < got[0][1], got);
+  t('日割りの日数と、入院で入れていないことを知らせる', /日割り 20日／30日/.test(JSON.stringify(row(b, '入院').lines)) && /すべて入院のため/.test(row(b, 'ずっと入院').notes.join()), row(b, 'ずっと入院'));
 }
 
 say('— 自費サービスと消耗品 —');

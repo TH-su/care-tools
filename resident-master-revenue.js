@@ -2,7 +2,10 @@
    施設の利用料（介護度ごとの月額・前払い）と介護報酬（週間計画の限度額−2000単位・2か月後の月末に入金）を、
    月ごとのグラフと表で見る。計算の規則は revenue-calc.js（純関数・check/unit/revenue_calc_test.js）。
    ★読むだけ。入居者マスタ・週間計画には1バイトも書かない。
-   ★書くのは「入院中に止まる分」の食費と光熱費の月額だけ（共通 DB の rev_absent_stop・統合 0261・事業者ごとに1つなので全部の端末に効く）。端末には残さない。
+   ★書くのは「入院中に止まる分」の食費と光熱費の月額（共通 DB の rev_absent_stop・統合 0261）と、「生活保護の方の利用料」の月額（rev_welfare_fee・統合 0267）だけ。
+     どちらも事業者ごとに1つなので全部の端末に効く。端末には残さない。
+   ★自費サービスの使用と単価は「💴 自費サービス」の正本（共通 DB の res_svc_list）を読むだけで、ここに入力欄を作らない。数え方は res-svc-calc.js（本人指示 2026-12-26）。
+     使用・単価・生活保護の印は画面のメモリだけ。端末・住所・console・su-errors に残さない。
    ★端末に残すのは表示の選び（期間・入金/発生）と施設の利用料の表（金額だけ）だけ。氏名・介護度・入院の記録・見通しに足した予定は残さない（メモリだけ）。
    ★現場端末では取りに行かない・出さない。
    ★管理者（2段階認証まで済ませたログイン）だけ。事務所のアカウントにはボタンも中身も出さず、計算のための読み取りもしない（代表者の決定 2026-12-25）。
@@ -22,7 +25,7 @@ function revGate_(again, fresh){
   function set(s){
     var was=revSt_; revSt_=s;
     var b=$('viewTabs').querySelector('.vtab[data-v="rev"]'); if(b) b.hidden=!revOk_();
-    if(revOk_()){ if(curView==='rev'&&was!=='ok'){ revEnsure(false); revRedraw_(); } else { revStopBack_(); if(window.RmVacancy) window.RmVacancy.back(); } return; }
+    if(revOk_()){ if(curView==='rev'&&was!=='ok'){ revEnsure(false); revRedraw_(); } else { revBack_(); if(window.RmVacancy) window.RmVacancy.back(); } return; }
     if(was==='ok'||s==='no') revPurge_();
     if(curView!=='rev') return;
     if(s==='no') setView('std'); else revRedraw_();
@@ -44,7 +47,7 @@ function a4OnDayData_(data){
   csRateMaster_=(data.rateMaster&&typeof data.rateMaster==='object')?data.rateMaster:null;
   try{ csShare_=revBuildShare_(data); }catch(eS){ csShare_=null; }
 }
-var REV={ stopDb:{}, stopForm:null, stopGen:0, force:false, ptrDown:false, mainPending:false, form:{}, st:null, stTried:{}, stRedo:{},   /* stRedo: 名簿の入院の印と違うので読み直す方（届くまで前の記録を残す） */
+var REV={ stopDb:{}, stopForm:null, stopGen:0, welDb:{}, welForm:null, welGen:0, svc:{}, svcGen:0, force:false, ptrDown:false, mainPending:false, form:{}, st:null, stTried:{}, stRedo:{},   /* stRedo: 名簿の入院の印と違うので読み直す方（届くまで前の記録を残す） */
            stLoading:false, stDone:0, stTotal:0, stBad:0, stGen:0, plan:[], planSeq:0, sel:'', csMsg:'', csAsked:false, bound:false,
           params:{deduct:2000, cutoff:5, lag:2}, ui:{v:2, months:12, basis:'cash', openHosp:'auto', auto:true, startBack:5, split:false} };
 var REV_START_BACKS=[0,3,5,11];   /* 表示の始まり: 今月・3か月前・半年前（5か月前＝11月なら6月）・1年前（11か月前）。既定は半年前（2026-11-07 本人指示） */
@@ -77,76 +80,124 @@ function revStop_(){
   try{ var sec=window.SUFacility&&SUFacility.section&&SUFacility.section('residenceFees'); v=C.normStop(sec&&sec.absentStop); if(v) return {stop:v, src:'facility'}; }catch(e){}
   return {stop:null, src:''};
 }
-function revStopTake_(d){ REV.stopDb={st:'ok', rev:+d.rev||0, meal:d.meal, utility:d.utility, base:d.base, at:Date.now()}; }
-function revStopLive_(gen, dg){ return gen===REV.stopGen&&dg===devGen&&revOk_(); }
-function revStopRpc_(name, args){
+/* 共通 DB に登録する額は2組。読む・登録する・欄に出す動きは同じで、口の名前と欄だけが違う。状態は REV[db]・REV[form]・REV[gen] に持つ */
+var REV_AMT={
+  stop:{ key:'stop', db:'stopDb', form:'stopForm', gen:'stopGen', rpc:'rev_absent_stop', ks:[['meal','食費'],['utility','光熱費']], src:'revStopSrc', what:'入院中に止まる額', base:true },
+  wel:{ key:'wel', db:'welDb', form:'welForm', gen:'welGen', rpc:'rev_welfare_fee', ks:[['fee','1か月の利用料'],['meal','うち食費'],['utility','うち光熱費']], src:'revWelSrc', what:'生活保護の方の利用料' }
+};
+/* 生活保護の方の利用料（共通 DB に登録した額だけ・無ければ null＝ほかの方と同じ表で数えて知らせる） */
+function revWelfare_(){ return REV.welDb.st==='ok'&&window.RevenueCalc?RevenueCalc.normWelfare(REV.welDb):null; }
+function revAmtSrc_(A){ return A.key==='stop'?revStop_().src:(revWelfare_()?'db':''); }
+function revAmtTake_(A,d){ var o={st:'ok', rev:+d.rev||0, at:Date.now()}; A.ks.forEach(function(k){ o[k[0]]=d[k[0]]; }); if(A.base) o.base=d.base; REV[A.db]=o; }
+function revAmtLive_(A,gen,dg){ return gen===REV[A.gen]&&dg===devGen&&revOk_(); }
+function revRpc_(name, args){
   var tm; return Promise.race([rcRpc_(name,args), new Promise(function(ok,ng){ tm=setTimeout(function(){ var e=new Error('時間切れ'); e.code='timeout'; ng(e); },25000); })])
     .then(function(d){ clearTimeout(tm); return d; },function(e){ clearTimeout(tm); throw e; });
 }
-function revStopShow_(){ revStopPaint_(); revRedrawMain_(); }
-function revStopLoad_(force){
-  if(!revOk_()||REV.stopDb.st==='wait'||REV.stopDb.busy||(!force&&REV.stopDb.st)) return;
-  var gen=++REV.stopGen, dg=devGen, old=REV.stopDb;
-  if(old.st!=='ok') REV.stopDb={st:'wait'};
-  revStopRpc_('rev_absent_stop_get').then(function(d){
-    if(!revStopLive_(gen,dg)) return;
+function revAmtShow_(A){ revAmtPaint_(A); revRedrawMain_(); }
+function revAmtLoad_(A,force){
+  if(!revOk_()||REV[A.db].st==='wait'||REV[A.db].busy||(!force&&REV[A.db].st)) return;
+  var gen=++REV[A.gen], dg=devGen, old=REV[A.db];
+  if(old.st!=='ok') REV[A.db]={st:'wait'};
+  revRpc_(A.rpc+'_get').then(function(d){
+    if(!revAmtLive_(A,gen,dg)) return;
     if(!d||d.ok!==true) throw new Error('shape');
-    revStopTake_(d); revStopShow_();
+    revAmtTake_(A,d); revAmtShow_(A);
   }).catch(function(e){
-    if(!revStopLive_(gen,dg)) return;
-    if(!rcNoFn_(e)) rmNote_('収支の見通し（入院中に止まる額）', e);
-    if(old.st==='ok') old.stale=true; else REV.stopDb={st:rcNoFn_(e)?'none':'err'};   /* 取り直しの失敗では、読めている額を捨てずに知らせる */
-    revStopShow_();
+    if(!revAmtLive_(A,gen,dg)) return;
+    if(!rcNoFn_(e)) rmNote_('収支の見通し（'+A.what+'）', e);
+    if(old.st==='ok') old.stale=true; else REV[A.db]={st:rcNoFn_(e)?'none':'err'};   /* 取り直しの失敗では、読めている額を捨てずに知らせる */
+    revAmtShow_(A);
   });
 }
-/* 画面に戻った時の読み直し（ほかの端末で直した額を受け取る・1分あける・入れている途中は読み直さない） */
-function revStopBack_(){ var D=REV.stopDb; if(curView==='rev'&&!REV.stopForm&&(D.st==='ok'?Date.now()-D.at>60000:D.st==='err')) revStopLoad_(true); }
-/* 「この額を登録する」: 2つの欄と、今の利用料の表の要介護1の額（元にした料金表の印）を一緒に登録する。登録できた時だけ計算に使い、できない時も入れた額は欄に残す */
-function revStopSave_(){
-  var D=REV.stopDb, nx={}, bad=false, f1=revFees_().fees['要介護1'];
+/* 画面に戻った時の読み直し（ほかの端末で直した額・使用を受け取る・1分あける・入れている途中の額は読み直さない） */
+function revBack_(){
+  if(curView!=='rev') return;
+  ['stop','wel'].forEach(function(k){ var A=REV_AMT[k], D=REV[A.db]; if(!REV[A.form]&&(D.st==='ok'?Date.now()-D.at>60000:D.st==='err')) revAmtLoad_(A,true); });
+  if(REV.svc.st==='err'||(REV.svc.st==='ok'&&Date.now()-REV.svc.at>60000)) revSvcLoad_(true);
+}
+/* 「この額を登録する」: 欄の額をまとめて登録する（入院中に止まる分は、今の利用料の表の要介護1の額＝元にした料金表の印も一緒に）。登録できた時だけ計算に使い、できない時も入れた額は欄に残す */
+function revAmtSave_(A){
+  var D=REV[A.db], nx={}, bad=false, f1=revFees_().fees['要介護1'];
   if(D.st!=='ok'||D.busy) return;
-  ['meal','utility'].forEach(function(k){
-    var el=document.querySelector('#revRoot [data-rev="stop"][data-k="'+k+'"]'), raw=el?String(el.value).trim():'', one={}; one[k]=raw;
+  A.ks.forEach(function(kk){
+    var k=kk[0], el=document.querySelector('#revRoot [data-rev="'+A.key+'"][data-k="'+k+'"]'), raw=el?String(el.value).trim():'';
     if(!el||(el.validity&&el.validity.badInput)){ bad=true; return; }
     if(raw===''){ nx[k]=null; return; }
-    var f=RevenueCalc.normStop(one); if(!f) bad=true; else nx[k]=f[k];
+    var f=RevenueCalc.normStop({meal:raw}); if(!f) bad=true; else nx[k]=f.meal;
   });
   if(bad){ toast('金額は0〜1,000,000円の整数で入れてください'); return; }
-  var base=f1==null?null:f1, gen=++REV.stopGen, dg=devGen; D.busy=true; revStopPaint_();
-  function same(d){ return d.meal===nx.meal&&d.utility===nx.utility; }
-  function done(d){ REV.stopForm=null; revStopTake_(d); toast('登録しました（全部の端末に効きます）'); revStopShow_(); }
-  function clash(d){ REV.stopForm=null; revStopTake_(d); toast('ほかの端末で先に直されていました。今の額を出したので、確かめてから入れ直してください'); revStopShow_(); }
-  revStopRpc_('rev_absent_stop_put',{p_meal:nx.meal, p_utility:nx.utility, p_base:base, p_rev:D.rev}).then(function(d){
-    if(!revStopLive_(gen,dg)) return;
-    if(d&&d.ok===true) done({rev:d.rev, meal:nx.meal, utility:nx.utility, base:base});
+  if(A.key==='wel'){
+    if(nx.fee==null&&(nx.meal!=null||nx.utility!=null)){ toast('1か月の利用料を入れてください'); return; }
+    if(nx.fee!=null&&(nx.meal||0)+(nx.utility||0)>nx.fee){ toast('食費と光熱費の合計が、1か月の利用料より多くなっています'); return; }
+  }
+  var base=f1==null?null:f1, gen=++REV[A.gen], dg=devGen, args={}; D.busy=true; revAmtPaint_(A);
+  A.ks.forEach(function(k){ args['p_'+k[0]]=nx[k[0]]; }); if(A.base) args.p_base=base; args.p_rev=D.rev;
+  function same(d){ return A.ks.every(function(k){ return d[k[0]]===nx[k[0]]; }); }
+  function done(d){ REV[A.form]=null; revAmtTake_(A,d); toast('登録しました（全部の端末に効きます）'); revAmtShow_(A); }
+  function clash(d){ REV[A.form]=null; revAmtTake_(A,d); toast('ほかの端末で先に直されていました。今の額を出したので、確かめてから入れ直してください'); revAmtShow_(A); }
+  revRpc_(A.rpc+'_put',args).then(function(d){
+    if(!revAmtLive_(A,gen,dg)) return;
+    if(d&&d.ok===true){ var o={rev:d.rev, base:base}; A.ks.forEach(function(k){ o[k[0]]=nx[k[0]]; }); done(o); }
     else if(d&&d.error==='conflict') clash(d);
     else throw new Error('shape');
   }).catch(function(e){
-    if(!revStopLive_(gen,dg)) return;
-    rmNote_('収支の見通し（入院中に止まる額の登録）', e);
-    if(e&&e.code==='42501'){ D.busy=false; toast('管理者のログインを確かめられず、登録できませんでした。ページを読み込み直してください'); revStopPaint_(); return; }
+    if(!revAmtLive_(A,gen,dg)) return;
+    rmNote_('収支の見通し（'+A.what+'の登録）', e);
+    if(e&&e.code==='42501'){ D.busy=false; toast('管理者のログインを確かめられず、登録できませんでした。ページを読み込み直してください'); revAmtPaint_(A); return; }
     /* 登録は済んだのに返事だけ届かないことがあるので、読み直して確かめる */
-    revStopRpc_('rev_absent_stop_get').then(function(d){
-      if(!revStopLive_(gen,dg)) return;
+    revRpc_(A.rpc+'_get').then(function(d){
+      if(!revAmtLive_(A,gen,dg)) return;
       if(!d||d.ok!==true) throw new Error('shape');
-      if(same(d)) done(d); else if((+d.rev||0)!==D.rev) clash(d); else { D.busy=false; toast('登録できませんでした。もう一度「この額を登録する」を押してください'); revStopPaint_(); }
-    }).catch(function(){ if(!revStopLive_(gen,dg)) return; D.busy=false; toast('登録できたか確かめられませんでした。電波・Wi-Fi を確かめて、もう一度押してください'); revStopPaint_(); });
+      if(same(d)) done(d); else if((+d.rev||0)!==D.rev) clash(d); else { D.busy=false; toast('登録できませんでした。もう一度「この額を登録する」を押してください'); revAmtPaint_(A); }
+    }).catch(function(){ if(!revAmtLive_(A,gen,dg)) return; D.busy=false; toast('登録できたか確かめられませんでした。電波・Wi-Fi を確かめて、もう一度押してください'); revAmtPaint_(A); });
   });
 }
-function revStopVal_(k){ var F=REV.stopForm, s=revStop_().stop; return F&&F[k]!=null?F[k]:(s&&s[k]!=null?String(s[k]):''); }
+function revAmtVal_(A,k){ var F=REV[A.form], s=A.key==='stop'?revStop_().stop:revWelfare_(); return F&&F[k]!=null?F[k]:(s&&s[k]!=null?String(s[k]):''); }
 /* 欄に、入れている途中の額か、使っている額を出す */
-function revStopPaint_(){
-  var D=REV.stopDb, off=D.st!=='ok'||!!D.busy, l=document.querySelectorAll('#revRoot [data-rev="stop"]'), b=document.querySelector('#revRoot [data-rev="stopsave"]');
-  for(var i=0;i<l.length;i++){ var k=l[i].getAttribute('data-k'), v=revStopVal_(k); l[i].readOnly=off; if(!(l[i].validity&&l[i].validity.badInput)&&l[i].value!==v) l[i].value=v; }
+function revAmtPaint_(A){
+  var D=REV[A.db], off=D.st!=='ok'||!!D.busy, l=document.querySelectorAll('#revRoot [data-rev="'+A.key+'"]'), b=document.querySelector('#revRoot [data-rev="'+A.key+'save"]');
+  for(var i=0;i<l.length;i++){ var k=l[i].getAttribute('data-k'), v=revAmtVal_(A,k); l[i].readOnly=off; if(!(l[i].validity&&l[i].validity.badInput)&&l[i].value!==v) l[i].value=v; }
   if(b) b.disabled=off;
-  var ss=$('revStopSrc'); if(ss) ss.textContent=revStopSrcText_(revStop_().src);
+  var ss=$(A.src); if(ss) ss.textContent=revAmtSrcText_(A);
 }
-function revStopSrcText_(src){
-  var D=REV.stopDb;
+function revAmtSrcText_(A){
+  var D=REV[A.db], src=revAmtSrc_(A);
   if(D.busy) return '登録しています…';
   if(src==='db') return '登録済みの額（全部の端末で同じ）';
   return (src==='facility'?'施設情報の額':'まだ入っていません')+({wait:'・登録した額を読んでいます…',none:'・画面から登録する準備がまだです',err:'・登録した額を読めませんでした（「最新に取り直す」で読み直せます）'}[D.st]||'');
 }
+function revAmtHtml_(A){
+  var off=!(REV[A.db].st==='ok'&&!REV[A.db].busy);
+  return '<span id="'+A.src+'">'+esc(revAmtSrcText_(A))+'</span><div class="rev-fgrid">'+A.ks.map(function(k){
+    return '<label class="rev-lb">'+k[1]+' <input type="number" inputmode="numeric" min="0" max="1000000" step="10" data-rev="'+A.key+'" data-k="'+k[0]+'" value="'+esc(revAmtVal_(A,k[0]))+'"'+(off?' readonly':'')+'></label>';
+  }).join('')+'</div>';
+}
+function revAmtBtn_(A){ return '<p><button type="button" class="rev-btn" data-rev="'+A.key+'save"'+(REV[A.db].st==='ok'&&!REV[A.db].busy?'':' disabled')+'>この額を登録する</button></p>'; }
+/* 自費サービスの使用と単価（共通 DB の res_svc_list・読むだけ）。数え方の部品の版は rm-lazy.js の表の物を使う。
+   REV.svc.st: 空＝まだ／wait／ok／none＝口が無い／err。by＝入居者の番号ごとの使用の行 */
+function revSvcLoad_(force){
+  if(!revOk_()||!window.RmLazy||(!force&&REV.svc.st)) return;
+  var gen=++REV.svcGen, dg=devGen, old=REV.svc;
+  if(old.st!=='ok') REV.svc={st:'wait'};
+  function live(){ return gen===REV.svcGen&&dg===devGen&&revOk_(); }
+  RmLazy.loadFile(RmLazy.FILES.svc.deps[0]).then(function(){ return live()?revRpc_('res_svc_list'):null; }).then(function(d){
+    if(!live()) return;
+    if(!d||d.ok!==true||!Array.isArray(d.rows)||!Array.isArray(d.rates)) throw new Error('shape');
+    var by=Object.create(null);
+    d.rows.forEach(function(x){ if(x&&x.rid!=null) (by[String(x.rid)]=by[String(x.rid)]||[]).push(x); });
+    REV.svc={st:'ok', by:by, rates:d.rates, at:Date.now()}; revRedrawMain_();
+  }).catch(function(e){
+    if(!live()) return;
+    if(!rcNoFn_(e)) rmNote_('収支の見通し（自費サービス）', {code:e&&e.code, message:'読めませんでした'});
+    if(old.st==='ok') old.stale=true; else REV.svc={st:rcNoFn_(e)?'none':'err'};
+    revRedrawMain_();
+  });
+}
+/* 「💴 自費サービス」の窓を閉じた時（rm-svc.js）: 直した使用・単価を見通しに入れる */
+function revSvcChanged_(){ if(!revOk_()||!REV.svc.st) return; if(curView==='rev') revSvcLoad_(true); else { REV.svcGen++; REV.svc={}; } }
+function revSvcOf_(id){ return REV.svc.st==='ok'&&REV.svc.by[id]||[]; }
+function revSvcIn_(){ return REV.svc.st==='ok'&&window.ResSvcCalc?{rates:REV.svc.rates, calc:window.ResSvcCalc}:null; }
 function revLimits_(){
   var m=csRateMaster_, lim={}, ok=false;
   if(m&&m.careLimits&&typeof m.careLimits==='object'){
@@ -207,7 +258,7 @@ function revEnsure(force){
   }
   if(force){ REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; }
   revLoadStates_();
-  revStopLoad_(!!force);
+  revAmtLoad_(REV_AMT.stop,!!force); revAmtLoad_(REV_AMT.wel,!!force); revSvcLoad_(!!force);
 }
 /* 入院/復帰の記録を読む（同時3本・世代で古い応答を捨てる）。
    ★まだ読んでいない方だけを読む（入居日・退去日が後から届いた・入金のずれを変えた時に、対象に入った方を足して読む）。
@@ -254,7 +305,7 @@ function revApiGet_(params){
 function revVac_(force){
   if(!revOk_()||!window.RmLazy) return;
   if(window.RmVacancy){ window.RmVacancy.show(!!force); return; }
-  RmLazy.loadFile('rm-vacancy.js?v=2026-12-25.2').then(function(){ if(revOk_()&&curView==='rev'&&window.RmVacancy) window.RmVacancy.show(!!force); })
+  RmLazy.loadFile('rm-vacancy.js?v=2026-12-26').then(function(){ if(revOk_()&&curView==='rev'&&window.RmVacancy) window.RmVacancy.show(!!force); })
     .catch(function(){ var b=$('revVac'); if(b&&revOk_()) b.textContent='空室と案件の部品を読めませんでした。電波・Wi-Fi を確かめてから「最新に取り直す」を押してください'; });
 }
 /* 月の請求の下書き（2026-12-26）。「下書きを作る」を押すまで部品も記録も読まない */
@@ -266,7 +317,7 @@ function revBill_(how){
   RmLazy.loadFile('rm-bill.js?v=2026-12-26').then(function(){ if(revOk_()&&curView==='rev'&&window.RmBill) window.RmBill.open(); })
     .catch(function(){ var b=$('billOpen'); if(b){ b.disabled=false; b.textContent='下書きを作る'; } toast('月の請求の部品を読めませんでした。電波・Wi-Fi を確かめて、もう一度押してください'); });
 }
-function revPurge_(){ if(window.RmVacancy) window.RmVacancy.purge(); if(window.RmBill) window.RmBill.purge(); REV.stRedo={}; csShare_=null; REV.form={}; REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; REV.plan=[]; REV.stopDb={}; REV.stopForm=null; REV.stopGen++; REV.auto=null; REV.typ=null; REV.autoOpen=false; REV.sel=''; REV.csAsked=false; csRateMaster_=null; }
+function revPurge_(){ if(window.RmVacancy) window.RmVacancy.purge(); if(window.RmBill) window.RmBill.purge(); REV.stRedo={}; csShare_=null; REV.form={}; REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; REV.plan=[]; REV.stopDb={}; REV.stopForm=null; REV.stopGen++; REV.welDb={}; REV.welForm=null; REV.welGen++; REV.svc={}; REV.svcGen++; REV.auto=null; REV.typ=null; REV.autoOpen=false; REV.sel=''; REV.csAsked=false; csRateMaster_=null; }
 function revPaintStatus_(){
   var el=$('revStatus'); if(!el) return;
   el.textContent=revStatusText_();
@@ -286,7 +337,7 @@ function revResidents_(){
     var b=bkOf(r), id=String(r.id), s=REV.st&&REV.st[id];
     var ab=s?s.ab.map(function(a){ return {from:a.from, to:a.to, open:!a.to}; }):[];
     return {key:id, name:r.name||'', careLevel:r.careLevel||b.careLevel||'', admit:_ymd(b.admissionDate), leave:_ymd(b.dischargeDate)||(r.active===false?_ymd(r.dischargeDate):''),
-            active:r.active!==false, absences:ab, hz:!!(s?s.hz:r.hospitalized), visitShare:revShareOf_(r)};
+            active:r.active!==false, absences:ab, hz:!!(s?s.hz:r.hospitalized), visitShare:revShareOf_(r), welfare:bulkTruthy(b.welfare), svc:revSvcOf_(id)};
   });
   /* 出来事と、決まった案件の入居を自動で重ねる（本人指示 2026-12-25・読めるまでは重ねない）。
      使う予定の分からない入居は、訪問と通所の割合を今の入居者の平均で分ける（仮置き） */
@@ -318,9 +369,9 @@ function revCompute_(){
   var C=RevenueCalc, L=revLimits_(), F=revFees_(), S=revStop_();
   /* 期間＝今月を含めた先の月数。表示の始まり（今月より前の月）はその前に足す＝先の月はいつも見える */
   var out=C.compute({ residents:revResidents_(), start:revStart_(), months:REV.ui.startBack+REV.ui.months,
-                      limits:L.limits, fees:F.fees, absentStop:S.stop, feePerUnit:L.feePerUnit,
+                      limits:L.limits, fees:F.fees, absentStop:S.stop, welfareFee:revWelfare_(), svc:revSvcIn_(), feePerUnit:L.feePerUnit,
                       deductUnits:REV.params.deduct, cutoffDay:REV.params.cutoff, lagMonths:REV.params.lag });
-  out.L=L; out.F=F; out.S=S; return out;
+  out.L=L; out.F=F; out.S=S; out.W=revWelfare_(); return out;
 }
 /* ── 描く ── */
 function revHtml(mainOnly){
@@ -334,7 +385,8 @@ function revHtml(mainOnly){
   var ms=o.months, val=function(M){ return b==='cash'?M.total:M.totalAccrual; };
   var fv=function(M){ return b==='cash'?M.facility:M.facilityAccrual; }, cv=function(M){ return b==='cash'?M.care:M.careAccrual; };
   var vv=function(M){ return b==='cash'?M.careVisit:M.careVisitAccrual; }, dv=function(M){ return b==='cash'?M.careDay:M.careDayAccrual; }, ov=function(M){ return b==='cash'?M.careOther:M.careOtherAccrual; };
-  var lv=function(M){ return b==='cash'?M.careLostAbsent+M.facilityLostAbsent:M.lostAbsentAccrual; };   /* 入院で減る分（介護報酬＋食費・光熱費） */
+  var lv=function(M){ return b==='cash'?M.careLostAbsent+M.facilityLostAbsent+M.selfLostAbsent:M.lostAbsentAccrual; };   /* 入院で減る分（介護報酬＋食費・光熱費＋自費サービス） */
+  var xv=function(M){ return b==='cash'?M.self:M.selfAccrual; }, svcOn=ms.some(function(M){ return M.self||M.selfAccrual; });   /* 自費サービス（使っている方がいる時だけ列を出す） */
   if(!REV.sel||!ms.some(function(M){ return M.ym===REV.sel; })){ var cy=revToday_().slice(0,7); REV.sel=ms.some(function(M){ return M.ym===cy; })?cy:ms[0].ym; }
   var h='<div class="rev-hd"><h2>💴 収支の見通し</h2><span class="rev-st" id="revStatus" role="status" aria-live="polite">'+esc(revStatusText_())+'</span>'+
      '<button type="button" class="rev-btn" data-rev="reload">🔄 最新に取り直す</button></div>'+
@@ -353,6 +405,14 @@ function revHtml(mainOnly){
   if(o.S.base!=null&&o.F.fees['要介護1']!=null&&o.F.fees['要介護1']!==o.S.base) warn.push('入院中に止まる分は、要介護1の利用料が '+C.yen(o.S.base)+'円の料金表から登録した額です。今の利用料の表（'+C.yen(o.F.fees['要介護1'])+'円）と違うので、税の扱いか料金の改定を確かめて、下の「入院中に止まる分」を直すか、合っていればそのまま「この額を登録する」を押してください');
   if(o.S.stop&&REV.stopDb.st==='err') warn.push('入院中に止まる分は、登録した額を読めなかったため、施設情報の額で数えています。「最新に取り直す」を押してください');
   if(REV.stopDb.stale) warn.push('入院中に止まる分は、登録した額を取り直せなかったため、前に読んだ額で数えています。「最新に取り直す」を押してください');
+  if(o.welfareN){
+    var WD=REV.welDb, wn='生活保護の方が'+o.welfareN+'名いますが、';
+    if(!o.W&&WD.st&&WD.st!=='wait') warn.push(wn+'その方の利用料が入っていないため、ほかの方と同じ利用料の表で数えています（多めに出ます）。'+({ok:'下の「生活保護の方の利用料」に1回入れて登録してください（全部の端末に効きます）',none:'額を登録する準備がまだです'}[WD.st]||'登録した額を読めませんでした。「最新に取り直す」を押してください'));
+    else if(o.W&&o.W.missing.length) warn.push('生活保護の方の、入院中に止まる'+esc(o.W.missing.join('・'))+'の額が入っていないため、入院で減る分が少なく出ています。下の「生活保護の方の利用料」に入れて登録してください');
+    if(WD.stale) warn.push('生活保護の方の利用料は、登録した額を取り直せなかったため、前に読んだ額で数えています。「最新に取り直す」を押してください');
+  }
+  if(REV.svc.st==='err'||REV.svc.stale) warn.push('自費サービスを読めなかったため、'+(REV.svc.stale?'前に読んだ内容で数えています':'見通しに入れていません')+'。「最新に取り直す」を押してください');
+  if(o.svcNoRate) warn.push('自費サービスの単価が無い月があるため、'+o.svcNoRate+'名の自費サービスを0円で数えている月があります。「💴 自費サービス」で単価を入れてください');
   if(o.warnings.length) warn.push('入居日・介護度の分からない方が'+o.warnings.length+'名います（'+o.warnings.slice(0,5).map(function(w){ return esc(w.name||'予定')+'：'+esc(w.notes[0]); }).join('／')+(o.warnings.length>5?' ほか':'')+'）');
   if(warn.length) h+='<div class="rev-warn" role="note"><b>⚠ 確かめてください</b><ul>'+warn.map(function(w){ return '<li>'+w+'</li>'; }).join('')+'</ul></div>';
   /* 大きな数字（今月・来月は表示の始まりに関わらず今月を基準にする） */
@@ -360,13 +420,14 @@ function revHtml(mainOnly){
   var m0=ms[ci], m1=ms[ci+1]||ms[ci], sumF=0, nF=0, lost=0;
   ms.forEach(function(M,i){ if(i>=ci){ sumF+=val(M); nF++; } lost+=(i>=ci?lv(M):0); });
   var bl=(b==='cash'?'入金':'発生'), sp=REV.ui.split;
-  var subOf=function(M){ return sp ? ('施設 '+C.yen(fv(M))+'円・訪問 '+C.yen(vv(M))+'円・通所 '+C.yen(dv(M))+'円'+(ov(M)?'・分けられない '+C.yen(ov(M))+'円':''))
-                                   : ('施設 '+C.yen(fv(M))+'円・介護報酬 '+C.yen(cv(M))+'円'); };
+  var selfOf=function(M){ return svcOn?'・自費 '+C.yen(xv(M))+'円':''; };
+  var subOf=function(M){ return sp ? ('施設 '+C.yen(fv(M))+'円・訪問 '+C.yen(vv(M))+'円・通所 '+C.yen(dv(M))+'円'+(ov(M)?'・分けられない '+C.yen(ov(M))+'円':'')+selfOf(M))
+                                   : ('施設 '+C.yen(fv(M))+'円・介護報酬 '+C.yen(cv(M))+'円'+selfOf(M)); };
   h+='<div class="rev-kpi">'+
      revTile_('今月（'+(+m0.ym.slice(5))+'月）の'+bl+'の見込み', val(m0), subOf(m0))+
      revTile_('来月（'+(+m1.ym.slice(5))+'月）の'+bl+'の見込み', val(m1), '前の月との差 '+revDiff_(val(m1)-val(m0)))+
      revTile_('今月から'+nF+'か月の'+bl+'の合計', sumF, '1か月あたり '+C.yen(nF?sumF/nF:0)+'円')+
-     revTile_('入院で減る収入（今月から'+nF+'か月の'+bl+'）', -lost, o.S.stop?'介護報酬と'+(o.S.stop.missing.length?(o.S.stop.meal!=null?'食費':'光熱費'):'食費・光熱費')+'の日割り':'介護報酬だけ（食費・光熱費の額が未入力）')+
+     revTile_('入院で減る収入（今月から'+nF+'か月の'+bl+'）', -lost, o.S.stop?'介護報酬と'+(o.S.stop.missing.length?(o.S.stop.meal!=null?'食費':'光熱費'):'食費・光熱費')+(svcOn?'・自費サービス':'')+'の日割り':'介護報酬'+(svcOn?'と自費サービス':'')+'だけ（食費・光熱費の額が未入力）')+
      '</div>';
   /* 選び */
   var sb=REV.ui.startBack, sbLab=function(k){ var ym=C.addMonths(cur,-k); return (k===0?'今月':(k===5?'半年前':(k===11?'1年前':k+'か月前')))+'（'+(+ym.slice(5))+'月）から'; };
@@ -379,22 +440,22 @@ function revHtml(mainOnly){
      '<label class="rev-chk"><input type="checkbox" data-rev="split"'+(sp?' checked':'')+'> 介護報酬を訪問と通所に分ける</label>'+
      '</div>';
   h+=revAutoHtml_();
-  h+=revChart_(ms, b, fv, cv, vv, dv, ov, sp, cur);
+  h+=revChart_(ms, b, fv, cv, vv, dv, ov, sp, cur, svcOn?xv:null);
   /* 月ごとの表 */
   h+='<div class="rev-tw"><table class="rev-tbl"><caption>月ごとの'+(b==='cash'?'入金（お金が入る月）':'発生（利用した月）')+'の見込み（円）・行を押すとその月の内訳。今月より前の月も記録から数えた見込みです（実際の入金の記録ではありません。過去の月も今の介護度・今の料金表で数えています）</caption>'+
      '<thead><tr><th scope="col">月</th><th scope="col">人数</th><th scope="col">施設の利用料</th>'+
      (sp?'<th scope="col">訪問</th><th scope="col">通所</th><th scope="col">分けられない分</th>':'')+
-     '<th scope="col">介護報酬'+(sp?'（計）':'')+'</th><th scope="col">合計</th><th scope="col">前の月との差</th><th scope="col">入院で減る分</th></tr></thead><tbody>';
+     '<th scope="col">介護報酬'+(sp?'（計）':'')+'</th>'+(svcOn?'<th scope="col">自費サービス</th>':'')+'<th scope="col">合計</th><th scope="col">前の月との差</th><th scope="col">入院で減る分</th></tr></thead><tbody>';
   ms.forEach(function(M,i){
     var d=i?val(M)-val(ms[i-1]):null, on=M.ym===REV.sel, tag=M.ym===cur?'（今月）':(M.ym<cur?'（前）':'');
     h+='<tr class="'+(on?'on':'')+(M.ym<cur?' past':'')+'" data-rev="sel" data-ym="'+esc(M.ym)+'" tabindex="0" aria-selected="'+on+'">'+
        '<th scope="row">'+esc(C.ymLabel(M.ym))+tag+'</th><td>'+M.people+'名</td><td>'+C.yen(fv(M))+'</td>'+
        (sp?'<td>'+C.yen(vv(M))+'</td><td>'+C.yen(dv(M))+'</td><td>'+(ov(M)?C.yen(ov(M)):'—')+'</td>':'')+
-       '<td>'+C.yen(cv(M))+'</td><td class="tot">'+C.yen(val(M))+'</td><td>'+(d==null?'—':revDiff_(d))+'</td><td>'+(lv(M)?'−'+C.yen(lv(M)):'—')+'</td></tr>';
+       '<td>'+C.yen(cv(M))+'</td>'+(svcOn?'<td>'+C.yen(xv(M))+'</td>':'')+'<td class="tot">'+C.yen(val(M))+'</td><td>'+(d==null?'—':revDiff_(d))+'</td><td>'+(lv(M)?'−'+C.yen(lv(M)):'—')+'</td></tr>';
   });
   h+='</tbody></table></div>';
   if(sp) h+='<p class="rev-note">訪問と通所の分け方：その方の週間計画の予定の単位（週間計画が数えた加算込みの単位。無い予定は基本単位）の割合で、介護報酬の見込みを按分しています。週間計画に予定の無い方・結べない方は「分けられない分」です。これから入居する方は、今の入居者の平均の割合で分けています。'+(csShare_?'':'<b>いまは週間計画を読めていないため、全員が「分けられない分」です。</b>')+'</p>';
-  h+=revDetail_(ms.filter(function(M){ return M.ym===REV.sel; })[0], b);
+  h+=revDetail_(ms.filter(function(M){ return M.ym===REV.sel; })[0], b, svcOn, o.W);
   if(mainOnly) return {main:h, o:o};
   return '<div class="rev" id="revRoot">'+hd+'<section id="revVac" class="rev-vac" aria-label="空室と案件"></section>'+
      '<section id="revBill" class="rev-vac" aria-label="月の請求の下書き"><h2>🧾 月の請求の下書き</h2><p class="rev-note">利用料・自費サービス・トロミ代・消耗品を入居者ごとに1枚にまとめ、前の月から消えた項目と、消耗品の入金の遅れを出します。</p><button type="button" class="rev-btn" id="billOpen" data-rev="bill">下書きを作る</button></section><div id="revMain">'+h+'</div>'+revPlanHtml_()+revPremiseHtml_(o)+'</div>';
@@ -410,7 +471,7 @@ function revRedrawMain_(){
   $('revMain').innerHTML=r.main;
   revPaintStatus_();
   var fs=$('revFeeSrc'); if(fs) fs.textContent=revFeeSrcText_(r.o.F.src);
-  var ss=$('revStopSrc'); if(ss) ss.textContent=revStopSrcText_(r.o.S.src);
+  ['stop','wel'].forEach(function(k){ var ss=$(REV_AMT[k].src); if(ss) ss.textContent=revAmtSrcText_(REV_AMT[k]); });
   var oa=$('revOpenAuto'); if(oa) oa.textContent=revOpenAutoText_();
   var fr=$('revFeeReset'); if(fr) fr.hidden=(r.o.F.src!=='device');
   /* 前提の欄の文も、週間計画を読み終えた後の値に合わせる（入力欄は作り直さない） */
@@ -454,7 +515,7 @@ function revTile_(lb, v, sub){
 }
 /* 介護報酬＝棒（訪問と通所に分ける時は積み上げ）・施設の利用料＝折れ線。同じ円の目盛り1本（2026-11-07 本人指示）。
    数字は表にもある（色だけに頼らない・線と棒で形も違う） */
-function revChart_(ms, b, fv, cv, vv, dv, ov, sp, cur){
+function revChart_(ms, b, fv, cv, vv, dv, ov, sp, cur, xv){
   var C=RevenueCalc, W=760, H=320, L=64, R=16, T=34, B=44, n=ms.length;
   var max=0; ms.forEach(function(M){ max=Math.max(max, cv(M), fv(M)); });
   var step=revNiceStep_(max/4||1), top=Math.max(step, Math.ceil(max/step)*step);
@@ -463,7 +524,7 @@ function revChart_(ms, b, fv, cv, vv, dv, ov, sp, cur){
     ? '<span class="rev-leg"><i class="sw v" aria-hidden="true"></i>訪問の介護報酬</span><span class="rev-leg"><i class="sw d" aria-hidden="true"></i>通所の介護報酬</span><span class="rev-leg"><i class="sw o" aria-hidden="true"></i>分けられない分</span>'
     : '<span class="rev-leg"><i class="sw c" aria-hidden="true"></i>介護報酬</span>';
   leg+='<span class="rev-leg"><i class="ln" aria-hidden="true"></i>施設の利用料（折れ線）</span>';
-  var s='<figure class="rev-fig"><figcaption>'+leg+'<span class="rev-cap">'+(b==='cash'?'お金が入る月':'利用した月')+'ごと・棒の上は介護報酬（万円）</span></figcaption>'+
+  var s='<figure class="rev-fig"><figcaption>'+leg+'<span class="rev-cap">'+(b==='cash'?'お金が入る月':'利用した月')+'ごと・棒の上は介護報酬（万円）'+(xv?'・自費サービスは下の表だけに出します':'')+'</span></figcaption>'+
         '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="月ごとの介護報酬（棒）と施設の利用料（折れ線）のグラフ（数字は下の表と同じ）" class="rev-svg">';
   for(var g=0; g<=top+0.5; g+=step){
     s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(g).toFixed(1)+'" y2="'+y(g).toFixed(1)+'" class="grid"/>'+
@@ -475,7 +536,7 @@ function revChart_(ms, b, fv, cv, vv, dv, ov, sp, cur){
   ms.forEach(function(M,i){
     var cx=L+gx*i+gx/2, x=cx-bw/2, base=y(0), on=M.ym===REV.sel, c=cv(M), f=fv(M);
     var parts=sp?[['v',vv(M)],['d',dv(M)],['o',ov(M)]]:[['c',c]];
-    var tip=C.ymLabel(M.ym)+'：介護報酬 '+C.yen(c)+'円'+(sp?'（訪問 '+C.yen(vv(M))+'円・通所 '+C.yen(dv(M))+'円'+(ov(M)?'・分けられない '+C.yen(ov(M))+'円':'')+'）':'')+'・施設の利用料 '+C.yen(f)+'円・合計 '+C.yen(c+f)+'円';
+    var tip=C.ymLabel(M.ym)+'：介護報酬 '+C.yen(c)+'円'+(sp?'（訪問 '+C.yen(vv(M))+'円・通所 '+C.yen(dv(M))+'円'+(ov(M)?'・分けられない '+C.yen(ov(M))+'円':'')+'）':'')+'・施設の利用料 '+C.yen(f)+'円'+(xv?'・自費サービス '+C.yen(xv(M))+'円':'')+'・合計 '+C.yen(c+f+(xv?xv(M):0))+'円';
     s+='<g class="bar'+(on?' on':'')+(M.ym<cur?' past':'')+'" data-rev="sel" data-ym="'+esc(M.ym)+'" tabindex="0" role="button" aria-label="'+esc(tip)+'"><title>'+esc(tip)+'</title>'+
        '<rect class="hit" x="'+(cx-gx/2).toFixed(1)+'" y="'+T+'" width="'+gx.toFixed(1)+'" height="'+(H-T-B)+'"/>';
     var acc=0, live=parts.filter(function(p){ return p[1]>0; });
@@ -508,19 +569,20 @@ function revTopBar_(x, y, w, h, cls){
 function revNiceStep_(v){ var p=Math.pow(10, Math.floor(Math.log(v)/Math.LN10)), q=v/p; return (q<=1?1:q<=2?2:q<=5?5:10)*p; }
 function revMan_(v, d){ var m=v/10000; return (d?(Math.round(m*10)/10):Math.round(m))+(d?'':'万'); }
 /* 選んだ月の人ごとの内訳 */
-function revDetail_(M, b){
+function revDetail_(M, b, svcOn, W){
   if(!M) return '';
   var C=RevenueCalc, P=REV.params;
-  var rows=M.rows.slice().sort(function(x,y){ return (b==='cash'?(y.facility+y.care)-(x.facility+x.care):(y.facilityAccrual+y.careAccrual)-(x.facilityAccrual+x.careAccrual)); });
+  var rows=M.rows.slice().sort(function(x,y){ return (b==='cash'?(y.facility+y.care+y.self)-(x.facility+x.care+x.self):(y.facilityAccrual+y.careAccrual+y.selfAccrual)-(x.facilityAccrual+x.careAccrual+x.selfAccrual)); });
   var h='<section class="rev-det" aria-labelledby="revDetH"><h3 id="revDetH">'+esc(C.ymLabel(M.ym))+'の内訳（'+(b==='cash'?'この月に入るお金':'この月に利用した分')+'）</h3>';
   if(!rows.length) return h+'<p class="rev-note">この月に数える方はいません</p></section>';
   var sp=REV.ui.split;
-  h+='<div class="rev-tw"><table class="rev-tbl det"><thead><tr><th scope="col">入居者</th><th scope="col">介護度</th><th scope="col">施設の利用料</th>'+(sp?'<th scope="col">訪問</th><th scope="col">通所</th><th scope="col">分けられない</th>':'')+'<th scope="col">介護報酬</th><th scope="col">合計</th><th scope="col">内訳の理由</th></tr></thead><tbody>';
-  var sf=0, sc=0, sv=0, sd=0, so=0;
+  h+='<div class="rev-tw"><table class="rev-tbl det"><thead><tr><th scope="col">入居者</th><th scope="col">介護度</th><th scope="col">施設の利用料</th>'+(sp?'<th scope="col">訪問</th><th scope="col">通所</th><th scope="col">分けられない</th>':'')+'<th scope="col">介護報酬</th>'+(svcOn?'<th scope="col">自費サービス</th>':'')+'<th scope="col">合計</th><th scope="col">内訳の理由</th></tr></thead><tbody>';
+  var sf=0, sc=0, sv=0, sd=0, so=0, sx=0;
   rows.forEach(function(r){
-    var f=b==='cash'?r.facility:r.facilityAccrual, c=b==='cash'?r.care:r.careAccrual, why=[];
+    var f=b==='cash'?r.facility:r.facilityAccrual, c=b==='cash'?r.care:r.careAccrual, x=b==='cash'?r.self:r.selfAccrual, why=[];
     var rv=b==='cash'?r.careVisit:r.careVisitAccrual, rd=b==='cash'?r.careDay:r.careDayAccrual, ro=b==='cash'?r.careOther:r.careOtherAccrual;
-    sf+=f; sc+=c; sv+=rv; sd+=rd; so+=ro;
+    sf+=f; sc+=c; sv+=rv; sd+=rd; so+=ro; sx+=x;
+    if(r.welfare) why.push(W?'生活保護の利用料':'生活保護（額が未登録なので、ほかの方と同じ利用料）');
     if(b==='cash'){
       if(r.admitHere) why.push('入居した月：この月の日割り（'+r.stay+'日）＋翌月分');
       else if(r.facility>0) why.push('施設の利用料は翌月分');
@@ -532,6 +594,7 @@ function revDetail_(M, b){
         if(r.svcAbsent) w+='・入院 '+r.svcAbsent+'日で −'+C.yen(r.careLostAbsent)+'円';
         why.push(w);
       }
+      if(r.self||r.selfLostAbsent) why.push((+r.selfFor.slice(5))+'月分の自費サービス'+(r.selfLostAbsent?'（入院で −'+C.yen(r.selfLostAbsent)+'円）':''));
     }else{
       if(r.admitHere) why.push('入居した月（'+r.stay+'／'+r.md+'日）');
       if(r.leaveHere) why.push('退去した月（'+r.stay+'／'+r.md+'日）');
@@ -540,9 +603,9 @@ function revDetail_(M, b){
     if(sp&&c&&r.visitShare==null) why.push('訪問・通所に分けられない：'+revNoShareWhy_(r));
     if(r.planned) why.push(r.key.indexOf('case-')===0?'決まった案件（自動）':'見通しに足した予定');
     if(r.notes.length) why.push('⚠ '+r.notes[0]);
-    h+='<tr'+(r.planned?' class="plan"':'')+'><th scope="row">'+esc(r.name||'（名前なし）')+'</th><td>'+esc((r.level||'—').replace('要介護','介護'))+'</td><td>'+C.yen(f)+'</td>'+(sp?'<td>'+(r.visitShare==null?'—':C.yen(rv))+'</td><td>'+(r.visitShare==null?'—':C.yen(rd))+'</td><td>'+(ro?C.yen(ro):'—')+'</td>':'')+'<td>'+C.yen(c)+'</td><td class="tot">'+C.yen(f+c)+'</td><td class="why">'+esc(why.join('　'))+'</td></tr>';
+    h+='<tr'+(r.planned?' class="plan"':'')+'><th scope="row">'+esc(r.name||'（名前なし）')+'</th><td>'+esc((r.level||'—').replace('要介護','介護'))+'</td><td>'+C.yen(f)+'</td>'+(sp?'<td>'+(r.visitShare==null?'—':C.yen(rv))+'</td><td>'+(r.visitShare==null?'—':C.yen(rd))+'</td><td>'+(ro?C.yen(ro):'—')+'</td>':'')+'<td>'+C.yen(c)+'</td>'+(svcOn?'<td>'+(x?C.yen(x):'—')+'</td>':'')+'<td class="tot">'+C.yen(f+c+x)+'</td><td class="why">'+esc(why.join('　'))+'</td></tr>';
   });
-  h+='</tbody><tfoot><tr><th scope="row">合計</th><td></td><td>'+C.yen(sf)+'</td>'+(sp?'<td>'+C.yen(sv)+'</td><td>'+C.yen(sd)+'</td><td>'+C.yen(so)+'</td>':'')+'<td>'+C.yen(sc)+'</td><td class="tot">'+C.yen(sf+sc)+'</td><td></td></tr></tfoot></table></div></section>';
+  h+='</tbody><tfoot><tr><th scope="row">合計</th><td></td><td>'+C.yen(sf)+'</td>'+(sp?'<td>'+C.yen(sv)+'</td><td>'+C.yen(sd)+'</td><td>'+C.yen(so)+'</td>':'')+'<td>'+C.yen(sc)+'</td>'+(svcOn?'<td>'+C.yen(sx)+'</td>':'')+'<td class="tot">'+C.yen(sf+sc+sx)+'</td><td></td></tr></tfoot></table></div></section>';
   return h;
 }
 /* 見通しに足す予定（メモリだけ・保存しない） */
@@ -580,6 +643,8 @@ function revPremiseHtml_(o){
     '<li>介護報酬は利用した月の <input type="number" inputmode="numeric" min="0" max="6" data-rev="p" data-k="lag" value="'+P.lag+'" aria-label="入金までの月数"> か月後の月末に入る（入院の日・退去の後の日は日割りで減る）</li>'+
     '<li>施設の利用料は前払い：入居した月に「その月の日割り＋翌月分」、以後は毎月「翌月分」。退去した月は退去日までの日割り（返金の時期のずれは見ない）</li>'+
     '<li>入院中に入るのは家賃と管理費だけ：食費と光熱費は入院した日から日割りで止まり、翌月の受け取りから差し引く</li>'+
+    '<li>生活保護の方（入居者マスタの「生保」に印がある方）は、介護度によらず下の「生活保護の方の利用料」で数える。介護報酬は同じ額（自己負担の分も公費で入るため）</li>'+
+    '<li>自費サービスは「💴 自費サービス」に入れた使用と単価から数え、利用した月の翌月に入る（税込み）。パックは1日でも居れば1か月分、自費支援とトロミ代は入院の日と居ない日を日割りで引く。これから入居する方の分は入れていない</li>'+
     '<li>戻る日が分からない入院は <select data-rev="openHosp" aria-label="戻る日が分からない入院の数え方"><option value="auto" id="revOpenAuto"'+(REV.ui.openHosp==='auto'?' selected':'')+'>'+esc(revOpenAutoText_())+'</option><option value="eom"'+(REV.ui.openHosp==='eom'?' selected':'')+'>今月末に戻るとみなす</option><option value="open"'+(REV.ui.openHosp==='open'?' selected':'')+'>戻らない（ずっと入院）とみなす</option></select>（出来事に「戻る予定の日」があれば、その日を使います）</li>'+
     '<li>入院の期間は、入居者マスタの「🏥 入院／復帰」を押した日から作る（「📅 出来事を入れる」で入れた入院・退院は、上の「自動で見通しに入れる」にチェックがある間、押した日ではなく出来事の日で数える）</li>'+
     '</ul>';
@@ -587,10 +652,8 @@ function revPremiseHtml_(o){
      '<div class="rev-fgrid">'+['要介護1','要介護2','要介護3','要介護4','要介護5','要支援1','要支援2'].map(function(lv){
        var v=F.fees[lv]; return '<label class="rev-lb">'+esc(lv)+' <input type="number" inputmode="numeric" min="0" max="1000000" step="10" data-rev="fee" data-lv="'+esc(lv)+'" value="'+(v==null?'':v)+'"></label>';
      }).join('')+'</div>'+
-     '<b>入院中に止まる分（月額・円）</b>　<span id="revStopSrc">'+esc(revStopSrcText_(o.S.src))+'</span><div class="rev-fgrid">'+[['meal','食費'],['utility','光熱費']].map(function(k){
-       var v=revStopVal_(k[0]); return '<label class="rev-lb">'+k[1]+' <input type="number" inputmode="numeric" min="0" max="1000000" step="10" data-rev="stop" data-k="'+k[0]+'" value="'+esc(v)+'"'+(REV.stopDb.st==='ok'&&!REV.stopDb.busy?'':' readonly')+'></label>';
-     }).join('')+'</div><p class="rev-note">上の利用料（月額）に含まれている食費と光熱費を、同じ税の扱い（税込みなら税込み）で入れ、「この額を登録する」を押すと、全部の端末に効きます。</p>'+
-     '<p><button type="button" class="rev-btn" data-rev="stopsave"'+(REV.stopDb.st==='ok'&&!REV.stopDb.busy?'':' disabled')+'>この額を登録する</button></p>'+
+     '<b>入院中に止まる分（月額・円）</b>　'+revAmtHtml_(REV_AMT.stop)+'<p class="rev-note">上の利用料（月額）に含まれている食費と光熱費を、同じ税の扱い（税込みなら税込み）で入れ、「この額を登録する」を押すと、全部の端末に効きます。</p>'+revAmtBtn_(REV_AMT.stop)+
+     '<b>生活保護の方の利用料（月額・円）</b>　'+revAmtHtml_(REV_AMT.wel)+'<p class="rev-note">1か月の利用料（家賃・管理費・食費・光熱費の合計）と、そのうちの食費と光熱費を、上の利用料と同じ税の扱いで入れます。</p>'+revAmtBtn_(REV_AMT.wel)+
      '<button type="button" class="rev-btn" id="revFeeReset" data-rev="feereset"'+(F.src==='device'?'':' hidden')+'>この端末の表を消して施設情報の表に戻す</button>'+
      '<p class="rev-note">画面で直した利用料の表（金額だけ）はこの端末に残します。氏名・介護度・入院の記録・足した予定は残しません。</p></div>';
   h+='<p class="rev-note" id="revLimLine">'+revLimLineText_(L)+'</p>';
@@ -603,12 +666,13 @@ function revBind_(){
   function pick(e){ var t=e.target; while(t&&t!==box){ if(t.getAttribute&&t.getAttribute('data-rev')) return t; t=t.parentNode; } return null; }
   box.addEventListener('click',async function(e){
     if(curView!=='rev') return; var t=pick(e); if(!t) return; var a=t.getAttribute('data-rev');
-    if(a==='reload'){ REV.stopForm=null; revEnsure(true); revRedraw_(); revVac_(true); revBill_('force'); }
+    if(a==='reload'){ REV.stopForm=null; REV.welForm=null; revEnsure(true); revRedraw_(); revVac_(true); revBill_('force'); }
     else if(a==='bill') revBill_('open');
     else if(a==='basis'){ REV.ui.basis=t.getAttribute('data-val')==='accrual'?'accrual':'cash'; revSaveUi_(); revRedrawMain_(); }
     else if(a==='sel'){ REV.sel=t.getAttribute('data-ym')||''; revRedrawMain_(); var d=$('revDetH'); if(d&&d.scrollIntoView) d.scrollIntoView({block:'nearest'}); }
     else if(a==='addplan') revAddPlan_();
-    else if(a==='stopsave') revStopSave_();
+    else if(a==='stopsave') revAmtSave_(REV_AMT.stop);
+    else if(a==='welsave') revAmtSave_(REV_AMT.wel);
     else if(a==='delplan'){ var sq=+t.getAttribute('data-seq'); REV.plan=REV.plan.filter(function(p){ return p.seq!==sq; }); revRedraw_(); }
     else if(a==='feereset'){ if(!(await SUDialog.confirm('この端末で入れた施設の利用料の表を消して、施設情報の表に戻します。よろしいですか？'))) return; if(curView!=='rev') return; try{ localStorage.removeItem(REV_FEES_KEY); }catch(e2){} revRedraw_(); }
   });
@@ -618,7 +682,7 @@ function revBind_(){
   window.addEventListener('pointerup',function(){ if(!REV.ptrDown) return; REV.ptrDown=false; if(REV.mainPending) setTimeout(revRedrawMain_,0); });
   window.addEventListener('pointercancel',function(){ REV.ptrDown=false; if(REV.mainPending) setTimeout(revRedrawMain_,0); });
   /* 予定の欄の入れかけの値はメモリに控え、画面を作り直しても戻す（端末には残さない） */
-  box.addEventListener('input',function(e){ if(curView!=='rev') return; revFormKeep_(e.target); if(e.target&&e.target.getAttribute&&e.target.getAttribute('data-rev')==='stop') revStopKeep_(e.target); });
+  box.addEventListener('input',function(e){ if(curView!=='rev') return; revFormKeep_(e.target); var A=e.target&&e.target.getAttribute&&REV_AMT[e.target.getAttribute('data-rev')]; if(A) revAmtKeep_(A,e.target); });
   box.addEventListener('keydown',function(e){
     if(curView!=='rev'||(e.key!=='Enter'&&e.key!==' ')) return; var t=pick(e); if(!t||t.getAttribute('data-rev')!=='sel') return;
     e.preventDefault(); REV.sel=t.getAttribute('data-ym')||''; revRedrawMain_();
@@ -651,7 +715,7 @@ function revBind_(){
   });
 }
 /* 入れている途中の額（メモリだけ・数字として読めない間は控えない） */
-function revStopKeep_(t){ var F=REV.stopForm||(REV.stopForm={}); if(t.validity&&t.validity.badInput) delete F[t.getAttribute('data-k')]; else F[t.getAttribute('data-k')]=String(t.value); }
+function revAmtKeep_(A,t){ var F=REV[A.form]||(REV[A.form]={}); if(t.validity&&t.validity.badInput) delete F[t.getAttribute('data-k')]; else F[t.getAttribute('data-k')]=String(t.value); }
 var REV_FORM_IDS=['revPType','revPWho','revPLv','revPSh','revPDate','revPTo'];
 function revFormKeep_(t){ if(t&&t.id&&REV_FORM_IDS.indexOf(t.id)>=0) REV.form[t.id]=String(t.value||''); }
 function revPaintForm_(){

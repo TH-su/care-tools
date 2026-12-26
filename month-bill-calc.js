@@ -6,7 +6,7 @@
  * 「M月の請求」に入れる物（月の置き方は仮置き）:
  *   ・施設の利用料: 翌月分。M月に入居した方は、M月の日割りと翌月分を一緒に
  *   ・入院で止まった食費・光熱費: 前の月（M−1）に入院した日の分を差し引く
- *   ・自費サービス・トロミ代・消耗品: 前の月（M−1）に使った分
+ *   ・自費サービス・トロミ代・消耗品: 前の月（M−1）に使った分。パックは1日でも居れば1か月分、自費支援とトロミ代は居ない日と入院の日を引く（収支の見通しと同じ）
  * 読めていない物は 0円と数えない（missing に入れ、画面が「入っていません」と出す）。
  * 前の月の請求も、今の記録から同じ数え方で作り直した額（実際に出した請求書の額ではない）。
  * 試験は check/unit/month_bill_calc_test.js。 */
@@ -35,6 +35,15 @@
     return o;
   }
 
+  /* 自費サービスの1か月分。パックは1日でも居れば1か月分、自費支援とトロミ代は居ない日と入院の日を日割りで引く（収支の見通し＝revenue-calc.js の selfPay と同じ・合計も1円まで一致させる） */
+  function selfOf(t, u) {
+    var here = u.stay - u.absent;
+    if (here <= 0) return { ex: 0, me: 0, ti: 0, mi: 0, to: 0 };
+    var by = Math.round((t.mi + t.to) * here / u.md), mi = Math.min(by, Math.round(t.mi * here / u.md));
+    if (!t.to) mi = by;
+    return { ex: t.ex, me: t.me, ti: t.ti, mi: mi, to: by - mi };
+  }
+
   /* 1回の請求（bill 月）の、1人分の行。fac(ym) はその月の収支の行 */
   function linesOf(bill, x, fac, svc, sup, d) {
     var R = d.R, use = R.addMonths(bill, -1), next = R.addMonths(bill, 1), L = [];
@@ -48,7 +57,10 @@
     if (c && c.facilityLostAbsent) add('off', 'off', '入院で止まった食費・光熱費', mon(use) + 'の入院 ' + c.facilityAbsentDays + '日分', -c.facilityLostAbsent);
     if (svc && u && u.stay) {
       var s = d.V.at(svc.rows[x.key], use), t = s && d.V.using(s) ? d.V.monthTotal(s, d.V.at(svc.rates, use)) : null;
-      if (t) SVC.forEach(function (k) { if (t[k[0]]) add('svc-' + k[0], 'svc', k[1] + ' ' + mon(use) + '分', k[0] === 'mi' ? '1か月 ' + s.mi + '分' : '1か月分', t[k[0]]); });
+      if (t) {
+        var y = selfOf(t, u), here = u.stay - u.absent, days = here < u.md ? '日割り ' + here + '日／' + u.md + '日' : '';
+        SVC.forEach(function (k) { var dd = k[0] === 'mi' || k[0] === 'to'; if (y[k[0]]) add('svc-' + k[0], 'svc', k[1] + ' ' + mon(use) + '分', (k[0] === 'mi' ? '1か月 ' + s.mi + '分' : dd && days ? '' : '1か月分') + (dd && days ? (k[0] === 'mi' ? '・' : '') + days : ''), y[k[0]]); });
+      }
       else if (s && d.V.using(s)) L.noRate = true;
     }
     if (sup && own(sup.by, x.key)) Object.keys(sup.by[x.key]).forEach(function (k) {
@@ -72,13 +84,14 @@
   }
 
   /* 本体
-     o: { ym, today, residents:[{key,name,careLevel,admit,leave,absences,welfare,planned}], names:{番号:氏名}, fees, stop,
+     o: { ym, today, residents:[{key,name,careLevel,admit,leave,absences,welfare,planned}], names:{番号:氏名}, fees, stop, welfareFee: 生活保護の方の月額（無ければ null＝ほかの方と同じ表で数えて知らせる）,
           noLeave: 退去の印だけで退去日の無い方 [{key,name}]（日割りが分からないので計算には入れず、使った記録がある時だけ知らせる）,
           svc: {rates:[…], rows:[{rid,…}]} か null, sup: {items, prices, closed:[…], moves:[…]} か null, pay: SupPayCalc.normList の答え か null }
      d: { R: RevenueCalc, V: ResSvcCalc, P: SuppliesCalc, Y: SupPayCalc } */
   function build(o, d) {
     var R = d.R, m = monthsOf(o.ym, R);
-    var cp = R.compute({ residents: o.residents, start: m.prevUse, months: 5, fees: o.fees, absentStop: o.stop });
+    var cp = R.compute({ residents: o.residents, start: m.prevUse, months: 5, fees: o.fees, absentStop: o.stop, welfareFee: o.welfareFee });
+    var wfee = R.normWelfare(o.welfareFee);
     if (!cp.ok) return null;
     var fx = {};
     cp.months.forEach(function (M) { fx[M.ym] = {}; M.rows.forEach(function (r) { fx[M.ym][r.key] = r; }); });
@@ -101,27 +114,29 @@
       seen[k] = 1; people.push({ key: k, name: own(o.names || {}, k) ? o.names[k] : '', stray: true });
     });
 
-    var out = { months: m, rows: [], total: 0, prevTotal: 0, sums: { fac: 0, off: 0, svc: 0, sup: 0 }, gone: 0, gonePeople: 0, check: 0, noRate: false, noLevel: 0, noFee: 0, shared: supC ? supC.shared : 0, noAmount: supC ? supC.noAmount : 0,
+    var out = { months: m, rows: [], total: 0, prevTotal: 0, sums: { fac: 0, off: 0, svc: 0, sup: 0 }, gone: 0, gonePeople: 0, check: 0, noRate: false, noLevel: 0, welfareN: 0, noFee: 0, shared: supC ? supC.shared : 0, noAmount: supC ? supC.noAmount : 0,
       open: !!o.sup && o.sup.closed.indexOf(m.use) < 0, payUsed: payUsed, notHandedKnown: !!(o.pay && handed[m.prevUse]) };
     people.forEach(function (x) {
       function fac(ym) { return fx[ym] && own(fx[ym], x.key) ? fx[ym][x.key] : null; }
       var cur = linesOf(o.ym, x, fac, svc, supC, d), prev = linesOf(m.prev, x, fac, svc, supP, d), c = fac(o.ym), u = fac(m.use), n = fac(m.next), notes = [];
       if (cur.noRate) out.noRate = true;
-      var lv = R.normLevel(x.careLevel), here = (c && c.stay) || (n && n.stay);
-      if (here && !lv) { out.noLevel++; notes.push('介護度が分からないため、施設の利用料が入っていません'); }
-      else if (here && !(o.fees && o.fees[lv] != null)) { out.noFee++; notes.push('利用料の表に' + lv + 'の額が無いため、施設の利用料が入っていません'); }
-      if (here && x.welfare) notes.push('生活保護の方です。利用料が別の額の時は、施設の利用料を直してください');
+      var lv = R.normLevel(x.careLevel), here = (c && c.stay) || (n && n.stay), wf = x.welfare && wfee, fee = wf ? wf.fee : (lv && o.fees && o.fees[lv] != null ? o.fees[lv] : null);
+      if (here && x.welfare) out.welfareN++;
+      if (here && !lv && !wf) { out.noLevel++; notes.push('介護度が分からないため、施設の利用料が入っていません'); }
+      else if (here && fee == null) { out.noFee++; notes.push('利用料の表に' + lv + 'の額が無いため、施設の利用料が入っていません'); }
+      if (here && x.welfare && !wf) notes.push('生活保護の方です。生活保護の方の利用料が登録されていないため、ほかの方と同じ利用料で数えています');
       if (here && !x.admit) notes.push('入居日が入っていません（月の途中の入居なら日割りになっていません）');
       if (x.noLeave) notes.push('退去日が入っていません。自費サービスと入院の差し引きは、下書きに入っていません');
       if (x.active !== false && x.leave && x.leave < o.ym + '-01') notes.push('在籍のまま退去日（' + x.leave.slice(0, 4) + '/' + md(x.leave) + '）が過ぎています。在籍中なら、利用料が入っていません');
       if (c && c.admitHere) notes.push(md(x.admit) + ' 入居' + (c.leaveHere ? '・' + md(x.leave) + ' 退去。居た日数の日割りです' : '。' + mon(o.ym) + '分と' + mon(m.next) + '分を一緒に入れています'));
-      if (c && c.leaveHere && !c.admitHere && lv && o.fees && o.fees[lv] != null) {
-        var back = o.fees[lv] - (c.facilityAccrual + (n ? n.facilityLostAbsent : 0));
+      if (c && c.leaveHere && !c.admitHere && fee != null) {
+        var back = fee - (c.facilityAccrual + (n ? n.facilityLostAbsent : 0));
         if (back > 0) notes.push(md(x.leave) + ' 退去。' + mon(o.ym) + '分を1か月分受け取っている時は、' + R.yen(back) + '円を返す分があります（合計には入れていません）');
       }
       if (n && n.leaveHere) notes.push(md(x.leave) + ' 退去の予定。' + mon(m.next) + '分は退去日までの日割りです');
-      if (u && u.absent && cur.some(function (l) { return l.group === 'svc'; })) notes.push(mon(m.use) + 'に入院が' + u.absent + '日あります。自費サービスは1か月分のままです');
-      if (u && u.admitHere && u.stay < u.md && cur.some(function (l) { return l.group === 'svc'; })) notes.push(mon(m.use) + 'は途中からの入居です。自費サービスは1か月分のままです');
+      if (svc && u && u.stay && u.absent >= u.stay && d.V.using(d.V.at(svc.rows[x.key], m.use))) notes.push(mon(m.use) + 'は居た日がすべて入院のため、自費サービスは入れていません');
+      if (u && u.absent && cur.some(function (l) { return /^svc-(ex|me|ti)$/.test(l.key); })) notes.push(mon(m.use) + 'に入院が' + u.absent + '日あります。自費サービスのパックは1か月分のままです');
+      if (u && u.admitHere && u.stay < u.md && cur.some(function (l) { return /^svc-(ex|me|ti)$/.test(l.key); })) notes.push(mon(m.use) + 'は途中からの入居です。自費サービスのパックは1か月分のままです');
       if (svc && u && u.stay) { var sv = d.V.at(svc.rows[x.key], m.use); if (sv && sv.to === true && !(sv.ty > 0)) notes.push('トロミ代の月額が入っていません'); }
       if (x.stray) notes.push(x.name ? '今の対象の方ではありませんが、消耗品の記録があります' : '名簿に無い番号の消耗品の記録です');
       var bad = supC && own(supC.by, x.key) ? Object.keys(supC.by[x.key]).reduce(function (s, k) { return s + supC.by[x.key][k].bad; }, 0) : 0;

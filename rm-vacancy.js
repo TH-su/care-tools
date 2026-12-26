@@ -8,7 +8,7 @@
  * ★入居調整の台帳は、共通 DB の受け口（adm-write）の読み取りだけを使う。Google には取りに行かない。開いた記録の画面名は収支の見通しの物（resident-master-rev）。
  * ★出来事（退去・入院など）は、確定する前から見通しに重ねる。出来事の窓を閉じた時・画面に戻った時・開いたまま時間がたった時・日が変わった時に読み直す。
  *
- * 入居者マスタの画面の部品の名前（REV・revOk_・revToday_・revFees_・revLimits_・revScope_・revLoadStates_・bkOf・bkStale_・bkEnsure・roomPlanData・roster・
+ * 入居者マスタの画面の部品の名前（REV・revOk_・revToday_・revFees_・revWelfare_・revSvcOf_・revSvcIn_・bulkTruthy・revLimits_・revScope_・revLoadStates_・bkOf・bkStale_・bkEnsure・roomPlanData・roster・
  * devGen・msAuthLoad_・esc・$・_ymd・curView・RmLazy）を使う。
  */
 (function () {
@@ -16,7 +16,7 @@
   if (window.RmVacancy) return;
 
   var CALL_MS = 25000, EV_MS = 5 * 60000, CASE_MS = 30 * 60000, BACK_MS = 60000;
-  var LIBS = ['vacancy-calc.js?v=2026-12-25.2', 'admission-kpi-calc.js?v=2026-12-17'];
+  var LIBS = ['vacancy-calc.js?v=2026-12-26', 'admission-kpi-calc.js?v=2026-12-17'];
   var S = fresh(), gen = 0, lastHtml = '';
   function fresh() { return { lib: '', cases: null, caseSt: '', caseAt: 0, events: null, evSt: '', evAt: 0, day: '', open: {}, again: {}, bkSig: '', bkAt: 0 }; }
 
@@ -53,7 +53,7 @@
       if (!d || d.ok !== true || !d.data || !Array.isArray(d.data.candidates)) { var e = new Error('shape'); e.code = d && d.code || 'shape'; throw e; }
       /* 使う項目だけを持つ（連絡先・病名・書類などはここで捨てる） */
       S.cases = d.data.candidates.filter(function (c) { return c && typeof c === 'object'; }).map(function (c) {
-        return { id: c.id, name: c.name, stage: c.stage, stageDates: c.stageDates, careLevel: c.careLevel, desiredDate: c.desiredDate, room: c.room, masterId: c.masterId, deleted: c.deleted };
+        return { id: c.id, name: c.name, stage: c.stage, stageDates: c.stageDates, careLevel: c.careLevel, welfare: !!(c.assess && c.assess.welfare === '有'), desiredDate: c.desiredDate, room: c.room, masterId: c.masterId, deleted: c.deleted };
       });
       S.caseSt = 'ok'; redraw();
     }).then(null, function (e) { note('入居調整', e); if (live(g, dg)) { S.caseSt = 'err'; redraw(); } });
@@ -95,14 +95,14 @@
       /* 名簿の入院の印と、先に読んだ入院の記録が違う時は、その方の記録を1回だけ読み直す */
       if (s && s.hz !== hz && S.again[id] !== hz) { S.again[id] = hz; REV.stRedo[id] = 1; S.reread = true; }   /* 届くまでは前の記録のまま */
       return { key: id, name: r.name || '', room: r.room || '', level: r.careLevel || b.careLevel || '', admit: _ymd(b.admissionDate),
-        leave: off ? (_ymd(r.dischargeDate) || _ymd(b.dischargeDate)) : _ymd(b.dischargeDate), active: !off, hospitalized: hz && !off, known: !!s,
+        leave: off ? (_ymd(r.dischargeDate) || _ymd(b.dischargeDate)) : _ymd(b.dischargeDate), welfare: bulkTruthy(b.welfare), svc: revSvcOf_(id), active: !off, hospitalized: hz && !off, known: !!s,
         absences: s ? s.ab.map(function (a) { return { from: a.from, to: a.to || (hz ? '' : revToday_()) }; }) : [] };
     });
   }
   function calc() {
     var L = revLimits_(), P = REV.params;
     return window.VacancyCalc.build({ today: revToday_(), rooms: window.VacancyCalc.roomsOf(roomPlanData()), noted: window.VacancyCalc.roomsOf(roomPlanData(), true) || [], residents: residents(), cases: S.cases, events: S.events,
-      price: { limits: L.limits, fees: revFees_().fees, absentStop: revStop_().stop, feePerUnit: L.feePerUnit, deductUnits: P.deduct, cutoffDay: P.cutoff } },
+      price: { limits: L.limits, fees: revFees_().fees, absentStop: revStop_().stop, welfareFee: revWelfare_(), svc: revSvcIn_(), feePerUnit: L.feePerUnit, deductUnits: P.deduct, cutoffDay: P.cutoff } },
       { R: window.RevenueCalc, A: window.AdmKpiCalc, E: window.ResEventCalc });
   }
 
@@ -163,7 +163,7 @@
       if (o.inMaster) h += p('このうち' + o.inMaster + '件は、もう入居者マスタに登録済みの方です。');
       h += fold('cases', '案件ごとの見込み（' + o.total.n + '件）', table('月の収入は1か月まるごと居た月の額', ['案件', '段階', '介護度', '入居の予定日', '月の収入の見込み', '入居した月の分'],
         o.cases.slice().sort(function (a, b) { return stageNo(b.stage) - stageNo(a.stage) || (a.day || '9999').localeCompare(b.day || '9999'); }).map(function (c) {
-          return [c.name || '（名前なし）', stageName(c.stage), lv(c.level) || c.rawLevel || '未定', c.day ? dayY(c.day) + (c.late ? '（過ぎています）' : '') : '未定', c.why ? (c.why === 'fee' ? '料金表に額なし' : '介護度が未定') : yen(c.month), c.first == null ? '—' : yen(c.first)];
+          return [c.name || '（名前なし）', stageName(c.stage), (lv(c.level) || c.rawLevel || '未定') + (c.welfare ? '・生活保護' : ''), c.day ? dayY(c.day) + (c.late ? '（過ぎています）' : '') : '未定', c.why ? (c.why === 'fee' ? '料金表に額なし' : '介護度が未定') : yen(c.month), c.first == null ? '—' : yen(c.first)];
         }), null, [1, 2, 3]));
     }
 
@@ -204,6 +204,8 @@
       + '<li>入院で減るのは、介護報酬と、入院した日から止まる食費・光熱費です（家賃と管理費は減りません）。' + (stop && !stop.missing.length ? '' : '今は' + (stop ? stop.missing.join('・') : '食費・光熱費') + 'の額が入っていないため、実際の減りはこれより大きくなります。下の「入院中に止まる分」に入れてください。') + '</li>'
       + '<li>入院中・外泊の方の部屋は、空室に数えません。居室を移った後の部屋は、最後に退去した方の日から数えます（移った日の記録が無いため）。</li>'
       + '<li>入居の予定日は、入居調整の「入居済」の日付、無ければ「希望入居時期」です。</li>'
+      + '<li>生活保護の方と、入居申込・調整で生活保護が「有」の案件は、下の「生活保護の方の利用料」の額で数えます' + (revWelfare_() ? '' : '（今は額が入っていないので、ほかの方と同じ利用料で数えています）') + '。</li>'
+      + '<li>自費サービスは「1室1日の減収」の平均と「入院中の減収」に入れ、案件の額と介護度ごとの表には入れていません（これから使う分が分からないため）。</li>'
       + '<li>1週間早く決まると＝1日の額 × 7日。</li>'
       + '<li>「これからの空室」に入れるのは、入居決定と契約済の案件だけです。</li></ul>');
     return h;
