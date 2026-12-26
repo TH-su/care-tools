@@ -53,6 +53,24 @@ t('間取りが無ければ null（0室と言わない）', V.roomsOf(null) === 
   t('同じ部屋に2人の時は、1人が退去しても空室は増えない', o.plan[0].empty === o.rooms.empty.length, o.plan);
 }
 
+say('— 生活保護と自費サービス（金額は架空） —');
+{
+  const calc = at('res-svc-calc.js'), WF = { fee: 60000, meal: 30000, utility: 3000 };
+  const price = Object.assign({}, PRICE, { absentStop: { meal: 40000, utility: 5000 }, welfareFee: WF, svc: { calc, rates: [{ from: '2000-01', ex: 1000, me: 0, ti: 0, unit: 100, tax: 10 }] } });
+  const svc = [{ from: '2000-01', ex: true, mi: 30 }];
+  const c = { id: 'w', name: '架空 わ', stage: 'decided', stageDates: { decided: '2026-11-08' }, careLevel: '要介護3', welfare: true, desiredDate: '2026-12-01' };
+  const o = run({ price, residents: [p('a', '101', '要介護3', { welfare: true, hospitalized: true, absences: [{ from: '2026-11-06', to: '' }], svc }), p('b', '102', '要介護3')], cases: [c, Object.assign({}, c, { id: 'x', careLevel: '' })] });
+  const W3 = C3 + 60000;
+  t('平均に生活保護の利用料と自費サービスが入る', near(o.avg.month, (W3 + 1320 + M3) / 2) && near(o.avg.base, (W3 + M3) / 2 / 30) && o.welfare === 1, o.avg);
+  t('入院で減る1日の額＝介護報酬＋生活保護の食費・光熱費＋自費支援（パックは減らない）', near(o.hosp.day, (C3 + 33000 + 220) / 30), o.hosp);
+  t('今月これまでの減りにも入る', o.hosp.soFar === Math.round(C3) - Math.round(C3 * 25 / 30) + Math.round(33000 * 5 / 30) + 220 - Math.round(220 * 25 / 30), o.hosp);
+  const cw = o.cases.find((x) => x.id === 'w'), cx = o.cases.find((x) => x.id === 'x');
+  t('生活保護の案件は生活保護の利用料・介護度が未定なら金額を出さず、平均は自費を入れない', cw.month === W3 && cw.first === W3 && cx.month === null && near(cx.week, o.avg.base * 7), { cw, cx });
+  t('生活保護の額が無い時は、ほかの方と同じ利用料', run({ price: Object.assign({}, price, { welfareFee: null }), cases: [c] }).cases[0].month === M3);
+  const f = V.forecast([{ key: 'a', name: 'a', careLevel: '要介護3', admit: '2025-01-01', active: true, absences: [], welfare: true, svc }], { today: T, events: null, cases: [c] }, { R, A, E });
+  t('本体へ重ねる並びに、生活保護の印と自費の使用が残る', f.list[0].welfare === true && f.list[0].svc === svc && f.list[1].welfare === true, f.list);
+}
+
 say('— 案件 —');
 const cs = [
   { id: '1', name: '架空 い', stage: 'inquiry', stageDates: { inquiry: '2026-11-01' }, careLevel: '', desiredDate: '' },
