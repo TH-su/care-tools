@@ -19,8 +19,11 @@ function eq(n, a, b) { t(n + '（' + b + '）', a === b, a); }
 const PERIOD = { from: '2026-11-16', to: '2026-12-15' };
 const ON = { mid_change: true };
 const H8 = { prorate_mode: 'hourly8' };
+/* 2026-12-26: 勤務も有休も無い月は月給を払わない決まりにした。勤怠を {} や一部の鍵だけで渡す場面は「ふつうに働いた月」のつもりなので、
+   実働（workMin）を書いていない時だけ 9600分を補う（額の期待は変えない）。勤務の無い月の試験は payroll_nowork_test.js */
+const CI = (o) => C.computeItem(o && o.att && o.att.workMin === undefined ? Object.assign({}, o, { att: Object.assign({ workMin: 9600 }, o.att) }) : o);
 function run(profile, att, extra, settings) {
-  return C.computeItem(Object.assign({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: settings || {}, profile, allowanceDefs: [], att: att === undefined ? {} : att, adjustments: [] }, extra || {}));
+  return CI(Object.assign({ ym: '2026-12', period: PERIOD, payDate: '2026-12-25', settings: settings || {}, profile, allowanceDefs: [], att: att === undefined ? {} : att, adjustments: [] }, extra || {}));
 }
 const L = (it, code) => { const l = it.lines.find((x) => x.code === code && x.sec !== 'att'); return l ? l.amount : undefined; };
 const LB = (it, code) => { const l = it.lines.find((x) => x.code === code && x.sec !== 'att'); return l ? l.basis || '' : ''; };

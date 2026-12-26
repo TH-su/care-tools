@@ -81,7 +81,8 @@ console.log('\n— 6. 反証レビュー（2026-11-20）の場面: 勤怠の計�
   const S9 = (d) => ({ staff_id: 'x', work_date: d, seq: 1, office: 'facility', kind: 'work', start_at: KC.iso(at(d, '9:00')), end_at: KC.iso(at(d, '18:00')), break_min: 60, paid_min: 0, symbol: '日' });
   const PU = (d, k, hm) => ({ id: d + k + hm, staff_id: 'x', kind: k, at: new Date(at(d, hm)).toISOString() });
   const row = (o) => KC.snapshotOf(KC.computeMonth(Object.assign({ ym: '2026-12', staff: [{ staff_id: 'x', office: 'facility' }], schedule: [S9(D)], punches: [], days: [], config: {}, now: Date.parse('2027-01-10') }, o))).rows[0];
-  const amt = (pf, r) => { const it = run(pf, Object.assign({}, r, { reviewCount: 0 })); return it.lines.filter((l) => l.sec === 'pay').map((l) => l.code + ':' + l.amount).join(' '); };
+  /* この日のほかにも働いた月として数える（実働に 9600分を足す・月給の額の式は実働を使わない）。1か月まるごと勤務も有休も無い月は月給を払わない（2026-12-26・payroll_nowork_test.js） */
+  const amt = (pf, r) => { const it = run(pf, Object.assign({}, r, { reviewCount: 0, workMin: (r.workMin || 0) + 9600 })); return it.lines.filter((l) => l.sec === 'pay').map((l) => l.code + ':' + l.amount).join(' '); };
   const all = (r) => [amt(MONTHLY, r), amt(DAILY, r), amt(HOURLY, r)];
   const eq3 = (nm, r, exp) => { const got = all(r); t(nm + ' → 月給「' + exp[0] + '」日給「' + exp[1] + '」時給「' + exp[2] + '」', got[0] === exp[0] && got[1] === exp[1] && got[2] === exp[2], got); };
   const full = [PU(D, 'in', '9:00'), PU(D, 'out', '18:00')], am = [PU(D, 'in', '9:00'), PU(D, 'out', '13:00')];
