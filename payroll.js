@@ -753,7 +753,7 @@
     });
   }
   function getsuhenState() { return shB && shB.ym === ym ? shB : null; }
-  /* 算定基礎届（定時決定・2026-12-26・位置と文は仮置き）: 6月に支給した月のカードを開いた時に1回だけ、その年の3〜7月分の給与（payroll_bootstrap・読むだけ）を読み、
+  /* 算定基礎届（定時決定・2026-12-26・位置と文は仮置き）: 6月に支給した月のカードを開いた時に1回だけ、その年の2〜7月分の給与（payroll_bootstrap・読むだけ）を読み、
      payroll-santei-card.js（数え方は「定時決定」のタブと同じ部品）で数える。結果だけをメモリに持ち、上と同じ所で捨てる */
   var tkB = null;   /* { ym, state: 'loading'|'ok'|'err', at, res } */
   function santeiCardReq(openN) {
@@ -3663,7 +3663,7 @@
       var b = e.target.closest ? e.target.closest('button') : null;
       if (!b || b.disabled) return;
       var t = b.getAttribute('data-tab');
-      if (t) { setTab(t); return; }
+      if (t) { if (b.hasAttribute('data-st-teiji') && STU() && typeof STU().teiji === 'function') STU().teiji(); setTab(t); return; }
       var a = b.getAttribute('data-act'), sid = b.getAttribute('data-sid');
       if (!a) return;
       if (a === 'dlg-close') { if (busy) return; if (!dlgDirty()) closeDlg(); else { var c0 = dlgCtx; ask('入れた内容を捨てて閉じますか？').then(function (ok) { if (ok && dlgCtx === c0) closeDlg(); }); } }

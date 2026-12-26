@@ -389,7 +389,7 @@
   }
   /* 一覧: payroll.js の details.it の形（開くと内訳と調整）を保ち、列を足す。足した列は PC だけ（899px 以下は今の並び） */
   function listHtml(c) {
-    if (st.ym !== c.ym) { st = { q: '', f: false, pt: '', of: '', size: 50, page: 0, sum: false, rep: false, repN: st.repN, taxN: st.taxN, shN: st.shN, ym: c.ym, open: {} }; }
+    if (st.ym !== c.ym) { st = { q: '', f: false, pt: '', of: '', size: 50, page: 0, sum: false, rep: false, repN: st.repN, taxN: st.taxN, shN: st.shN, tkN: st.tkN, ym: c.ym, open: {} }; }
     var all = rowsOf(c);
     if (st.rep && typeof c.wantPrev === 'function') c.wantPrev(st.repN);   /* 前月の確定した明細の行を読む（読んだ月分は読み直さない・読めなかった時は開き直した時だけ読み直す・payroll.js） */
     var ph = narrow(), rows = filterRows(all, ph ? { warnOnly: c.warnOnly } : { q: st.q, pt: st.pt, of: st.of, warnOnly: c.warnOnly });

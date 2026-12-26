@@ -65,6 +65,7 @@ function seedSantei(db) {
   putMonth(db, '2027-03', '2027-03-26', [['s-01', item([['basic', 999999]], { workDays: 20 })]]);   /* 3月に支給した分は入らない */
 }
 
+let cutYm = null;   /* この月分の読み込みだけ失敗させる（札の読み直しの繰り返しを見る） */
 async function open(opt = {}) {
   const ctx = await browser.newContext({ viewport: opt.viewport || { width: 1280, height: 900 }, deviceScaleFactor: 1, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', colorScheme: opt.dark ? 'dark' : 'light', acceptDownloads: true });
   const routes = FX.routesFor(Object.assign({ ym: YM, now: CLOCK, start: 'none' }, opt));
@@ -72,6 +73,7 @@ async function open(opt = {}) {
   const outside = [];
   await ctx.route('**/*', (route) => { const u = new URL(route.request().url()); if (u.origin === srv.url || u.origin === FX.URL) return route.fallback(); outside.push(u.origin); return route.abort(); });
   for (const r of routes) await ctx.route(r.match, r.handle);
+  await ctx.route(FX.URL + '/rest/v1/rpc/payroll_bootstrap', (r) => (cutYm && (r.request().postData() || '').includes(cutYm) ? r.abort('connectionreset') : r.fallback()));
   await ctx.addInitScript((st) => { for (const k of Object.keys(st)) localStorage.setItem(k, st[k]); }, FX.storageFor(Object.assign({ tab: 'santei' }, opt)));
   const page = await ctx.newPage();
   await page.clock.setFixedTime(CLOCK);
@@ -238,7 +240,7 @@ for (const w of [1280, 1000]) {
   await p.waitForFunction(() => /届に書く人 \d+人/.test(document.querySelector('details[data-plo="tk"]').innerText), null, { timeout: 10000 });
   const tx = await card.innerText();
   t(w + 'px: 等級が変わる人・新しい標準報酬・届けない人', /見本 一郎/.test(tx) && /280,000|300,000/.test(tx) && /届けない人/.test(tx) && /2027年10月分の給与から/.test(tx), tx);
-  t(w + 'px: 読むのは3〜7月分だけ（書かない）', reads.slice(b0).length === 5 && reads.slice(b0).every((x) => /^payroll_bootstrap /.test(x)), reads.slice(b0));
+  t(w + 'px: 読むのは2〜7月分だけ（書かない）', reads.slice(b0).length === 6 && reads.slice(b0).every((x) => /^payroll_bootstrap /.test(x)), reads.slice(b0));
   t(w + 'px: 開いても横に広がらない', await p.evaluate((x) => document.documentElement.scrollWidth <= x, w0));
   if (SHOTS) await card.screenshot({ path: path.join(SHOTS, 'santei-card.' + w + '.png') });
   const cn = +/等級が変わる (\d+)人/.exec(tx)[1];
@@ -247,6 +249,18 @@ for (const w of [1280, 1000]) {
   const tb = await p.textContent('#p-main');
   t(w + 'px: ボタンで「定時決定」のタブが開き、等級が変わる人数が札と同じ', new RegExp('等級が変わる' + cn + ' 人').test(tb), [cn, tb.slice(0, 700)]);
   t(w + 'px: 画面のエラー0', o.errors.length === 0, o.errors);
+  await o.ctx.close();
+}
+{
+  const o = await open({ tab: 'run' }), p = o.page; let c = 0;
+  await p.fill('#p-ym', '2027-06'); await p.dispatchEvent('#p-ym', 'change');
+  const card = p.locator('details[data-plo="tk"]'); await card.waitFor();
+  cutYm = '2027-02'; p.on('request', (q) => { if (/payroll_bootstrap/.test(q.url())) c++; });
+  await card.locator('summary').click(); await p.waitForTimeout(1500);
+  for (let i = 0; i < 4; i++) { await p.clock.runFor(2000).catch(() => {}); await p.waitForTimeout(500); }
+  t('読めない時は「読めませんでした」と出て、読み続けない', /読めませんでした/.test(await card.innerText()) && c <= 14, c);
+  cutYm = null; await card.locator('summary').click(); await card.locator('summary').click();
+  t('閉じて開き直すと読める', await p.waitForFunction(() => /届に書く人 \d+人/.test(document.querySelector('details[data-plo="tk"]').innerText), null, { timeout: 10000 }).then(() => true, () => false));
   await o.ctx.close();
 }
 {

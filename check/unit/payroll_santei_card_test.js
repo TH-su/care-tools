@@ -14,15 +14,15 @@ function boot(ym, people, o) {
   o = o || {}; const p = per(ym), conf = o.status !== 'none', at = (v) => typeof v === 'function' ? v(ym) : v;
   return { ok: true, ym, period: p, allowances: [], staff: people.map((x) => ({ staff_id: x.sid, emp_code: x.sid })), run: conf ? { status: o.status || 'confirmed', pay_date: ym + '-25' } : null,
     kintai: { summary_by_staff: { rows: [] } },
-    profiles: people.map((x) => ({ staff_id: x.sid, name: x.name, data: { pay_type: x.type || 'monthly', base: at(x.base), entry_date: x.from || '2020-04-01', retire_date: x.retire || null, commute: {}, allowances: [], ins: { health: { on: !x.off, std: x.std, from: x.from || '2020-04-01' }, pension: { on: !x.off, std: x.std } } } })),
-    items: conf ? people.filter((x) => !(x.from && x.from > p.to)).map((x) => ({ staff_id: x.sid, name: x.name, frozen: { period: p, pay_date: ym + '-25' }, item: { lines: [{ sec: 'pay', code: 'basic', unit: at(x.base), amount: at(x.base) }, { sec: 'att', code: 'workDays', qty: at(x.wd) || 20 }] } })) : [] };
+    profiles: people.map((x) => ({ staff_id: x.sid, name: x.name, data: { pay_type: x.type || 'monthly', base: at(x.base), entry_date: x.from || '2020-04-01', retire_date: x.retire || null, commute: {}, allowances: [], exclude: x.exclude ? at(x.exclude) : undefined, ins: { health: { on: !x.off, std: x.std, from: x.from || '2020-04-01' }, pension: { on: x.penOnly || !x.off, std: x.std } } } })),
+    items: conf ? people.filter((x) => !(x.from && x.from > p.to)).map((x) => ({ staff_id: x.sid, name: x.name, frozen: { period: p, pay_date: ym + '-25' }, item: { lines: [{ sec: 'pay', code: 'basic', unit: at(x.base), amount: at(x.base), basis: x.seg && x.seg === ym ? '3/16〜3/31：半分 ／ 4/1〜4/15：半分' : '' }, { sec: 'att', code: 'workDays', qty: at(x.wd) || 20 }] } })) : [] };
 }
 const boots = (people, st) => K.months(2027).map((m) => boot(m, people, { status: m === '2027-07' ? 'none' : (st && st[m]) || 'confirmed' }));
 const sum = (people, st, si) => K.summary(boots(people, st), { year: 2027, siMonth: si });
 
 console.log('— 1. 出す月 —');
 t('6月に支給した月だけ', K.yearOf('2027-06-25') === 2027 && K.yearOf('2027-05-25') === null && K.yearOf('2027-07-25') === null && K.yearOf(null) === null && K.yearOf('') === null);
-t('読むのは3〜7月分（タブと同じ）', K.months(2027).join() === '2027-03,2027-04,2027-05,2027-06,2027-07');
+t('読むのは2〜7月分（タブの3〜7月分と、昇給を比べる前の月分）', K.months(2027).join() === '2027-02,2027-03,2027-04,2027-05,2027-06,2027-07');
 t('部品がそろっていれば出せる', K.ready() === true);
 
 console.log('— 2. 数える —');
@@ -47,6 +47,21 @@ t('5月の昇給は8月からの改定なので、届に書く人のまま', r.s
 r = sum([{ sid: 'h', name: '小さい昇給', std: 200000, base: up(200000, 212000, '2027-04') }]);
 t('2等級に届かない4月の昇給は、届に書く人のまま', r.skip.length === 0 && r.file.length === 1 && r.file[0].state === 'ok', r);
 
+r = sum([{ sid: 'i', name: '途中昇給', std: 200000, base: up(200000, 260000, '2027-04'), seg: '2027-04' }]);
+t('期間の途中の昇給は「要らない」と言い切らず確かめる', r.skip.length === 0 && r.review === 1 && /7月からの随時改定に当たるかも/.test(r.file[0].why.join()), r);
+
+console.log('— 3b. 黙って落とさない（反証レビュー 2026-12-26） —');
+r = sum([Object.assign({}, B, { exclude: true })]);
+t('「計算から外す（休職）」でも健康保険に入っていれば「確かめる」に出す', r.file.length === 1 && r.review === 1 && /計算から外す/.test(r.file[0].why.join()), r);
+r = sum([Object.assign({}, B, { exclude: true, off: true })]);
+t('保険に入っていない「計算から外す」の人は数えない', r.file.length === 0 && r.out.length === 0, r);
+r = sum([B], { '2027-04': 'none', '2027-05': 'none', '2027-06': 'none' });
+t('4〜6月の回が無い時は「変わらない」でなく確かめる', r.review === 1 && r.file[0].state === 'review', r);
+r = sum([Object.assign({}, B, { type: 'hourly', base: 1200, wd: 10 })], { '2027-05': 'draft' });
+t('日数の足りないパートでも、確定していない月があれば確かめる', r.review === 1 && r.file[0].state === 'review', r);
+r = sum([Object.assign({}, B, { off: true, penOnly: true })]);
+t('厚生年金だけの人は黙って落とさず確かめる', r.review === 1 && /厚生年金に入って/.test(r.file[0].why.join()), r);
+
 console.log('— 4. タブと同じ数え方 —');
 { const bs = boots([A, B]), s = ST.compute({ mode: 'teiji', year: 2027, applyYm: '2027-09', people: ST.fromItems({ payMonths: ST.teijiMonths(2027), boots: bs, curYm: '2027-07' }).people }), k = K.summary(bs, { year: 2027 });
   t('等級が変わる人数がタブの部品と同じ', s.counts.change === k.change && s.counts.all - s.counts.out === k.file.length); }
@@ -62,6 +77,8 @@ console.log('— 6. 画面のつなぎ —');
 const PJ = read('payroll.js'), PL = read('payroll-list.js'), PH = read('payroll.html');
 t('公開の許可・payroll-list.js より前・数える部品より後に読む', read('.gitignore').split('\n').includes('!/payroll-santei-card.js') && PH.indexOf('<script src="payroll-zuiji.js') < PH.indexOf('<script src="payroll-santei-card.js') && PH.indexOf('<script src="payroll-santei-card.js') < PH.indexOf('<script src="payroll-list.js') && PH.indexOf('<script src="payroll-santei-card.js') > 0);
 t('随時改定の札の結果を捨てる5か所（確定のやり直し・金額を隠す・鍵・覆い・月分の切り替え）と読み直しで、いつも一緒に捨てる', (PJ.match(/shB = null; tkB = null;/g) || []).length === 5 && /tkB = null; bs = normBoot\(r\); shB = null;/.test(PJ) && (PJ.match(/shB = null;/g) || []).length === 8, (PJ.match(/shB = null;/g) || []).length);
+t('月分を変えても開いた回の番号を引き継ぐ（落とすと失敗の時に読み続ける）', /shN: st\.shN, tkN: st\.tkN, ym: c\.ym/.test(PL));
+t('札から開く時は定時決定の表にする', /data-tab="santei" data-st-teiji/.test(h) && /hasAttribute\('data-st-teiji'\)/.test(PJ));
 t('開いた時だけ読む', /k === 'tk' && d\.open && !was/.test(PL) && /st\.open\.tk && st\.ym === c\.ym && wantTk/.test(PL));
 t('札の部品は通信・端末の控え・console を使わない', !/fetch|localStorage|sessionStorage|console\.|innerHTML/.test(read('payroll-santei-card.js')));
 console.log('\n合計: ' + ok + ' 件成功 / ' + ng + ' 件失敗'); process.exit(ng ? 1 : 0);
