@@ -224,7 +224,7 @@ try {
     await page.waitForTimeout(100);
     const pmin = await page.evaluate(() => { const sw = document.querySelector('.kl-sw'), tb = sw.querySelector('table'); return { lbl: document.getElementById('kl-zl').textContent, w: Math.round(tb.getBoundingClientRect().width), cw: sw.clientWidth }; });
     t('iPhone: 指2本で月全体が枠の幅に収まるまで縮む（40% より小さく・5% 以上）', parseInt(pmin.lbl, 10) < 40 && parseInt(pmin.lbl, 10) >= 5 && pmin.w <= pmin.cw + 1, pmin);
-    await page.locator('.kl-sw').screenshot({ path: path.join(OUT, 'shift_iphone_fit.png') });
+    await page.screenshot({ path: path.join(OUT, 'shift_iphone_fit.png') });   /* 表の部品ではなく画面を撮る（上の pinch50 と同じ理由） */
     await page.click('[data-act="kl-z1"]');
     await page.click('[data-act="kl-zf"]');
     const pf = await page.evaluate(() => { const sw = document.querySelector('.kl-sw'), tb = sw.querySelector('table'); return { lbl: document.getElementById('kl-zl').textContent, w: Math.round(tb.getBoundingClientRect().width), cw: sw.clientWidth, sl: sw.scrollLeft }; });
@@ -246,7 +246,7 @@ try {
     await page.setViewportSize({ width: 390, height: 844 });
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     t('広げても画面の横はみ出し 0（表は枠の中で送る）', over <= 0, over);
-    await page.locator('.kl-sw').screenshot({ path: path.join(OUT, 'shift_iphone_pinch150.png') });
+    await page.screenshot({ path: path.join(OUT, 'shift_iphone_pinch150.png') });   /* 表の部品ではなく画面を撮る（上の pinch50 と同じ理由） */
     t('画面のエラー 0', errs.length === 0, errs);
     await ctx.close();
   }
