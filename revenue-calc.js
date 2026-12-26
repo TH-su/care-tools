@@ -19,11 +19,16 @@
  *   6. 円は1人・1か月ごとに四捨五入してから足す（合計と内訳の合計を一致させる）
  *   7. 介護報酬を訪問と通所に分ける時は、その方の週間計画の予定の基本単位の割合（visitShare＝訪問÷（訪問＋通所））で按分する。
  *      訪問＝四捨五入、通所＝残り（足すと介護報酬に一致）。割合が分からない方（予定が無い・入居予定）は「分けられない分」に入れる（2026-11-07 本人指示・割合の出し方は仮置き）
+ *   8. 生活保護の方（welfare）は、介護度によらず生活保護の月額（welfareFee の fee）で数え、入院で止まる額も welfareFee の meal・utility を使う。
+ *      介護報酬は変えない（自己負担の分も介護扶助で入るため）。額を渡さない時は、ほかの方と同じ利用料の表で数える（人数は welfareN・本人指示 2026-12-26）
+ *   9. 自費サービスは、使用の行（residents の svc）と単価の行・数え方の部品（input.svc の rates・calc＝res-svc-calc.js）を渡した時だけ数える。
+ *      パックは、その月に1日でも施設に居れば1か月分（1日も居なければ0円）。自費支援とトロミ代は、居た日から入院の日を除いた日数で日割り。受け取りは利用した月の翌月。
+ *      単価の無い月は0円（人数は svcNoRate）。施設の利用料とは別の欄（self…）に出し、合計に足す（本人指示 2026-12-26・受け取る月と日割りは仮置き）
  */
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-25';
+  var VERSION = '2026-12-26';
   var LEVELS = ['要支援1', '要支援2', '要介護1', '要介護2', '要介護3', '要介護4', '要介護5'];
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -94,7 +99,7 @@
   function normResident(x, warnings) {
     var r = { key: String(x && x.key != null ? x.key : ''), name: String((x && x.name) || ''), level: normLevel(x && x.careLevel),
               admit: (x && isYmd(x.admit)) ? x.admit : '', leave: (x && isYmd(x.leave)) ? x.leave : '',
-              planned: !!(x && x.planned), absences: [], notes: [],
+              planned: !!(x && x.planned), absences: [], notes: [], welfare: !!(x && x.welfare === true), svc: (x && Array.isArray(x.svc)) ? x.svc : [],
               share: (x && typeof x.visitShare === 'number' && isFinite(x.visitShare) && x.visitShare >= 0 && x.visitShare <= 1) ? x.visitShare : null };
     if (x && x.admit && !r.admit) r.notes.push('入居日の形が読めません（入居した月の日割りを数えていません）');
     else if (!r.admit) r.notes.push('入居日が入っていません（入居した月の日割りを数えていません）');
@@ -110,6 +115,20 @@
     return r;
   }
 
+  /* 1人・1か月の自費サービス（税込）。full＝入院が無かった時の額・yen＝入る額 */
+  function selfPay(r, ym, dd, p) {
+    var out = { full: 0, yen: 0, noRate: false };
+    if (!p.svc || !r.svc.length || !dd.stay) return out;
+    var S = p.svc.calc, use = S.at(r.svc, ym);
+    if (!S.using(use)) return out;
+    var z = S.monthTotal(use, S.at(p.svc.rates, ym));
+    if (!z) { out.noRate = true; return out; }
+    var pack = z.ex + z.me + z.ti, by = z.mi + z.to, here = dd.stay - dd.absent;
+    out.full = pack + Math.round(by * dd.stay / dd.md);
+    out.yen = here > 0 ? pack + Math.round(by * here / dd.md) : 0;
+    return out;
+  }
+
   /* 1人・1か月の数字 */
   function oneMonth(r, ym, p) {
     var dd = daysOf(r, ym), ratioStay = dd.stay / dd.md, ratioCare = (dd.stay - dd.absent) / dd.md;
@@ -120,11 +139,14 @@
     var fullUnits = Math.max(0, limit - deduct);
     var care = dd.stay ? Math.round(fullUnits * ratioCare * p.feePerUnit) : 0;
     var careFull = dd.stay ? Math.round(fullUnits * ratioStay * p.feePerUnit) : 0;
-    var fee = r.level ? num(p.fees[r.level], 0) : 0;
+    var wf = r.welfare ? p.welfare : null, stop = wf ? wf.stop : p.stop;
+    var fee = wf ? wf.fee : (r.level ? num(p.fees[r.level], 0) : 0);
     var facFull = dd.stay ? Math.round(fee * ratioStay) : 0;
-    var facLost = dd.absent ? Math.min(facFull, Math.round(Math.min(p.stop, fee) * dd.absent / dd.md)) : 0;
+    var facLost = dd.absent ? Math.min(facFull, Math.round(Math.min(stop, fee) * dd.absent / dd.md)) : 0;
+    var self = selfPay(r, ym, dd, p);
     return { stay: dd.stay, absent: dd.absent, md: dd.md, admitHere: admitHere, leaveHere: leaveHere,
              deducted: deduct > 0, care: care, careLostAbsent: careFull - care, facility: facFull - facLost, facilityFull: facFull, facilityLostAbsent: facLost,
+             self: self.yen, selfLostAbsent: self.full - self.yen, selfNoRate: self.noRate,
              limit: limit, units: fullUnits };
   }
 
@@ -139,6 +161,8 @@
       limits: (input.limits && typeof input.limits === 'object') ? input.limits : {},
       fees: (input.fees && typeof input.fees === 'object') ? input.fees : {},
       stop: (normStop(input.absentStop) || { total: 0 }).total,
+      welfare: normWelfare(input.welfareFee),
+      svc: (input.svc && input.svc.calc && Array.isArray(input.svc.rates)) ? input.svc : null,
       feePerUnit: num(input.feePerUnit, 10),
       deductUnits: num(input.deductUnits, 2000),
       cutoffDay: Math.max(1, Math.min(31, Math.floor(num(input.cutoffDay, 5)) || 5)),
@@ -148,7 +172,7 @@
     var first = addMonths(start, -p.lag - 1), lastYm = addMonths(start, n);   /* 介護報酬は lag か月前の提供分・施設費は翌月分も要る */
     var span = monthDiff(first, lastYm) + 1;
     var months = [];
-    for (var i = 0; i < n; i++) months.push({ ym: addMonths(start, i), facility: 0, facilityAccrual: 0, care: 0, careAccrual: 0, careLostAbsent: 0, facilityLostAbsent: 0, lostAbsentAccrual: 0, total: 0, rows: [],
+    for (var i = 0; i < n; i++) months.push({ ym: addMonths(start, i), facility: 0, facilityAccrual: 0, care: 0, careAccrual: 0, careLostAbsent: 0, facilityLostAbsent: 0, lostAbsentAccrual: 0, self: 0, selfAccrual: 0, selfLostAbsent: 0, total: 0, rows: [],
                                     careVisit: 0, careDay: 0, careOther: 0, careVisitAccrual: 0, careDayAccrual: 0, careOtherAccrual: 0 });
 
     res.forEach(function (r) {
@@ -168,23 +192,28 @@
                     facilityAccrual: cur.facility, facility: facCash,
                     careAccrual: cur.care, care: svc ? svc.care : 0, careFor: svcYm,
                     careLostAbsent: svc ? svc.careLostAbsent : 0,
-                    facilityLostAbsent: pv.facilityLostAbsent, facilityAbsentDays: pv.absent, lostAbsentAccrual: cur.careLostAbsent + cur.facilityLostAbsent,
+                    facilityLostAbsent: pv.facilityLostAbsent, facilityAbsentDays: pv.absent, lostAbsentAccrual: cur.careLostAbsent + cur.facilityLostAbsent + cur.selfLostAbsent,
+                    self: pv.self, selfAccrual: cur.self, selfLostAbsent: pv.selfLostAbsent, selfFor: addMonths(ym, -1), selfNoRate: pv.selfNoRate || cur.selfNoRate, welfare: r.welfare,
                     stay: cur.stay, absent: cur.absent, md: cur.md,
                     svcStay: svc ? svc.stay : 0, svcAbsent: svc ? svc.absent : 0, svcMd: svc ? svc.md : 0,
                     svcAdmit: svc ? svc.admitHere : false, svcDeducted: svc ? svc.deducted : false,
                     admitHere: cur.admitHere, leaveHere: cur.leaveHere, notes: r.notes.slice() };
-        if (!row.facility && !row.facilityAccrual && !row.care && !row.careAccrual && !row.stay && !row.svcStay) return;
+        if (!row.facility && !row.facilityAccrual && !row.care && !row.careAccrual && !row.self && !row.stay && !row.svcStay) return;
         M.rows.push(row);
         M.facility += row.facility; M.facilityAccrual += row.facilityAccrual;
         M.care += row.care; M.careAccrual += row.careAccrual; M.careLostAbsent += row.careLostAbsent;
         M.facilityLostAbsent += row.facilityLostAbsent; M.lostAbsentAccrual += row.lostAbsentAccrual;
+        M.self += row.self; M.selfAccrual += row.selfAccrual; M.selfLostAbsent += row.selfLostAbsent;
         var sc = splitCare(row.care, r.share), sa = splitCare(row.careAccrual, r.share);
         row.careVisit = sc.v; row.careDay = sc.d; row.careOther = sc.o; row.careVisitAccrual = sa.v; row.careDayAccrual = sa.d; row.careOtherAccrual = sa.o; row.visitShare = r.share;
         M.careVisit += sc.v; M.careDay += sc.d; M.careOther += sc.o; M.careVisitAccrual += sa.v; M.careDayAccrual += sa.d; M.careOtherAccrual += sa.o;
       });
     });
-    months.forEach(function (M) { M.total = M.facility + M.care; M.totalAccrual = M.facilityAccrual + M.careAccrual; M.people = M.rows.filter(function (r) { return r.stay > 0; }).length; });
-    return { ok: true, version: VERSION, start: start, months: months, warnings: warnings, params: p };
+    months.forEach(function (M) { M.total = M.facility + M.care + M.self; M.totalAccrual = M.facilityAccrual + M.careAccrual + M.selfAccrual; M.people = M.rows.filter(function (r) { return r.stay > 0; }).length; });
+    var seen = {};   /* 単価の無い月がある方（1人1回） */
+    months.forEach(function (M) { M.rows.forEach(function (x) { if (x.selfNoRate) seen[x.key] = 1; }); });
+    return { ok: true, version: VERSION, start: start, months: months, warnings: warnings, params: p,
+             welfareN: res.filter(function (r) { return r.welfare; }).length, svcNoRate: Object.keys(seen).length };
   }
 
   /* 介護報酬を訪問・通所・分けられない分に分ける（足すと元の額に一致） */
@@ -259,6 +288,14 @@
     return n ? out : null;
   }
 
+  /* 生活保護の方の月額（fee＝食費・光熱費を含む月額・meal・utility＝入院で止まる分）を確かめる。月額が無ければ null */
+  function normWelfare(o) {
+    if (!o || typeof o !== 'object') return null;
+    var f = normStop({ meal: o.fee }), s = normStop(o);
+    if (!f) return null;
+    return { fee: f.meal, meal: s && s.meal, utility: s && s.utility, stop: s ? s.total : 0, missing: s ? s.missing : ['食費', '光熱費'] };
+  }
+
   function addDays(s, n) { var d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
   /* これまでの入院（もう戻った分）の長さの真ん中の値（日）。3件に満たなければ null（少ない記録から推測しない） */
@@ -282,7 +319,7 @@
 
   var api = { VERSION: VERSION, LEVELS: LEVELS, compute: compute, normLevel: normLevel, jstDate: jstDate,
               absencesFromStateLog: absencesFromStateLog, daysIn: daysIn, addMonths: addMonths, isYmd: isYmd, isYm: isYm,
-              normFees: normFees, normStop: normStop, addDays: addDays, typicalStay: typicalStay, yen: yen, ymLabel: ymLabel, serviceShare: serviceShare, splitCare: splitCare };
+              normFees: normFees, normStop: normStop, normWelfare: normWelfare, addDays: addDays, typicalStay: typicalStay, yen: yen, ymLabel: ymLabel, serviceShare: serviceShare, splitCare: splitCare };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RevenueCalc = api;
 })(typeof window !== 'undefined' ? window : this);

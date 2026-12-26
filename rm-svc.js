@@ -100,6 +100,7 @@
     try { if (!fromPop && el('sc-list') && el('sc-list').classList.contains('on') && typeof navLeave === 'function') navLeave(); } catch (e) { /* そのまま */ }
     try { var fb = (opener && opener.focus && document.contains(opener)) ? opener : el('svcOpen'); if (fb && fb.focus) fb.focus(); } catch (e) { /* そのまま */ }
     try { if (window.RmSvc && typeof window.RmSvc.refresh === 'function') window.RmSvc.refresh(); } catch (e) { note('件数', e); }
+    try { if (typeof revSvcChanged_ === 'function') revSvcChanged_(); } catch (e) { note('収支の見通し', e); }   // 管理者の「収支の見通し」に、直した使用・単価を入れる
     return true;
   }
   var CLOSE_ASK = '保存していない入力があります。閉じると消えます。閉じますか？';

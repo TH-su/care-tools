@@ -170,6 +170,38 @@ group('11. 訪問と通所に分ける（週間計画の予定の基本単位の
   t('割合が 0〜1 の外・数でない時は使わない', row(run([{ key: 'z', careLevel: '要介護3', admit: '2025-01-01', visitShare: 1.5 }], '2026-08', 1), '2026-08', 'z').careOther > 0 && row(run([{ key: 'z', careLevel: '要介護3', admit: '2025-01-01', visitShare: '0.5' }], '2026-08', 1), '2026-08', 'z').careOther > 0);
 }
 
+group('13. 生活保護の方の利用料と自費サービス（本人指示 2026-12-26・金額は架空）');
+{
+  const calc = require(path.join(__dirname, '..', '..', 'res-svc-calc.js'));
+  const WF = { fee: 60000, meal: 30000, utility: 3000 }, RATES = [{ from: '2000-01', ex: 1000, me: 2000, ti: 3000, unit: 100, tax: 10, rev: 1 }];
+  const use = (o) => Object.assign({ from: '2000-01', ex: false, me: false, ti: false, mi: 0, to: null, ty: 0 }, o);
+  const go = (residents, o) => C.compute(Object.assign({ residents, start: '2026-09', months: 3, limits: LIMITS, fees: FEES, feePerUnit: 10, absentStop: { meal: 40000, utility: 5000 }, welfareFee: WF, svc: { rates: RATES, calc } }, o || {}));
+  const old = '2025-01-01', ab = [{ from: '2026-09-11', to: '2026-09-21' }];
+  const o = go([{ key: 'w', careLevel: '要介護3', admit: old, welfare: true, absences: ab }, { key: 'n', careLevel: '要介護3', admit: old, absences: ab }]);
+  const w = row(o, '2026-09', 'w'), n = row(o, '2026-09', 'n');
+  t('生活保護の方は生活保護の月額で数え、入院の10日分は生活保護の食費・光熱費で減る', w.facilityAccrual === 60000 - 11000 && w.facility === 60000 && row(o, '2026-10', 'w').facility === 60000 - 11000, w);
+  t('介護報酬はほかの方と同じ・ほかの方の利用料は変わらない', w.careAccrual === n.careAccrual && n.facilityAccrual === FEES['要介護3'] - 15000 && o.welfareN === 1, n);
+  const x = go([{ key: 'w', careLevel: '要介護3', admit: old, welfare: true }], { welfareFee: null });
+  t('生活保護の額が無い時は、ほかの方と同じ表で数え、人数を返す', row(x, '2026-09', 'w').facilityAccrual === FEES['要介護3'] && x.welfareN === 1);
+  t('利用料より多い食費・光熱費でも0円より下にしない', row(go([{ key: 'w', careLevel: '要介護3', admit: old, welfare: true, absences: [{ from: '2026-08-01', to: '' }] }], { welfareFee: { fee: 1000, meal: 5000 } }), '2026-09', 'w').facilityAccrual === 0);
+  t('月額の形: 月額が無い・範囲の外は null', C.normWelfare(null) === null && C.normWelfare({ meal: 1 }) === null && C.normWelfare({ fee: -1 }) === null && C.normWelfare({ fee: 100 }).missing.length === 2);
+  /* パック 1100＋3300・支援 30分＝2回×110・トロミ 900（9月は30日） */
+  const s1 = [use({ ex: true, ti: true, mi: 30, to: true, ty: 900 })], pack = 4400, by = 220 + 900;
+  const q = go([{ key: 'a', careLevel: '要介護3', admit: old, svc: s1, absences: ab }, { key: 'b', careLevel: '要介護3', admit: old, svc: s1, absences: [{ from: '2026-08-20', to: '2026-10-05' }] }, { key: 'c', careLevel: '要介護3', admit: '2026-09-16', svc: s1 }, { key: 'd', careLevel: '要介護3', admit: old, leave: '2026-09-15', svc: s1 }]);
+  const a9 = row(q, '2026-09', 'a'), a10 = row(q, '2026-10', 'a');
+  t('自費: 入院の10日分は支援とトロミ代だけが減り、入るのは翌月', a9.selfAccrual === pack + Math.round(by * 20 / 30) && a10.self === a9.selfAccrual && a10.selfLostAbsent === by - Math.round(by * 20 / 30), a10);
+  t('自費: 1日も居ない月は0円', row(q, '2026-09', 'b').selfAccrual === 0 && row(q, '2026-10', 'b').selfLostAbsent === pack + by);
+  t('自費: 入居・退去した月は、パックは1か月分・支援とトロミ代は日割り。退去の翌月にも入る', row(q, '2026-09', 'c').selfAccrual === pack + by / 2 && row(q, '2026-10', 'd').self === pack + by / 2 && row(q, '2026-10', 'd').selfAccrual === 0);
+  const M = m(q, '2026-10');
+  t('月の合計に自費が入り、内訳を足すと一致する', M.total === M.facility + M.care + M.self && M.self === M.rows.reduce((k, r) => k + r.self, 0) && M.totalAccrual === M.facilityAccrual + M.careAccrual + M.selfAccrual && M.self > 0);
+  const c = go([{ key: 'a', careLevel: '要介護3', admit: old, svc: [use({}), use({ from: '2026-10', ex: true })] }]);
+  t('自費: 「◯月分から」はその月から効く', row(c, '2026-09', 'a').selfAccrual === 0 && row(c, '2026-10', 'a').selfAccrual === 1100);
+  const z = go([{ key: 'a', careLevel: '要介護3', admit: old, svc: s1 }], { svc: { rates: [], calc } });
+  t('自費: 単価が無ければ0円で数え、人数を返す', row(z, '2026-10', 'a').self === 0 && z.svcNoRate === 1 && q.svcNoRate === 0);
+  const k = [{ key: 'a', careLevel: '要介護3', admit: old, absences: ab }], base = { residents: k, start: '2026-09', months: 3, limits: LIMITS, fees: FEES };
+  t('使っていない・渡さない時は、今までと同じ額', JSON.stringify(C.compute(base).months) === JSON.stringify(C.compute(Object.assign({ welfareFee: WF, svc: { rates: RATES, calc } }, base)).months) && C.compute(base).months[1].self === 0);
+}
+
 group('12. 過去の月から始める（表示の始まりを半年前にする・2026-11-07）');
 {
   /* 6月から: 4/10 入居の方は、6月の入金に4月分の日割りが入る */
