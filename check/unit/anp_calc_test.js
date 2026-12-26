@@ -71,6 +71,28 @@ const lateBody = A.withLate(rec.body, 'S0002', '2025-07-01');
 t('後から受けた記録は番号と日付だけで足す（氏名を持たない）', JSON.stringify(lateBody.late) === '[{"id":"S0002","on":"2025-07-01","ok":1}]' && !/乙/.test(JSON.stringify(lateBody)), lateBody);
 t('受けた日: 出席は開いた日・後から受けた方はその日・受けていない方は空', A.receivedOn([rec], 't_abuse', 'S0001', fr.from, fr.to) === '2025-06-18' && A.receivedOn([rec], 't_abuse', 'S0002', fr.from, fr.to) === '' && A.receivedOn([Object.assign({}, rec, { body: lateBody })], 't_abuse', 'S0002', fr.from, fr.to) === '2025-07-01');
 t('資格のある方は認知症介護基礎研修の対象外（職員マスタの資格の記号で見る）', A.hasCareQual(rows[0]) === true && A.hasCareQual(rows[1]) === false && A.hasCareQual({ quals: [{ code: 'cook' }] }) === false);
+/* 認知症介護基礎研修の受けなくてよい資格（2026-12-26 に一次資料の原文で確かめた: 解釈通知 老企第25号・令和6年度 Q&A Vol.1 問155〜157・令和3年度 Q&A Vol.3 問4〜5） */
+const qOther = (n) => A.hasCareQual({ quals: [{ code: 'other', label: n }] });
+const Q_SKIP = ['看護師', '准看護師', '介護福祉士', '介護支援専門員', '実務者研修', '介護職員初任者研修', '生活援助従事者研修', '介護職員基礎研修', '訪問介護員養成研修一級課程', '訪問介護員養成研修二級課程', 'ホームヘルパー２級', 'ﾍﾙﾊﾟｰ2級', '訪問介護員 ２級', 'ヘルパー2級3級', '社会福祉士', '医師', '歯科医師', '薬剤師', '理学療法士', '作業療法士', '言語聴覚士', '精神保健福祉士', '管理栄養士', '栄養士', 'あん摩マッサージ指圧師', 'あん摩マッサージ師', 'あん摩マツサージ指圧師', 'はり師', 'きゅう師', '鍼灸師', '柔道整復師', '歯科衛生士', '認知症介護実践者研修', '認知症介護実践リーダー研修', '認知症介護指導者養成研修', '認知症介護実践研修（実践者研修）', '認知症実践者研修', '認知症介護基礎研修', '認知症介護基礎研修修了'];
+/* 1つの名前に2つの資格が書いてある時は、どれか1つが当たれば外す（反証レビュー 2026-12-26） */
+const Q_SKIP2 = ['訪問介護員（初任者研修）', 'ホームヘルパー（初任者研修修了）', 'ヘルパー（実務者研修修了）', '介護福祉士 社会福祉主事任用資格', '看護師（社会福祉主事）', '認知症サポーター 准看護師', 'ヘルパー3級 介護福祉士'];
+const Q_KEEP = ['ヘルパー3級', '訪問介護員３級', '訪問介護員養成研修3級課程', 'ヘルパー', 'ガイドヘルパー', '社会福祉主事', '社会福祉士主事', '社会福祉主事任用資格', '認知症サポーター', '認知症ケア専門士', '喀痰吸引等基礎研修', '福祉用具専門相談員', '調理師', '介護助手', '看護助手', '獣医師', '医師事務作業補助者', 'リンパマッサージ', 'タイ古式マッサージ', '実践者研修', ''];
+/* まだ資格でない・日本以外の国の資格・証明書で確かめる物は、名前に資格の語が入っていても外さない（令和3年度 問3・問7、令和6年度 問155・反証レビュー 2026-12-26） */
+const Q_KEEP2 = ['EPA介護福祉士候補者', '介護福祉士候補者', '看護師（フィリピン）', 'ベトナム看護師資格', '海外の介護福祉士', '初任者研修受講中', '実務者研修受講中', 'ヘルパー2級未修了', '介護福祉士取得見込み', '看護師免許申請中', '認知症介護実践者研修受講中', '認知症介護基礎研修受講予定', '介護福祉士養成施設卒業', '介護福祉士養成校卒'];
+t('解釈通知と Q&A にある資格は、名前で受けなくてよいと分かる（全角の数字・漢数字の級・半角カナも）', Q_SKIP.every(qOther), Q_SKIP.filter((n) => !qOther(n)));
+t('1つの名前に2つの資格が書いてあっても、資格のある方は受けなくてよいと分かる', Q_SKIP2.every(qOther), Q_SKIP2.filter((n) => !qOther(n)));
+t('ヘルパー3級・社会福祉主事・認知症サポーター・民間の資格・級の無いヘルパー・ほかの基礎研修・資格でない名前は、対象のまま', Q_KEEP.every((n) => !qOther(n)), Q_KEEP.filter(qOther));
+t('候補者・受講中・見込み・日本以外の国の資格・養成施設の卒業は、名前では外さない（人が確かめて対象外にする）', Q_KEEP2.every((n) => !qOther(n)), Q_KEEP2.filter(qOther));
+t('名前の欄（name）で届いても同じ・CSV の「ヘルパー1・2級」が「・」で切れた形（ヘルパー1）も読む', A.hasCareQual({ quals: [{ code: 'other', name: '歯科衛生士' }] }) === true && A.hasCareQual({ quals: [{ code: 'other', name: 'ヘルパー3級' }] }) === false && qOther('ヘルパー1') === true && qOther('2級') === false);
+t('職員マスタの選択肢で足した資格（記号だけ・名前なし）は見分けられないので、対象のまま（人が対象外にする）', A.hasCareQual({ quals: [{ code: 'x1' }] }) === false);
+{
+  const its = { facility: A.itemsFor('facility', { cfg: A.normCfg({}), sec: A.sectionOf(null) }) };
+  const nc = (q) => A.newcomers([{ id: 'S9001', name: '架空 新', hireDate: '2025-11-01', retireDate: '', siteFacility: true, quals: q }], its, [], '2026-01-14', { since: '2025-01-13', from: '2025-04-01', hireDays: 30, exemptOf: () => [] });
+  const has = (q) => nc(q).some((p) => (p.list || []).some((x) => x.item === 't_dementia'));
+  t('新しく入った方の一覧: ヘルパー3級の方には認知症介護基礎研修が並び、介護福祉士の方には並ばない', has([{ code: 'other', label: 'ヘルパー3級' }]) === true && has([{ code: 'cw' }]) === false, [nc([{ code: 'other', label: 'ヘルパー3級' }]), nc([{ code: 'cw' }])]);
+}
+t('資格の記号でも同じ（社会福祉主事 swshuji・調理師 cook は対象のまま・文字だけの資格も読む）', A.hasCareQual({ quals: [{ code: 'swshuji' }] }) === false && A.hasCareQual({ quals: [{ code: 'sw' }] }) === true && A.hasCareQual({ quals: ['ヘルパー2級'] }) === true && A.hasCareQual({ quals: ['ヘルパー3級'] }) === false && A.hasCareQual({ quals: [{ code: 'other', label: 'ヘルパー3級' }, { code: 'nurse' }] }) === true);
+t('一次資料の一覧に、確かめた Q&A が2つとも載っている', ['qa6', 'qa3'].every((k) => A.sources('').some((x) => x.key === k && /^https:\/\/www\.mhlw\.go\.jp\//.test(x.url))));
 t('退職した方は在籍に数えない', A.onAt(rows[3], '2025-06-01') === false && A.onAt(rows[3], '2025-05-31') === true);
 
 say('6. 見張りの札の文');
