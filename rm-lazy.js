@@ -10,6 +10,8 @@
  *             共通 DB（統合 0249）の数だけの口 res_event_due を引数なしで聞き、口がある時は0件でも出す。詳細の「📅 出来事を入れる」（btn2）はその方を選んで開く
  *   svc     … 「💴 自費サービス」の窓（res-svc-calc.js → rm-svc.js・2026-12-25 代表者の指示）。入口は共通 DB（統合 0260）の数だけの口 res_svc_count を
  *             引数なしで聞く。使えるのは事務所・管理者（統合 0262・2026-12-25 代表者の指示「事務所まで出す形で」）。画面に戻った時・別のタブでログインが変わった時は refresh で確かめ直す（resident-master-boot.js）
+ *   paper   … 「📁 書類の台帳」の窓（res-ins-calc.js・res-paper-calc.js → rm-paper.js・2026-12-26 本人の依頼）。入口は共通 DB（統合 0268）の数だけの口 res_paper_count を
+ *             引数なしで聞き、口がある時は0件でも出す。メニューの「今日やること」から来た時（?open=paper）は、入口が出た時に1回だけ窓を開く
  * 開いた時に読む前と同じ形で入口のボタンを出すため、入口（ボタン・反映待ちの件数・window.RmHvMed／window.RmGenoFam の gate・purge・
  * isOpen・close）はこの部品が最初から持つ。件数を聞く関数・出す条件（事務所PCで事務所・管理者としてログインしている時だけ・現場の端末では
  * 読まない・出さない・端末の用途が変わった時（devGen）は捨てる）は、窓の部品が持っていた入口と同じ。ボタンを押すと窓の部品を読み、
@@ -28,7 +30,8 @@
       opt: ['su-doc-live.js?v=2026-12-20'] },   // 添付の部品は読めなくても窓を開く（写しの欄だけ使えない）
     event: { deps: ['res-event-calc.js?v=2026-12-23.5', 'su-res-event.js?v=2026-12-23.4', 'fam-contact-pick.js?v=2026-12-13'], main: 'rm-event.js?v=2026-12-25',
       opt: ['fam-contact-pick.js?v=2026-12-13'] },   // 連絡の順番の箱は読めなくても窓を開く（箱だけ出ない）
-    svc: { deps: ['res-svc-calc.js?v=2026-12-26'], main: 'rm-svc.js?v=2026-12-26', opt: [] }
+    svc: { deps: ['res-svc-calc.js?v=2026-12-26'], main: 'rm-svc.js?v=2026-12-26', opt: [] },
+    paper: { deps: ['res-ins-calc.js?v=2026-12-20', 'res-paper-calc.js?v=2026-12-26'], main: 'rm-paper.js?v=2026-12-26', opt: [] }
   };
   var LOAD_MS = 20000;   // 押した1回を待つ時間の上限（過ぎたら知らせる。差し込んだ部品はそのまま読み続け、押し直すと同じ読み込みを待つ）
   var files = {};        // 住所 → 読んでいる・読めた約束（読めなかった時だけ消す）
@@ -114,10 +117,29 @@
     if (!d || typeof d !== 'object' || d.ok !== true || typeof d.n !== 'number' || !isFinite(d.n) || d.n < 0 || Math.floor(d.n) !== d.n) return null;
     return '💴 自費サービス' + (d.n ? '（' + d.n + '名）' : '');
   }
+  /* 書類の台帳の入口の文（res_paper_count の答え・メニューの札の res-paper-calc.js の badgeText と同じ文・0の分は省く）。形が違えば null（出さない） */
+  function paperLabel(d) {
+    if (!d || typeof d !== 'object' || d.ok !== true) return null;
+    var ks = [['due', '今週動く書類'], ['teikyo', '提供票まだ']], parts = [];
+    for (var i = 0; i < ks.length; i++) {
+      var v = d[ks[i][0]];
+      if (typeof v !== 'number' || !isFinite(v) || v < 0 || Math.floor(v) !== v) return null;
+      if (v > 0) parts.push(ks[i][1] + v);
+    }
+    return '📁 書類の台帳' + (parts.length ? '（' + parts.join('・') + '）' : '');
+  }
   /* 入口（ボタン・件数）。窓の部品にあった gate・paintBtn・hideBtn と同じ動き。
      cfg.label が関数の窓（証の期限）は、数だけの口を引数なしで聞き、答えの形が合えば件数が0でも出す */
   function front(cfg) {
-    var countGen = 0, email = '', busy = null, want = 0;
+    var countGen = 0, email = '', busy = null, want = 0, fromUrl = false;
+    /* メニューの「今日やること」から窓を指して来た時（?open=paper）。印は住所からすぐ外す（読み込み直しで何度も開かない） */
+    try {
+      var q = cfg.urlOpen ? new URLSearchParams(location.search) : null;
+      if (q && q.get('open') === cfg.urlOpen) {
+        fromUrl = true; q['delete']('open');
+        history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash);
+      }
+    } catch (e) { /* 読めない時は入口のボタンだけ */ }
     function modal() { return el(cfg.modal); }
     function isOpen() { var m = modal(); return !!(m && m.classList.contains('on')); }
     function hideBtn() { [cfg.btn, cfg.btn2].forEach(function (id) { var b = id ? el(id) : null; if (b) b.hidden = true; }); }
@@ -153,6 +175,7 @@
             if (t === null || !b) return;   // 口が無い・断られた・形が違う時は出さない（keep の時は前の文のまま）
             b.textContent = t; b.hidden = false;
             var b2 = cfg.btn2 ? el(cfg.btn2) : null; if (b2) b2.hidden = false;
+            if (fromUrl) { fromUrl = false; if (!anyOpen()) open(); }   // メニューから窓を指して開いた時の1回だけ
           });
         }
         return window.SUAuth.client().rpc(cfg.list, { p_resident: null }).then(function (r) {
@@ -195,11 +218,12 @@
   }
 
   /* loadFile: 窓を開いた後に、読めなくても開いた部品（証の期限の su-doc-live.js）をもう一度読みに行く口（rm-ins.js の写しの欄・構造 3） */
-  window.RmLazy = { load: load, mount: mount, has: has, loadFile: loadFile, FILES: FILES, staleOf: staleOf, insLabel: insLabel, eventLabel: eventLabel, svcLabel: svcLabel };
+  window.RmLazy = { load: load, mount: mount, has: has, loadFile: loadFile, FILES: FILES, staleOf: staleOf, insLabel: insLabel, eventLabel: eventLabel, svcLabel: svcLabel, paperLabel: paperLabel };
   window.RmHvMed = front({ key: 'hvmed', btn: 'hvmOpen', modal: 'mHvMed', body: 'hvmBody', list: 'hv_med_list', label: '🏥 受診の結果の薬', title: '受診の結果の薬', stale: true });
   window.RmGenoFam = front({ key: 'genofam', btn: 'gfmOpen', modal: 'mGenoFam', body: 'gfmBody', list: 'geno_fam_list', label: '👪 家族構成図からの直しの候補', title: '家族構成図からの直しの候補' });
   window.RmIns = front({ key: 'ins', btn: 'insOpen', modal: 'mIns', body: 'insBody', list: 'res_ins_count', label: insLabel, title: '証の期限' });
   window.RmEvent = front({ key: 'event', btn: 'evOpen', btn2: 'evDetBtn', arg2: function () { return typeof curResident !== 'undefined' && curResident && curResident.id != null ? String(curResident.id) : undefined; },
     modal: 'mEvent', body: 'evBody', list: 'res_event_due', label: eventLabel, title: '出来事' });
   window.RmSvc = front({ key: 'svc', btn: 'svcOpen', modal: 'mSvc', body: 'rsvBody', list: 'res_svc_count', label: svcLabel, title: '自費サービス' });
+  window.RmPaper = front({ key: 'paper', btn: 'paperOpen', modal: 'mPaper', body: 'ppBody', list: 'res_paper_count', label: paperLabel, title: '書類の台帳', urlOpen: 'paper' });
 })();
