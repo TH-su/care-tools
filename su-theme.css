@@ -32,6 +32,11 @@
     --g5: #4A5468; --g6: #3D4557; --g7: #2F3648; --g9: #1F2A44;  /* 薄い順の段差を残す */
     --focus: #1F2A44;
   }
+  /* その人が「入院中」である事を示す札・印の黄色（2026-12-26 本人指示「ほかの画面の『入院中』も同じ黄色にそろえて」）。色の値はここに1つだけ置き、
+     各画面はこの名前を使う（入居者マスタとフェイスシートの一覧の塊 RROW と同じ値・ずれると試験 hosp_yellow_test が落ちる）。
+     画面だけ＝紙の色は各画面の元の指定のまま。地と字の差は 12:1 以上 */
+  :root[data-su-theme] { --hosp-bg: #FFE600; --hosp-tx: #2B2100; --hosp-line: #B89600; }
+  :root[data-su-theme] .hosp-y { background: var(--hosp-bg) !important; color: var(--hosp-tx) !important; border-color: var(--hosp-line) !important; }
   /* 書体を1通りにそろえる。ただし文字の高さで作図の枠の大きさが決まる画面（家族構成図の PDF/JPG の書き出し）は
      data-su-theme="keep-font" で今の書体のままにする（書き出しの大きさを変えない）。
      見出しの色で画面を見分ける画面（訪問＝青・全支援＝橙の俯瞰と左右比較）は data-su-theme="keep-hdr" で見出しの帯・帯の中の部品の色を今のままにする */
