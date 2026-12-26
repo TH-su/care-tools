@@ -18,11 +18,11 @@
 <link rel="preload" as="script" href="meds-effect-dict.js?v=2026-09-24">
 <link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="fs-aud-calc.js?v=2026-12-20">
-<link rel="preload" as="script" href="facesheet-list.js?v=2026-12-20">
-<link rel="preload" as="script" href="facesheet-detail.js?v=2026-12-20">
-<link rel="preload" as="script" href="facesheet-print.js?v=2026-12-20">
-<link rel="preload" as="script" href="fs-emg-calc.js?v=2026-12-21">
-<link rel="preload" as="script" href="fs-emg.js?v=2026-12-21">
+<link rel="preload" as="script" href="facesheet-list.js?v=2026-12-26">
+<link rel="preload" as="script" href="facesheet-detail.js?v=2026-12-26">
+<link rel="preload" as="script" href="facesheet-print.js?v=2026-12-26">
+<link rel="preload" as="script" href="fs-emg-calc.js?v=2026-12-26">
+<link rel="preload" as="script" href="fs-emg.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-appnav.js?v=2026-12-26.3">
@@ -186,7 +186,6 @@ button.rcard{display:flex; flex-direction:column; align-items:stretch; justify-c
 .tag.bd,.tag.ht,.tag.wt{background:var(--g0); color:var(--g7); border:1px solid var(--g2)}
 .tag.care{background:var(--pri-l); color:var(--pri-d)} .tag.room{background:#ede7f6; color:#5e35b1}
 .tag.out{background:var(--ng-l); color:var(--ng)}
-.tag.hosp{background:var(--warn-bg); color:var(--warn-tx); font-weight:700}
 
 /* ── 誕生日一覧（A4縦1枚の帳票・入居者マスタからの移植）── */
 .bday-bar{display:flex; align-items:center; gap:8px; margin:8px 0; flex-wrap:wrap}
@@ -639,12 +638,104 @@ button.geno-box{width:100%; margin:0; padding:0; font:inherit; color:inherit; li
 .su-help-link{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;text-decoration:none}
 @media screen and (max-width:899px){.su-help-link{min-height:44px}}
 @media print{.su-help-link{display:none !important}}
+/* RROW-BEGIN 一覧の「標準」＝行で並べる（2026-12-26 本人指示。PC は階ごとの表を左右に2つ・スマホは1人2段）と「入院中」の黄色。
+   ★resident-master.css と facesheet.html で、この印から RROW-END まで一字一句同じにする（試験 resident_rows_test が確かめる）。
+   ★左右に並べる幅だけは、列の数が違うので印の外に置く。640px 以下は階別と同じ境目で、見出しの行を出さず1人2段にたたむ。
+   ★「入院中」は色だけに頼らず、必ず文字を出す。地 #FFE600 と字 #2B2100 の差は 12:1 以上 */
+:root{--hosp-bg:#FFE600; --hosp-tx:#2B2100; --hosp-line:#B89600}
+.tag.hosp{background:var(--hosp-bg); color:var(--hosp-tx); font-weight:700; border:1px solid var(--hosp-line)}
+/* 詳細の画面の「入院中」の札も同じ黄色（2026-12-26 本人指示）。画面だけ＝紙の色は前のまま。色のほか（大きさ・位置・絵文字）は元の指定のまま */
+@media screen{.hosp-y{background:var(--hosp-bg) !important; color:var(--hosp-tx) !important; border-color:var(--hosp-line) !important}}
+/* 箱の「入院中」は氏名と同じ行の右端。氏名が長い時は氏名の側を折り返し、札は右上に留める */
+.rcard .nmr{display:flex; align-items:flex-start; justify-content:space-between; gap:8px}
+.rcard .nmr>.nmk{flex:1 1 auto; min-width:0; overflow-wrap:anywhere}
+.rcard .nmr>.tag.hosp{flex:0 0 auto; white-space:nowrap; font-size:0.9375rem; line-height:1.4}
+.rr-wrap{display:grid; grid-template-columns:minmax(0,1fr); gap:12px 16px; align-items:start}
+.rr-sec{min-width:0; background:#fff; border-bottom:1px solid var(--g3)}
+.rr-sec>h3{margin:0; padding:6px 8px; font-size:0.9375rem; font-weight:700; color:var(--g9); background:var(--g1)}
+.rr-sec.nofloor>h3{background:var(--warn-bg)}
+.rr-head,.rrow{display:grid; grid-template-columns:var(--rr-cols); column-gap:6px; align-items:center; padding:0 8px;
+  font-size:0.9375rem; line-height:1.3; font-variant-numeric:tabular-nums; text-align:left}
+.rr-wrap{--rr-cols:2.25rem minmax(0,1fr) 4.125rem 7.375rem 7.5rem 5.375rem}
+.rr-wrap.rr-norec{--rr-cols:2.25rem minmax(0,1fr) 4.125rem 7.375rem 7.5rem}
+.rr-wrap.rr-field{--rr-cols:2.25rem minmax(0,1fr) 4.125rem}
+.rr-head{min-height:30px; font-weight:700; color:var(--g7); background:var(--g1); border-bottom:1px solid var(--g5); white-space:nowrap}
+.rr-head small{font-size:0.9375rem; font-weight:400; margin-left:8px}
+.rr-head .rr-fl{color:var(--g9)}
+@media screen{.rr-head{position:sticky; top:var(--rr-top,0px); z-index:5}}
+.rrow{width:100%; min-height:46px; margin:0; padding-top:2px; padding-bottom:2px; border:0; border-top:1px solid var(--g3); border-radius:0; background:#fff; color:var(--g9);
+  font-family:inherit; font-weight:400; letter-spacing:inherit; cursor:pointer; -webkit-appearance:none; appearance:none; break-inside:avoid}
+.rr-head+.rrow,.rr-head+.fsemg-cell>.rrow{border-top:0}
+.rrow:hover{background:var(--pri-l)}
+.rrow.wn,.rrow.wn:hover{background:var(--hosp-bg)}
+.rrow:focus-visible{outline:3px solid var(--pri); outline-offset:-3px; border-radius:0}
+.rrow>span{min-width:0}
+.rrow span{overflow-wrap:anywhere}
+.rrow .nm{display:block; font-size:1.0625rem; font-weight:700; line-height:1.25}
+.rrow .kn,.rrow .rr-ht,.rrow .rr-no,.rrow .rr-on{color:var(--g6)}
+.rrow .kn,.rrow .rr-lv,.rrow .rr-st,.rrow .rr-kg,.rrow .rr-ht,.rrow .rr-rc,.rrow .rr-no{display:block}
+.rrow .rr-room{font-size:1.0625rem}
+.rrow .rr-hs,.rrow .rr-out,.rrow .rr-low{font-weight:700; white-space:nowrap}
+.rrow .rr-hs{color:var(--hosp-tx)}
+.rrow .rr-out,.rrow .rr-low{color:var(--ng)}
+.rrow .rr-full{color:var(--g6)}
+/* 測った日は「（2025/12）」のひとまとまりで折り返す。長い体重・生年月日も列の中で折り返し、隣の列へ出さない */
+.rrow .rr-on{display:inline-block; white-space:nowrap}
+.rr-ic{width:15px; height:15px; margin-right:2px; vertical-align:-2px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round}
+.rr-none{margin:0; padding:12px 8px; font-size:0.9375rem; color:var(--g6)}
+/* 行の色・印の意味の一言は、人数の欄（aria-live）の外に置く（検索の1打鍵ごとに読み上げが長くならないように） */
+.rr-keys{font-size:0.9375rem; color:var(--g7)}
+.rr-keys>span{margin-left:16px}
+.roster-count.rr-on-std{font-size:0.9375rem}
+@media screen{.roster-count.rr-on-std,.roster-count.rr-on-std+.rr-keys:not([hidden]){display:inline}
+  .roster-count.rr-on-std~#rosterBox{margin-top:8px}}
+@media screen and (min-width:900px){
+  #sc-list.on:has(>.rr-on-std){max-width:1560px; display:grid; grid-template-columns:var(--rr-side,0px) auto auto minmax(0,1fr) var(--rr-side,0px); align-content:start; align-items:center}
+  #sc-list.on:has(>.rr-on-std)>*{grid-column:2 / -2; min-width:0}
+  #sc-list.on:has(>.rr-on-std)>#rosterBox{grid-column:1 / -1; margin-top:0}
+  #sc-list.on:has(>.rr-on-std)>.filter-row{grid-column:2; margin:0 12px 6px 0}
+  #sc-list.on:has(>.rr-on-std)>.roster-count{grid-column:3; margin:0 0 6px}
+  #sc-list.on:has(>.rr-on-std)>.rr-keys{grid-column:4; margin:0 0 6px}
+}
+@media (max-width:640px){
+  .rr-wrap{gap:0}
+  .rr-head,.rr-sec.rr-zero{display:none}
+  .rrow{grid-template-columns:2.25rem minmax(0,1fr) fit-content(7.75rem) fit-content(5.5rem); gap:1px 8px; align-items:baseline; align-content:center; min-height:52px; padding:5px 8px}
+  .rr-head+.rrow,.rr-head+.fsemg-cell>.rrow{border-top:1px solid var(--g3)}
+  .rrow .rr-nk,.rrow .rr-care,.rrow .rr-body,.rrow .rr-rec{display:contents}
+  .rrow .rr-room{grid-area:1 / 1; font-size:0.9375rem}
+  .rrow .nm{grid-area:1 / 2 / auto / 4; font-size:1rem}
+  .rrow .rr-lv{grid-area:1 / 4; text-align:right}
+  .rrow .kn{grid-area:2 / 1 / auto / 3}
+  .rrow .rr-bd{grid-area:2 / 3}
+  .rrow .rr-kg{grid-area:2 / 4; text-align:right}
+  .rrow .rr-ht,.rrow .rr-on,.rrow .rr-no,.rrow .rr-full{display:none}
+  .rrow .rr-st,.rrow .rr-rc{grid-area:1 / 3; justify-self:end}
+  .rrow.st .nm{grid-column-end:3}
+  /* 入院中と記録の欠けが両方ある方は、欠けを3段目に送る */
+  .rrow.st2 .rr-rc{grid-area:3 / 1 / auto / 5}
+}
+/* iPhone の表示200%の幅: 横に4つ並ばないので、1つずつ折り返す */
+@media (max-width:340px){
+  .rrow{display:flex; flex-wrap:wrap; gap:1px 8px}
+  .rrow .nm{flex:1 1 60%}
+  .rrow .kn{flex:1 1 100%}
+}
+@media print{.rrow .rr-no,.rrow .rr-rc,.rr-head .rr-hrec,.rr-keys{display:none !important}}
+/* RROW-END */
+/* 階ごとの表を左右に並べる幅（記録・No. の列が無いので、入居者マスタより狭い幅から） */
+@media screen and (min-width:1000px){.rr-wrap{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 広げるのは「標準」の表だけ。検索・タブ・絞り込みの段は、ほかのタブと同じ 980px の中央寄せ（左右 14px の余白を除いて 952px）に留める。
+   タブを押した時にタブの列が横へ動くと、続けて押した時に別のタブに当たるため */
+#sc-list{--rr-side:max(0px,calc((100% - 952px) / 2))}
+/* 現場の端末: 行の右に「病院・救急隊用」のボタン（fs-emg.css）が並ぶ幅では、見出しの行もその分をあける */
+@media screen and (min-width:641px){.rr-sec:has(.fsemg-btn)>.rr-head{padding-right:calc(10.5rem + 24px)}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-25">
 <link rel="stylesheet" href="su-resident-hop.css?v=2026-11-02">
 <!-- 病院・救急隊用の紙（A4 1枚・画面には出さない）と、現場の端末の一覧の「🚑 病院・救急隊用」のボタン（2026-12-21 本人指示） -->
-<link rel="stylesheet" href="fs-emg.css?v=2026-12-21">
+<link rel="stylesheet" href="fs-emg.css?v=2026-12-26">
 </head>
 <body>
 
@@ -704,6 +795,7 @@ button.geno-box{width:100%; margin:0; padding:0; font:inherit; color:inherit; li
     <button class="chip" data-f="all">すべて</button>
   </div>
   <div id="rosterCount" class="roster-count" role="status" aria-live="polite"></div>
+  <div id="rosterKeys" class="rr-keys" hidden></div>
   <div id="rosterBox" role="tabpanel"><div class="loading">読み込み中…</div></div>
 </section>
 
@@ -838,12 +930,12 @@ if(!window.SUDialog) window.SUDialog = {
 <!-- 渡す相手の版で紙から外す欄の表と、渡した控えの答えの確かめ（純関数・2026-12-20）。読めない時は渡す相手の選びを出さない -->
 <script src="fs-aud-calc.js?v=2026-12-20"></script>
 <!-- 画面のスクリプトは3つの部品（一覧・詳細・印刷）に分けた。並びと中身は分ける前の1本と同じ（2026-12-12 本人指示・試験は check/facesheet-page.cjs で1本に戻して読む） -->
-<script src="facesheet-list.js?v=2026-12-20"></script>
-<script src="facesheet-detail.js?v=2026-12-20"></script>
-<script src="facesheet-print.js?v=2026-12-20"></script>
+<script src="facesheet-list.js?v=2026-12-26"></script>
+<script src="facesheet-detail.js?v=2026-12-26"></script>
+<script src="facesheet-print.js?v=2026-12-26"></script>
 <!-- 病院・救急隊用（2026-12-21 本人指示）: 純関数と画面の部品。3つの部品の後に読む・読めなくても今までの画面は動く。読んだ中身は紙とメモリだけ（端末・URL に残さない） -->
-<script src="fs-emg-calc.js?v=2026-12-21"></script>
-<script src="fs-emg.js?v=2026-12-21"></script>
+<script src="fs-emg-calc.js?v=2026-12-26"></script>
+<script src="fs-emg.js?v=2026-12-26"></script>
 <script>
 /* ★2026-10-01: 本人確認の帯（.frombar・取り違え防止）は見出しの直下に貼り付く。見出しの高さを 48px の決め打ちにしていたため、
    見出しが2段になる iPhone では帯が見出しの下に隠れていた（修正前から一部隠れていた）。見出しの実際の高さを変数に写して追従させる。 */

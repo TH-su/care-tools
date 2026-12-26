@@ -157,7 +157,7 @@ async function open(opts) {
   const errs = [];
   p.on('pageerror', (e) => errs.push(String(e && e.message)));
   await p.goto(srv.url + '/facesheet.html' + o.q, { waitUntil: 'load' });
-  await p.waitForFunction(() => document.querySelectorAll('#rosterBox .rcard').length > 0, null, { timeout: 20000 });
+  await p.waitForFunction(() => document.querySelectorAll('#rosterBox .rrow').length > 0, null, { timeout: 20000 });
   return { ctx, p, errs };
 }
 async function openRes(p, id, field) {
@@ -315,7 +315,7 @@ try {
   await openRes(p, 'A01');
   await p.evaluate(() => { const s = document.getElementById('fsAud'); s.value = 'family'; s.dispatchEvent(new Event('change')); });
   await p.reload({ waitUntil: 'load' });
-  await p.waitForFunction(() => document.querySelectorAll('#rosterBox .rcard').length > 0, null, { timeout: 20000 });
+  await p.waitForFunction(() => document.querySelectorAll('#rosterBox .rrow').length > 0, null, { timeout: 20000 });
   const r0 = await p.evaluate(() => document.getElementById('fsAud').value);
   await openRes(p, 'A01');
   t('5g. 読み込み直すと社内用から始まる（ブラウザが前の選びを戻さない）', r0 === 'staff' && await p.evaluate(() => document.getElementById('fsAud').value === 'staff' && document.getElementById('fsAudNote').hidden), r0);
