@@ -19,7 +19,7 @@ const def = JSON.parse(/<script type="application\/json" id="menuDef">([\s\S]*?)
 
 /* 枠の中（top と self が違う）の形で読む＝純関数だけが出て、画面には触らない */
 function loadPart(file, win) {
-  const ctx = vm.createContext(Object.assign({ window: win, document: {}, localStorage: { length: 0, key: () => null, getItem: () => null } }));
+  const ctx = vm.createContext(Object.assign({ window: win, document: {}, URL, localStorage: { length: 0, key: () => null, getItem: () => null } }));   // URL はブラウザにある物（置き場の計算に使う）
   vm.runInContext(read(file), ctx);
   return win;
 }
@@ -92,6 +92,41 @@ t('入居者マスタの誕生日一覧は値の多い方', same(curs('resident-
 t('メニュー（index.html）には今の画面の行が無い', same(curs('index.html', ''), []) && same(curs('', ''), []));
 t('ほかのサイト・兄弟のアプリは今の画面にしない', same(curs('haiben-record.html', ''), []));
 {
+  /* 同じサイトの別のフォルダのアプリ（排泄ケア記録・ケアログ・厨房）から読まれた時（2026-12-26）。住所は架空 */
+  const H = 'https://example.invalid';
+  t('置き場: 画面と同じフォルダなら空（今までどおり相対の住所）', A.baseOf(H + '/care-tools/su-appnav.js?v=1', H + '/care-tools/help.html?sec=x#y') === '' && A.baseOf(H + '/care-tools/su-appnav.js', H + '/care-tools/') === '' && A.baseOf('su-appnav.js?v=1', H + '/care-tools/help.html') === '');
+  t('置き場: 別のフォルダの画面から読まれた時は、部品のフォルダ', A.baseOf(H + '/care-tools/su-appnav.js?v=1', H + '/care-log/#/record/daycare') === H + '/care-tools/' && A.baseOf('../care-tools/su-appnav.js?v=1', H + '/haiben-record/haiben-record.html') === H + '/care-tools/'
+    && A.baseOf('../care-tools/su-appnav.js', H + '/kitchen-app/index.html?x=1') === H + '/care-tools/');
+  t('置き場: 別のサイト・http(s) でない住所・読めない住所は使わない', ['https://example.com/care-tools/su-appnav.js', 'data:text/javascript,1', 'blob:' + H + '/x', '', null, undefined].every((x) => A.baseOf(x, H + '/care-log/') === '') && A.baseOf(H + '/care-tools/su-appnav.js', 'about:blank') === '' && A.baseOf('x', '') === '');
+  {
+    const bare = {}; vm.runInContext(JS, vm.createContext({ window: bare, document: {}, localStorage: { length: 0, key: () => null, getItem: () => null } }));
+    const N = bare.SUAppNav;
+    t('URL の無い所でも例外を出さず、置き場なし・定義のまま', !!N && N.baseOf(H + '/care-tools/su-appnav.js', H + '/care-log/') === '' && N.urlOf('help.html', H + '/care-tools/') === 'help.html');
+  }
+  t('開く住所: 置き場が無ければ定義のまま', ['help.html', 'support-overview.html?view=visit', '../care-log/', 'https://example.com/x'].every((x) => A.urlOf(x, '') === x));
+  const B = H + '/care-tools/';
+  t('開く住所: 置き場から解く', A.urlOf('help.html', B) === H + '/care-tools/help.html' && A.urlOf('support-overview.html?view=visit', B) === H + '/care-tools/support-overview.html?view=visit'
+    && A.urlOf('../care-log/#/record/daycare', B) === H + '/care-log/#/record/daycare' && A.urlOf('../haiben-record/haiben-record.html', B) === H + '/haiben-record/haiben-record.html'
+    && A.urlOf('index.html', B) === H + '/care-tools/index.html' && A.urlOf('https://example.com/x', B) === 'https://example.com/x');
+  const sib = (dir, file, hash) => A.pick(def, { menu: M, role: 'admin', deviceRole: null, config: null, apps: null, absent: [], loc: { out: true, sib: dir, file, search: '', hash: hash || '' }, fill: null })
+    .flatMap((s) => s.tiles.filter((x) => x.cur).map((x) => x.to));
+  t('外のアプリ: 排泄ケア記録の中では排泄ケア記録の1枚', same(sib('haiben-record', 'haiben-record.html'), ['../haiben-record/haiben-record.html']), sib('haiben-record', 'haiben-record.html'));
+  t('外のアプリ: ケアログの中ではケアログの1枚（# の続きが違っても）', same(sib('care-log', 'index.html'), ['../care-log/']) && same(sib('care-log', 'index.html', '#/handover'), ['../care-log/']) && same(sib('care-log', 'index.html', '#/record/daycarex'), ['../care-log/']));
+  t('外のアプリ: デイの記録の住所ではデイの記録の1枚', same(sib('care-log', 'index.html', '#/record/daycare'), ['../care-log/#/record/daycare']) && same(sib('care-log', 'index.html', '#/record/daycare/2026-12-26'), ['../care-log/#/record/daycare'])
+    && same(sib('care-log', 'index.html', '#/record/daycare?d=1'), ['../care-log/#/record/daycare']));
+  t('外のアプリ: 厨房の中では厨房の1枚', same(sib('kitchen-app', 'index.html'), ['../kitchen-app/']));
+  t('外のアプリ: .html を省いた住所でも同じ行の1枚（公開サイトは省いた住所でも同じ画面を返す）', same(sib('haiben-record', 'haiben-record'), ['../haiben-record/haiben-record.html']) && same(sib('care-log', 'index'), ['../care-log/'])
+    && same(sib('haiben-record', 'haiben'), []) && same(sib('haiben-record', 'haiben-record.htm'), []));
+  t('外のアプリ: 表に無いフォルダ・違うファイル名では付けない', same(sib('kari-app', 'index.html'), []) && same(sib('haiben-record', 'care-schedule.html'), []) && same(sib('', 'index.html'), []));
+  t('外のアプリ: ファイル名が同じでも care-tools の画面の行には付けない', same(sib('haiben-record', 'resident-master.html'), []) && same(sib('care-log', 'help.html'), []));
+  t('外のアプリ: 並びと開く先（定義の住所）は care-tools の中と同じ', same(
+    A.pick(def, { menu: M, role: 'admin', deviceRole: null, config: null, apps: null, absent: [], loc: { out: true, sib: 'care-log', file: 'index.html', search: '', hash: '' }, fill: null }).flatMap((s) => s.tiles.map((x) => [x.key, x.to])),
+    A.pick(def, { menu: M, role: 'admin', deviceRole: null, config: null, apps: null, absent: [], loc: LOC, fill: null }).flatMap((s) => s.tiles.map((x) => [x.key, x.to]))));
+  t('置き場は読み込んだ住所（currentScript）から決め、見た目・定義・su-menu.js・開く先の全部に使う', /BASE = document\.currentScript \? baseOf\(document\.currentScript\.src, location\.href\) : ''/.test(JS) && /link\.href = BASE \+ CSS_HREF;/.test(JS) && /fetch\(BASE \+ 'index\.html'/.test(JS)
+    && /s\.src = BASE \+ src;/.test(JS) && /setAttribute\('href', at\(t\.to\)\)/.test(JS) && /location\.assign\(at\(t\.to\)\)/.test(JS) && /setAttribute\('href', at\('index\.html'\)\)/.test(JS));
+  t('相対の住所をじかに使う所が残っていない', !/fetch\('index\.html'|link\.href = CSS_HREF|s\.src = src;|setAttribute\('href', t\.to\)|location\.assign\(t\.to\)|setAttribute\('href', 'index\.html'\)/.test(JS));
+}
+{
   const F = {}; /* SUFacility.fill の代わり */
   F.fill = (s) => s.replace(/\{\{通所\}\}/g, '見本デイ');
   t('施設情報があればその名前', A.facName('デイ {{通所}}', F.fill) === 'デイ 見本デイ');
@@ -135,18 +170,19 @@ console.log('\n— 3. 各画面の1行 —');
 const PAGES = ('accident-report admission-flow app-access ats care-meeting care-schedule connection-settings daycare-roster equip-log facesheet genogram help hospital-visit ' +
   'kintai-clock kintai menu-settings moushiokuri-viewer patch-calendar payroll perf-report resident-master shadow-check staff-master supplies support-overview training-plan unsent voice-note weight-record').split(' ').map((x) => x + '.html');
 const NOT = ['index', 'login', 'enroll', 'visit-overview', 'overview-compare', 'kotowaza-jiten', 'kintai-self'].map((x) => x + '.html');
-const SEP = ['work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];   // 別の正本から配る（あっても無くてもよい）
-t('載せる画面は29', PAGES.length === 29);
+const SEP = ['work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];   // 別の正本から配る（正本の組み立てが入れる・配った後はこの3画面も必須）
+t('載せる画面は29と、別の正本から配る3', PAGES.length === 29 && SEP.length === 3);
 const vers = new Set();
-for (const p of PAGES) {
+for (const p of PAGES.concat(SEP)) {
   const s = read(p), m = [...s.matchAll(/<script src="su-appnav\.js\?v=([0-9A-Za-z._-]+)"><\/script>/g)];
-  m.forEach((x) => vers.add(x[1]));
+  /* 別の正本から配る3画面の版の文字は数えない: care-tools の PR では直せず、次に配る時に組み立てがほかの画面の版を読んで追い付く（数えると、部品の版を上げる PR が必ず落ちる） */
+  if (SEP.indexOf(p) < 0) m.forEach((x) => vers.add(x[1]));
   const at = m.length ? m[0].index : -1, rep = s.lastIndexOf('<script src="su-report.js');
   const csp = [...s.matchAll(/<meta\b[^>]*http-equiv="Content-Security-Policy"[^>]*>/g)].map((x) => x[0]);
   t(p + ': 1本だけ・su-report.js より前・CSP が全部 connect-src に \'self\' を持つ', m.length === 1 && (rep < 0 ? at < s.lastIndexOf('</body>') : at < rep) &&
     csp.length > 0 && csp.every((c) => /connect-src[^;"]*'self'/.test(c)), { n: m.length, at, rep, csp: csp.length });
 }
-t('版は1種類で、部品の VERSION と同じ', vers.size === 1 && vers.has(A.VERSION), [...vers]);
+t('版は1種類で、部品の VERSION と同じ（別の正本から配る3画面の版の文字は数えない）', vers.size === 1 && vers.has(A.VERSION), [...vers]);
 t('CSS の版も部品と同じ', JS.indexOf("'su-appnav.css?v=" + A.VERSION + "'") > 0);
 for (const p of NOT) t(p + ': 載せない', read(p).indexOf('su-appnav') < 0);
 {
