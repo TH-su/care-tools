@@ -269,7 +269,8 @@
       tr.appendChild(el('td', null, p.base ? (p.base.s + '〜' + p.base.e + (p.base.b ? '（入浴）' : '')) : '―'));
       tr.appendChild(el('td', null, p.chg ? '◆ ' + C.changeText(p.chg.k, p.chg.s, p.chg.e, p.chg.b) : ''));
       var here = p.eff && !inHosp, tEff = p.eff ? (p.eff.s + '〜' + p.eff.e + (p.eff.b ? '（入浴）' : '')) : '';
-      var td = el('td', here ? null : 'dd-off', inHosp ? '入院中' : p.eff ? tEff : '来ない');
+      var td = el('td', here ? null : 'dd-off', inHosp ? null : p.eff ? tEff : '来ない');
+      if (inHosp) td.appendChild(el('span', 'hosp-y', '入院中'));   /* ほかの画面と同じ黄色（su-theme.css・画面だけ・2026-12-26 本人指示） */
       if (here && C.restShown(p, rest)) {   /* ケアログで休み: 休みを先に出し、週間計画の時刻は「予定」と添える（読むだけ） */
         nRest++;
         td.textContent = '';
