@@ -96,8 +96,8 @@ async function run(browser, base, o) {
 const srv = await startServer(repoDir);
 const browser = await chromium.launch();
 try {
-  const NOT_REG = '⚠️ 指定された利用者は週間計画に登録されていません';
-  const CANT = '⚠️ 指定された利用者を開けませんでした';
+  const NOT_REG = '⚠ 指定された利用者は週間計画に登録されていません';
+  const CANT = '⚠ 指定された利用者を開けませんでした';
   console.log('週間計画 ?masterId= の受け口');
 
   let s = await run(browser, srv.url, { target: true, mid: 'M2', delay: 300 });

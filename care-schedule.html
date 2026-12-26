@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-7e+FtzHKipIHDH5MMeJflbdnpqNvE+G7C3iN6+IqstM=' 'sha256-OULc8NCNgJ7NDx2g8GHu1ntyKIJHum/CHdxdZ3QzqUs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-7CYsaFdO0kAS8rS2RcS7eeBcAl9hBF6NlRQY4akHGfU=' 'sha256-I3PeEnk3/hVa0Ix5RzYeJHv3J7RwURNVumAKGYtRh3Y='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -22,7 +22,7 @@
 <link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
 <link rel="preload" as="script" href="su-res-event.js?v=2026-12-23.4">
 <link rel="preload" as="script" href="cs-recon-calc.js?v=2026-12-19">
-<link rel="preload" as="script" href="cs-recon.js?v=2026-12-19">
+<link rel="preload" as="script" href="cs-recon.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-appnav.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
@@ -563,9 +563,8 @@ body.is-dragging-resize * { cursor: s-resize  !important; }
 .fab {
   position: fixed; right: 20px; bottom: 24px;
   width: 56px; height: 56px; border-radius: 50%;
-  background: linear-gradient(135deg, var(--pri) 0%, var(--pri2) 100%);
-  color: #fff; border: none; font-size: 1.625rem; cursor: pointer;
-  box-shadow: 0 4px 12px rgba(8,66,160,.45);
+  background: var(--pri);
+  color: #fff; border: 1px solid #fff; font-size: 1.625rem; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   z-index: 50; transition: transform .15s;
 }
@@ -1080,9 +1079,9 @@ select.inp { cursor: pointer; }
 .su-help-link{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;text-decoration:none}
 @media screen and (max-width:899px){.su-help-link{min-height:44px}}
 @media print{.su-help-link{display:none !important}}
-/* 見出しの絵だけのボタン（🖨 週ボードを印刷・⬇ 書き出す）は、iPad 縦と iPhone で幅も 44px 以上にする（高さは型が 44px にしている）。
+/* 見出しの短い名前のボタン（印刷・保存・試算など）は、iPad 縦と iPhone で幅も 44px 以上にする（高さは型が 44px にしている）。
    ボタン群は横に送れるので盤面の位置は変わらない。PC と印刷は変えない（2026-12-04 デザインの検品） */
-@media screen and (max-width:899px){.hdr-btns>.hdr-btn[data-on-click="printWeekGated_"],.hdr-btns>.hdr-btn[data-on-click="exportJSON"]{min-width:44px}}
+@media screen and (max-width:899px){.hdr-btns>.hdr-btn{min-width:44px;flex:none}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-25">
@@ -1095,7 +1094,6 @@ select.inp { cursor: pointer; }
 <!-- 端末用途ガード（事務所PC専用。現場タブレットでは週間計画を開かせない＝誤操作防止） -->
 <div id="suDeviceBlock" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(255,255,255,.97);align-items:center;justify-content:center;padding:20px">
   <div style="max-width:440px;text-align:center;background:#fff;border:1px solid #e0e0e0;border-radius:14px;box-shadow:0 4px 24px rgba(0,0,0,.18);padding:26px">
-    <div style="font-size: 2.75rem">🔒</div>
     <h2 style="margin:8px 0;font-size: 1.125rem">この端末は現場用に設定されています</h2>
     <p style="color:#666;font-size: 0.875rem;line-height:1.7">週間計画は<b>事務所PC</b>でご利用ください。</p>
     <button id="suDeviceUnlock" style="margin-top:14px;padding:10px 16px;border:1px solid #2563eb;background:#fff;color:#2563eb;border-radius:10px;font-weight:700;cursor:pointer">管理者：この端末を事務所PCにする</button>
@@ -1127,23 +1125,23 @@ select.inp { cursor: pointer; }
          試算モードの履歴分離は undo() 側の既存実装がそのまま効く）。キーボードの無い iPad のための入口。 -->
     <!-- 計画の版（2026-11-27）: 予約の編集・過去の計画を見る間だけ出す。【先頭に足す】＝既存ボタンの位置が動かない -->
     <!-- 請求の照合（2026-12-18・2026-12-19 介護度だけに絞る）: 国保連へ出した請求の CSV の介護度を入居者マスタの認定と突き合わせる窓（cs-recon.js）。現場の端末では出さない。【先頭に足す】 -->
-    <button class="hdr-btn" id="btnRecon" hidden title="国保連へ出した請求の CSV の介護度が、入居者マスタの認定と合っているかを確かめる">🧾 請求の照合</button>
-    <button class="hdr-btn applybtn" id="btnPlanSave" style="display:none" data-on-click="SIM.savePlan" title="この計画を予約として保存する（今の計画とワークスケジュールは変わりません）">💾 予約を保存</button>
+    <button class="hdr-btn" id="btnRecon" hidden title="国保連へ出した請求の CSV の介護度が、入居者マスタの認定と合っているかを確かめる">請求の照合</button>
+    <button class="hdr-btn applybtn" id="btnPlanSave" style="display:none" data-on-click="SIM.savePlan" title="この計画を予約として保存する（今の計画とワークスケジュールは変わりません）">予約を保存</button>
     <button class="hdr-btn" id="btnPlanMeta" style="display:none" data-on-click="SIM.editPlanMeta" title="この計画の開始日・介護度・メモを変える">開始日・介護度</button>
     <button class="hdr-btn" id="btnPlanCopy" style="display:none" data-on-click="SIM.copyViewToPlan" title="この過去の計画をもとに、次の計画を作る">この計画をもとに次の計画を作る</button>
     <button class="hdr-btn" id="btnPlanClose" style="display:none" data-on-click="SIM.exit" title="閉じて今の計画へ戻る">✕ 閉じる</button>
     <button class="hdr-btn undobtn" id="btnUndo" data-on-click="undo" title="直前の操作を取り消す（一括取込の取り消しは確認あり・Ctrl/Cmd+Zと同じ）">↩ 元に戻す</button>
-    <button class="hdr-btn simbtn" id="btnSimStart" data-on-click="SIM.enter" title="試算モード：この盤面を自由に試せます。ワークスケジュール・デイ利用表・クラウドには一切反映されません">🧪 試算</button>
-    <button class="hdr-btn applybtn" id="btnSimApply" style="display:none" data-on-click="SIM.openApply" title="試算の内容を実データへ反映する">✅ 実装</button>
+    <button class="hdr-btn simbtn" id="btnSimStart" data-on-click="SIM.enter" title="試算モード：この盤面を自由に試せます。ワークスケジュール・デイ利用表・クラウドには一切反映されません">試算</button>
+    <button class="hdr-btn applybtn" id="btnSimApply" style="display:none" data-on-click="SIM.openApply" title="試算の内容を実データへ反映する">実装</button>
     <button class="hdr-btn simbtn" id="btnSimExit" style="display:none" data-on-click="SIM.exit" title="試算を破棄して通常モードへ戻る">✕ 試算終了</button>
-    <button class="hdr-btn" data-on-click="csOpenTab_" data-args="[&quot;resident-master.html&quot;]" title="入居者マスタを開く（入居者情報の源泉）">👤 入居者マスタ</button>
-    <button class="hdr-btn" data-on-click="csOpenTab_" data-args="[&quot;work-schedule.html&quot;]" title="ワークスケジュールを開く">📋 ワースケ</button>
-    <button class="hdr-btn" data-on-click="csOpenTab_" data-args="[&quot;shift-app.html&quot;]" title="シフト作成アプリを開く">👥 シフト</button>
-    <button class="hdr-btn" data-on-click="openResidentModal">👤 利用者</button>
-    <button class="hdr-btn" data-on-click="openBulkImport" title="予定を貼り付けで一括登録">📋 一括取込</button>
-    <button class="hdr-btn" data-on-click="printWeekGated_" aria-label="週ボードを印刷" title="週ボードを印刷">🖨</button>
-    <button class="hdr-btn" data-on-click="exportJSON" aria-label="予定を控えのファイルに書き出す" title="予定を控えのファイルに書き出す">⬇</button>
-    <button class="hdr-btn savebtn" id="btnSave" data-label="💾 保存" data-on-click="manualSave" title="今すぐ保存＋クラウド同期 (Ctrl/Cmd+S)">💾 保存</button>
+    <button class="hdr-btn" data-on-click="csOpenTab_" data-args="[&quot;resident-master.html&quot;]" title="入居者マスタを開く（入居者情報の源泉）">入居者マスタ</button>
+    <button class="hdr-btn" data-on-click="csOpenTab_" data-args="[&quot;work-schedule.html&quot;]" title="ワークスケジュールを開く">ワースケ</button>
+    <button class="hdr-btn" data-on-click="csOpenTab_" data-args="[&quot;shift-app.html&quot;]" title="シフト作成アプリを開く">シフト</button>
+    <button class="hdr-btn" data-on-click="openResidentModal">利用者</button>
+    <button class="hdr-btn" data-on-click="openBulkImport" title="予定を貼り付けで一括登録">一括取込</button>
+    <button class="hdr-btn" data-on-click="printWeekGated_" aria-label="週ボードを印刷" title="週ボードを印刷">印刷</button>
+    <button class="hdr-btn" data-on-click="exportJSON" aria-label="予定を控えのファイルに書き出す" title="予定を控えのファイルに書き出す">書き出す</button>
+    <button class="hdr-btn savebtn" id="btnSave" data-label="保存" data-on-click="manualSave" title="今すぐ保存＋クラウド同期 (Ctrl/Cmd+S)">保存</button>
   </div>
 </header>
 
@@ -1198,17 +1196,17 @@ select.inp { cursor: pointer; }
     <!-- 特定施設のときだけ出す。限度額の欄を空欄にするのではなく、出ない理由を書く -->
     <span class="sum-tokutei-note" id="sum-tokutei-note" style="display:none"></span>
     <button class="sum-edit-btn sum-lock-btn" id="board-lock-btn" data-on-click="toggleBoardLock"
-            aria-pressed="false" title="押すと盤面をロックします（枠の移動・時間の伸縮・空き枠からの追加・長押しメニューを止めます）">🔓 移動ロック</button>
-    <button class="sum-edit-btn" data-on-click="printWeeklySheetGated_" title="この利用者の週間予定表をA3横1枚で印刷（ご家族・関係者へ渡す様式）">🖨 A3週間予定表</button>
-    <button class="sum-edit-btn" data-on-click="openEventListModal" title="予定一覧">📋 一覧</button>
-    <button class="sum-edit-btn" id="sync-btn" data-on-click="openSyncModal" title="クラウド同期">☁️ <span id="sync-status">同期</span></button>
-    <button class="sum-edit-btn" data-on-click="openOfficeInfoModal">🏢 事業所情報</button>
+            aria-pressed="false" title="押すと盤面をロックします（枠の移動・時間の伸縮・空き枠からの追加・長押しメニューを止めます）">移動ロック</button>
+    <button class="sum-edit-btn" data-on-click="printWeeklySheetGated_" title="この利用者の週間予定表をA3横1枚で印刷（ご家族・関係者へ渡す様式）">A3週間予定表</button>
+    <button class="sum-edit-btn" data-on-click="openEventListModal" title="予定一覧">一覧</button>
+    <button class="sum-edit-btn" id="sync-btn" data-on-click="openSyncModal" title="クラウド同期"><span id="sync-status">同期</span></button>
+    <button class="sum-edit-btn" data-on-click="openOfficeInfoModal">事業所情報</button>
     <button class="sum-edit-btn" data-on-click="openCareInfoModal">⚙ 介護情報</button>
     <!-- 計画の版（2026-11-27）: 年表（予約・現行・過去の計画・変更の記録）を開く。部品が読めない時は出さない -->
-    <button class="sum-edit-btn" id="cs-plan-btn" data-on-click="csPlanOpenYear_" hidden title="この方の計画の予約・今の計画・過去の計画・変更の記録">🗓 計画の履歴・予約<span class="cs-plan-badge" id="cs-plan-badge"></span></button>
-    <button class="sum-edit-btn" data-on-click="openResidentListModal" title="全利用者の介護度・負担・利用状況を一覧表示">👥 利用者一覧</button>
+    <button class="sum-edit-btn" id="cs-plan-btn" data-on-click="csPlanOpenYear_" hidden title="この方の計画の予約・今の計画・過去の計画・変更の記録">計画の履歴・予約<span class="cs-plan-badge" id="cs-plan-badge"></span></button>
+    <button class="sum-edit-btn" data-on-click="openResidentListModal" title="全利用者の介護度・負担・利用状況を一覧表示">利用者一覧</button>
     <!-- 同じ方のほかの画面へ移る（su-resident-hop.js・同じタブ・代表者の決定 2026-11-02 案A）。入居者マスタとつながっている方の時だけ出す -->
-    <button class="sum-edit-btn" id="cs-hop-btn" data-on-click="csToggleHop" aria-expanded="false" aria-controls="cs-hop-pop" hidden title="同じ方のほかの画面へ移る（同じタブで開きます）">🔗 この方の画面 ▾</button>
+    <button class="sum-edit-btn" id="cs-hop-btn" data-on-click="csToggleHop" aria-expanded="false" aria-controls="cs-hop-pop" hidden title="同じ方のほかの画面へ移る（同じタブで開きます）">この方の画面 ▾</button>
   </div>
   <!-- 3段目: 参考値の注記。単位・金額を出す画面には必ず添える（文言は RATE_DISCLAIMER が正） -->
   <div class="sum-row sum-note-row"><span class="cs-plan-mode-note" id="cs-plan-mode-note" hidden></span><button type="button" class="cs-plan-warn" id="cs-plan-warn" data-on-click="csPlanOpenYear_" hidden>計画の年表を開く</button><span class="sum-limit-warn" id="cs-app-warn" role="alert" style="display:none"></span><span class="sum-limit-warn" id="sum-limit-warn" style="display:none"></span><span class="sum-limit-warn" id="sum-units-note" role="status" style="display:none"></span><button type="button" class="cs-plan-warn" id="sum-units-retry" data-on-click="csUnitsRetry_" hidden>数え直す</button><span class="sum-limit-warn" id="cs-oldpeer-warn" role="status" title="押すと消えます" data-on-click="csHideSelf_" data-this="1" style="display:none;cursor:pointer"></span><span class="rate-note" id="sum-rate-note"></span></div>
@@ -1710,20 +1708,20 @@ select.inp { cursor: pointer; }
 <div class="mk" id="mk-event-list">
   <div class="md" style="max-width:720px">
     <div class="md-hd">
-      <h2>📋 予定一覧</h2>
+      <h2>予定一覧</h2>
       <button class="md-close" data-on-click="closeEventListModal" aria-label="予定一覧を閉じる" title="予定一覧を閉じる">✕</button>
     </div>
     <p style="font-size:12px;color:var(--g6);margin-bottom:10px">
       <span id="event-list-resident">—</span> の予定。テキスト形式で全件コピー可能です。
     </p>
     <div class="evlist-tabs">
-      <button class="evlist-tab active" id="evlist-tab-day" data-on-click="setEventListView" data-args="[&quot;day&quot;]">📅 曜日別</button>
-      <button class="evlist-tab"        id="evlist-tab-svc" data-on-click="setEventListView" data-args="[&quot;svc&quot;]">🏥 サービス種別別（訪問・通所）</button>
-      <button class="evlist-tab"        id="evlist-tab-simple" data-on-click="setEventListView" data-args="[&quot;simple&quot;]">📝 簡易表示</button>
+      <button class="evlist-tab active" id="evlist-tab-day" data-on-click="setEventListView" data-args="[&quot;day&quot;]">曜日別</button>
+      <button class="evlist-tab"        id="evlist-tab-svc" data-on-click="setEventListView" data-args="[&quot;svc&quot;]">サービス種別別（訪問・通所）</button>
+      <button class="evlist-tab"        id="evlist-tab-simple" data-on-click="setEventListView" data-args="[&quot;simple&quot;]">簡易表示</button>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-      <button class="btn btn-pri" data-on-click="copyEventListText">📋 全件コピー（テキスト）</button>
-      <button class="btn" data-on-click="copyEventListTSV">📊 タブ区切り（Excel貼付用）</button>
+      <button class="btn btn-pri" data-on-click="copyEventListText">全件コピー（テキスト）</button>
+      <button class="btn" data-on-click="copyEventListTSV">タブ区切り（Excel貼付用）</button>
     </div>
     <div id="event-list-body" style="border:1px solid var(--g3);border-radius:8px;max-height:60vh;overflow:auto"></div>
     <textarea id="event-list-textarea" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px" aria-label="タブ区切りの写し（コピー用）"></textarea>
@@ -1734,7 +1732,7 @@ select.inp { cursor: pointer; }
 <div class="mk" id="mk-restore">
   <div class="md" style="max-width:760px">
     <div class="md-hd">
-      <h2>🛟 復元（この端末に残っている過去の姿）</h2>
+      <h2>復元（この端末に残っている過去の姿）</h2>
       <button class="md-close" data-on-click="closeRestoreModal" aria-label="復元を閉じる" title="復元を閉じる">✕</button>
     </div>
     <p style="font-size:12px;color:var(--g6);margin-bottom:6px">
@@ -1746,7 +1744,7 @@ select.inp { cursor: pointer; }
     <div id="restore-body" style="border:1px solid var(--g3);border-radius:8px;max-height:44vh;overflow:auto"></div>
     <!-- クラウドの履歴（読み取り専用の history を呼ぶ。押すまで何も変えない） -->
     <div style="display:flex;gap:8px;align-items:center;margin:10px 0 6px">
-      <button class="btn" id="btn-cloud-hist" data-on-click="loadCloudHistory_">☁️ クラウドの履歴を読む</button>
+      <button class="btn" id="btn-cloud-hist" data-on-click="loadCloudHistory_">クラウドの履歴を読む</button>
       <span style="font-size:12px;color:var(--g6)">この端末の控えが流れてしまった日でも、サーバーに残っている過去の姿から戻せます</span>
     </div>
     <div id="restore-cloud" style="border:1px solid var(--g3);border-radius:8px;max-height:32vh;overflow:auto;display:none"></div>
@@ -1757,7 +1755,7 @@ select.inp { cursor: pointer; }
 <div class="mk" id="mk-resident-list">
   <div class="md">
     <div class="md-hd">
-      <h2>👥 利用者一覧</h2>
+      <h2>利用者一覧</h2>
       <button class="md-close" data-on-click="closeResidentListModal" aria-label="利用者一覧を閉じる" title="利用者一覧を閉じる">✕</button>
     </div>
     <div id="rl-total"></div>
@@ -1794,7 +1792,7 @@ select.inp { cursor: pointer; }
     </div>
     <div class="btn-row">
       <button class="btn btn-pri" data-on-click="openResidentBulkModal">✎ 一括編集</button>
-      <button class="btn btn-sec" data-on-click="printResidentListGated_">🖨 A3で印刷</button>
+      <button class="btn btn-sec" data-on-click="printResidentListGated_">A3で印刷</button>
       <button class="btn btn-sec" data-on-click="closeResidentListModal">閉じる</button>
     </div>
   </div>
@@ -1828,7 +1826,7 @@ select.inp { cursor: pointer; }
       </table>
     </div>
     <div class="btn-row">
-      <button class="btn btn-pri" data-on-click="saveResidentBulk_">💾 一括保存</button>
+      <button class="btn btn-pri" data-on-click="saveResidentBulk_">一括保存</button>
       <button class="btn btn-sec" data-on-click="closeResidentBulkModal">キャンセル</button>
     </div>
   </div>
@@ -1838,7 +1836,7 @@ select.inp { cursor: pointer; }
 <div class="mk" id="mk-sync">
   <div class="md" style="max-width:560px">
     <div class="md-hd">
-      <h2>☁️ クラウド同期（Google スプレッドシート）</h2>
+      <h2>クラウド同期（Google スプレッドシート）</h2>
       <button class="md-close" data-on-click="closeSyncModal" aria-label="クラウド同期設定を閉じる" title="クラウド同期設定を閉じる">✕</button>
     </div>
     <p style="font-size:12px;color:var(--g6);margin-bottom:12px">
@@ -1883,10 +1881,10 @@ select.inp { cursor: pointer; }
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0">
       <button class="btn btn-pri" data-on-click="saveSyncConfig">設定を保存</button>
       <button class="btn" data-on-click="syncTestConnection">接続テスト</button>
-      <button class="btn" data-on-click="syncPullNow">⬇️ クラウドから取得</button>
-      <button class="btn" data-on-click="syncPushNow">⬆️ クラウドへ保存</button>
+      <button class="btn" data-on-click="syncPullNow">クラウドから取得</button>
+      <button class="btn" data-on-click="syncPushNow">クラウドへ保存</button>
       <button class="btn" data-on-click="syncForcePush" style="background:#fff3e0;color:#e65100" title="クラウド側のデータを上書きします">⚠ 強制保存</button>
-      <button class="btn" data-on-click="openRestoreModal" style="background:#e8f5e9;color:#2e7d32" title="この端末に残っている過去の姿から、消えた予定を戻します">🛟 復元</button>
+      <button class="btn" data-on-click="openRestoreModal" style="background:#e8f5e9;color:#2e7d32" title="この端末に残っている過去の姿から、消えた予定を戻します">復元</button>
     </div>
 
     <div id="sync-log" style="font-size:12px;color:var(--g7);background:var(--g1);padding:8px;border-radius:6px;min-height:36px;margin-bottom:14px;white-space:pre-wrap;font-family:monospace"></div>
@@ -1949,7 +1947,7 @@ if(!window.SUDialog) window.SUDialog = {
 var CS_SU_ERRORS = !!(window.SUErrors && typeof window.SUErrors.onReport === 'function');
 if (CS_SU_ERRORS) {
   window.SUErrors.onReport(function (kind, brief, where) {
-    try { SYNC.log('⚠️ ' + kind + '：' + brief + (where ? '（' + where + '）' : '')); } catch (e) {}
+    try { SYNC.log('⚠ ' + kind + '：' + brief + (where ? '（' + where + '）' : '')); } catch (e) {}
   });
 }
 var _csErrLastSig = '', _csErrLastAt = 0;
@@ -1962,7 +1960,7 @@ function _csReportError_(kind, msg, where) {
     /* 同じ例外が描画のたびに出続けると操作の邪魔になるので、30秒は1件目だけ出す */
     if (sig === _csErrLastSig && now - _csErrLastAt < 30000) return;
     _csErrLastSig = sig; _csErrLastAt = now;
-    try { SYNC.log('⚠️ ' + kind + '：' + brief + (where ? '（' + where + '）' : '')); } catch (e) {}
+    try { SYNC.log('⚠ ' + kind + '：' + brief + (where ? '（' + where + '）' : '')); } catch (e) {}
     /* 「何が起きたか＋次にどうすればよいか」を日本語で出す（介護現場要件8）。
        入力済みの予定・利用者は localStorage に保存済みなので再読み込みで消えない。
        消えるのは開いたままのモーダルの入力欄だけなので、そこだけを控えてもらう。 */
@@ -4657,7 +4655,7 @@ function saveDB() {
   } catch(e) {
     console.error('saveDB: 保存エラー:', e);
     csNote_('端末への保存', e);   // 元の文は記録にだけ残す（画面には職員向けの文を出す）
-    showToast('この端末に保存できませんでした。もう一度「💾 保存」を押してください。続く時は管理者に知らせてください');
+    showToast('この端末に保存できませんでした。もう一度「保存」を押してください。続く時は管理者に知らせてください');
     return false;
   }
   csBackupResidents();   // 正データを端末ローカルへ退避（同期事故時の復元元）
@@ -4670,9 +4668,9 @@ function saveDB() {
  * 同期先未設定でも端末には保存される。 */
 function manualSave() {
   /* Ctrl/Cmd+S もここへ来る。試算中は反射的に押されても何も出さない。 */
-  if (SIM_ON && SIM.kind === 'plan') { showToast('予約の編集中です。保存するには「💾 予約を保存」を押してください'); return; }
+  if (SIM_ON && SIM.kind === 'plan') { showToast('予約の編集中です。保存するには「予約を保存」を押してください'); return; }
   if (SIM_ON && SIM.kind === 'view') { showToast('過去の計画は見るだけです（保存しません）'); return; }
-  if (SIM_ON) { showToast('試算中は保存しません。反映するには「✅ 実装」を押してください'); return; }
+  if (SIM_ON) { showToast('試算中は保存しません。反映するには「実装」を押してください'); return; }
   try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e0) {}
   const ok = saveDB();
   const synced = SYNC.hasTarget();
@@ -4689,7 +4687,7 @@ function flashSave(msg) {
   btn.textContent = msg;
   btn.classList.add('saving');
   flashSave._t = setTimeout(() => {
-    btn.textContent = btn.dataset.label || '💾 保存';
+    btn.textContent = btn.dataset.label || '保存';
     btn.classList.remove('saving');
   }, 1800);
 }
@@ -4810,10 +4808,10 @@ const SYNC = {
     if (e === 'HTTP 404') return '一時的な応答エラー（自動で再試行します）';
     /* サーバー側の一括消失ガード（2026-08-05）。保存は行われていない＝クラウドのデータは無傷。 */
     if (e === 'bathwipe') return '通所の入浴（加算）が一度に大量に減るため、クラウド側が保存を拒否しました。'
-      + 'この端末の内容が古い可能性があります。「⬇️ クラウドから取得」で最新を取り直してください'
+      + 'この端末の内容が古い可能性があります。「クラウドから取得」で最新を取り直してください'
       + '（意図した一括変更なら「⚠ 強制保存」で通せます）';
     if (e === 'visitwipe') return '訪問の予定が全件消えるため、クラウド側が保存を拒否しました。'
-      + '「⬇️ クラウドから取得」で最新を取り直してください';
+      + '「クラウドから取得」で最新を取り直してください';
     /* ここから下は表に無い失敗。英語の符号・「HTTP 500」などは職員に読めないので、次にすることだけを出す
        （gas() が投げる「通信失敗」や日本語の断りはそのまま出す） */
     const s_ = String(e == null ? '' : e);
@@ -5080,7 +5078,7 @@ const SYNC = {
     if (!csLooksLikeSampleOnly(DB.residents) && csLooksLikeSampleOnly(remote.residents)) {
       if (this._rejectedRev !== rev) {
         this._rejectedRev = rev;
-        this.log('⚠️ クラウドが空/サンプルのため上書きを中止しました（ローカルを保持）');
+        this.log('⚠ クラウドが空/サンプルのため上書きを中止しました（ローカルを保持）');
         if (suGetDeviceRole() !== 'field') setTimeout(function(){ try { SYNC.push(); } catch(e){ csNote_('送信（空の上書き防止後）', e); } }, 800);
       }
       return false;   // DB不変・saveCareRev は呼ばない
@@ -5127,7 +5125,7 @@ const SYNC = {
         let miss = 0;
         (DB.residents || []).forEach(r => (r.events || []).forEach(ev => { if (rmEventCodeMissing_(ev)) miss++; }));
         if (miss) {
-          this.log('⚠️ 報酬マスタが更新され、' + miss + '件の予定が計算できなくなりました（0単位）');
+          this.log('⚠ 報酬マスタが更新され、' + miss + '件の予定が計算できなくなりました（0単位）');
           showToast('報酬マスタが更新されました。' + miss + '件の予定でサービス区分を選び直してください');
         }
       } catch (e) {}
@@ -5205,7 +5203,7 @@ const SYNC = {
       ]);
       if (j && !j.error && j.ok === true && j.server === 'silverunix-sync') {   // 統合同期GAS＋認証OK のときのみ切替（トークンも ws_settings のものをコピー）
         localStorage.setItem('su_sync_common', JSON.stringify({ endpoint: wsEp, token: String(ws.token || '').trim(), updatedAt: Date.now() }));
-        this.log('🔧 接続先が古かったため、ワークスケジュールで使っている同期先へ自動で切り替えました');
+        this.log('接続先が古かったため、ワークスケジュールで使っている同期先へ自動で切り替えました');
         return true;
       }
     } catch(e) { return false; }   // 通信失敗では上書きしない
@@ -5214,9 +5212,9 @@ const SYNC = {
   },
 
   async pull() {
-    if (SIM_ON) { this.log('🧪 試算モード中は同期しません'); return false; }
-    if (!this.hasTarget()) { this.log('❌ ' + CS_NO_TARGET_MSG); return false; }
-    if (this._busy) { this.log('⚠️ 同期中…完了をお待ちください'); return false; }
+    if (SIM_ON) { this.log('試算モード中は同期しません'); return false; }
+    if (!this.hasTarget()) { this.log('× ' + CS_NO_TARGET_MSG); return false; }
+    if (this._busy) { this.log('⚠ 同期中…完了をお待ちください'); return false; }
     /* 画面の中の窓が出ている間は取得を始めない。窓が全部閉じて、答えの後の処理が終わってから始める（2026-11-12・仮置き） */
     if (typeof SUDialog !== 'undefined' && SUDialog.busy()) { await SUDialog.idle(); return this.pull(); }
     this._busy = true;
@@ -5232,12 +5230,12 @@ const SYNC = {
       this._pulledOnce = true;
       if (!j.data) { this.log('ℹ️ クラウドにデータがありません'); this.updateStatusUI('同期'); this._busy = false; return true; }
       this.adopt(j.data, j.rev);
-      this.log(`✅ 取得完了（${DB.residents.length}名）`);
+      this.log(`✓ 取得完了（${DB.residents.length}名）`);
       this.updateStatusUI('同期OK');
       this._busy = false;
       return true;
     } catch(e) {
-      this.log('❌ 取得失敗: ' + this.friendlyErr(e && e.message));
+      this.log('× 取得失敗: ' + this.friendlyErr(e && e.message));
       this._pullFailed = true;
       if (!DB.residents.length) csEmptyNote_();   // 空の画面だけ「まだ読めていない」に替える（見出しの赤は今までどおりすぐには出さない）
       /* 1回の失敗では赤表示にしない（一過性の404/停止はクラスタ状に来る）。
@@ -5260,7 +5258,7 @@ const SYNC = {
     if (SIM_ON) return false;   /* 試算を復元して起動したときに、サーバー版で上書きしない */
     if (!this.hasPersistedDirty()) return this.pull();
     this._dirty = true;   // 前セッションの未送信状態を引き継ぐ（storage/poll の上書き保護も有効化）
-    if (!this.hasTarget()) { this.log('❌ ' + CS_NO_TARGET_MSG); return false; }
+    if (!this.hasTarget()) { this.log('× ' + CS_NO_TARGET_MSG); return false; }
     if (this._busy) return false;
     if (typeof SUDialog !== 'undefined' && SUDialog.busy()) { await SUDialog.idle(); return this.startupPull(); }   // 画面の中の窓の後へ回す（pull と同じ・2026-11-12・仮置き）
     this._busy = true;
@@ -5274,7 +5272,7 @@ const SYNC = {
       if (!j.ok) throw new Error(this.friendlyErr(j.error));
       this._busy = false;
       if (!j.data) {
-        this.log('📤 クラウドが空のため、前回未送信の編集を送信します');
+        this.log('クラウドが空のため、前回未送信の編集を送信します');
         return this.push();
       }
       let localRaw = '', serverRaw = '';
@@ -5295,27 +5293,27 @@ const SYNC = {
         this.config.lastSync = Date.now();
         this.save();
         if (mineOnDisk) {
-          this.log('✅ 前回の未送信はクラウドへ反映済みでした');
+          this.log('✓ 前回の未送信はクラウドへ反映済みでした');
           this.updateStatusUI('同期OK');
         } else {
           /* 未送信だった編集は、この端末の世代バックアップにしか残っていない。黙って続けない。 */
-          this.log('⚠ 前回の未送信の編集が、別タブの取り込みで巻き戻された可能性があります（設定→「🛟 復元」で戻せます）');
+          this.log('⚠ 前回の未送信の編集が、別タブの取り込みで巻き戻された可能性があります（設定→「復元」で戻せます）');
           this.updateStatusUI('要確認');
           setTimeout(function () { try { csOfferRollbackRestore_(); } catch (e) {} }, 600);
         }
         return true;
       }
       if ((Number(j.rev) || 0) <= this.loadCareRev()) {
-        this.log('📤 前回終了時の未送信の編集を送信します');
+        this.log('前回終了時の未送信の編集を送信します');
         return this.push();   // 成功で解除。万一の競合は既存のリベース経路（mine=現在版＝未送信編集）が処理
       }
       // クラウドに他端末の新しい更新があり、この端末にも未送信編集＝自動では決めない（pollIfNeeded の未送信時と同一方針）
       this.updateStatusUI('競合');
-      this.log('⚠️ クラウドに新しい更新があり、この端末にも前回未送信の変更があります。設定→クラウド同期の「⬇️ クラウドから取得」（クラウド版を採用）か「⬆️ クラウドへ保存」（この端末の内容を送信）を選択してください');
+      this.log('⚠ クラウドに新しい更新があり、この端末にも前回未送信の変更があります。設定→クラウド同期の「クラウドから取得」（クラウド版を採用）か「クラウドへ保存」（この端末の内容を送信）を選択してください');
       return false;
     } catch(e) {
       this._busy = false;
-      this.log('❌ 起動時同期の確認に失敗: ' + this.friendlyErr(e && e.message) + '（未送信の編集は端末に保持しています）');
+      this.log('× 起動時同期の確認に失敗: ' + this.friendlyErr(e && e.message) + '（未送信の編集は端末に保持しています）');
       /* 接続先が無効と確定した時だけヒステリシスを通さず即「エラー」（下の pull/push と同じ扱い） */
       if (this.isConfirmedEndpointFailMsg(e.message)) this.updateStatusUI('エラー');
       else this.updateStatusUIFail('未同期…');   // ヒステリシス（未達なら現在の表示を保つ）
@@ -5324,7 +5322,7 @@ const SYNC = {
   },
 
   async push(force) {
-    if (SIM_ON) { this.log('🧪 試算モード中は送信しません'); return false; }
+    if (SIM_ON) { this.log('試算モード中は送信しません'); return false; }
     /* 古い版と断られた後は送り直さない（未送信は端末に残す・2026-11-27） */
     /* 「古い版」の印は、確かめの答えが来なかった（通信）だけの時にも立つ。後から確かめが「あり」と分かったら下ろして送り直す
        （画面は最新なのに再読み込みまで送信が止まり、原因を取り違えて知らせていた・全体の見直し 2026-12-03） */
@@ -5336,11 +5334,11 @@ const SYNC = {
     /* 計画の版の部品が読めない端末で、版の項目を持つデータは送らない（古い統合で今の計画に前の計画の予定が混ざるため・2026-11-27） */
     if (typeof csPlanPartsMissing_ === 'function' && csPlanPartsMissing_(DB)) {
       csAppBand_('計画の部品を読めませんでした。読み込み直してください');
-      this.log('❌ 計画の部品を読めなかったため、送信を止めました（変更はこの端末に残っています）');
+      this.log('× 計画の部品を読めなかったため、送信を止めました（変更はこの端末に残っています）');
       this.markDirty(); this.updateStatusUI('未同期…');
       return false;
     }
-    if (!this.hasTarget()) { this.log('❌ ' + CS_NO_TARGET_MSG); return false; }
+    if (!this.hasTarget()) { this.log('× ' + CS_NO_TARGET_MSG); return false; }
     if (this._busy) { return false; }
     /* 画面の中の窓が出ている間は送信を始めない（2026-11-12・仮置き）。送信の頭の取り込み（他タブの書き込みの取り込み）が
        DB を差し替えると、窓の前に掴んだ利用者・予定が古くなり、答えの後の書き換えが保存に入らなくなる。
@@ -5408,7 +5406,7 @@ const SYNC = {
         /* 印なしで送って確かめ直しても答えが来なかった（印つきで断られたのではない）時だけ、後から「あり」と分かれば下ろせる印 */
         this._oldAppUnsure = (sentStamp === false && !csPlanGate_.yes);
         this.markDirty(); this.updateStatusUI('未同期…');
-        this.log('❌ この画面は古い版です。読み込み直してください（変更はこの端末に残っています）');
+        this.log('× この画面は古い版です。読み込み直してください（変更はこの端末に残っています）');
         if (typeof csAppBand_ === 'function') csAppBand_('この画面は古い版です。読み込み直してください');
         /* 公開中に新しい版があれば、入力の途中でない時に読み込み直す（2026-12-06） */
         try { if (typeof csVerCheck_ === 'function') csVerCheck_('oldapp', false); } catch (eV) { csNote_('版の見張り（断られた時）', eV); }
@@ -5439,7 +5437,7 @@ const SYNC = {
           this._baseRev = Number(j.rev) || 0;
           try { localStorage.setItem(CS_DIRTY_KEY, '1'); } catch(e){ csNote_('未送信の印', e); }
           this.save();
-          this.log('✅ 保存完了（送っている間に入れた変更は、続けて送ります）');
+          this.log('✓ 保存完了（送っている間に入れた変更は、続けて送ります）');
           this.updateStatusUI('未同期…');
           clearTimeout(this._pushTimer); this._pushTimer = null;
           /* 試算の間は送らない。試算を終えて本物の中身へ戻った時に送る（SIM.exit が saved.pushAfter を見て予約する） */
@@ -5448,7 +5446,7 @@ const SYNC = {
         } else {
           this.clearDirty();
           this.save();
-          this.log('✅ 保存完了');
+          this.log('✓ 保存完了');
           this.updateStatusUI('同期OK');
         }
         this._busy = false;
@@ -5463,7 +5461,7 @@ const SYNC = {
         this._busy = false;
         this.markDirty();
         this.updateStatusUI('未同期…');
-        this.log('❌ 同期先の Google の受け口が古い形のため同期できません。管理者に受け口の更新を頼むか、接続設定の「週間計画・ワースケ・シフト」を確かめてください');
+        this.log('× 同期先の Google の受け口が古い形のため同期できません。管理者に受け口の更新を頼むか、接続設定の「週間計画・ワースケ・シフト」を確かめてください');
         return false;
       }
       /* planstale（2026-11-27）: 共通 DB が中身を確かめて「切り替えた後の計画を前の計画で戻す保存」を断った。競合と同じ道（取得 → 統合 → 1回だけ送り直す）に乗せる。
@@ -5471,7 +5469,7 @@ const SYNC = {
       if (j && j.error === 'planstale' && (force || this._rebasing)) {
         this._busy = false; this.markDirty(); this.updateStatusUI('未同期…');
         const msg_ = csPlanStaleMsg_(j.reason, force);   /* 理由（gen・from・gone・planlost・planold）に合う文（2026-12-05） */
-        this.log('❌ ' + msg_ + '（変更はこの端末に残っています）');
+        this.log('× ' + msg_ + '（変更はこの端末に残っています）');
         if (typeof csAppBand_ === 'function') csAppBand_(msg_);
         if (force) { try { await SUDialog.alert(msg_); } catch (e) { csNote_('強制保存の断り', e); } }
         return false;
@@ -5480,7 +5478,7 @@ const SYNC = {
         // 別端末の新しい更新あり → サーバー版を取得後、自分の編集を再適用して保存（編集を捨てない＝リバウンド防止）
         this._busy = false;
         this.updateStatusUI('競合');
-        this.log('⚠️ クラウドに別端末の更新あり → 取得後に自分の編集を再適用して保存します');
+        this.log('⚠ クラウドに別端末の更新あり → 取得後に自分の編集を再適用して保存します');
         var mine = JSON.parse(JSON.stringify(DB));   // 編集済みローカルを退避（pullが上書きする前）
         await this.pull();                            // サーバー版採用＝rev前進・DB=server
         if (typeof csPlanPartsMissing_ === 'function' && csPlanPartsMissing_(DB, mine)) {          /* 部品が無い端末は統合しない。自分の編集は端末に残す（2026-11-27） */
@@ -5539,14 +5537,14 @@ const SYNC = {
           + 'クラウド：' + j.was + ' 件\nこの端末：' + j.now + ' 件\n\n'
           + '【この端末の画面が正しい場合】「OK」で上書きします。\n'
           + '【身に覚えがない場合】「キャンセル」を押し、設定 → クラウド同期の\n'
-          + '「⬇️ クラウドから取得」で最新を取り直してください。');
+          + '「クラウドから取得」で最新を取り直してください。');
         if (ok) return await this.push(true);
-        this.log('⚠ 保存を中止しました（クラウドのデータは無傷です）。「⬇️ クラウドから取得」で最新を取り直してください');
+        this.log('⚠ 保存を中止しました（クラウドのデータは無傷です）。「クラウドから取得」で最新を取り直してください');
         return false;
       }
       throw new Error(this.friendlyErr(j.error));
     } catch(e) {
-      this.log('❌ 保存失敗: ' + this.friendlyErr(e && e.message));
+      this.log('× 保存失敗: ' + this.friendlyErr(e && e.message));
       /* 接続先が無効と確定した時だけヒステリシスを通さず即「エラー」（pull と同じ扱い） */
       if (this.isConfirmedEndpointFailMsg(e.message)) this.updateStatusUI('エラー');
       else this.updateStatusUIFail('エラー');   // ヒステリシス（未送信フラグは従来どおり保持される）
@@ -5596,7 +5594,7 @@ const SYNC = {
         /* head の時点で接続先消滅が確定した場合（確認pingでも404）: 切替を試み、切替先が無ければ表示に出す。
            直後の get はラッチ中＝一時失敗扱いで throw されるため、ここで拾わないと背景巡回では見え方に出ない。 */
         if (h && !h.ok && h.error === 'deadendpoint' && !(await this.healStaleTarget())) {
-          this.updateStatusUI('エラー'); this.log('❌ ' + this.friendlyErr('deadendpoint')); return;
+          this.updateStatusUI('エラー'); this.log('× ' + this.friendlyErr('deadendpoint')); return;
         }
         if (h && h.ok) {
           this._restoreAfterOk();
@@ -5612,7 +5610,7 @@ const SYNC = {
       if (!j.ok) {
         /* 確定した接続先消滅（確認pingでも404・切替先なし）は背景巡回でも表示に出す＝ワースケと同じ見え方。
            一過性の失敗は gas() が throw するためここへは来ない（ヒステリシス側で扱う）。 */
-        if (j.error === 'deadendpoint' || j.error === '不明なaction' || j.error === 'unknown action') { this.updateStatusUI('エラー'); this.log('❌ ' + this.friendlyErr(j.error)); }
+        if (j.error === 'deadendpoint' || j.error === '不明なaction' || j.error === 'unknown action') { this.updateStatusUI('エラー'); this.log('× ' + this.friendlyErr(j.error)); }
         return;
       }
       this._restoreAfterOk();
@@ -5622,7 +5620,7 @@ const SYNC = {
         if (this._dirty) {
           // 未送信の変更がある場合は自動pullしない（ユーザー判断に委ねる）
           this.updateStatusUI('競合');
-          this.log('⚠️ クラウドに新しい更新あり。ローカルにも未送信の変更があります。手動で取得/保存を選択してください');
+          this.log('⚠ クラウドに新しい更新あり。ローカルにも未送信の変更があります。手動で取得/保存を選択してください');
         } else if (j.data) {
           /* 編集モーダル/ドラッグ/利用者一覧の操作中は取り込みを次tickへ延期する
              （storage 取り込み・stateRev tick と同一基準）。ここで adopt すると DB ごと差し替わり、
@@ -5632,7 +5630,7 @@ const SYNC = {
               || (mkE && mkE.classList.contains('open'))     // 予定の追加中（編集と違い editingEventId は null）
               || (mkR && mkR.classList.contains('open'))) return;
           this.adopt(j.data, j.rev);
-          this.log(`🔄 自動取得完了（${DB.residents.length}名）`);
+          this.log(`自動取得完了（${DB.residents.length}名）`);
           this.updateStatusUI('同期OK');
         }
       }
@@ -5641,19 +5639,19 @@ const SYNC = {
   },
 
   async testConnection() {
-    if (!this.hasTarget()) { this.log('❌ ' + CS_NO_TARGET_MSG); return; }
-    this.log('🔌 接続テスト中…');
+    if (!this.hasTarget()) { this.log('× ' + CS_NO_TARGET_MSG); return; }
+    this.log('接続テスト中…');
     try {
       const j = await this.gas({ action: 'ping' });
       if (!j.ok) throw new Error(j.error || '応答エラー');
       /* ★応答が ok でも、同期GASと名乗らなければ OK にしない（2026-09-25）。入居者マスタのGASの ping は
          { ok:true, role } を返すため、以前はここで「接続OK」と出て、誤った接続先を正しいと案内していた。 */
       if (csSyncTargetVerdict(j) !== 'ok') {
-        this.log('❌ 応答はありますが、' + csSyncTargetMessage('wrong')
+        this.log('× 応答はありますが、' + csSyncTargetMessage('wrong')
           + '。正常に同期できている端末の［設定 → クラウド同期］の URL と同期の合言葉を貼り直してください');
         return;
       }
-      this.log('✅ 接続OK：同期先（Google の受け口）が正常に応答しました');
+      this.log('✓ 接続OK：同期先（Google の受け口）が正常に応答しました');
       /* サーバー側の版と防御機能を表示する（2026-08-05）。Apps Script は「保存」だけでは /exec に
          反映されず、デプロイを管理→新バージョン まで進めて初めて切り替わる。その取り違えを
          データを壊さずに見分けられるようにする（multi-device-sync 原則7 能力宣言）。 */
@@ -5664,7 +5662,7 @@ const SYNC = {
           + (guards ? '／防御：' + guards.join('・') : ''));
       }
       if (guards && guards.indexOf('bathwipe') >= 0) {
-        this.log('　✅ 通所の入浴（加算）の一括消失ガードは有効です'
+        this.log('　✓ 通所の入浴（加算）の一括消失ガードは有効です'
           + (j.bathDropMax ? '（1回で ' + j.bathDropMax + ' 件以上減る保存を拒否）' : ''));
       } else {
         /* 職員には次にすることだけを出し、受け口の直し方は管理者のログインの時だけ出す（2026-11-13・文は仮置き） */
@@ -5675,7 +5673,7 @@ const SYNC = {
         }
       }
     } catch(e) {
-      this.log('❌ 接続失敗: ' + this.friendlyErr(e && e.message) + '\n直らない時は、管理者に伝えてください');
+      this.log('× 接続失敗: ' + this.friendlyErr(e && e.message) + '\n直らない時は、管理者に伝えてください');
       if (await csIsAdmin_()) this.log('　（管理者向け：デプロイ時に「アクセスできるユーザー: 全員」を選択しているか確認してください）');
     }
   }
@@ -6028,7 +6026,7 @@ function syncInputsEdited() {
 /* 同期先が入っていない時の案内（何が足りないか・次にすること）。
    事務所PCには接続設定へのリンクを付け、現場の端末には付けない（接続設定は現場では開けない）。
    外からの値は入れない（固定の文と textContent だけ）。 */
-var CS_NO_TARGET_MSG = '同期先が入っていません。接続設定の「週間計画・ワースケ・シフト」に接続先のURLと合言葉を入れてください（「☁️ 同期」の画面の欄にも入れられます）';
+var CS_NO_TARGET_MSG = '同期先が入っていません。接続設定の「週間計画・ワースケ・シフト」に接続先のURLと合言葉を入れてください（「同期」の画面の欄にも入れられます）';
 function csRenderNoConnHint_() {
   const box = $('#sync-noconn');
   if (!box) return;
@@ -6055,7 +6053,7 @@ function refreshSyncIndicator(text, color) {
   const { url } = syncTypedValues();
   if (!url && !SYNC.hasTarget()) { ind.textContent = '（未入力）'; ind.style.color = 'var(--g6)'; }
   else if (syncInputsEdited()) { ind.textContent = '● 未保存（［設定を保存］で確かめてから反映）'; ind.style.color = '#e65100'; }
-  else { ind.textContent = '💾 保存済み'; ind.style.color = '#2e7d32'; }
+  else { ind.textContent = '保存済み'; ind.style.color = '#2e7d32'; }
 }
 /* 自動同期のチェックだけを保存する（接続先には触れない） */
 function persistSyncAuto() {
@@ -6158,19 +6156,19 @@ async function saveSyncConfig() {
   if (!url) {
     // 空欄＝この画面の自前設定を空にするだけ（3アプリ共通の接続先には触れない・従来どおり）
     commitSyncTarget('', tok);
-    SYNC.log('✅ 設定を保存しました（URL: なし）');
+    SYNC.log('✓ 設定を保存しました（URL: なし）');
     showToast('同期設定を保存しました');
     refreshSyncIndicator();
     return;
   }
   const err = SYNC.validateEndpoint(url);
   if (err) {
-    SYNC.log('❌ ' + err);
+    SYNC.log('× ' + err);
     showToast('URL形式が正しくありません');
     return;
   }
   if (!syncInputsEdited()) {
-    SYNC.log('✅ 設定を保存しました（接続先は変更なし）');
+    SYNC.log('✓ 設定を保存しました（接続先は変更なし）');
     showToast('同期設定を保存しました');
     refreshSyncIndicator();
     return;
@@ -6178,18 +6176,18 @@ async function saveSyncConfig() {
   if (_syncSaveBusy) return;
   _syncSaveBusy = true;
   refreshSyncIndicator('確かめています…');
-  SYNC.log('🔎 同期先を確かめています…（最長30秒）');
+  SYNC.log('同期先を確かめています…（最長30秒）');
   let v;
   try { v = await csPingSyncTarget(url, tok); } finally { _syncSaveBusy = false; }
   if (v !== 'ok') {
     const m = csSyncTargetMessage(v);
-    SYNC.log('❌ 保存していません：' + m + '（いまの同期先のままです）');
+    SYNC.log('× 保存していません：' + m + '（いまの同期先のままです）');
     showToast('保存していません：' + m);
     refreshSyncIndicator();
     return;
   }
   commitSyncTarget(url, tok);
-  SYNC.log('✅ ' + csSyncTargetMessage('ok') + '。保存しました（URL: ' + url.substring(0, 60) + '…）');
+  SYNC.log('✓ ' + csSyncTargetMessage('ok') + '。保存しました（URL: ' + url.substring(0, 60) + '…）');
   showToast('✓ 同期先を確認して保存しました');
   refreshSyncIndicator();
 }
@@ -6199,10 +6197,10 @@ async function syncTestConnection() {
   // 入力中（未保存）の接続先は、保存せずに確かめるだけ
   const { url, tok } = syncTypedValues();
   const err = SYNC.validateEndpoint(url);
-  if (err) { SYNC.log('❌ ' + err); return; }
-  SYNC.log('🔌 入力中の接続先を確かめています…（まだ保存していません）');
+  if (err) { SYNC.log('× ' + err); return; }
+  SYNC.log('入力中の接続先を確かめています…（まだ保存していません）');
   const v = await csPingSyncTarget(url, tok);
-  SYNC.log((v === 'ok' ? '✅ ' : '❌ ') + csSyncTargetMessage(v)
+  SYNC.log((v === 'ok' ? '✓ ' : '× ') + csSyncTargetMessage(v)
     + '（まだ保存していません。［設定を保存］で反映します）');
 }
 function syncPullNow() {
@@ -6260,7 +6258,7 @@ async function syncForcePush() {
           if (!(await SUDialog.confirm('⚠ 通所の入浴（加算）が減ります\n\nクラウド: ' + sv + ' 件\nこの端末: ' + lc + ' 件\n\n' +
                        'この端末の内容で上書きすると、差の ' + (sv - lc) + ' 件が消えます。\n' +
                        '入浴の設定が正しいのがクラウド側なら「キャンセル」を押し、\n' +
-                       '「⬇️ クラウドから取得」を実行してください。\n\nそれでも上書きしますか？'))) return;
+                       '「クラウドから取得」を実行してください。\n\nそれでも上書きしますか？'))) return;
         }
       }
     }
@@ -6757,7 +6755,7 @@ function csReadMasterIdParam() {
   var p = null; try { p = new URLSearchParams(location.search); } catch (e) { return null; }
   if (!p || !p.get('masterId')) return null;
   var id = String(p.get('masterId')).trim();
-  if (!/^[0-9A-Za-z_-]{1,32}$/.test(id)) { showToast('⚠️ 指定された利用者を開けませんでした'); return null; }
+  if (!/^[0-9A-Za-z_-]{1,32}$/.test(id)) { showToast('⚠ 指定された利用者を開けませんでした'); return null; }
   return id;
 }
 /* 起動pull・30秒ポーリングの adopt() は DB ごと差し替わる（差し替え後は csApplyDeviceSelection_ が
@@ -6796,7 +6794,7 @@ function csApplyMasterIdParam(isRetry) {
       if (!hit) return;
       /* 予定などの編集画面を開いている間は、表示中の方を裏で入れ替えない（別の方へ保存されないように） */
       var busy = false; try { busy = _csBusyEditing(); } catch (e) { busy = true; }
-      if (busy) { csMasterPendingMid = null; showToast('⚠️ 指定された利用者を開けませんでした'); return; }
+      if (busy) { csMasterPendingMid = null; showToast('⚠ 指定された利用者を開けませんでした'); return; }
       csMasterPendingMid = null;
       csMasterRid = hit.id;
     } else {
@@ -6812,7 +6810,7 @@ function csApplyMasterIdParam(isRetry) {
         csMasterPendingSeq = csSelSeq_;
         return;
       }
-      showToast('⚠️ 指定された利用者は週間計画に登録されていません'); return;
+      showToast('⚠ 指定された利用者は週間計画に登録されていません'); return;
     }
     csMasterRid = hit.id;
   }
@@ -6834,8 +6832,8 @@ function csFinishMasterIdPending_(pulled) {
   if (csMasterPendingMid == null) return;   // 選び直せた
   csMasterPendingMid = null;
   /* 試算中はサーバーの名簿を採用していない＝居ないとは言えない */
-  showToast(pulled === true && !SIM_ON ? '⚠️ 指定された利用者は週間計画に登録されていません'
-                            : '⚠️ 指定された利用者を開けませんでした');
+  showToast(pulled === true && !SIM_ON ? '⚠ 指定された利用者は週間計画に登録されていません'
+                            : '⚠ 指定された利用者を開けませんでした');
 }
 function csClearMasterIdParam() {
   try { if (location.search) history.replaceState(null, '', location.pathname); } catch (e) {}
@@ -7611,7 +7609,7 @@ function csApplyBoardLock_() {
   try { document.body.classList.toggle('board-locked', !!BOARD_LOCKED); } catch (e) {}
   const b = (typeof $ === 'function') ? $('#board-lock-btn') : null;
   if (!b) return;
-  b.textContent = BOARD_LOCKED ? '🔒 ロック中' : '🔓 移動ロック';
+  b.textContent = BOARD_LOCKED ? 'ロック中' : '移動ロック';
   b.classList.toggle('on', !!BOARD_LOCKED);
   b.setAttribute('aria-pressed', BOARD_LOCKED ? 'true' : 'false');
   b.title = BOARD_LOCKED
@@ -7625,8 +7623,8 @@ function toggleBoardLock() {
   csApplyBoardLock_();
   try {
     showToast(BOARD_LOCKED
-      ? '🔒 盤面をロックしました（支援の枠は動きません）'
-      : '🔓 ロックを解除しました（枠を動かせます）');
+      ? '盤面をロックしました（支援の枠は動きません）'
+      : 'ロックを解除しました（枠を動かせます）');
   } catch (e) {}
 }
 /* ロック中なら true を返して操作を止める。★黙って効かないUIにしない＝理由と解除方法を必ず出す。 */
@@ -7636,7 +7634,7 @@ function csBoardLockedBlock_() {
   const now = Date.now();
   if (now - _csLockToastAt > 1500) {     // 連続タップでトーストを溢れさせない
     _csLockToastAt = now;
-    try { showToast('🔒 ロック中です。動かすには「🔒 ロック中」を押して解除してください'); } catch (e) {}
+    try { showToast('ロック中です。動かすには「ロック中」を押して解除してください'); } catch (e) {}
   }
   return true;
 }
@@ -10379,7 +10377,7 @@ async function csVerifyBulkUndo_(entry) {
     const pushed = await SYNC.push();   // 競合時は内部で pull→rebase→再push（DB が差し替わる＝id で引き直す）
     if (!pushed) {
       try { SYNC.scheduleAutoPush(); } catch(e2){ csNote_('再送の予約', e2); }
-      showToast('取り消しをクラウドへ送れていません。💾保存を押してください');
+      showToast('取り消しをクラウドへ送れていません。保存を押してください');
       return;
     }
     let backEv = 0; const backRes = [];
@@ -10402,7 +10400,7 @@ async function csVerifyBulkUndo_(entry) {
           + '\n画面の内容を確認し、必要なら個別に削除してください。');
     }
   } catch (e) {
-    try { csNote_('取り消し後の確認', e); SYNC.log('❌ 取り消し後の確認に失敗しました。画面の内容を確かめてください'); } catch (e2) {}
+    try { csNote_('取り消し後の確認', e); SYNC.log('× 取り消し後の確認に失敗しました。画面の内容を確かめてください'); } catch (e2) {}
   }
 }
 
@@ -10642,7 +10640,7 @@ const SIM = {
     this.syncButtons();
     try { populateResidentSelect(); renderResidentList(); renderAll(); } catch (e) {}
     if (this.kind === 'plan') showToast(restoredDb ? '次の計画（予約）の編集に戻りました（まだ保存していません）'
-                                                   : '次の計画（予約）を編集します。「💾 予約を保存」を押すまで、どこにも反映されません');
+                                                   : '次の計画（予約）を編集します。「予約を保存」を押すまで、どこにも反映されません');
     else if (this.kind === 'view') showToast('過去の計画を見ています（見るだけです）');
     else showToast(restoredDb ? '試算モードで復元しました（どこにも反映されていません）'
                          : '試算モードです。ここでの変更はどこにも反映されません');
@@ -11341,7 +11339,7 @@ function csPlanOpenModeMenu_() {
     : '過去の計画を見ています。盤面は動かせません。'));
   const bs = csPlanEl_('div', 'cs-pl-btns');
   if (k === 'plan') {
-    bs.appendChild(csPlanBtn_('💾 予約を保存', 'btn-ink', function () { csPlanCloseYear_(); SIM.savePlan(); }));
+    bs.appendChild(csPlanBtn_('予約を保存', 'btn-ink', function () { csPlanCloseYear_(); SIM.savePlan(); }));
     bs.appendChild(csPlanBtn_('開始日・介護度', 'btn-line', function () { csPlanCloseYear_(); SIM.editPlanMeta(); }));
   } else {
     bs.appendChild(csPlanBtn_('この計画をもとに次の計画を作る', 'btn-line', function () { csPlanCloseYear_(); SIM.copyViewToPlan(); }));
@@ -11834,7 +11832,7 @@ async function csMeetOpen_(rid) {
   x.addEventListener('click', close);
   hd.appendChild(h2); hd.appendChild(x); md.appendChild(hd);
   md.appendChild(csPlanEl_('p', 'cs-pl-meta', '対象: ' + (r0.name || '') + 'さん' + (b.held ? '　会議の開催日: ' + csPlanYmdJa_(b.held) : '')));
-  md.appendChild(csPlanEl_('p', 'cs-pl-hint', 'ここでは何も書き換えません。✔︎を付けた変更を次の計画（予約）の編集に入れます。盤面で確かめてから「💾 予約を保存」を押した時だけ保存されます。'));
+  md.appendChild(csPlanEl_('p', 'cs-pl-hint', 'ここでは何も書き換えません。✔︎を付けた変更を次の計画（予約）の編集に入れます。盤面で確かめてから「予約を保存」を押した時だけ保存されます。'));
   const rowF = csPlanEl_('div', 'cs-pl-form-row');
   const lf = csPlanEl_('label', '', '適用開始日（この日から今の計画になります）'); lf.htmlFor = 'cs-meet-from';
   const fFrom = csPlanEl_('input', 'inp'); fFrom.type = 'date'; fFrom.id = 'cs-meet-from'; fFrom.value = defFrom;
@@ -11917,7 +11915,7 @@ async function csMeetOpen_(rid) {
       if (!ev || before.has(ev.id)) return;
       planTimeWarnings_(sr, ev, ev.id).forEach(w => { if (warns.indexOf(w) < 0) warns.push(w); });
     });
-    showToast('担当者会議の変更を入れました（足した予定 ' + out.added + '・外した予定 ' + out.removed + '）。確かめてから「💾 予約を保存」を押してください');
+    showToast('担当者会議の変更を入れました（足した予定 ' + out.added + '・外した予定 ' + out.removed + '）。確かめてから「予約を保存」を押してください');
     if (warns.length) Promise.resolve(SUDialog.alert('入れた予定について確かめてください。\n\n' + warns.join('\n\n'))).catch(function (e) { csNote_('担当者会議の候補の知らせ', e); });
   }));
   md.appendChild(bs);
@@ -12456,7 +12454,7 @@ function csRunAction_(el, type, e) {
   /* 退去の印を今ある保存の口で送る。送れて、送った後も印が残っている時だけ ok（競合の統合の後は、もう一度押して確かめる） */
   function csEvSendGone_(ev) {
     var ng = { ok: false, msg: '退去の扱いを、ほかの画面へ送れたか確かめられません。通信を確かめて、もう一度［確定］を押してください。' };
-    if (!saveDB()) return Promise.resolve({ ok: false, msg: '週間計画に保存できませんでした。「💾 保存」の表示を確かめて、もう一度押してください。' });
+    if (!saveDB()) return Promise.resolve({ ok: false, msg: '週間計画に保存できませんでした。「保存」の表示を確かめて、もう一度押してください。' });
     if (!SYNC.hasTarget()) return Promise.resolve({ ok: true });
     if (SYNC._pushTimer) { clearTimeout(SYNC._pushTimer); SYNC._pushTimer = null; }
     return Promise.race([Promise.resolve(SYNC.push()), new Promise(function (r) { setTimeout(function () { r('late'); }, 25000); })]).then(function (sent) {
@@ -12502,7 +12500,7 @@ function csRunAction_(el, type, e) {
         csPushLast_ = null;
         if (!!f.r.hospitalized !== want) {
           var saved = toggleHospitalized(f.r.id), g = csEvFind_(ev.rid);
-          if (!saved || !g.r || !!g.r.hospitalized !== want) return Promise.resolve({ ok: false, msg: '週間計画に保存できませんでした。「💾 保存」の表示を確かめて、もう一度押してください。' });
+          if (!saved || !g.r || !!g.r.hospitalized !== want) return Promise.resolve({ ok: false, msg: '週間計画に保存できませんでした。「保存」の表示を確かめて、もう一度押してください。' });
         } else csPushMasterState(f.r.masterId, want);   // 前に押した時、入居者マスタへ送れなかった分だけを送り直す
         /* 入居者マスタへ届かないと、次に名簿を読んだ時に元へ戻る。届いたことを確かめてから記録する */
         csEvPushNg[ev.rid] = true;
@@ -12524,7 +12522,7 @@ function csRunAction_(el, type, e) {
 })();
 </script>
 <script src="cs-recon-calc.js?v=2026-12-19"></script>   <!-- 請求の照合の決まり（純関数・2026-12-18） -->
-<script src="cs-recon.js?v=2026-12-19"></script>   <!-- 請求の照合の窓（画面の後ろで読む・2026-12-18） -->
+<script src="cs-recon.js?v=2026-12-26"></script>   <!-- 請求の照合の窓（画面の後ろで読む・2026-12-18） -->
 <script src="su-health.js?v=2026-11-14"></script>
 <script src="su-appnav.js?v=2026-12-26"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="週間計画"></script>

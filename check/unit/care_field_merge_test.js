@@ -779,7 +779,7 @@ group('盤面ロック');
   eq('止めた理由と解除方法を出す（黙って効かないUIにしない）',
      /ロック中/.test(toasts.join('|')) && /解除/.test(toasts.join('|')), true);
   eq('端末に覚える（再読み込みで解除されない）', box.localStorage.getItem('cs_board_lock_v1'), '1');
-  eq('ボタンの表示が変わる', btn.textContent, '🔒 ロック中');
+  eq('ボタンの表示が変わる', btn.textContent, 'ロック中');
   eq('読み上げにも状態を伝える', btn.getAttribute('aria-pressed'), 'true');
   eq('見た目でも分かる（色のクラス）', btn.classList.contains('on'), true);
   eq('画面全体にもロックの印を付ける', box.document.body.classList.contains('board-locked'), true);
@@ -794,7 +794,7 @@ group('盤面ロック');
   eq('もう一度押すと解除', box.BOARD_LOCKED, false);
   eq('解除も端末に覚える', box.localStorage.getItem('cs_board_lock_v1'), '0');
   eq('解除したら止めない', box.csBoardLockedBlock_(), false);
-  eq('ボタンの表示も戻る', btn.textContent, '🔓 移動ロック');
+  eq('ボタンの表示も戻る', btn.textContent, '移動ロック');
   eq('画面の印も外れる', box.document.body.classList.contains('board-locked'), false);
 }
 {

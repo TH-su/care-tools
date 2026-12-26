@@ -62,8 +62,8 @@ const TECH = /GAS|JSON|トークン|\/exec|HTTP|Web App|ws_settings|Supabase|\ba
 console.log('— 1. ボタンと読み込みの断り（控えのファイル）—');
 {
   const hdr = (SRC.match(/<button[^>]*data-on-click="exportJSON"[^>]*>/) || [''])[0];
-  t('見出しの ⬇ ボタンの名前に JSON が無い', hdr && !/JSON/.test(hdr.replace('data-on-click="exportJSON"', '')), hdr);
-  t('見出しの ⬇ ボタンは「予定を控えのファイルに書き出す」', /aria-label="予定を控えのファイルに書き出す"/.test(hdr) && /title="予定を控えのファイルに書き出す"/.test(hdr), hdr);
+  t('見出しの「書き出す」のボタンの名前に JSON が無い', hdr && !/JSON/.test(hdr.replace('data-on-click="exportJSON"', '')), hdr);
+  t('見出しの「書き出す」のボタンは「予定を控えのファイルに書き出す」', /aria-label="予定を控えのファイルに書き出す"/.test(hdr) && /title="予定を控えのファイルに書き出す"/.test(hdr), hdr);
   const rmEx = (SRC.match(/data-on-click="rmExportJSON">([^<]*)</) || [])[1] || '';
   const rmIm = (SRC.match(/data-on-click="csPickRmImport_">([^<]*)</) || [])[1] || '';
   t('報酬マスタの書き出しボタンは「報酬マスタを控えのファイルに書き出す」', rmEx === '報酬マスタを控えのファイルに書き出す', rmEx);
@@ -82,7 +82,7 @@ console.log('— 2. 端末への保存の失敗 —');
 {
   const sdb = grabFn('saveDB');
   t('保存の失敗の知らせに e.message を出さない', sdb && !/showToast\([^;]*e\.message/.test(sdb), '');
-  t('保存の失敗は職員向けの文で知らせる', /showToast\('この端末に保存できませんでした。もう一度「💾 保存」を押してください。続く時は管理者に知らせてください'\)/.test(sdb), '');
+  t('保存の失敗は職員向けの文で知らせる', /showToast\('この端末に保存できませんでした。もう一度「保存」を押してください。続く時は管理者に知らせてください'\)/.test(sdb), '');
   t('元の文は記録（csNote_）に残す', /csNote_\('端末への保存', e\)/.test(sdb), '');
 }
 
@@ -139,7 +139,7 @@ console.log('— 5. 同期の記録の文 —');
                             ['起動時同期の確認に失敗', /起動時同期の確認に失敗: ' \+ this\.friendlyErr\(e && e\.message\)/], ['接続失敗', /接続失敗: ' \+ this\.friendlyErr\(e && e\.message\)/]]) {
     t('「' + name + '」は翻訳した文を出す', re.test(SRC), '');
   }
-  t('取り消し後の確認の失敗は職員向けの文（元の文は記録へ）', /csNote_\('取り消し後の確認', e\); SYNC\.log\('❌ 取り消し後の確認に失敗しました。画面の内容を確かめてください'\)/.test(SRC), '');
+  t('取り消し後の確認の失敗は職員向けの文（元の文は記録へ）', /csNote_\('取り消し後の確認', e\); SYNC\.log\('× 取り消し後の確認に失敗しました。画面の内容を確かめてください'\)/.test(SRC), '');
   const old = ['接続先GASが旧形式', '統合GASが正常に応答', '稼働中のURL(ws_settings)', 'URLと同期トークンを貼り直して', '防御：…planhistory', '同期先が未設定です（ワースケ設定'];
   t('古い技術の文が残っていない', old.every(s => SRC.indexOf(s) < 0), old.filter(s => SRC.indexOf(s) >= 0));
   t('接続OKの文に GAS と書かない', /接続OK：同期先（Google の受け口）が正常に応答しました'\)/.test(SRC), '');
@@ -160,7 +160,7 @@ console.log('— 6. 同期先が入っていない時の案内 —');
   const msg = (SRC.match(/var CS_NO_TARGET_MSG = '([^']*)'/) || [])[1] || '';
   t('案内の文は「何が足りないか」と「接続設定のどこに何を入れるか」を言う',
     /^同期先が入っていません。/.test(msg) && /接続設定の「週間計画・ワースケ・シフト」に接続先のURLと合言葉を入れてください/.test(msg) && !TECH.test(msg), msg);
-  const useMsg = (SRC.match(/this\.log\('❌ ' \+ CS_NO_TARGET_MSG\)/g) || []).length;
+  const useMsg = (SRC.match(/this\.log\('× ' \+ CS_NO_TARGET_MSG\)/g) || []).length;
   t('取得・起動時・保存・接続テストの4か所が同じ案内を出す', useMsg === 4, useMsg);
   t('クラウドの履歴から戻す時の知らせも同じ案内', /if \(!SYNC\.hasTarget\(\)\) \{ showToast\(CS_NO_TARGET_MSG\); return; \}/.test(SRC), '');
   t('クラウドの履歴の欄にも接続設定を案内する', /同期先が入っていないため、クラウドの履歴は読めません。接続設定の「週間計画・ワースケ・シフト」に接続先のURLと合言葉を入れてください/.test(SRC), '');
@@ -220,8 +220,8 @@ console.log('— 7. 利用者一覧の使用単位%の色の凡例（画面だ�
 console.log('— 8. 同期の記録に版数（rev）を出さない・受け口の直し方は管理者だけ・「この端末の空き」（2026-11-13 第6段 CS-01）—');
 const sec8 = (async () => {
   t('同期の記録の文に「rev」を出さない', !/this\.log\([^\n]*rev \$\{/.test(SRC), (SRC.match(/this\.log\([^\n]*rev \$\{[^\n]*/g) || []).slice(0, 3));
-  t('取得・保存の記録は件数だけ', SRC.indexOf("this.log(`✅ 取得完了（${DB.residents.length}名）`);") >= 0 && SRC.indexOf("this.log('✅ 保存完了');") >= 0
-    && SRC.indexOf("this.log(`🔄 自動取得完了（${DB.residents.length}名）`);") >= 0 && SRC.indexOf("this.log('✅ 前回の未送信はクラウドへ反映済みでした');") >= 0, '');
+  t('取得・保存の記録は件数だけ', SRC.indexOf("this.log(`✓ 取得完了（${DB.residents.length}名）`);") >= 0 && SRC.indexOf("this.log('✓ 保存完了');") >= 0
+    && SRC.indexOf("this.log(`自動取得完了（${DB.residents.length}名）`);") >= 0 && SRC.indexOf("this.log('✓ 前回の未送信はクラウドへ反映済みでした');") >= 0, '');
   t('「ブラウザのストレージ」が無い', SRC.indexOf('ブラウザのストレージ') < 0, '');
   t('端末の保存の失敗は「この端末の空き」で言う', SRC.indexOf("showToast('保存に失敗しました。この端末の空き容量を確認してください');") >= 0
     && SRC.indexOf("showToast('同期設定の保存に失敗しました（この端末の空きが足りない可能性があります）');") >= 0
@@ -247,7 +247,7 @@ const sec8 = (async () => {
   t('管理者: 直し方を「管理者向け」として足す', L.some(x => x === '　（管理者向け：Apps Script で コードを保存しただけになっていないか確認してください（デプロイ → デプロイを管理 → 鉛筆 → バージョン「新バージョン」→ デプロイ））'), L);
   t('管理者: サーバー版・防御の名前は出す', L.some(x => x === '　サーバー版：(不明)／防御：visitwipe'), L);
   L = await runTc(false, null, true);
-  t('職員: 接続の失敗は「直らない時は、管理者に伝えてください」・デプロイの話は出さない', L.some(x => x === '❌ 接続失敗: つながりません\n直らない時は、管理者に伝えてください') && !L.some(x => ADMIN_ONLY.test(x)), L);
+  t('職員: 接続の失敗は「直らない時は、管理者に伝えてください」・デプロイの話は出さない', L.some(x => x === '× 接続失敗: つながりません\n直らない時は、管理者に伝えてください') && !L.some(x => ADMIN_ONLY.test(x)), L);
   L = await runTc(true, null, true);
   t('管理者: 接続の失敗にデプロイの確かめを足す', L.some(x => x === '　（管理者向け：デプロイ時に「アクセスできるユーザー: 全員」を選択しているか確認してください）'), L);
   const ia = grabFn('csIsAdmin_');

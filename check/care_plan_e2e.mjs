@@ -203,7 +203,7 @@ if (run(1) || run(2)) {
     t('(1) 予約の編集の見出し（藍）と札が出る', await page.evaluate(() => /からの計画（予約）/.test(document.getElementById('cs-plan-tag').textContent)));
     /* 2026-11-27 文の変更（反証レビュー B9）: ワークスケジュールは切替日以降の日からこの内容で出る */
     t('(1) 予約の編集の説明が出る', await page.evaluate(() => /から今の計画になります。ワークスケジュールは \d+月\d+日 以降の日からこの内容で出ます/.test(document.getElementById('cs-plan-mode-note').textContent)));
-    t('(1) 試算の「✅ 実装」は出ない・予約の保存は出る', await page.evaluate(() => getComputedStyle(document.getElementById('btnSimApply')).display === 'none' && getComputedStyle(document.getElementById('btnPlanSave')).display !== 'none'));
+    t('(1) 試算の「実装」は出ない・予約の保存は出る', await page.evaluate(() => getComputedStyle(document.getElementById('btnSimApply')).display === 'none' && getComputedStyle(document.getElementById('btnPlanSave')).display !== 'none'));
     /* 予定を1つ足す（予定の窓の保存の後と同じく saveDB を通す） */
     await page.evaluate(() => {
       const r = DB.residents.find((x) => x.id === 'fl01');
@@ -240,7 +240,7 @@ if (run(1) || run(2)) {
     /* 押す前の通信の位置を控える（開いた直後の送信（予約なし）を「保存の後の送信」と取り違えないため） */
     const rpcMark = env.st.rpc.length;
     const rpcAfter = () => env.st.rpc.slice(rpcMark).map((r) => r.fn + (r.fn === 'kv_put' ? '[予約' + (((r.body.p_data && r.body.p_data.residents || []).find((x) => x && x.id === 'fl01') || {}).nextPlans || []).length + '件]' : ''));
-    await clickText(page, '#mk-plan', '💾 予約を保存');
+    await clickText(page, '#mk-plan', '予約を保存');
     await page.waitForFunction(() => !document.body.classList.contains('plan-mode'), null, { timeout: 8000 });
     /* 予約の編集の札は保存の途中（砂場を閉じた所）で外れ、その後にサーバーの今の姿を取り込んでから予約を入れて送る。
        予約が画面の DB に入るまで条件で待ってから読む（待ち切れなくても先へ進み、下の確かめが中身を出して落ちる） */

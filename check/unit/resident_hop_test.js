@@ -74,7 +74,7 @@ for (const pg of ['facesheet.html', 'weight-record.html', 'genogram.html', 'care
   else if (pg === 'training-plan.html') t('5c 計画書: 画面を切り替えるたびに「この方の画面：」を出し直す（計画書の画面の時だけ）', /function showScreen\(id, opts\) \{[\s\S]{0,400}tpHopSync\(id\);/.test(s) && /if \(id !== 'scr-edit' \|\| !curMasterId/.test(s), '');
   else if (pg === 'care-meeting.html') t('5c 担当者会議: 「開いている方」の欄に並べる', /function whoHtml_\(c\)\{[\s\S]{0,900}SUResHop\.html\('care-meeting\.html',c\.id,c\.name\)/.test(s), '');
   else if (pg === 'moushiokuri-viewer.html') t('5c 申送ビューア: 本人確認バー（申し送り・バイタル）の両方に並べる', (s.match(/if\(typeof appendResHop === 'function'\) appendResHop\(who, (m|rosterByNorm\(VMSEL\))\);/g) || []).length === 2, '');
-  else t('5c 週間計画: 集計の段に「この方の画面 ▾」のボタンを置く（盤面の位置を変えない）', /id="cs-hop-btn"[^>]*hidden[^>]*>🔗 この方の画面 ▾<\/button>/.test(s), '');
+  else t('5c 週間計画: 集計の段に「この方の画面 ▾」のボタンを置く（盤面の位置を変えない）', /id="cs-hop-btn"[^>]*hidden[^>]*>この方の画面 ▾<\/button>/.test(s), '');
 }
 
 console.log('6 印刷');

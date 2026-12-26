@@ -236,7 +236,7 @@ if (run(1)) {
     const rpcMark = env.st.rpc.length;
     await cs.click('#cs-plan-btn');
     await cs.waitForSelector('#mk-plan.open');
-    await clickText(cs, '#mk-plan', '💾 予約を保存');
+    await clickText(cs, '#mk-plan', '予約を保存');
     await waitFor(() => cs.evaluate(() => { const r = DB.residents.find((x) => x.id === 'fl01'); return !!(r && Array.isArray(r.nextPlans) && r.nextPlans.length); }), 8000);
     const after = await cs.evaluate(() => { const r = DB.residents.find((x) => x.id === 'fl01'); return { events: r.events.length, next: r.nextPlans }; });
     t('(1) 「予約を保存」で nextPlans に1件（開始日・予定5件）入り、今の予定は3件のまま', after.next && after.next.length === 1 && after.next[0].from === FROM && after.next[0].events.length === 5 && after.events === 3, after);

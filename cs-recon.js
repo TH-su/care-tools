@@ -54,7 +54,7 @@
     var md = mk.querySelector('.md');
     md.textContent = '';
     var hd = el('div', 'md-hd');
-    var h = el('h2', '', '🧾 請求の照合'); h.id = 'mk-recon-h';
+    var h = el('h2', '', '請求の照合'); h.id = 'mk-recon-h';
     var x = el('button', 'md-close', '✕');
     x.type = 'button'; x.setAttribute('aria-label', '閉じる'); x.title = '閉じる';
     x.addEventListener('click', close);
