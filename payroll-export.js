@@ -193,7 +193,7 @@
       var attCols = hasAtt ? [attOf(it, 'workDays'), hm(attOf(it, 'workMin')), hm(attOf(it, 'legalOverMin')), hm(attOf(it, 'legalInOverMin')), hm(attOf(it, 'holidayMin')), hm(attOf(it, 'nightMin'))]
         : ['', '', '', '', '', ''];
       out.push([r.emp_num || '', r.name || '', genderLabel(r.gender), (p.from || '') + '〜' + (p.to || '')].concat(attCols)
-        .concat(pc.map(function (c) { return pa[c.key] || 0; }), [it.gross], dc.map(function (c) { return da[c.key] || 0; }), [it.deduct, it.net, hasAtt ? '' : '勤怠なし（固定給）']));
+        .concat(pc.map(function (c) { return pa[c.key] || 0; }), [it.gross], dc.map(function (c) { return da[c.key] || 0; }), [it.deduct, it.net, hasAtt ? '' : it.gross > 0 ? '勤怠なし（固定給）' : '勤怠なし']));
     });
     return csvJoin(out);
   }

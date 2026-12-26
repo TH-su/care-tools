@@ -300,7 +300,9 @@
         } else {
           var cal = daysBetween(period.from, period.to);
           var sd = srOk && Number(sr.schedDays) > 0 ? sr.schedDays - lost : null;
-          if (lost > 0 && !deducted && cal !== null) { days = cal; note = '暦日数（欠勤など' + lost + '日・控除なし）'; }   /* 控除していない月は暦日数 */
+          /* 勤務も有休も無い月は基本給を 0円の行にしている（2026-12-26 本人指示・payroll-calc.js の NO_WORK）。払っていない月なので 0日 */
+          if (arr(item.lines).some(function (l) { return l && l.sec === 'pay' && l.code === 'basic' && int(l.amount) === 0; })) { days = 0; note = '勤務も有休も無い月'; }
+          else if (lost > 0 && !deducted && cal !== null) { days = cal; note = '暦日数（欠勤など' + lost + '日・控除なし）'; }   /* 控除していない月は暦日数 */
           else if (lost > 0) {
             if (sd !== null && wd !== null && sd >= wd) { days = sd; note = '予定の日数' + sr.schedDays + '−欠勤など' + lost; }
             else if (wd !== null) {   /* 予定の日数が無い・出勤より少ない（予定の無い勤務が多い人）時は出勤＋有休で数えて確かめてもらう */
