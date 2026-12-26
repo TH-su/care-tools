@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-7e+FtzHKipIHDH5MMeJflbdnpqNvE+G7C3iN6+IqstM=' 'sha256-OULc8NCNgJ7NDx2g8GHu1ntyKIJHum/CHdxdZ3QzqUs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-wRf5rle5ovmf98XFdxznxE0su2fnCw1unBefFcdyJn8=' 'sha256-OULc8NCNgJ7NDx2g8GHu1ntyKIJHum/CHdxdZ3QzqUs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -1085,7 +1085,7 @@ select.inp { cursor: pointer; }
 @media screen and (max-width:899px){.hdr-btns>.hdr-btn[data-on-click="printWeekGated_"],.hdr-btns>.hdr-btn[data-on-click="exportJSON"]{min-width:44px}}
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-26">
 <link rel="stylesheet" href="su-resident-hop.css?v=2026-11-02">
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">   <!-- 紙の見出しの施設名（.su-print-head・印刷だけ・2026-11-13） -->
 <link rel="stylesheet" href="su-res-event.css?v=2026-12-23.4">
@@ -6869,7 +6869,7 @@ function renderResidentList() {
   const csOutAttr = r => csMasterOwned(r) ? ' disabled aria-disabled="true" title="入居者マスタで操作してください"' : '';
   ul.innerHTML = vis.slice().sort(csResidentSort).map(r =>
     `<li class="res-item ${r.id === DB.currentResidentId ? 'active' : ''}">
-      <span>${escHtml(r.name)}${r.external ? ' <span style="font-size: 0.6875rem;color:#1565c0">（外部）</span>' : ''}${(r.targetSchedule === false) ? ' <span style="font-size: 0.6875rem;color:var(--g6)">（対象外）</span>' : ''}${r.movedOut ? ' <span style="font-size: 0.6875rem;color:var(--ng)">（退去）</span>' : ''}${r.preAdmitted ? ' <span style="font-size: 0.6875rem;color:var(--pre)">（入居前）</span>' : ''}${r.hospitalized ? ' <span style="font-size: 0.6875rem;color:#e65100">（入院中）</span>' : ''}</span>
+      <span>${escHtml(r.name)}${r.external ? ' <span style="font-size: 0.6875rem;color:#1565c0">（外部）</span>' : ''}${(r.targetSchedule === false) ? ' <span style="font-size: 0.6875rem;color:var(--g6)">（対象外）</span>' : ''}${r.movedOut ? ' <span style="font-size: 0.6875rem;color:var(--ng)">（退去）</span>' : ''}${r.preAdmitted ? ' <span style="font-size: 0.6875rem;color:var(--pre)">（入居前）</span>' : ''}${r.hospitalized ? ' <span class="hosp-y" style="font-size: 0.6875rem;color:#e65100">（入院中）</span>' : ''}</span>
       ${r.movedOut
         ? `<button class="del-res" ${csOutStyle(r, 'var(--pri)')}${csOutAttr(r)} data-on-click="restoreResident" data-args='["${String(r.id).replace(/[^A-Za-z0-9_-]/g,'')}"]'>復帰</button>`
         : `<button class="del-res" style="color:#e65100" data-on-click="toggleHospitalized" data-args='["${String(r.id).replace(/[^A-Za-z0-9_-]/g,'')}"]'>${r.hospitalized ? '退院' : '入院'}</button>

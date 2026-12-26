@@ -223,6 +223,16 @@ body {
   opacity: .5; filter: grayscale(1); -webkit-filter: grayscale(1);
   background-image: repeating-linear-gradient(45deg, rgba(0,0,0,.28) 0 5px, transparent 5px 12px);
 }
+/* 入院中の斜線を、ほかの画面の「入院中」と同じ黄色にする（su-theme.css・2026-12-26 本人指示）。画面だけ＝紙は上の灰色の斜線のまま。斜線の幅・向き・塗る範囲は変えない。
+   訪問の盤面は、枠ごと灰色にする指定（grayscale）と半透明を外さないと黄色が出ないので、枠の地と線を今まで見えていた薄い灰色の値で直接置く */
+@media screen {
+  .b-task.is-hosp { background-image: repeating-linear-gradient(45deg, var(--hosp-bg) 0 5px, transparent 5px 12px); }
+  :root[data-ov-mode="visit"] .b-task.hosp {
+    opacity: 1; filter: none; -webkit-filter: none; background-color: #f5f5f5; border-color: #d9d9d9; color: var(--hosp-tx);
+    background-image: repeating-linear-gradient(45deg, var(--hosp-bg) 0 5px, transparent 5px 12px);
+  }
+  :root[data-ov-mode="visit"] .b-task.hosp .t-code { color: var(--hosp-tx); }
+}
 
 /* ===== 空・トースト ===== */
 .board-empty {
@@ -563,7 +573,7 @@ body {
 </style>
 <script>(function () { if (document.documentElement.getAttribute('data-ov-mode') !== 'compare') return; document.getElementById('ovCss').media = 'not all'; document.getElementById('ovCmpCss').media = 'all'; })();</script>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-26">
 <link rel="stylesheet" href="visit-recon.css?v=2026-12-26">   <!-- 実績と照合の窓（画面だけ・2026-12-26） -->
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">   <!-- 紙の見出しの施設名・印刷日（.su-print-head・印刷だけ・2026-11-13） -->
 </head>

@@ -17,7 +17,7 @@
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="dcr-day-calc.js?v=2026-12-23">
-<link rel="preload" as="script" href="dcr-day.js?v=2026-12-23.3">
+<link rel="preload" as="script" href="dcr-day.js?v=2026-12-26">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="dcr-tr-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="dcr-tr.js?v=2026-12-08">
@@ -530,6 +530,9 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
      左右の余白を外し字の間を少し詰める（K5）。画面の書体を元に戻した（keep-font）ので -0.06em（-0.02em では 1.2px 欠けた・-0.04em では余裕が 0.1px しかない）。紙は sheetFsMax_ で字を下げる */
   body:not(.su-printing) table.sheet.d7 .c-tm { padding-left: 0; padding-right: 0; letter-spacing: -0.06em; }
   body:not(.su-printing) table.sheet .c-nm .hosp-tag { font-size: var(--sh-fs); }
+  /* （入院）の地と字は、ほかの画面の「入院中」と同じ黄色（su-theme.css・2026-12-26 本人指示）。紙は赤い字のまま。
+     入浴ありのマスも黄色なので、場所を取らない細い枠（影）で札の範囲を見分けられるようにする */
+  body:not(.su-printing) .hosp-tag { background: var(--hosp-bg); color: var(--hosp-tx); box-shadow: 0 0 0 1px var(--hosp-line); }
   body:not(.su-printing) .legend { font-size: 0.8125rem; }
   body:not(.su-printing) .legend .hosp-tag,
   body:not(.su-printing) .legend .star,
@@ -652,7 +655,7 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
        「新しいHTML × 古いCSS/JS」の組合せが現場端末に残る）。 -->
 <link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
-<link rel="stylesheet" href="su-theme.css?v=2026-12-25">
+<link rel="stylesheet" href="su-theme.css?v=2026-12-26">
 <link rel="stylesheet" href="su-res-event.css?v=2026-12-23.4">
 </head>
 <body>
@@ -3923,7 +3926,7 @@ init();
 </script>
 <!-- 当日の変更の申し出と承認（2026-12-07 本人指示・共通 DB 統合 0180）。純関数 → 画面の部品の順 -->
 <script src="dcr-day-calc.js?v=2026-12-23"></script>
-<script src="dcr-day.js?v=2026-12-23.3"></script>
+<script src="dcr-day.js?v=2026-12-26"></script>
 <!-- 送迎表（2026-12-08 本人指示・共通 DB 統合 0189）。週間計画の予定の版の部品 → 純関数 → 画面の部品の順。読み込んだら保存していたタブへ戻す -->
 <script src="care-plan-calc.js?v=2026-12-05"></script>
 <script src="dcr-tr-calc.js?v=2026-12-08"></script>
