@@ -407,12 +407,13 @@
      ・令和3年度 Q&A Vol.3（SRC.qa3）問4: 認知症介護実践者研修・実践リーダー研修・指導者研修の修了者は対象外でよい／問5: 認知症サポーターは対象／問7: EPA介護福祉士候補者などは対象
      ・資格の欄に「認知症介護基礎研修」と書いてある方は、もう受けた方として外す（義務は「受けさせる」こと・令和6年度 問159・161）
      ★名前で分からない物（養成施設・福祉系高校の卒業＝問3、福祉用具専門相談員＝国の資料に見当たらない）は、ここでは外さない（人が証明を見て対象外にする）。
-     ★職員マスタの「選択肢」で足した資格は記号（x1 など）だけが届き、名前が無いので、ここでは見分けられない（人が対象外にする） */
+     ★職員マスタの「選択肢」で足した資格は、職員の行に記号（x1 など）だけが入る。画面（anp.js の normStaff）が qualsNamed で選択肢の名前を付けてから渡す。
+       共通 DB が古く選択肢が届かない時は名前が無いので、ここでは見分けられない（「まだ」と出る・人が対象外にする） */
   var QUAL_SKIP = /医師|歯科医|看護[師士]|准看|正看|介護福祉士|介護支援専門員|ケアマネ|実務者研修|初任者研修|生活援助従事者|介護職員基礎研修|社会福祉士|精神保健福祉士|理学療法士|作業療法士|言語聴覚士|栄養士|薬剤師|歯科衛生士|柔道整復師|柔整師|あん摩|按摩|あんま|マッサージ(指圧)?師|はり師|きゅう師|鍼灸|鍼師|灸師|認知症(介護)?(実践者|実践リーダー|指導者)|認知症介護実践研修|認知症介護基礎研修/;
   var QUAL_HELPER = /(ヘルパー|訪問介護員)/;
   /* 名前のどこかにあれば、その名前では外さない語（まだ資格でない・日本以外の国の資格・証明書で確かめる物）。
      令和3年度 問7（EPA介護福祉士候補者は対象）・令和6年度 問155（日本以外の国の資格は対象）・令和3年度 問3（養成施設は証明書で確かめる） */
-  var QUAL_MOD_NOT = /候補|受講中|受講予定|在学|学生|見込|予定|受験|申請中|未修了|未取得|養成(施設|校)|外国|海外|母国|本国|フィリピン|ベトナム|インドネシア|ミャンマー|ネパール|中国|韓国|タイ|モンゴル|カンボジア|スリランカ|バングラデシュ|インド|ブラジル|ペルー|台湾|中医/;
+  var QUAL_MOD_NOT = /候補|受講中|受講予定|未受講|在学|学生|見込|予定|受験|申請中|未修了|未取得|なし|無し|以外|養成(施設|校)|外国|海外|母国|本国|フィリピン|ベトナム|インドネシア|ミャンマー|ネパール|中国|韓国|タイ|モンゴル|カンボジア|スリランカ|バングラデシュ|インド|ブラジル|ペルー|台湾|中医/;
   /* 切れ端ごとに見て、その切れ端では外さない語（別の資格・資格でない仕事の名前）。令和6年度 問157・令和3年度 問5 */
   var QUAL_PART_NOT = /主事|獣医|サポーター|事務|補助|助手/;
   function qualNorm(name) {
@@ -425,17 +426,45 @@
   function qualNameSkip(name) {
     var raw = qualNorm(name), whole = raw.replace(/[\s　]+/g, '');
     if (!whole || QUAL_MOD_NOT.test(whole)) return false;
-    if (QUAL_HELPER.test(whole) && /[12一二]級|[12一二]$/.test(whole)) return true;
+    if (QUAL_HELPER.test(whole) && /[12一二]級|(ヘルパー|訪問介護員)[12一二]$/.test(whole)) return true;   /* 末尾の数字は「ヘルパー1」の形だけ（取得の年の数字を級と読まない） */
     return raw.split(/[\s　()\[\]{}「」『』【】<>〈〉;:,、。\/・+＋→]+|及び|および|並びに|兼/).some(function (p) {
       return !!p && !QUAL_PART_NOT.test(p) && !QUAL_HELPER.test(p) && QUAL_SKIP.test(p);
     });
   }
   /* 職員マスタの資格の記号（staff-master-calc.js の QUAL_MAP）のうち、要らない資格に当たる物（社会福祉主事 swshuji・調理師 cook は入れない） */
   var QUAL_CODE_SKIP = { cw: 1, jitsumu: 1, shonin: 1, helper1: 1, helper2: 1, kiso: 1, cm: 1, nurse: 1, anurse: 1, pt: 1, ot: 1, sw: 1, pharm: 1, dietitian: 1 };
+  /* 職員マスタに初めからある資格の記号（staff-master-calc.js の ENUMS.qualCodes の18個）。記号で決まるので、選択肢の名前は見ない */
+  var QUAL_CODE_BUILTIN = { swshuji: 1, cook: 1, none: 1, other: 1 };
+  Object.keys(QUAL_CODE_SKIP).forEach(function (k) { QUAL_CODE_BUILTIN[k] = 1; });
+  /* 職員マスタの「選択肢」で足した資格（歯科衛生士など）は、職員の行に記号（x1 など）だけが入る。
+     共通 DB の読み口（anp_staff・統合 0270）が返す選択肢 qualOpts: [{code, label}] から、記号 → 名前 の表を作る。
+     初めからある記号は入れない（選択肢で名前を書き換えても、判定は記号のまま）。形の違う物は飛ばす。無ければ空の表 */
+  function qualOptMap(opts) {
+    var m = {};
+    (Array.isArray(opts) ? opts : []).forEach(function (o) {
+      if (!o || typeof o !== 'object' || typeof o.code !== 'string' || typeof o.label !== 'string') return;
+      var c = o.code.trim(), l = o.label.trim();
+      if (!/^[A-Za-z0-9_]{1,24}$/.test(c) || !l || l.length > 60 || own(QUAL_CODE_BUILTIN, c) || own(m, c)) return;
+      m[c] = l;
+    });
+    return m;
+  }
+  /* 職員の資格の並びに、選択肢の名前を付けた写しを返す（元の並びは変えない）。名前をもう持つ物・初めからある記号・表に無い記号はそのまま */
+  function qualsNamed(quals, map) {
+    return (Array.isArray(quals) ? quals : []).map(function (x) {
+      if (!x || typeof x !== 'object' || Array.isArray(x)) return x;
+      var c = txt(x.code).trim();
+      if (!c || own(QUAL_CODE_BUILTIN, c) || txt(x.label).trim() || txt(x.name).trim() || !map || !own(map, c)) return x;
+      var o = {}; Object.keys(x).forEach(function (k) { o[k] = x[k]; });
+      o.label = map[c];
+      return o;
+    });
+  }
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }   /* 継いだ鍵（constructor・toString など）を記号と読まない */
   function hasCareQual(row) {
     var q = row && row.quals;
     return Array.isArray(q) && q.some(function (x) {
-      if (x && typeof x === 'object') return !!QUAL_CODE_SKIP[txt(x.code)] || qualNameSkip(x.name) || qualNameSkip(x.label);
+      if (x && typeof x === 'object') return own(QUAL_CODE_SKIP, txt(x.code)) || qualNameSkip(x.name) || qualNameSkip(x.label);
       return qualNameSkip(x);
     });
   }
@@ -688,7 +717,7 @@
     esc: esc, isDate: isDate, isYm: isYm, addMonthsYm: addMonthsYm, addDays: addDays, monthEnd: monthEnd, jp: jp, jpw: jpw, md: md, jpYm: jpYm,
     fyOf: fyOf, fyRange: fyRange, sources: sources, tplOf: tplOf, sectionOf: sectionOf, checkSection: checkSection, normCfg: normCfg,
     itemsFor: itemsFor, freqText: freqText, normBody: normBody, normQuiz: normQuiz, isHeld: isHeld, coversSite: coversSite,
-    slotsOf: slotsOf, cmtSlots: cmtSlots, rowSum: rowSum, onAt: onAt, sitesOfStaff: sitesOfStaff, targets: targets, hasCareQual: hasCareQual,
+    slotsOf: slotsOf, cmtSlots: cmtSlots, rowSum: rowSum, onAt: onAt, sitesOfStaff: sitesOfStaff, targets: targets, hasCareQual: hasCareQual, qualOptMap: qualOptMap, qualsNamed: qualsNamed,
     attendance: attendance, receivedOn: receivedOn, gradeQuiz: gradeQuiz, withLate: withLate, followups: followups, newcomers: newcomers,
     watch: watch, badgeText: badgeText, notice: notice, contentDraft: contentDraft, quizDraft: quizDraft, accidentLines: accidentLines, prevLines: prevLines,
     checkRec: checkRec, newId: newId, yearSheet: yearSheet, recSheet: recSheet, staffSheet: staffSheet
