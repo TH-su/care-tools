@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-t+TtpJ7tJha690XBLSV6cUpcmDrzbhk++4yGnAv934g=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-mqsAZCfgyhd0F7en/4DEvER+jqwNLLKa5zX0F8VjXUg=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -47,7 +47,7 @@
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-menu.js?v=2026-12-13">
-<link rel="preload" as="script" href="su-itomari.js?v=2026-11-19">
+<link rel="preload" as="script" href="su-itomari.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-sync-stale.js?v=2026-10-26">
 <link rel="preload" as="script" href="su-health-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-health-badge.js?v=2026-11-14">
@@ -73,6 +73,7 @@
 <link rel="preload" as="script" href="su-ins-badge.js?v=2026-12-20">
 <link rel="preload" as="script" href="res-paper-calc.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-paper-badge.js?v=2026-12-26">
+<link rel="preload" as="script" href="su-anp-badge.js?v=2026-12-26">
 <link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
 <link rel="preload" as="script" href="su-event-badge.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-tile-alert.js?v=2026-12-25">
@@ -80,7 +81,7 @@
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-26">
 <link rel="preload" as="script" href="help-find-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-help-send.js?v=2026-12-08">
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
@@ -90,7 +91,7 @@
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-menu.js?v=2026-12-13"></script>
 <!-- メニューの毬（藤の手毬・菊かがり・麻の葉）を描く部品（2026-10-26 代表者の決定・藤の手毬は 2026-11-10 本人指示）。読めなくてもメニューは動く（毬のボタンを出さないだけ） -->
-<script src="su-itomari.js?v=2026-11-19"></script>
+<script src="su-itomari.js?v=2026-12-26"></script>
 <!-- 写しが止まっている時の札（2026-10-26 本人指示）。現場端末では何も読まない・読めなくてもメニューは動く -->
 <script src="su-sync-stale.js?v=2026-10-26"></script>
 <!-- 本番の健康の札（2026-11-14 代表者の依頼・統合 0088）。管理者（2段階認証）の事務所の端末でだけ save_health（種類・数・時刻だけ）を読み、
@@ -127,6 +128,8 @@
 <!-- 書類の台帳の札（2026-12-26 本人の依頼）: 札の文の純関数・入居者マスタのタイルの札 -->
 <script src="res-paper-calc.js?v=2026-12-26"></script>
 <script src="su-paper-badge.js?v=2026-12-26"></script>
+<!-- 委員会・研修・訓練の、期限を過ぎて開いていない回・受けていない職員の数の札（2026-12-26 本人指示）。管理者だけ・数だけ -->
+<script src="su-anp-badge.js?v=2026-12-26"></script>
 <script src="res-event-calc.js?v=2026-12-23.5"></script>
 <script src="su-event-badge.js?v=2026-12-23"></script>
 <!-- ボタンの中の注意の札を、赤い星の印と小窓にまとめる（2026-12-25 本人指示）。読めない時は今までどおり札の文がボタンの中に出る -->
@@ -277,6 +280,8 @@ main {
 .tile .insdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 書類の台帳の札（su-paper-badge.js・2026-12-26）。証の期限の札と同じ見た目・.due でない（今日やることの帯には drawToday が .paperdue を1行として読む） */
 .tile .paperdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 委員会・研修・訓練の札（su-anp-badge.js・2026-12-26）。証の期限の札と同じ見た目・.due でない */
+.tile .anpdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 法定の期限切れの赤の札（2026-11-13 代表者の指示）。地を --due-tx・文字を白にして約 7.9:1。色だけに頼らず「法定の期限切れ」の語で書く */
 .tile .due.legal { color: #fff; background: var(--due-tx); border-radius: 4px; padding: 0 6px; justify-self: start; }
 /* 押すと絞り込んだ一覧を開く札（2026-12-08 本人指示）。下線で押せる所だと分かるようにする（画面だけ） */
@@ -435,6 +440,7 @@ main {
   .tile .rcdue, .tile .wwdue { font-size: 0.9375rem; }
   .tile .insdue { font-size: 0.9375rem; }
   .tile .paperdue { font-size: 0.9375rem; }
+  .tile .anpdue { font-size: 0.9375rem; }
   .tile .evdue { font-size: 0.9375rem; }
   .sec .sup { font-size: 0.9375rem; }
   .foot, .foot a { font-size: 0.9375rem; }
@@ -494,6 +500,7 @@ main {
   .tile .rcdue, .tile .wwdue { color: var(--tc-danger); }
   .tile .insdue { color: var(--tc-danger); }
   .tile .paperdue { color: var(--tc-danger); }
+  .tile .anpdue { color: var(--tc-danger); }
   .tile .evdue { color: var(--tc-danger); }
   .menu-broken { background: #33280F; color: #EBB765; }
   .role-band { --rb-bar: #586E7E; --rb-bg: var(--tc-surface); --rb-tx: var(--tc-ink2); }
@@ -620,6 +627,14 @@ main {
      "officeOnly": true,
      "adminOnly": true,
      "_why": "給与（2026-11-19 新設）。締めた勤怠から給与を計算し、明細・振込データ・仕訳・賃金台帳を出す。adminOnly: 金額を見られるのは管理者と給与の名簿の人だけ。名簿の事務員にタイルを見せる方法はデータベースの口ができてから決める（仮置き・それまでは管理者だけに出す）。アプリ側も su-app-gate.js と payroll_bootstrap で確かめる＝二重"
+    },
+    {
+     "href": "annual-plan.html",
+     "ic": "📚",
+     "nm": "委員会・研修・訓練",
+     "note": "年間計画と、開いた記録・受けた記録",
+     "officeOnly": true,
+     "_why": "委員会・研修・訓練（2026-12-26 本人指示）。運営基準で決まった委員会・研修・訓練の年間計画と、開いた記録・職員が受けた記録。職員の区分の末尾に足す。officeOnly: 職員の氏名と出欠を扱う事務所業務のため現場端末では出さない（アプリ側も端末の用途と役割で止める＝二重）。管理者には、期限を過ぎて開いていない回・受けていない職員の数の札を su-anp-badge.js が出す（数だけ・.due でない）"
     }
    ]
   },
@@ -1592,6 +1607,7 @@ main {
     try { if (window.SUWwBadge) SUWwBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUInsBadge) SUInsBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUPaperBadge) SUPaperBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
+    try { if (window.SUAnpBadge) SUAnpBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUEventBadge) SUEventBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
   try { if (window.SUFamOrderBadge) SUFamOrderBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* 受診の結果の薬の変更の候補のうち、渡してから3日以上確定されていない数の札（2026-12-14 本人指示・su-hvmed-badge.js）。決められる方（看護職・薬剤師・管理者）だけ・数は共通 DB が決める */
@@ -1608,6 +1624,8 @@ main {
   try { if (window.SUInsBadge) SUInsBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* 書類の台帳（今週動く書類・届いていない提供票）の数の札（2026-12-26 本人の依頼・su-paper-badge.js）。事務所・管理者だけ・数だけ。届いたら今日やることの帯も組み直す */
   try { if (window.SUPaperBadge) SUPaperBadge.start(main, drawToday); } catch (e) { /* 確かめられなくても動く */ }
+  /* 委員会・研修・訓練の、期限を過ぎて開いていない回・研修を受けていない職員の数の札（2026-12-26 本人指示・su-anp-badge.js）。管理者だけ・数だけ */
+  try { if (window.SUAnpBadge) SUAnpBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* 出来事（入院・退院など）のまだ確定していない数の札（本人指示 2026-12-23・su-event-badge.js）。管理者だけ・数だけ */
   try { if (window.SUEventBadge) SUEventBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* ボタンの中の注意の札を、赤い星の印と小窓にまとめる（2026-12-25 本人指示・su-tile-alert.js）。札が付く・外れるたびに自分で合わせる */
@@ -1774,7 +1792,7 @@ main {
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-06.2" data-tool="介護ツール メニュー"></script>
 <!-- 事業所の呼び名は施設情報（facility-profile.json）から差し込む。読めない時は一般名のまま -->
-<script src="su-facility.js?v=2026-12-23"></script>
+<script src="su-facility.js?v=2026-12-26"></script>
 <!-- 使い方の「困っていることから探す」で数えた回数（当たった／見つからなかった・言葉のまとまりの印だけ・打った文字は無い）を、
      ログインしている時に共通 DB へ送る（2026-12-06 本人指示・統合 0166）。ログインの部品を自分では読まない・読めなくてもメニューは動く -->
 <script src="help-find-calc.js?v=2026-12-08"></script>
