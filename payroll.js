@@ -718,9 +718,9 @@
      自社の確定した回が無い月があれば年の累計（payroll_ytd_get の freee の行）を読み、payroll-getsuhen.js で判定する。判定の結果だけをメモリに持ち、上と同じ所で捨てる */
   var shB = null;   /* { ym, state: 'loading'|'ok'|'err', at, res } */
   function shMonth(b, y) {
-    var o = { ym: y, period: b.period || null, defs: {}, profiles: {}, names: {}, items: null, ytd: null, rows: {} }, s = b.run && b.run.status;
+    var o = { ym: y, period: b.period || null, defs: {}, profiles: {}, names: {}, from: {}, items: null, ytd: null, rows: {} }, s = b.run && b.run.status;
     arr(b.allowances).forEach(function (a) { var d = a && a.def ? a.def : a; if (d && typeof d.code === 'string') o.defs[d.code] = d; });
-    b.profiles.forEach(function (p) { if (p.none) return; o.profiles[p.staff_id] = p.data; o.names[p.staff_id] = p.name; });
+    b.profiles.forEach(function (p) { if (p.none) return; o.profiles[p.staff_id] = p.data; o.names[p.staff_id] = p.name; o.from[p.staff_id] = p.effective_from; });
     if (s === 'confirmed' || s === 'exported') { o.items = {}; b.items.forEach(function (it) { o.items[it.staff_id] = { lines: arr(it.lines) }; }); }
     o.rows = obj(b.kintai.summary_by_staff);   /* normBoot が { staff_id: 勤怠の数 } に直した形（attMap） */
     return o;
