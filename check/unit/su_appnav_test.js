@@ -140,13 +140,14 @@ t('載せる画面は29と、別の正本から配る3', PAGES.length === 29 && 
 const vers = new Set();
 for (const p of PAGES.concat(SEP)) {
   const s = read(p), m = [...s.matchAll(/<script src="su-appnav\.js\?v=([0-9A-Za-z._-]+)"><\/script>/g)];
-  m.forEach((x) => vers.add(x[1]));
+  /* 別の正本から配る3画面の版の文字は数えない: care-tools の PR では直せず、次に配る時に組み立てがほかの画面の版を読んで追い付く（数えると、部品の版を上げる PR が必ず落ちる） */
+  if (SEP.indexOf(p) < 0) m.forEach((x) => vers.add(x[1]));
   const at = m.length ? m[0].index : -1, rep = s.lastIndexOf('<script src="su-report.js');
   const csp = [...s.matchAll(/<meta\b[^>]*http-equiv="Content-Security-Policy"[^>]*>/g)].map((x) => x[0]);
   t(p + ': 1本だけ・su-report.js より前・CSP が全部 connect-src に \'self\' を持つ', m.length === 1 && (rep < 0 ? at < s.lastIndexOf('</body>') : at < rep) &&
     csp.length > 0 && csp.every((c) => /connect-src[^;"]*'self'/.test(c)), { n: m.length, at, rep, csp: csp.length });
 }
-t('版は1種類で、部品の VERSION と同じ', vers.size === 1 && vers.has(A.VERSION), [...vers]);
+t('版は1種類で、部品の VERSION と同じ（別の正本から配る3画面の版の文字は数えない）', vers.size === 1 && vers.has(A.VERSION), [...vers]);
 t('CSS の版も部品と同じ', JS.indexOf("'su-appnav.css?v=" + A.VERSION + "'") > 0);
 for (const p of NOT) t(p + ': 載せない', read(p).indexOf('su-appnav') < 0);
 {
