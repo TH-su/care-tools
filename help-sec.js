@@ -25,6 +25,7 @@
     'accident-report': 'h-accident-report',
     'voice-note': 'h-voice-note',
     'equip-log': 'h-equip-log',
+    'annual-plan': 'h-annual-plan',
     'supplies': 'h-supplies',
     'care-schedule': 'h-care-schedule',
     'work-schedule': 'h-work-schedule',

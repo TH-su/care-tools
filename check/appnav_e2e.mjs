@@ -734,7 +734,7 @@ try {
 
   if (want('overlap')) {
     console.log('\n— 4. 右上の部品に重ならない（' + PAGES.length + '画面×4つの幅） —');
-    t('載せる画面は29と、使える人の管理と、別の正本から配る3', PAGES.length === 33 && ['accounts.html', 'work-schedule.html', 'shift-app.html', 'shift-analyzer.html'].every((f) => PAGES.includes(f)), PAGES.length);
+    t('載せる画面は30と、使える人の管理と、別の正本から配る3（＋委員会・研修・訓練 2026-12-26）', PAGES.length === 34 && ['accounts.html', 'work-schedule.html', 'shift-app.html', 'shift-analyzer.html'].every((f) => PAGES.includes(f)), PAGES.length);
     const table = [], lateRows = [], lateMiss = [];
     async function one(file, vp, mobile) {
       const { ctx, page, errs, reqs } = await openReal(file, vp, mobile);

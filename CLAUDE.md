@@ -84,6 +84,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 | 担当者会議の記録 | `care-meeting.html`（担当者会議のページ・事務所PCだけ。試験は `check/unit/care_meeting_page_test.js`）・`care-meeting-calc.js`（議事録の振り分け・確定の確かめ・期限の知らせの純関数。試験は `check/unit/care_meeting_calc_test.js`）・`meeting-plan-calc.js`（結論から週間計画の次の計画の候補を取り出す・確かめ直す・予定へ当てる純関数。担当者会議と週間計画の両方が読む。試験は `check/unit/meeting_plan_calc_test.js`・通しは `check/meeting_plan_e2e.mjs`） |
 | 採用管理 | `ats.html`（応募から入職までの記録・事務所PCで管理者＋2段階認証だけ。試験は `check/unit/ats_page_test.js`）・`ats-calc.js`（取り込み・段階の判定・職員マスタへ送る項目・登録できたかの判定・集計・メールから読んだ応募の知らせのまとめの純関数。試験は `check/unit/ats_calc_test.js`） |
 | 設備・修繕の記録 | `equip-log.html` + `equip-calc.js`（設備・備品と対応の記録・事務所PCで事務所・管理者だけ・記録と添付は共通 DB だけ）。部品と試験の一覧と決まりは `.claude/rules/equip-log.md` |
+| 委員会・研修・訓練 | `annual-plan.html` + `anp*.js` + `anp-calc.js`（運営基準で決まった委員会・研修・訓練の年間計画と、開いた記録・職員が受けた記録・事務所PCで事務所・管理者だけ・保存先は共通 DB（統合 0269）だけ・氏名は画面と紙の中だけ・外部の AI へ送らない・本人指示 2026-12-26）・`su-anp-badge.js`（メニューの管理者の札）。部品と試験の一覧と決まりは `.claude/rules/annual-plan.md` |
 | 受診連絡 | `hospital-visit.html` + `hospital-visit-calc.js`・`hv-med-*.js`・`rm-hvmed.js`（受診の手紙と結果・事務所PCで事務所・管理者だけ・入居者の名簿と医療の欄は端末に残さない・外部の AI へ送らない・保存先は共通 DB（統合 0137・0158）だけ）。部品と試験の一覧は `.claude/rules/hospital-visit.md` |
 | 事故報告書 | `accident-report.html` + `accident-report-calc.js`（行政へ出す事故報告書・事務所PCでも現場の端末でも、事務所・管理者・現場のどのアカウントでも読み書きできる（本人指示 2026-12-18「事務所と同じに全部」・共通 DB 統合 0231）・保存先は共通 DB（統合 0141）だけ・外部の AI へ送らない）・`accident-hy.js`（同じ画面のヒヤリハット・現場の端末からも書け、ヒヤリの一覧は自分が書いた分だけ・確かめは事務所・管理者だけ・保存先は共通 DB（統合 0187）だけ・本人指示 2026-12-08）。部品と試験の一覧は `.claude/rules/accident-report.md` |
 | 話して残す | `voice-note.html` + `voice-note.js`・`su-voice.js` + `su-voice.css`（下書きの一覧と申送ビューアの帯）・`su-voice-calc.js`（現場の端末で話した内容を、事務所の Mac の中だけで文字にし、申し送りの下書きとして見比べて1件ずつ確定する・現場の端末・現場のアカウントでも使う（現場は自分のアカウントの分だけ）・保存先は共通 DB（統合 0250）だけ・外部の AI へ送らない・本人指示 2026-12-23）。部品と試験の一覧と決まりは `.claude/rules/voice-note.md` |
@@ -122,6 +123,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - `.claude/rules/staff-master.md` … 職員マスタの委員会の既定・事業所の区分・変更の記録・勤怠の実績
 - `.claude/rules/shift.md` … シフト作成・シフト分析の共通の部品・部品分け・配信の確かめ
 - `.claude/rules/equip-log.md` … 設備・修繕の記録の印刷・添付・部品と試験
+- `.claude/rules/annual-plan.md` … 委員会・研修・訓練（年間計画・各回の窓・研修の受講・過去の記録・ひな形と回数・メニューの札・「開催した」の記録は人が書いた物だけ）
 - `.claude/rules/training-plan.md` … 個別機能訓練計画書の加算の要件（月ごとの○×・施設情報の trainingKasan・`tp-kasan-calc.js`・メニューの札の kx）
 - `.claude/rules/hospital-visit.md` … 受診連絡の部品と試験
 - `.claude/rules/med-watch.md` … 薬の見守り（定期薬を変えた日から3日目・7日目の現場の帯・「気になる」の札と確かめ・見る点の表と付け方・申し送りの候補）
@@ -145,7 +147,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - 新しい施設の GAS は当社が施設の Google アカウントに代わりに設置し（コードの写しはその中だけ）、共通ログインのデータベースは同じものを施設の印（tenant_id）で分けて使う（施設ごとに別のデータベースは作らない・使い始める前に全部の表でよその施設の記録が読めない・書けないことを試験で確かめる）（代表者の決定 2026-11-04）。
 - 他の施設で使い始める手順は `施設の導入手順.md` が正本。facility-profile.json の差し替えだけで20画面（と使い方などそのほかの公開の画面10）が動くことは `node check/facility-swap.mjs` で確かめる（CSP の指紋を作り直した後に回す・run-all には入れない）（2026-11-02）。
 - 階・事業所・通所の営業曜日が見本と違う施設で、ログインした後の画面まで施設情報どおりに動くことは `node check/facility_boot_e2e.mjs`（架空の2施設目 `check/fixtures/facility-profile.alt3f.mjs`・3階建て・日曜営業）で確かめる。施設ごとに変わる前提を画面に直書きしたら、施設情報へ移し、この試験の (C) に確かめを足す（run-all には入れない・本人指示 2026-12-08）。
-- 施設ごとの値の塊は `SUFacility.section(名前)` で読む（今は scheduleColors・corpSettings.committeeDefaults・corpSettings.siteLabels・mealTimes・mealForms・daycareNotes・daycareOutside・daycareTransport・residenceFees・patchCalendar・rateDefaults・accidentReport・trainingKasan・equipSubsidies・recordComplete・weightWatch・voiceNote と、通所の事業所の days から作る daycareDays）。中身の形は読む画面が確かめ、書いていない・崩れている時は画面の既定のまま動く（2026-11-02）。
+- 施設ごとの値の塊は `SUFacility.section(名前)` で読む（今は scheduleColors・corpSettings.committeeDefaults・corpSettings.siteLabels・mealTimes・mealForms・daycareNotes・daycareOutside・daycareTransport・residenceFees・patchCalendar・rateDefaults・accidentReport・trainingKasan・equipSubsidies・recordComplete・weightWatch・voiceNote・annualPlan と、通所の事業所の days から作る daycareDays）。中身の形は読む画面が確かめ、書いていない・崩れている時は画面の既定のまま動く（2026-11-02）。
 - 施設情報の事業所（offices）は施設が1つ必須で、訪問・通所は無い施設なら書かない（形の確かめ・公開の判定は同じ `checkFacilityProfile`）。画面は `SUFacility.has(種類)`（書いていない訪問・通所だけ false・読めない時と前の版の控えは true）で分け、通所の無い施設ではメニューのデイの区分・入居者マスタの行き先と「この方の画面」の計画書・週間計画の利用者一覧の通所の列（通所の予定がある方がいれば残す）を出さず、デイ利用表・個別機能訓練計画書は開くと「通所の事業所がありません」の帯（画面だけ）を出す。訪問の無い施設ではメニューの「週間計画俯瞰」の開く先を全支援の盤面へ替え、入居申込・調整の内部事業所に数えない。通所だけの画面の表（su-menu.js の OFFICE_OF・resident-master-core.js の office・su-resident-hop.js の kind）はそろえる（試験は `check/unit/facility_has_office_test.js`・代表者の決定 2026-12-13・帯の文と俯瞰の開く先は仮置き）。
   - 入居者マスタ・フェイスシートの食事の時刻の既定は、mealTimes に4つ全部（HH:MM）がある時だけ差し替え、1つでも崩れていれば画面の既定を使う。入居者ごとに保存した時刻が勝つ（編集画面で一度保存した方は、その時の時刻がその方の値として残る）（2026-11-02 便8）。
 - 施設情報の bankTransfer（振込先・任意）は銀行名・支店名・種類（普通・当座・貯蓄）・口座番号7桁・名義の5つがそろって形が合う時だけ、消耗品管理の明細の下に「お振込先」の1行を出す（2026-11-13 の「振込先は書かない」を本人指示 2026-12-08 で改めた）。読む部品（su-facility.js の bankOf）と貼る前の確かめ（check/facility-secret-check.mjs）は同じ読み方。facility-profile.json は公開サイトで読めるので、入れると口座も誰でも読める（入れるかは代表者が決める）。
@@ -196,6 +198,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - 入居者マスタの「📁 書類の台帳」の居宅へ聞く文（氏名を含む）は、画面の中で決まった文を組むだけで外部の AI へは送らない。共通 DB（統合 0268）へ送るのは入居者の番号・書類の種類・月・日付・状態だけ（氏名・居宅の名前は送らない・決まりの全文は `.claude/rules/resident-master.md`・本人の依頼 2026-12-26）。
 - 入居者マスタの「📅 出来事を入れる」と各画面の「出来事から届いた変更」の帯は、候補の文を画面の中の決まった表（`res-event-calc.js`）で組むだけで外部の AI へは送らない。共通 DB（統合 0249）へ送るのは入居者の番号・出来事の種類・日付・届け先・確定／見送り／取り消しだけ（氏名は送らない・決まりの全文は `.claude/rules/res-event.md`・本人指示 2026-12-23）。
 - 職員マスタの委員会の「会議と議事録」の議題の案・議事録・係の割り振りの案は、画面の中の決まった表（`cmt-meet-calc.js`）で組むだけで外部の AI へは送らない。開催していない会議を開催した議事録として自動で作らない（決まりの全文は `.claude/rules/staff-master.md`・本人指示 2026-12-25）。
+- 「委員会・研修・訓練」の開催の案内・資料の骨組み・議題の案・確かめの問いは、画面の中の決まった表（`anp-calc.js`・委員会の議題は `cmt-meet-calc.js`）で組むだけで外部の AI へは送らない。開いていない回を開いた記録として自動で作らない。共通 DB（統合 0269）の研修・訓練の記録へ送る出欠は職員の番号だけ（氏名は画面と紙の中だけ・決まりの全文は `.claude/rules/annual-plan.md`・本人指示 2026-12-26）。
 - 消耗品管理の「お支払いのご連絡の下書き」（予定日を過ぎた請求書のご家族への1回目・2回目）は、画面の中で決まった文（`sup-dun-calc.js` の draft）を組むだけで外部の AI へは送らない。送るのは人で、画面はクリップボードへ写すだけ（決まりの全文は `.claude/rules/supplies.md`・本人指示 2026-12-15）。
 - 勤怠管理の決まりのうち、端末に残してよい物（ほかの勤怠管理の決まりは `.claude/rules/kintai.md`）:
   - 端末に残してよい物: 打刻の画面は送る前の控えの「番号・打刻の種類（出勤・退勤・休憩に入る・休憩から戻る）・控えの番号・端末の時刻」だけ（氏名を選ぶ流れでは、選んだ人の職員ID を足す・2026-12-24）と、選んだ事業所（画面の状態）。番号（打刻のパスコード）は送るまでの間だけで、送れなかった打刻の一覧へ移す時、職員ID のある控えからは消す（番号だけで打刻した控えは、誰の分か分かるように「消す」を押すまで残る・仮置き）。氏名・名簿は端末に残さない（メモリだけ）。画面に出す名前は打刻した本人だけ。打刻の画面は、端末の印（su_device_key・メニューと同じ作り方の乱数）が無ければ作り、新しい版の読み込みを繰り返さないための版の印（kintai_clock_upd・そのタブの間だけ）も残す（2026-12-26）。「自分の勤怠」で決めるパスコードも端末に残さない（送るまでメモリだけ・2026-12-24）。管理画面は開いていたタブと月分（画面の状態）と、年別の幅と項目（kintai_vw_n・kintai_vw_item・決まった値だけ・2026-11-25）だけ。

@@ -328,6 +328,17 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
     t('書いていなければ何も言わない', !hasVn(check(JSON.stringify(good()), SAMPLE_SRC)));
   }
 
+  console.log('— K. 委員会・研修・訓練の回数 annualPlan（2026-12-26 本人指示・読み方は anp-calc.js の checkSection と同じ） —');
+  {
+    const withAp = (v) => { const p = good(); p.annualPlan = v; return check(JSON.stringify(p), SAMPLE_SRC); };
+    const hasAp = (r) => r.errors.some((e) => /annualPlan/.test(e));
+    t('正しい塊・一部だけでは止めない', !hasAp(withAp({ items: { t_abuse: { facility: 2, visit: 1 } }, lateDays: 45 })) && !hasAp(withAp({ hireDays: 60 })));
+    const bad = withAp({ items: { t_abuse: { facility: 5 }, c_restraint: { facility: 2 } }, lateDays: 999, spaceship: 1 });
+    t('崩れた欄・委員会の周期・知らない項目は止めて場所を出す・値は出さない', ['annualPlan.items.t_abuse.facility', 'annualPlan.items.c_restraint', 'annualPlan.lateDays', 'annualPlan.spaceship'].every((w) => bad.errors.some((e) => e.includes(w))) && !bad.errors.some((e) => e.includes('999')), bad.errors);
+    t('塊でない・null・一覧も止める', hasAp(withAp('x')) && hasAp(withAp(null)) && hasAp(withAp([1])));
+    t('書いていなければ何も言わない', !hasAp(check(JSON.stringify(good()), SAMPLE_SRC)));
+  }
+
   console.log('— E. 公開の手順も同じ道具を呼ぶ —');
   const Y = read('.github/workflows/pages.yml');
   t('pages.yml は facility-secret-check.mjs を --github で呼び、別の判定を持たない', /node check\/facility-secret-check\.mjs --github facility-profile\.json/.test(Y) && !/json\.load\(open\('facility-profile\.json'/.test(Y));

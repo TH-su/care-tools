@@ -205,6 +205,14 @@ const CENSUS = {
   "su-res-event.js": [],     // 出来事から届いた変更の帯（2026-12-23）: 代入なし（createElement と textContent だけ）
   "rm-event.js": [],         // 入居者マスタの出来事の窓（2026-12-23）: 代入なし（createElement・Option・textContent だけ）
   "su-ins-badge.js": [],   // メニューの証の期限の札（2026-12-20）: 代入なし（su-tile-badge.js が textContent で出す）
+  "su-anp-badge.js": [],   // メニューの委員会・研修・訓練の札（2026-12-26）: 代入なし（su-tile-badge.js が textContent で出す）
+  "annual-plan.html": [],  // 委員会・研修・訓練（2026-12-26）: 画面は骨組みだけ
+  "anp-calc.js": [],       // 紙の HTML を文字として組むだけ（全部 esc を通す・試験 anp_calc_test の 7）。画面への代入はしない
+  "anp-win.js": [],        // 部品（createElement・textContent）だけで組む
+  "anp-tabs.js": [],       // 同上
+  "anp.js": [
+    [E, "box.innerHTML = html"]   /* 紙の箱（#anp-print）だけ。中身は anp-calc.js の yearSheet・recSheet・staffSheet と cmt-meet-calc.js の sheet が、氏名・名前・人が書いた文を全部 esc で組む */
+  ],
   "su-paper-badge.js": [],   // メニューの書類の台帳の札（2026-12-26）: 代入なし（su-tile-badge.js が textContent で出す）
   "res-paper-calc.js": [],   // 書類の台帳の並べ方・居宅へ聞く文の純関数（2026-12-26）: 画面に触らない
   "res-svc-calc.js": [],   // 自費サービスの月の額と入力の読み取りの純関数（2026-12-26）: 画面に触らない

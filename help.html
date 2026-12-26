@@ -9,8 +9,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-36B0Nx8CT+kjN8LjV/HLwj7CKdPZrNKvLH/5EOGuv4s='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-23">
-<link rel="preload" as="script" href="help-sec.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-26">
+<link rel="preload" as="script" href="help-sec.js?v=2026-12-26">
 <link rel="preload" as="script" href="help-find-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-vocab.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-alias.js?v=2026-12-08">
@@ -529,6 +529,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
           <li><a href="#h-accident-report">事故報告書</a></li>
           <li><a href="#h-voice-note">話して残す</a></li>
           <li><a href="#h-equip-log">設備・修繕の記録</a></li>
+          <li><a href="#h-annual-plan">委員会・研修・訓練</a></li>
           <li><a href="#h-supplies">消耗品管理</a></li>
         </ul>
       </div>
@@ -1330,6 +1331,55 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
       </div>
       <figure class="hs-fig">
         <a href="help-img/equip-log.webp" target="_blank" rel="noopener" aria-label="設備・修繕の記録の画面の例を大きく開く（新しいタブ）"><img src="help-img/equip-log.webp" width="800" height="500" loading="lazy" decoding="async" alt="設備・修繕の記録の画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="cd hs" id="sec-annual-plan" aria-labelledby="h-annual-plan">
+    <div class="hs-top"><h2 id="h-annual-plan" tabindex="-1">委員会・研修・訓練</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">事務所PCで、決まった委員会・研修・訓練の年間計画と、開いた記録・職員が受けた記録を残す画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li><span class="key">年間計画</span> で、年度の各回の予定の月と、開いた日・まだ開いていない回が1枚で見られます。</li>
+        <li>月のますを押すと回の窓が開き、開催の案内の文・資料の下書き・出席と欠席・議事録・決めたことを残せます。</li>
+        <li><span class="key">研修の受講</span> で、職員ごとの受けた日と、まだ受けていない研修が分かります。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「ほかの端末がこの記録を先に保存しています。」と出た</dt>
+        <dd><span class="key">読み直す</span> を押すと、入れた内容は窓に残ったまま、最新の版に合います。先に保存された事の知らせを確かめてから、もう一度保存してください（出た時の変更は保存されていません）。</dd>
+        <dt>「職員の名簿を読めませんでした。出席者と受講の記録は使えません。」と出た</dt>
+        <dd>電波・Wi-Fi を確かめて <span class="key">読み直す</span> を押してください。年間の表と予定は、名簿が読めなくても見られます。</dd>
+        <dt>欠席した職員に、後から研修を受けてもらいたい</dt>
+        <dd><span class="key">研修の受講</span> の「まだ」を押すと、その回の資料と確かめの問い（3問）が出ます。3問とも合った時だけ、受けた日が残ります。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li><span class="key">年間計画</span> の表示は <span class="key">年間の表</span> と <span class="key">期限の順の一覧</span> を切り替えられます（選んだ表示はこの端末に残ります）。一覧は、期限を過ぎて開いていない回が上に並びます。</li>
+          <li>見出しの年度の左右の矢印で、前の年度・次の年度を見られます。<span class="key">年度の一覧を刷る（A4）</span> で、全事業所の年間計画と実施の記録を A4 横で印刷します。</li>
+          <li>回の窓の <span class="key">予定として保存</span> は日付だけの予定、<span class="key">開催した記録として保存</span> は実際に開いた後の記録です。開いていない回を、開いた記録として自動で作ることはありません。話し合った事・決めた事は、開いた後に人が書きます。</li>
+          <li>委員会の委員と周期は、職員マスタの「委員会」の欄をそのまま使います。直す時は職員マスタで直してください。委員会の会議の記録は、職員マスタの「会議と議事録」と同じ記録です。</li>
+          <li>事故防止の委員会の窓の <span class="key">事故報告書の件数を読む</span> で、その回の期間の事故報告書の件数（数だけ）を議題の資料に入れられます。</li>
+          <li>「指針・マニュアル」にファイル（PDF・Word・Excel・JPEG・PNG・1件 10MB まで）を付けておくと、その委員会・研修の窓から毎回開けます。</li>
+          <li>研修の対象者は、開いた日に在籍している、その事業所の職員です。<span class="key">全員を出席にする</span> の後、欠席の方だけを直すと早く入れられます。</li>
+          <li><span class="key">研修の受講</span> の下の「新しく入った方に要る研修」に、入職から1年以内の方の研修と期限が並びます（受けていない研修がある方は、1年を過ぎても残ります）。</li>
+          <li>受けなくてよい方は、<span class="key">研修の受講</span> のますを押して <span class="key">この研修の対象外にする</span> を押します。表の <span class="key">対象外</span> を押すと、対象に戻せます。</li>
+          <li><span class="key">開催した記録</span> を予定に戻す時は、出欠と後から受けた記録が外れるので、必ず確かめが出ます。ファイルを付けた記録は、先にファイルを消してから取り消します。</li>
+          <li><span class="key">過去の記録</span> で入れた回を年間の表で押すと、「過去の記録」のタブが開きます。直す時は、一覧で取り消してから入れ直してください。</li>
+          <li><span class="key">過去の記録</span> で、紙や Word で残っている記録を、種類・開いた日だけで入れてファイルを付けられます。年間の表に「開いた」として並びます。</li>
+          <li><span class="key">ひな形と回数</span> で、研修・訓練の回数と1回目の月を事業所ごとに直せます。ひな形のもとにした資料（基準・通知・指針）の場所と確かめた日も、ここに並びます。当事業所だけの研修・訓練も足せます。</li>
+          <li>メニューの「委員会・研修・訓練」のタイルの札（未開催・未受講の数）は管理者にだけ出ます。押すと、期限の順の一覧で開きます。</li>
+          <li>事務所PCで、事務所・管理者のアカウントで使う画面です。</li>
+        </ul>
+      </details>
+
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/annual-plan.webp" target="_blank" rel="noopener" aria-label="委員会・研修・訓練の画面の例を大きく開く（新しいタブ）"><img src="help-img/annual-plan.webp" width="800" height="500" loading="lazy" decoding="async" alt="委員会・研修・訓練の画面の例（架空のデータ）"></a>
         <figcaption>画面の例（架空のデータ）</figcaption>
       </figure>
     </div>
@@ -2350,7 +2400,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
 </main>
 
 <!-- 問い合わせ先は施設情報（facility-profile.json）の support から差し込む。読めない時・空の項目は決まりの文言のまま -->
-<script src="su-facility.js?v=2026-12-23"></script>
+<script src="su-facility.js?v=2026-12-26"></script>
 <script>
 /* HELP_SUPPORT（2026-10-26 本人指示）。文字は textContent で入れる（電話も tel: のリンクにせず、選んで写せる文字のまま） */
 (function () {
@@ -2377,7 +2427,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
 
 <!-- この端末の番号（端末の印の頭の8文字だけ・2026-11-08 代表者の決定 段3 案A）。この画面では送らない・印を作らない -->
 <!-- 住所の ?sec=<画面> から画面ごとの節へ飛ぶ（対応表 SEC にある値だけ・2026-11-13） -->
-<script src="help-sec.js?v=2026-12-23"></script>
+<script src="help-sec.js?v=2026-12-26"></script>
 <!-- 困っていることから探す（2026-12-06 本人指示）。言葉のまとまりと当てる規則は help-find-calc.js -->
 <script src="help-find-calc.js?v=2026-12-08"></script>
 <!-- 見つからなかった言葉を数える決まった語の一覧と、節の言い換え（2026-12-08 本人の決定 1・言い換えは毎週の定期タスクが足す） -->

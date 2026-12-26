@@ -277,6 +277,14 @@ export function checkFacilityProfile(text, sampleText) {
     if (!vn) ng('voiceNote', '確かめる決まり（話して残すの保管の日数の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
     else vn.forEach((k) => ng(k === 'voiceNote' ? 'voiceNote' : 'voiceNote.' + k, k === 'voiceNote' ? '塊（{ }）ではありません' : '使えない値か、知らない項目です（audioDays は 0〜30・draftDays は 1〜60 の整数。崩れた欄は既定の日数になります）'));
   }
+  /* 「委員会・研修・訓練」の研修・訓練の回数（2026-12-26 本人指示）。決まり（anp-calc.js の checkSection）をそのまま使い、崩れた欄は止める
+     （画面は崩れた欄を読まずにひな形の回数で動くため・値は出さない） */
+  if ('annualPlan' in p) {
+    let ap = null;
+    try { ap = p.annualPlan === null ? ['annualPlan'] : createRequire(import.meta.url)(path.join(ROOT, 'anp-calc.js')).checkSection(p.annualPlan); } catch (e) { ap = null; }
+    if (!ap) ng('annualPlan', '確かめる決まり（委員会・研修・訓練の回数の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
+    else ap.forEach((k) => ng(k, k === 'annualPlan' ? '塊（{ }）ではありません' : '使えない値か、知らない項目です（回数は 0・1・2・3・4・6・12 のどれか・事業所は facility・visit・day・委員会の周期は職員マスタで直す・lateDays は 1〜180・hireDays は 1〜365 の整数。崩れた欄はひな形の回数になります）'));
+  }
   if ('visitingClinics' in p) {
     if (!Array.isArray(p.visitingClinics)) ng('visitingClinics', '一覧（[ ]）ではありません');
     else p.visitingClinics.forEach((c, i) => { if (!isObj(c) || !filled(c.name)) ng(`visitingClinics[${i}].name`, '文字が入っていません'); });
