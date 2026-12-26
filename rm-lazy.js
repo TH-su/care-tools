@@ -30,7 +30,7 @@
       opt: ['su-doc-live.js?v=2026-12-20'] },   // 添付の部品は読めなくても窓を開く（写しの欄だけ使えない）
     event: { deps: ['res-event-calc.js?v=2026-12-23.5', 'su-res-event.js?v=2026-12-23.4', 'fam-contact-pick.js?v=2026-12-13'], main: 'rm-event.js?v=2026-12-25',
       opt: ['fam-contact-pick.js?v=2026-12-13'] },   // 連絡の順番の箱は読めなくても窓を開く（箱だけ出ない）
-    svc: { deps: ['res-svc-calc.js?v=2026-12-26'], main: 'rm-svc.js?v=2026-12-26', opt: [] },
+    svc: { deps: ['res-svc-calc.js?v=2026-12-26'], main: 'rm-svc.js?v=2026-12-26.2', opt: [] },
     paper: { deps: ['res-ins-calc.js?v=2026-12-20', 'res-paper-calc.js?v=2026-12-26'], main: 'rm-paper.js?v=2026-12-26', opt: [] }
   };
   var LOAD_MS = 20000;   // 押した1回を待つ時間の上限（過ぎたら知らせる。差し込んだ部品はそのまま読み続け、押し直すと同じ読み込みを待つ）

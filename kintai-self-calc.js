@@ -83,7 +83,7 @@
     if (a.kind === 'swap') return a.role === 'off' ? '振替休日（働く日 ' + mdOf(a.link_date) + '）' : '振替で働く日（休む日 ' + mdOf(a.date) + '）';
     if (a.kind === 'hourly_paid') return '時間単位の有休 ' + ((+a.minutes || 0) / 60) + '時間';
     if (a.kind === 'special') {
-      var nm = String(a.type_code || '');
+      var nm = a.type_code === 'daitai' ? '代替休暇' : String(a.type_code || '');   /* 代替休暇（kintai-daitai.js の印・設定の種類には無い）は名前で出す */
       (types || []).forEach(function (x) { if (x && x.code === a.type_code && x.name) nm = x.name; });
       return '特別休暇「' + nm + '」' + (a.minutes != null ? '半日' : '') + (a.paid ? '' : '（無給）');
     }
@@ -146,8 +146,10 @@
       var sched = [], punches = [], counted = [], flags = [], firstIn = null, lastOut = null;
       (d.blocks || []).forEach(function (b) {
         if (b.schedStart != null && b.schedEnd != null) sched.push(hm(b.schedStart) + '〜' + hm(b.schedEnd));
-        (b.punches || []).forEach(function (x) {
-          punches.push((x.kind === 'in' ? '出 ' : '退 ') + hm(x.at));
+        /* v6: 休憩の打刻（設定 breakPunch の時だけ塊の breakPunches に来る）も時刻の順に「休憩」「戻り」と出す。来ない時は今のまま */
+        var bps = b.breakPunches && b.breakPunches.length ? (b.punches || []).concat(b.breakPunches).sort(function (x, y) { return x.at - y.at; }) : (b.punches || []);
+        bps.forEach(function (x) {
+          punches.push((x.kind === 'in' ? '出 ' : x.kind === 'break_start' ? '休憩 ' : x.kind === 'break_end' ? '戻り ' : '退 ') + hm(x.at));
           /* 表の出勤・退勤の列（2026-12-09・見せるだけ）: その日のいちばん早い出勤といちばん遅い退勤 */
           if (x.kind === 'in' && isFinite(x.at) && (firstIn == null || x.at < firstIn)) firstIn = x.at;
           if (x.kind === 'out' && isFinite(x.at) && (lastOut == null || x.at > lastOut)) lastOut = x.at;
@@ -320,7 +322,7 @@
   }
   /* 特別休暇の種類の名前（types は [{code, name}]・無い時は印のまま） */
   function typeName(code, types) {
-    var nm = String(code || '');
+    var nm = code === 'daitai' ? '代替休暇' : String(code || '');
     (types || []).forEach(function (x) { if (x && x.code === code && x.name) nm = x.name; });
     return nm;
   }

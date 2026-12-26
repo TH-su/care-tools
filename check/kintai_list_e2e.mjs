@@ -102,7 +102,9 @@ try {
     t('升は予定の時刻（HH:MM-HH:MM）か「所定休日」か「有休」', cells.length > 0 && cells.every((x) => /^(\d{1,2}:\d{2}-\d{1,2}:\d{2})(・\d{1,2}:\d{2}-\d{1,2}:\d{2})*$|^所定休日$|^有休$/.test(x)), cells.slice(0, 5));
     t('予定の時刻の升がある', cells.some((x) => /:/.test(x)));
     /* 予定が2つの日は上下2段・行の高さは変えない・升の幅は1区分の幅に収まる（本人指示 2026-12-16） */
-    const two = await page.$$eval('#g-main table.kl-shift tbody td.kl-s', (tds) => {
+    /* 有給の記録を裏で読み終えると表を描き直す。$$eval は「部品を集める」と「測る」が別の往復なので、間に描き直すと外れた部品を測って大きさが 0 になる。1回の往復で集めて測る（2026-12-26） */
+    const two = await page.evaluate(() => {
+      const tds = document.querySelectorAll('#g-main table.kl-shift tbody td.kl-s');
       const r = [];
       for (const td of tds) {
         const ps = td.querySelectorAll('.kl-p'); if (ps.length < 2) continue;
@@ -115,7 +117,7 @@ try {
     });
     t('予定が2つの日の升は2段（2つ目が1つ目の下・左がそろう・「・」は画面に出さない）', two.length > 0 && two.every((x) => x.below && x.sameLeft && x.dotHidden), two.slice(0, 3));
     t('2段の升は押す所の高さ 36px のまま（行の高さを押し上げない）', two.length > 0 && two.every((x) => x.btnH <= 36), two.slice(0, 3));
-    const rowHs = await page.$$eval('#g-main table.kl-shift tbody tr', (trs) => trs.map((tr) => Math.round(tr.getBoundingClientRect().height)));
+    const rowHs = await page.evaluate(() => Array.from(document.querySelectorAll('#g-main table.kl-shift tbody tr')).map((tr) => Math.round(tr.getBoundingClientRect().height)));
     t('2段の升のある行も、ほかの行と同じ高さ', rowHs.length > 1 && rowHs.every((h) => h === rowHs[0]), rowHs);
     t('2段の升の文字は升の中に収まる（はみ出さない）・文字には「・」が残る（CSV と同じ）', two.length > 0 && two.every((x) => x.fit && x.oneLine && /・/.test(x.txt)), two.slice(0, 3));
     await page.screenshot({ path: path.join(OUT, 'shift_pc.png'), fullPage: false });
