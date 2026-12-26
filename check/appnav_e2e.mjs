@@ -316,6 +316,47 @@ try {
       t('行の二度押しで開く新しいタブは1つ・裏の画面へ届かない', pops === 1 && !(await isOpen(page)) && (await hits(page)).length === 0, [pops, await hits(page)]);
       await ctx.close();
     }
+    /* 押した瞬間・離した瞬間に動く画面（ワークスケジュールの盤面など）: 閉じた所の真下に、押した瞬間に動く一時の部品を置いて確かめる。
+       記録は document の bubble で取り、丸と窓（窓は丸の箱の隣にある）の中の分は数えない */
+    for (const [mb, where] of [[false, '×'], [false, '窓の外'], [true, '×']]) {
+      const { ctx, page, errs } = await open('help.html', { vp: mb ? IPH : PC, mobile: mb });
+      await settle(page); await openList(page);
+      const at = where === '×' ? await mid(page, '.su-apn-x') : [300, 600], tag = (mb ? '指' : 'マウス') + '・' + where + ': ';
+      await page.evaluate(([x, y]) => {
+        window.__ev = [];
+        for (const k of ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'click']) document.addEventListener(k, (e) => { if (!e.target.closest('#su-apn,#su-apn-panel')) window.__ev.push(k + ' ' + (e.target.id || e.target.tagName)); });
+        const u = document.createElement('div'); u.id = 't-under';
+        u.style.cssText = 'position:fixed;width:40px;height:40px;z-index:2147483647;left:' + (x - 20) + 'px;top:' + (y - 20) + 'px';
+        u.addEventListener('pointerdown', () => u.setAttribute('data-hit', String(+(u.getAttribute('data-hit') || 0) + 1)));
+        document.body.appendChild(u);
+      }, at);
+      const look = () => page.evaluate(([x, y]) => ({ ev: window.__ev.slice(), hit: document.getElementById('t-under').getAttribute('data-hit'), top: document.elementFromPoint(x, y).id, open: document.getElementById('su-apn-panel').open }), at);
+      const once = ([x, y]) => (mb ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+      await twice(page, at, 60, mb); await page.waitForTimeout(300);
+      const a = await look();
+      t(tag + '二度押しで、押した瞬間・離した瞬間の出来事も裏へ1つも届かない', a.ev.length === 0 && a.hit === null && a.top === 't-under' && !a.open, a);
+      await page.waitForTimeout(1200); await once(at); await page.waitForTimeout(100);
+      const b = await look();
+      t(tag + '閉じて1秒より後の、同じ所の押した瞬間は届く', b.hit === '1' && ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].concat(mb ? ['touchstart', 'touchend'] : []).every((k) => b.ev.includes(k + ' t-under')), b);
+      const under = (v) => page.evaluate((v) => { document.getElementById('t-under').style.display = v; window.__ev.length = 0; }, v);
+      await under('none'); await openList(page); await under('');   // 丸の上に重なるので、開く間だけ外す
+      await once(at); await once([30, (mb ? IPH : PC).height - 30]); await page.waitForTimeout(100);
+      const c = await look();
+      t(tag + '閉じた直後でも、離れた所（左下）の押した瞬間は届く', !c.open && c.hit === '1' && ['pointerdown', 'pointerup'].concat(mb ? ['touchstart', 'touchend'] : ['mousedown', 'mouseup']).every((k) => c.ev.some((v) => v.startsWith(k + ' '))) && errs.length === 0, [c, errs]);
+      await ctx.close();
+    }
+    {
+      /* 閉じた直後に離れた所で押し始め、閉じた所まで動かして離す: 押した瞬間が届いたなら、離した瞬間も届く（裏の画面をつかんだままにしない） */
+      const { ctx, page, errs } = await open('help.html');
+      await settle(page); await openList(page);
+      const at = await mid(page, '.su-apn-x');
+      await page.evaluate(() => { window.__ev = []; for (const k of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) document.addEventListener(k, (e) => { if (!e.target.closest('#su-apn-panel')) window.__ev.push([k, Math.round(e.clientX), Math.round(e.timeStamp)]); }); document.addEventListener('click', (e) => { if (e.target.closest('.su-apn-x')) window.__shut = e.timeStamp; }, true); });
+      await page.mouse.click(...at);
+      await page.mouse.move(30, PC.height - 30); await page.mouse.down(); await page.mouse.move(...at, { steps: 3 }); await page.mouse.up(); await page.waitForTimeout(100);
+      const r = await page.evaluate(() => ({ ev: window.__ev, took: Math.round(performance.now() - window.__shut), open: document.getElementById('su-apn-panel').open }));
+      t('マウス・×: 閉じた直後に離れた所で押し始め、閉じた所で離した時は、押した瞬間も離した瞬間も届く', !r.open && r.took < 1000 && JSON.stringify(r.ev.map((x) => x[0])) === JSON.stringify(['pointerdown', 'mousedown', 'pointerup', 'mouseup']) && errs.length === 0, [r, errs]);
+      await ctx.close();
+    }
     {
       /* 打刻: 番号を入れている途中で丸を開け閉めしても、続きの番号と Enter が画面に届く */
       const LOOK = { ok: true, staff: { id: 's1', name: '見本 一郎', kinds: ['in', 'out'] } };

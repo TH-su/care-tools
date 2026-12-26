@@ -351,12 +351,46 @@
       if (!(near || e.detail >= 2) || (dlg.open && dlg.contains(e.target))) return;
       e.stopImmediatePropagation(); e.preventDefault();
     }
+    /* 押した瞬間の出来事も、同じ1秒・同じ場所だけ裏へ通さない（押した瞬間に動く画面があるため・su-dialog.js には無い守り）。
+       離した瞬間は、対の押した瞬間を止めた時だけ止める（離した瞬間だけを止めると、裏の画面がつかんだままになる）。
+       この6つは e.detail が 0 のことがあり、キーボードでは起きないので、byHand は見ない。
+       既定の動きを止めるのは mousedown だけ（裏の入力欄へ焦点が移る・つかみが始まるのを止める）。
+       右・中のボタンの押下は通す。contextmenu は、mousedown を止めた時だけ止める（Mac の Ctrl＋クリックのメニューだけが裏に出ないように） */
+    var PRESS_EV = ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'contextmenu'], pressT = 0;
+    var held = {};   // 止めた押した瞬間の印（pointer は pointerId ごと・touch は指ごと・mouse）
+    function ghostPress(e) {
+      if (e.type === 'contextmenu') { if (held.mouse) { e.stopImmediatePropagation(); e.preventDefault(); } return; }
+      if (e.button > 0 && e.type.indexOf('mouse') === 0) return;   // 左ボタンの印に触らない
+      /* 今置いた（離した）指の全部。1本でも通す指があれば、出来事ごと通す（指でない時は e の1つだけ） */
+      var c = e.changedTouches, ps = c && c.length ? Array.prototype.slice.call(c) : [(e.touches && e.touches[0]) || e];
+      var kind = e.type.replace(/down|up|start|end/, ''), t = evT(e);
+      var ks = ps.map(function (p) { var id = c && c.length ? p.identifier : e.pointerId; return kind + (id == null ? '' : id); });
+      var was = ks.every(function (k) { return held[k]; });
+      ks.forEach(function (k) { delete held[k]; });
+      if (/up$|end$/.test(e.type)) { if (was) e.stopImmediatePropagation(); return; }
+      if (t >= ghostSeqUntil || e.button > 0) return;
+      var near = ps.every(function (p) {
+        return ghostX != null && typeof p.clientX === 'number' ? Math.abs(p.clientX - ghostX) <= 24 && Math.abs(p.clientY - ghostY) <= 24 : t < ghostUntil;
+      });
+      if (!near || (dlg.open && dlg.contains(e.target))) return;
+      ks.forEach(function (k) { held[k] = true; });
+      e.stopImmediatePropagation();
+      if (e.type === 'mousedown') e.preventDefault();
+    }
+    function pressOff() { held = {}; PRESS_EV.forEach(function (k) { window.removeEventListener(k, ghostPress, true); }); }
+    /* 付けっぱなしにしない。続けて閉じた時は、前の時計を止めてから掛け直す。外すのは少し後（1秒の内に押され、遅れて届いた分も見るため） */
+    function pressOn() {
+      clearTimeout(pressT); held = {};
+      PRESS_EV.forEach(function (k) { window.addEventListener(k, ghostPress, { capture: true, passive: k.indexOf('touch') === 0 }); });
+      pressT = setTimeout(pressOff, 1200);
+    }
     function armGhost(e) {
       if (!byHand(e)) return;
       var t = evT(e), at = typeof e.clientX === 'number' && typeof e.clientY === 'number';
       ghostUntil = t + 350; ghostSeqUntil = t + 1000;
       ghostX = at ? e.clientX : null; ghostY = at ? e.clientY : null;
       if (!ghostOn) { window.addEventListener('click', ghostClick, true); window.addEventListener('dblclick', ghostClick, true); ghostOn = true; }
+      pressOn();
     }
 
     /* ── 開く・閉じる ── */

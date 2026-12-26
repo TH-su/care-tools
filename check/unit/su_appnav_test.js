@@ -174,6 +174,101 @@ for (const w of ['localStorage.setItem', 'sessionStorage', 'innerHTML', 'insertA
   const op = /function open\(e\) \{[\s\S]*?\n    \}/.exec(code);
   t('もう一度確かめるのは、失敗した後に窓を開いた時だけ・3回まで', !!op && /if \(failed && asked < ASK_MAX\) synced = false;/.test(op[0]) && /\bASK_MAX = 3;/.test(code) && (code.match(/synced = false/g) || []).length === 2 && (code.match(/failed = (?!false)/g) || []).length === 2 && /failed = sync === 'error'/.test(fn[0]));
 }
+{
+  /* 二度押しの守りの区画だけを切り出し、偽の window・時計で動かす */
+  const a = JS.indexOf('/* ── 二度押しの守り'), b = JS.indexOf('/* ── 開く・閉じる'), src = a > 0 && b > a ? JS.slice(a, b) : '';
+  const SIX = ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend'];
+  const make = () => {
+    const on = [], timers = {}; let id = 0;
+    const cap = (o) => (typeof o === 'object' && o ? !!o.capture : !!o);
+    const win = { performance: { now: () => 5000 },
+      addEventListener: (k, f, o) => { if (!on.some((x) => x.k === k && x.f === f && x.c === cap(o))) on.push({ k, f, c: cap(o), o }); },
+      removeEventListener: (k, f, o) => { const i = on.findIndex((x) => x.k === k && x.f === f && x.c === cap(o)); if (i >= 0) on.splice(i, 1); } };
+    const dlg = { open: false, contains: (x) => x === 'in' };
+    const ctx = vm.createContext({ window: win, performance: win.performance, dlg, setTimeout: (f, ms) => { timers[++id] = { f, ms }; return id; }, clearTimeout: (i) => { delete timers[i]; } });
+    vm.runInContext(src + '\nthis.arm = armGhost;', ctx);
+    const send = (type, o) => {
+      const r = { stop: 0, prevent: 0 }, e = Object.assign({ type, detail: 0, target: 'back', stopImmediatePropagation: () => { r.stop++; }, preventDefault: () => { r.prevent++; } }, o);
+      on.filter((x) => x.k === type).slice().forEach((x) => x.f(e));
+      return r;
+    };
+    return { on, timers, dlg, arm: ctx.arm, send, six: () => SIX.filter((k) => on.some((x) => x.k === k)) };
+  };
+  const shutAt = (ts, x, y) => ({ type: 'click', detail: 1, timeStamp: ts, clientX: x, clientY: y });
+  const pos = (k, x, y) => (k === 'touchstart' ? { touches: [{ clientX: x, clientY: y }], changedTouches: [{ clientX: x, clientY: y }] } : k === 'touchend' ? { touches: [], changedTouches: [{ clientX: x, clientY: y }] } : { clientX: x, clientY: y });
+  const run = (g, ts, x, y, more) => SIX.map((k) => g.send(k, Object.assign({ timeStamp: ts }, pos(k, x, y), more)));
+  const all = (rs, n) => rs.length === 6 && rs.every((r) => r.stop === n);
+  let g = make();
+  t('二度押しの守り: 閉じるまで受け口を付けない', !!src && g.on.length === 0);
+  g.arm(Object.assign(shutAt(1000, 100, 100), { detail: 0 }));
+  t('二度押しの守り: キーボードで閉じた時は付けない', g.on.length === 0);
+  g.arm(shutAt(1000, 100, 100));
+  t('二度押しの守り: 押した瞬間・離した瞬間の6つにも、capture で掛かる', same(g.six(), SIX) && g.on.every((x) => x.c), g.six());
+  t('二度押しの守り: touch 系は passive のまま（passive: false を使わない）', g.on.filter((x) => /^touch/.test(x.k)).length === 2 && g.on.filter((x) => /^touch/.test(x.k)).every((x) => x.o && x.o.passive === true) && !/passive:\s*false/.test(JS));
+  let r = run(g, 1900, 124, 76);
+  t('二度押しの守り: 1秒の内・24px の内は6つとも通さない', all(r, 1), r);
+  t('二度押しの守り: 既定の動きを止めるのは mousedown だけ', same(r.map((x) => x.prevent), [0, 1, 0, 0, 0, 0]), r);
+  t('二度押しの守り: 1秒を過ぎた物・24px より離れた物は通す', all(run(g, 2000, 100, 100), 0) && all(run(g, 1100, 125, 100), 0) && all(run(g, 1100, 100, 125), 0));
+  g.dlg.open = true;
+  t('二度押しの守り: 開いている窓の中は通し、外は通さない', all(run(g, 1100, 100, 100, { target: 'in' }), 0) && all(run(g, 1100, 100, 100), 1));
+  /* 離した瞬間は、対の押した瞬間を止めた時だけ止める */
+  const one = (k, x, more) => g.send(k, Object.assign({ timeStamp: 1200 }, pos(k, x, 100), more)).stop;
+  const PAIRS = [['pointerdown', 'pointerup'], ['mousedown', 'mouseup'], ['touchstart', 'touchend']];
+  g = make(); g.arm(shutAt(1000, 100, 100));
+  r = PAIRS.map(([d, u]) => [one(d, 300), one(u, 100)]);
+  t('二度押しの守り: 離れた所で押し始めた時は、閉じた所で離した瞬間を通す', same(r, [[0, 0], [0, 0], [0, 0]]), r);
+  r = PAIRS.map(([d, u]) => [one(d, 100), one(u, 100), one(u, 100)]);
+  t('二度押しの守り: 押した瞬間を止めたら対の離した瞬間も止め、対の無い次の離した瞬間は通す', same(r, [[1, 1, 0], [1, 1, 0], [1, 1, 0]]), r);
+  r = [one('mousedown', 100), one('pointerup', 100), one('mouseup', 100)];
+  t('二度押しの守り: 対は種類ごとに見る（mousedown だけを止めた時の pointerup は通す）', same(r, [1, 0, 1]), r);
+  r = [one('pointerdown', 100, { pointerId: 1 }), one('pointerup', 100, { pointerId: 2 }), one('pointerup', 100, { pointerId: 1 })];
+  t('二度押しの守り: pointer の対は pointerId で見分ける', same(r, [1, 0, 1]), r);
+  g = make(); g.arm(shutAt(1000, 100, 100));
+  r = PAIRS.map(([d, u]) => [one(d, 100, { timeStamp: 1900 }), one(u, 100, { timeStamp: 2100 })]);
+  t('二度押しの守り: 900ms に止めた押した瞬間の対は、1100ms に離しても止める（受け口はまだ付いている）', same(r, [[1, 1], [1, 1], [1, 1]]) && Object.values(g.timers).every((x) => x.ms > 1100), r);
+  /* 2本指（touches＝置いてある指の全部・changedTouches＝今置いた／離した指） */
+  const near1 = { identifier: 1, clientX: 100, clientY: 100 }, far2 = { identifier: 2, clientX: 300, clientY: 300 };
+  const fin = (k, all, now) => g.send(k, { timeStamp: 1200, touches: all, changedTouches: [now] }).stop;
+  r = [fin('touchstart', [near1], near1), fin('touchstart', [near1, far2], far2), fin('touchend', [near1], far2), fin('touchend', [], near1)];
+  t('二度押しの守り: 2本指で、閉じた所の1本目は止め、離れた所の2本目は通す', same(r, [1, 0, 0, 1]), r);
+  r = [fin('touchstart', [far2], far2), fin('touchstart', [far2, near1], near1), fin('touchend', [near1], far2), fin('touchend', [], near1)];
+  t('二度押しの守り: 2本指で、離れた所の1本目は通し、閉じた所の2本目は止める', same(r, [0, 1, 0, 1]), r);
+  /* 1つの出来事に2本の指（同時に置いた・離した） */
+  const near3 = { identifier: 3, clientX: 110, clientY: 100 }, both = (k, now) => g.send(k, { timeStamp: 1200, touches: k === 'touchend' ? [] : now, changedTouches: now }).stop;
+  for (const [nm, two] of [['止めた指が先', [near1, far2]], ['通した指が先', [far2, near1]]]) {
+    r = [fin('touchstart', [near1], near1), fin('touchstart', [near1, far2], far2), both('touchend', two), fin('touchend', [], near1), fin('touchend', [], far2)];
+    t('二度押しの守り: 止めた指と通した指が同時に離れた時は通し、印は両方消す（' + nm + '）', same(r, [1, 0, 0, 0, 0]), r);
+    r = [both('touchstart', two), both('touchend', two)];
+    t('二度押しの守り: 閉じた所と離れた所に同時に置いた時は通し、離した瞬間も通す（' + nm + '）', same(r, [0, 0]), r);
+  }
+  r = [both('touchstart', [near1, near3]), both('touchend', [near1, near3]), fin('touchend', [], near1), fin('touchend', [], near3)];
+  t('二度押しの守り: 止めた指だけ2本が同時に離れた時は止める', same(r, [1, 1, 0, 0]), r);
+  const cm = (x, more) => { const v = g.send('contextmenu', Object.assign({ timeStamp: 1200, button: 2, pointerId: 1, clientX: x, clientY: 100 }, more)); return [v.stop, v.prevent]; };
+  r = [1, 2].map((button) => ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].map((k) => one(k, 100, { button })).concat(cm(100)));
+  t('二度押しの守り: 右・中のボタンの押下と、その後の右クリックのメニューは通す', same(r, [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]), r);
+  r = [one('mousedown', 100, { button: 0 }), cm(100), one('mousedown', 100, { button: 2 }), one('mouseup', 100, { button: 2 }), one('mouseup', 100, { button: 0 }), cm(100)];
+  t('二度押しの守り: 左ボタンの mousedown を止めた時だけ、右クリックのメニューも止める（右ボタンの押下は左の印を消さない）', same(r, [1, [1, 1], 0, 0, 1, [0, 0]]), r);
+  r = [one('mousedown', 300, { button: 0 }), cm(300), one('mousedown', 100, { button: 0, timeStamp: 2050 }), cm(100, { timeStamp: 2050 })];
+  t('二度押しの守り: 守りの外（離れた所・1秒より後）の右クリックのメニューは通す', same(r, [0, [0, 0], 0, [0, 0]]), r);
+  {
+    const has = () => g.on.filter((x) => x.k === 'contextmenu' && x.c).length, n1 = has();
+    Object.values(g.timers).forEach((x) => x.f());
+    t('二度押しの守り: contextmenu の受け口も、ほかの6つと同じ時に付け外しする', n1 === 1 && has() === 0 && g.six().length === 0, [n1, has()]);
+  }
+  g = make(); g.arm({ type: 'click', detail: 1, timeStamp: 1000 });
+  t('二度押しの守り: 閉じた場所が取れない時は 350ms の内だけ', all(run(g, 1349, 100, 100), 1) && all(run(g, 1350, 100, 100), 0));
+  g = make(); g.arm(shutAt(1000, 100, 100));
+  const none = { clientX: undefined, clientY: undefined, touches: undefined, changedTouches: undefined };
+  t('二度押しの守り: 出来事に座標が無い時も 350ms の内だけ', all(run(g, 1349, 0, 0, none), 1) && all(run(g, 1350, 0, 0, none), 0));
+  const first = Object.keys(g.timers);
+  g.arm(shutAt(1800, 300, 300));
+  const left = Object.values(g.timers);
+  t('二度押しの守り: 続けて閉じた時、前の時計が新しい守りを早く外さない', first.length === 1 && left.length === 1 && !(first[0] in g.timers) && left[0].ms >= 1000 && same(g.six(), SIX) && all(run(g, 2700, 300, 300), 1));
+  if (left[0]) left[0].f();
+  t('二度押しの守り: 時間が過ぎたら6つとも外す', left.length === 1 && g.six().length === 0, g.six());
+  g.arm(shutAt(9000, 50, 50));
+  t('二度押しの守り: 次に閉じた時にまた付く', same(g.six(), SIX) && g.on.filter((x) => SIX.indexOf(x.k) >= 0).length === 6 && all(run(g, 9100, 50, 50), 1));
+}
 t('su-appnav.js にアプリの表を持たない（index.html と su-menu.js のほかの画面の名前が無い）', !/['"][a-z0-9-]+\.html/.test(JS.replace(/'index\.html'/g, '')));
 {
   /* 規則を1つずつ読む（@media・@supports は中へ入る・@keyframes は飛ばす） */
