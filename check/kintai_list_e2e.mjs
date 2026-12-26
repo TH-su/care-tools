@@ -201,7 +201,7 @@ try {
     /* 読み込みの直後（描き直しの最中）に指を置いても効く */
     const p1 = await pinch(200, 100, '50%');
     t('指2本を狭めると表が縮む（画面ごとの拡大は止める）', p1.prevented && p1.lbl === '50%', p1);
-    await page.locator('.kl-sw').screenshot({ path: path.join(OUT, 'shift_iphone_pinch50.png') });
+    await page.screenshot({ path: path.join(OUT, 'shift_iphone_pinch50.png') });   /* 見るための絵。表は取り込みの後に作り直されるので、表の部品ではなく画面を撮る（撮る間に部品が入れ替わると止まる・2026-12-26） */
     const p2 = await pinch(60, 300, '200%');
     /* 1本目が表・2本目が表の外（見出しの上）でも、表の大きさに替える（反証レビュー） */
     const p3 = await page.evaluate(() => {
