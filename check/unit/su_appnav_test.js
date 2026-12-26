@@ -135,10 +135,10 @@ console.log('\n— 3. 各画面の1行 —');
 const PAGES = ('accident-report admission-flow app-access ats care-meeting care-schedule connection-settings daycare-roster equip-log facesheet genogram help hospital-visit ' +
   'kintai-clock kintai menu-settings moushiokuri-viewer patch-calendar payroll perf-report resident-master shadow-check staff-master supplies support-overview training-plan unsent voice-note weight-record').split(' ').map((x) => x + '.html');
 const NOT = ['index', 'login', 'enroll', 'visit-overview', 'overview-compare', 'kotowaza-jiten', 'kintai-self'].map((x) => x + '.html');
-const SEP = ['work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];   // 別の正本から配る（あっても無くてもよい）
-t('載せる画面は29', PAGES.length === 29);
+const SEP = ['work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];   // 別の正本から配る（正本の組み立てが入れる・配った後はこの3画面も必須）
+t('載せる画面は29と、別の正本から配る3', PAGES.length === 29 && SEP.length === 3);
 const vers = new Set();
-for (const p of PAGES) {
+for (const p of PAGES.concat(SEP)) {
   const s = read(p), m = [...s.matchAll(/<script src="su-appnav\.js\?v=([0-9A-Za-z._-]+)"><\/script>/g)];
   m.forEach((x) => vers.add(x[1]));
   const at = m.length ? m[0].index : -1, rep = s.lastIndexOf('<script src="su-report.js');
