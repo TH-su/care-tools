@@ -93,6 +93,10 @@ console.log('6. 反証レビュー（2026-12-26）の場面');
   t('退職した後の月の知らせに「満額で数えています」と書かない', run(P({ retire_date: '2026-11-30' }), Z()).warnings.every((w) => w.msg.indexOf('満額') < 0));
   const G = require(path.join(ROOT, 'payroll-getsuhen.js'));
   t('随時改定の支払基礎日数: 勤務も有休も無い月は 0・働いた月は暦の日数', G.baseDays(P(), Z(), PERIOD) === 0 && G.baseDays(P(), Z({ workMin: 480, workDays: 1 }), PERIOD) === 31 && G.baseDays(P({ no_attendance: true }), Z(), PERIOD) === 31);
+  const ST = require(path.join(ROOT, 'payroll-santei.js'));
+  const days = (it) => { const r = ST.fromItems({ payMonths: ['2027-01'], boots: [{ ym: '2027-01', period: PERIOD, run: { status: 'confirmed', pay_date: '2027-01-27', period: PERIOD }, profiles: [{ staff_id: 'x', data: P() }], allowances: DEFS, items: [{ staff_id: 'x', name: '架空 一', item: it }] }] }); return JSON.stringify(r).match(/"days":(null|[\d.]+)/); };
+  const d0 = days(run(P(), Z())), dA = days(run(P(), Z({ absentDays: 20, schedDays: 20 }))), d1 = days(run(P(), Z({ workMin: 480, workDays: 1 })));
+  t('定時決定の支払基礎日数: 勤務も有休も無い月・全部欠勤の月は 0・働いた月は暦の日数', !!d0 && d0[1] === '0' && !!dA && dA[1] === '0' && !!d1 && d1[1] === '31', [d0 && d0[1], dA && dA[1], d1 && d1[1]]);
   /* 給与の画面の受け口（attFromKintai）を通した形でも同じ */
   const src = require('fs').readFileSync(path.join(ROOT, 'payroll.js'), 'utf8'), a = src.indexOf('  var ATT_KEYS'), b = src.indexOf('  function verifyKintai(');
   const from = new Function('window', 'function obj(v) { return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }\n' + src.slice(a, b) + '\nreturn attFromKintai;')({});
