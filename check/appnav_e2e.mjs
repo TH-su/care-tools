@@ -7,7 +7,7 @@
  *   menuonly 使える人の管理では、一覧を読みに行かず「メニュー」だけを出す
  *   same    メニュー（index.html）に出ているタイルと、浮かぶ一覧の開く先が同じ並び（役割なし・現場の端末・管理者の控え）
  *   state   確かめ中・読み込み中・失敗ともう一度読む・ログインが変わったら閉じる
- *   overlap 載せる29画面と使える人の管理×4つの幅で、丸が右上の押せる部品に重ならず、空く所があれば間を 8px 以上あける（表は check/out/appnav/overlap.json）
+ *   overlap 載せる29画面と使える人の管理と別の正本から配る3画面×4つの幅で、丸が右上の押せる部品に重ならず、空く所があれば間を 8px 以上あける（表は check/out/appnav/overlap.json）
  *   scroll  少し送って窓を開け閉めした時・送った状態で読み込み直した時・初回の案内を閉じた時の丸の高さ・丸の二度押し
  *   follow  全画面で、ウィンドウと中の枠を送っても丸が同じ所にあり、少し送って開け閉めしても貼り付いた部品に重ならない（check/out/appnav/scroll.json）
  *   misc    枠の中では出ない・送っても付いてくる・窓・指摘の板・覆いが出ている間は隠れる・印刷に出ない・文字 200%
@@ -28,8 +28,7 @@ let pass = 0, fail = 0;
 const t = (n, c, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e).slice(0, 700) : '')); } };
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, name + '.png') });
 
-const PAGES = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && fs.readFileSync(path.join(ROOT, f), 'utf8').includes('<script src="su-appnav.js?v=')
-  && !['work-schedule.html', 'shift-app.html', 'shift-analyzer.html'].includes(f)).sort();
+const PAGES = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && fs.readFileSync(path.join(ROOT, f), 'utf8').includes('<script src="su-appnav.js?v=')).sort();
 const PC = { width: 1280, height: 900 }, TAB = { width: 820, height: 1180 }, IPH = { width: 375, height: 812 }, BIG = { width: 195, height: 600 };
 const SB = 'https://jhbernqawjrzqwrmqrih.supabase.co', TOKEN = 'sb-jhbernqawjrzqwrmqrih-auth-token';
 
@@ -732,7 +731,7 @@ try {
 
   if (want('overlap')) {
     console.log('\n— 4. 右上の部品に重ならない（' + PAGES.length + '画面×4つの幅） —');
-    t('載せる画面は29と、使える人の管理', PAGES.length === 30 && PAGES.includes('accounts.html'), PAGES.length);
+    t('載せる画面は29と、使える人の管理と、別の正本から配る3', PAGES.length === 33 && ['accounts.html', 'work-schedule.html', 'shift-app.html', 'shift-analyzer.html'].every((f) => PAGES.includes(f)), PAGES.length);
     const table = [];
     async function one(file, vp, mobile) {
       const { ctx, page, errs, reqs } = await openReal(file, vp, mobile);
@@ -837,7 +836,7 @@ try {
     }
   }
   if (want('follow')) {
-    console.log('\n— 6. 29画面で、送っても付いてくる・少し送って開け閉めしても重ならない —');
+    console.log('\n— 6. ' + PAGES.length + '画面で、送っても付いてくる・少し送って開け閉めしても重ならない —');
     const table = [];
     async function follow(file, vp, mb) {
       const { ctx, page, errs } = await openReal(file, vp, mb);
