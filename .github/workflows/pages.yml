@@ -80,6 +80,16 @@ jobs:
           # 判定は手元の道具 check/facility-secret-check.mjs と同じ関数（checkFacilityProfile）。NG の時は項目と理由だけを出し、値は出さない
           node check/facility-secret-check.mjs --github facility-profile.json
 
+      # デイの送迎なし（2026-12-26 代表者の決定）＝デイ利用表に送迎表のタブを出さない。施設情報の全文を貼り直さずに1項目だけ足す。
+      #   Secret に daycareTransport が書いてある時は、そちらをそのまま使う（送迎を始める時は Secret に {"use": true} と書くか、この段を消す）。
+      #   この施設だけの値なので、施設ごとの型（check/facility-site/pages.yml）には入れない
+      - name: この施設の送迎なしを施設情報に足す（Secret に書いてあればそのまま）
+        if: steps.head.outputs.go == '1'
+        run: |
+          jq 'if has("daycareTransport") then . else . + {daycareTransport: {use: false}} end' facility-profile.json > "$RUNNER_TEMP/facility-profile.json"
+          mv "$RUNNER_TEMP/facility-profile.json" facility-profile.json
+          node check/facility-secret-check.mjs --github facility-profile.json
+
       - name: 配る中身をそろえる（git で管理しているファイル＋本番の施設情報）
         if: steps.head.outputs.go == '1'
         run: |
