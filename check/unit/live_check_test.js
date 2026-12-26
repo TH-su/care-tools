@@ -13,7 +13,7 @@ const name = (/^name: (.+)$/m.exec(PUB) || [])[1];
 t('「公開」の実行が終わると動く（名前が pages.yml と同じ）', !!name && WF.includes('  workflow_run:\n    workflows: ["' + name + '"]\n    types: [completed]\n'), name);
 const step = (/select\(\.name == "([^"]+)"/.exec(WF) || [])[1];
 t('配ったかを見る段の名前が pages.yml にある', !!step && PUB.includes('      - name: ' + step + '\n'), step);
-t('公開した版を取り出して比べる', WF.includes('ref: ${{ github.event.workflow_run.head_sha || github.sha }}'));
+t('公開した版を取り出して比べる', WF.includes('ref: ${{ needs.judge.outputs.sha || github.event.workflow_run.head_sha || github.sha }}'));
 t('失敗を無視しない', !/continue-on-error|\|\| *true/.test(WF));
 t('中身の違いを知らせるだけにするのは、PR の時だけ', /run: node check\/live-check\.mjs \$\{\{ github\.event_name == 'pull_request' && '--same warn' \|\| '' \}\}/.test(WF));
 t('読むだけの権限で動く', /\npermissions:\n  contents: read\n  actions: read\n\n/.test(WF) && !/: write/.test(WF));
