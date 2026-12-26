@@ -81,7 +81,9 @@
     }
     if (prof && !conf) arr(d.deductions).forEach(function (a) { if (a && a.code && !items['d:' + a.code] && wageOut(defs[a.code]) && int(a.amount)) put('d:' + a.code, defs[a.code].name || a.code, 'amount', -int(a.amount)); });
     var hs = obj(obj(d.ins).health), ps = obj(obj(d.ins).pension);
-    return { ym: b.ym, has: !!prof, type: type, items: items, src: src, conf: conf,
+    /* 改定日で区切った月分（payroll-calc.js の mergeSegLines の根拠「4/16〜5/15：…」で見分ける） */
+    var seg = conf && arr(obj((arr(b.items).filter(function (x) { return x && x.staff_id === sid; })[0] || {}).item).lines).some(function (l) { return l && l.sec === 'pay' && /^\d{1,2}\/\d{1,2}〜\d{1,2}\/\d{1,2}：/.test(String(l.basis || '')); });
+    return { ym: b.ym, seg: seg, has: !!prof, type: type, items: items, src: src, conf: conf,
       std: { health: int(hs.std), pension: ps.on === true ? int(ps.std) : null, on: hs.on === true, pOn: ps.on === true } };
   }
   /* 二つの月分の固定的賃金の違い: { changed, dir: 'up'|'down'|'mixed'|'type'|'nf', list: [{label, from, to, unit}] }
@@ -199,6 +201,8 @@
     if (df.dir === 'type') w('type_change', '給与の形が変わりました（月給と時給など・上がったか下がったかを人が確かめてください）');
     if (df.dir === 'mixed') w('mixed', '上がった物と下がった物があります（固定的賃金の全体で上がったか下がったかを人が確かめてください）');
     if (df.nf) w('nf', '固定的賃金の印の無い手当の新設・廃止・単価の変更があります（随時改定のきっかけになる場合があります・人が確かめてください）');
+    /* 期間の途中の改定（区切りのある明細）は、新しい額が1か月分そろう次の支給が起算の月になるため、自動で決めない（2026-12-26 反証レビュー） */
+    if (sigs[i].seg) w('mid', '期間の途中で変わった月分です（新しい額が1か月分そろった支給の月から3か月で数えます・人が確かめてください）');
     if (shortM.length) {
       /* 起算の月が17日未満: 休職・産休中に変わった時は、復帰して通常の給与に戻った月から3か月で判定する（事例集 問8・問8-2） */
       if (shortM[0] === months[0]) { r.status = 'review'; r.reason = '起算の月の支払基礎日数が' + r.rule + '日未満です（休職・産休中に変わった時は、通常の給与に戻った月から3か月で判定します・人が確かめてください）'; return r; }
@@ -233,7 +237,7 @@
     return r;
   }
   function mOf(ym) { return isYm(ym) ? +ym.slice(5, 7) + '月' : ''; }
-  var REVIEW = { cur_bad: 1, type_change: 1, mixed: 1, nf: 1, days_missing: 1, retro_hint: 1, two_pays: 1, days_absent: 1, days_half: 1, days_imported: 1, def_missing: 1, edge1: 1, unconfirmed: 1 };
+  var REVIEW = { cur_bad: 1, type_change: 1, mixed: 1, nf: 1, days_missing: 1, retro_hint: 1, two_pays: 1, days_absent: 1, days_half: 1, days_imported: 1, def_missing: 1, edge1: 1, unconfirmed: 1, mid: 1 };
   var STATUS_JA = { hit: '随時改定', wait: '待ち', no: '対象外', review: '要確認', done: '変えた' };
 
   var api = { VERSION: VERSION, DAYS: DAYS, STATUS_JA: STATUS_JA, judge: judge, sigOf: sigOf, diffSig: diffSig, payMonthOf: payMonthOf };

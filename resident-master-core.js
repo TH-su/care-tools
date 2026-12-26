@@ -682,6 +682,7 @@ function refreshRoster(){
     }
     if(emptyGuarded){setSync('要確認（サーバー応答が空）','err');}else{setSync('同期OK','ok');}
     renderRoster();
+    if(typeof Event==='function'&&window.dispatchEvent)window.dispatchEvent(new Event('rm-roster'));   // 先に開いた「書類の台帳」の氏名と並びを直す
     /* 病名・定期薬を使う表（家族一覧・病歴・薬効辞書・写真つき一覧）のまま開いた時は、名簿が届くまで取得を待っている（fullEnsure）。
        届いたここで1回だけ呼び直す（まだ取っていない・取得中でない・知らせが無い時だけ・全体の見直し 2026-12-03 反証レビュー） */
     if((curView==='fam'||curView==='hist'||curView==='md'||curView==='pho')&&!fullMap&&!fullLoading&&!fullErr&&shBase().length)fullEnsure(false);
