@@ -732,7 +732,7 @@ try {
   if (want('overlap')) {
     console.log('\n— 4. 右上の部品に重ならない（' + PAGES.length + '画面×4つの幅） —');
     t('載せる画面は29と、使える人の管理と、別の正本から配る3', PAGES.length === 33 && ['accounts.html', 'work-schedule.html', 'shift-app.html', 'shift-analyzer.html'].every((f) => PAGES.includes(f)), PAGES.length);
-    const table = [], lateRows = [];
+    const table = [], lateRows = [], lateMiss = [];
     async function one(file, vp, mobile) {
       const { ctx, page, errs, reqs } = await openReal(file, vp, mobile);
       await settle(page);
@@ -742,6 +742,7 @@ try {
          出る前だけを測ると、測る早さ（機械の混み具合）で結果が変わる（2026-12-26 に夜だけの通し試験が1回落ちた） */
       if (await page.evaluate(() => !!(window.SUCfgHint && window.SUCfgHint._empty && window.SUCfgHint._empty()))) {
         const came = await page.waitForSelector('#su-cfg-hint', { state: 'attached', timeout: 15000 }).then(() => true, () => false);
+        if (!came) lateMiss.push(file + ' ' + vp.width + 'px');
         if (came) {
           await settle(page, 600);
           const r2 = await probe(page);
@@ -781,6 +782,7 @@ try {
     const lateBad = lateRows.filter((r) => !(r.hid ? !!r.cover : !r.press && !r.cover) || r.x < 0 || r.right > r.vw), lateG = lateRows.filter((r) => !r.hid), lateTight = lateG.filter((r) => r.gap < 8);
     for (const r of lateTight.filter((x) => x.room !== false)) console.log('  帯の後・間が狭い: ' + r.file + ' ' + r.w + 'px 間' + r.gap + 'px（' + r.near + '）・ずらした量 ' + r.shift + 'px・' + r.room + 'px なら空いている');
     t('接続先の案内の帯が出た後も、丸は押せる部品に重ならず見えている範囲の中（' + lateRows.length + '通り）', lateRows.length > 0 && lateBad.length === 0, lateBad.map((r) => [r.file, r.w, r.press, r.cover, r.x]));
+    t('帯が出るはずの画面（接続先が空）では、帯が出てから測れている（待ち切れ 0）', lateMiss.length === 0, lateMiss);
     t('接続先の案内の帯が出た後も、押せる部品との間は 8px 以上（空く所が上限の中に無い画面を除く）', lateG.every((r) => r.gap >= 8 || r.room === false), lateTight.map((r) => [r.file, r.w, r.gap, r.near, r.room]));
     console.log('  帯の後: 8px あけられた ' + (lateG.length - lateTight.length) + ' ／ 空く所が無い ' + lateTight.length + ': ' + (lateTight.map((r) => r.file + ' ' + r.w + 'px（間 ' + r.gap + 'px・' + r.near + '）').join('、') || 'なし'));
     const seenN = table.filter((r) => !r.hid).length;
