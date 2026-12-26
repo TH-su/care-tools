@@ -6097,7 +6097,7 @@ function cmtMeetInit() {
     master: cmtMaster, defOf: cmtDefOf, labelOf: cmtLabelOf, roleLabel: cmtRoleLabel,
     membersOf: cmtMembersNow, externalsOf: cmtExternalsOf,
     selected: function () { return txt(ST.cmtOpen); }, open: function (code) { cmtPick(code, false); },
-    canEdit: cmtCanEdit, saveMany: cmtSaveMany,
+    canEdit: cmtCanEdit, saveMany: cmtSaveMany, asOf: asOfDate,
     facilityName: function () { try { return window.SUFacility ? txt(window.SUFacility.nameOf('施設名')) : ''; } catch (e) { return ''; } }
   });
 }
