@@ -225,6 +225,38 @@ console.log('7. iPhone 幅・暗い表示');
   await o.ctx.close();
 }
 
+console.log('8. 「確定後の手続き」の算定基礎届の札（2026-12-26）');
+for (const w of [1280, 1000]) {
+  const o = await open({ ym: '2027-06', tab: 'run', viewport: { width: w, height: 900 } }), p = o.page, reads = [];
+  p.on('request', (q) => { if (/\/rpc\/payroll_/.test(q.url())) reads.push(q.url().split('/').pop() + ' ' + (q.postData() || '')); });
+  await p.fill('#p-ym', '2027-06'); await p.dispatchEvent('#p-ym', 'change');
+  const card = p.locator('details[data-plo="tk"]');
+  await card.waitFor();
+  t(w + 'px: 6月に支給した月に札が出る・期限は休みの日を送って 7月12日・開くまで3月分を読まない', /7月12日まで/.test(await card.innerText()) && !reads.some((x) => /2027-03/.test(x)), await card.innerText());
+  const w0 = await p.evaluate(() => document.documentElement.scrollWidth), b0 = reads.length;
+  await card.locator('summary').click();
+  await p.waitForFunction(() => /届に書く人 \d+人/.test(document.querySelector('details[data-plo="tk"]').innerText), null, { timeout: 10000 });
+  const tx = await card.innerText();
+  t(w + 'px: 等級が変わる人・新しい標準報酬・届けない人', /見本 一郎/.test(tx) && /280,000|300,000/.test(tx) && /届けない人/.test(tx) && /2027年10月分の給与から/.test(tx), tx);
+  t(w + 'px: 読むのは3〜7月分だけ（書かない）', reads.slice(b0).length === 5 && reads.slice(b0).every((x) => /^payroll_bootstrap /.test(x)), reads.slice(b0));
+  t(w + 'px: 開いても横に広がらない', await p.evaluate((x) => document.documentElement.scrollWidth <= x, w0));
+  if (SHOTS) await card.screenshot({ path: path.join(SHOTS, 'santei-card.' + w + '.png') });
+  const cn = +/等級が変わる (\d+)人/.exec(tx)[1];
+  await card.locator('[data-tab="santei"]').click();
+  await ready(p);
+  const tb = await p.textContent('#p-main');
+  t(w + 'px: ボタンで「定時決定」のタブが開き、等級が変わる人数が札と同じ', new RegExp('等級が変わる' + cn + ' 人').test(tb), [cn, tb.slice(0, 700)]);
+  t(w + 'px: 画面のエラー0', o.errors.length === 0, o.errors);
+  await o.ctx.close();
+}
+{
+  const o = await open({ tab: 'run' }), p = o.page;
+  await p.fill('#p-ym', '2027-05'); await p.dispatchEvent('#p-ym', 'change');
+  await p.locator('details[data-plo="sh"]').waitFor();
+  t('5月に支給した月には札を出さない', (await p.locator('details[data-plo="tk"]').count()) === 0);
+  await o.ctx.close();
+}
+
 await browser.close();
 await srv.close();
 console.log('\n' + (fail ? '✗ ' + fail + ' 件 失敗（' + pass + ' 件 合格）' : '✓ ' + pass + ' 件 合格'));

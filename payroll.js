@@ -753,6 +753,27 @@
     });
   }
   function getsuhenState() { return shB && shB.ym === ym ? shB : null; }
+  /* 算定基礎届（定時決定・2026-12-26・位置と文は仮置き）: 6月に支給した月のカードを開いた時に1回だけ、その年の3〜7月分の給与（payroll_bootstrap・読むだけ）を読み、
+     payroll-santei-card.js（数え方は「定時決定」のタブと同じ部品）で数える。結果だけをメモリに持ち、上と同じ所で捨てる */
+  var tkB = null;   /* { ym, state: 'loading'|'ok'|'err', at, res } */
+  function santeiCardReq(openN) {
+    if (!bs || view !== 'app' || masked || !ym || !frozen()) return;
+    if (tkB && tkB.ym === ym && !(tkB.state === 'err' && tkB.at !== openN)) return;
+    var K = window.PayrollSanteiCard, y = K ? K.yearOf(payDate()) : null; if (!y) return;
+    var my = ym, mg = maskGen, pg = pinGen, tok = tkB = { ym: my, state: 'loading', at: openN, res: null };
+    function stale() { return tkB !== tok || my !== ym || masked || view !== 'app' || mg !== maskGen || pg !== pinGen; }
+    function repaint() { prevPaint(function () { if (tkB === tok && view === 'app' && tab === 'run' && !masked) prevPaintNow(); }); }
+    Promise.all(K.months(y).map(function (m) { return rpc('payroll_bootstrap', { p_ym: m }).then(function (r) { if (!r || r.ok === false) throw new Error((r && r.error) || 'ng'); return r; }); })).then(function (boots) {
+      if (stale()) { if (tkB === tok) tkB = null; return; }
+      tok.res = K.summary(boots, { year: y, siMonth: cfg().si_month === 'current' ? 'current' : 'next' });
+      tok.state = 'ok'; repaint();
+    })['catch'](function (e) {
+      if (stale()) { if (tkB === tok) tkB = null; return; }
+      if (!(e && e.code === '42501')) note('算定基礎届の札', e);
+      tok.state = 'err'; repaint();
+    });
+  }
+  function santeiCardState() { return tkB && tkB.ym === ym ? tkB : null; }
   function bonusTaxState() { var p = taxB && taxB.ym === ym && taxB.pd === payDate() ? taxB : null; return p ? { state: p.state, sums: p.state === 'ok' ? p.sums : null } : null; }
   function savedOf(sid) { var ps = bs ? bs.items : []; for (var i = 0; i < ps.length; i++) if (ps[i].staff_id === sid) return ps[i]; return null; }
   function adjOf(sid) { if (adjEdits[sid]) return adjEdits[sid]; var s = savedOf(sid); return s ? arr(s.adjustments).slice() : []; }
@@ -891,7 +912,7 @@
   function load(keepCalc) {
     var my = ++gen;
     if (keepCalc && calc && autoCalcRef && calc === autoCalcRef) keepCalc = false;   /* 自動で計算しただけの結果は読み直しで持ち越さない（その間に別の人が保存した下書きを古い計算で上書きしないため・読み直した後は autoTry が判定し直す・反証レビュー 2026-11-26） */
-    shB = null;   /* 社会保険の等級の見直し: 確定をやり直した後に、前の判定を出さない */
+    shB = null; tkB = null;   /* 社会保険の等級の見直し: 確定をやり直した後に、前の判定を出さない */
     kinBand = null;   /* 受け取りの帯は読み直す・保存する・鍵の後・月分を変えた時に消す（2026-11-26） */
     sync('読み込んでいます…');
     if (!bs) paint();
@@ -903,7 +924,7 @@
     return rpc('payroll_bootstrap', { p_ym: ym }).then(function (r) {
       if (my !== gen) return null;
       if (r && r.ok === false) { var e = new Error(r.error || 'ng'); e.payroll = r.error; throw e; }
-      bs = normBoot(r); shB = null; loadErr = null; lockSeen[ym] = bs.kintai.locked && !frozen();
+      tkB = null; bs = normBoot(r); shB = null; loadErr = null; lockSeen[ym] = bs.kintai.locked && !frozen();
       orderBs(); if (!hireRank) loadHire(needHire ? pre : null);   /* 職員の並びは勤怠と同じ入職順（読めるまでは職員ID の順） */
       bs.kcheck = { state: bs.kintai.locked ? 'checking' : 'skip', names: [] };
       if (!keepCalc) { calc = null; adjEdits = {}; dirty = false; autoCalcRef = null; }
@@ -1298,7 +1319,7 @@
   function plCtx(list) {
     return { ym: ym, list: list, frozen: frozen(), status: status(), dirty: dirty, run: bs.run, openSid: openSid, warnOnly: warnOnly && warnN(list) > 0, canExport: !!X(),
       payDate: payDate, period: period, periodText: periodText, at: at, itemBody: itemBody, sumHtml: sumHtml(list), warnFilterHtml: warnFilterHtml(list),
-      profOf: profOf, prevOf: prevOf, wantPrev: prevLinesReq, prevLines: prevLinesState, wantTax: bonusTaxReq, taxBonus: bonusTaxState, wantSh: getsuhenReq, sh: getsuhenState, slipOf: function (it) { var f = FS(); if (!f || typeof f.itemToYtd !== 'function' || typeof f.fromItem !== 'function') return null; return { data: f.itemToYtd(it), settle: f.fromItem(it).settle }; }, qtyText: qtyText, lineName: lineName, staffOf: function (sid) { return (bs.staff_info || {})[sid] || null; },
+      profOf: profOf, prevOf: prevOf, wantPrev: prevLinesReq, prevLines: prevLinesState, wantTax: bonusTaxReq, taxBonus: bonusTaxState, wantSh: getsuhenReq, sh: getsuhenState, wantTk: santeiCardReq, tk: santeiCardState, slipOf: function (it) { var f = FS(); if (!f || typeof f.itemToYtd !== 'function' || typeof f.fromItem !== 'function') return null; return { data: f.itemToYtd(it), settle: f.fromItem(it).settle }; }, qtyText: qtyText, lineName: lineName, staffOf: function (sid) { return (bs.staff_info || {})[sid] || null; },
       officeName: function (code) { var d = window.KintaiCalc && window.KintaiCalc.OFFICE_DIV && window.KintaiCalc.OFFICE_DIV[code]; if (!d) return ''; try { return window.SUFacility ? (window.SUFacility.officeName(d) || d) : d; } catch (_) { return d; } } };
   }
   function runHtml() {
@@ -3411,7 +3432,7 @@
     masked = true; maskGen++; closeDlg(); importRows = null; printList = null; audit = null; put($('p-print'), '');
     bPrint = null;   /* 賞与の紙の用意も捨てる（2026-11-23） */
     yePrint = null; yeReset(); stReset();   /* 年末調整の申告・累計・取り込み・紙も捨てる（2026-11-23） */
-    prevL = null; taxB = null; shB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */ fzReset(); ffReset();   /* 過去の明細（freee）の読んだ明細・取り込みも捨てる（2026-12-19） */
+    prevL = null; taxB = null; shB = null; tkB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */ fzReset(); ffReset();   /* 過去の明細（freee）の読んだ明細・取り込みも捨てる（2026-12-19） */
     paint();
   }
   function paintMasked() {
@@ -3491,7 +3512,7 @@
     view = 'lock'; pinGen++; masked = false; maskGen++; closeDlg(); bs = null; kinBand = null; importRows = null; printList = null; audit = null; members = null;
     bb = null; bGen++; bLoading = false; bPrint = null;   /* 賞与の読んだ物も捨てる（入れた賞与額はメモリに残す・2026-11-23） */
     yePrint = null; yeReset(); stReset();   /* 年末調整の物も捨てる（2026-11-23） */
-    prevL = null; taxB = null; shB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */ fzReset(); ffReset();   /* 過去の明細（freee）の読んだ明細・取り込みも捨てる（2026-12-19） */
+    prevL = null; taxB = null; shB = null; tkB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */ fzReset(); ffReset();   /* 過去の明細（freee）の読んだ明細・取り込みも捨てる（2026-12-19） */
     pinMsg = msg || ''; pinMissN = 0;   /* 0144: 違えられた回数の帯は鍵の画面に戻ったら消す */
     $('p-app').hidden = true; put($('p-main'), ''); put($('p-print'), '');
     var st = pinSt || {}, g = $('p-gate'); g.hidden = false;
@@ -3605,7 +3626,7 @@
     view = 'gate'; masked = false; closeDlg(); bs = null; calc = null; importRows = null; audit = null; members = null;
     bGen++; bLoading = false; bonusClear();   /* 賞与も捨てる（2026-11-23） */
     yePrint = null; yeReset(); stReset();   /* 年末調整も捨てる（2026-11-23） */
-    prevL = null; taxB = null; shB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */ fzReset(); ffReset();   /* 過去の明細（freee）の読んだ明細・取り込みも捨てる（2026-12-19） */
+    prevL = null; taxB = null; shB = null; tkB = null;   /* 前月比更新レポートの前月の行と、所得税徴収高計算書の賞与の合計も捨てる（2026-11-29） */ fzReset(); ffReset();   /* 過去の明細（freee）の読んだ明細・取り込みも捨てる（2026-12-19） */
     $('p-app').hidden = true; put($('p-main'), ''); put($('p-print'), '');
     var g = GATE[why] || GATE.denied, gt = $('p-gate'); gt.hidden = false;
     put(gt, '<h2>' + esc(g[0]) + '</h2><p>' + esc(g[1]) + '</p><p><a class="btn pri" href="login.html?next=payroll.html">ログインの画面へ</a> <a class="btn" href="index.html">メニューへ戻る</a></p>');
@@ -3632,7 +3653,7 @@
       return;
     }
     fromKin = null; warnOnly = false;   /* 来た印・警告の絞りは月分を変えたら捨てる（2026-11-26） */
-    ym = nv; $('p-ym').value = nv; paintHop(); if (STU()) STU().onYm(); bs = null; prevL = null; taxB = null; shB = null; calc = null; adjEdits = {}; dirty = false; openSid = null; slipSid = null; importRows = null; zcheck = null; notice = null; loadErr = null;
+    ym = nv; $('p-ym').value = nv; paintHop(); if (STU()) STU().onYm(); bs = null; prevL = null; taxB = null; shB = null; tkB = null; calc = null; adjEdits = {}; dirty = false; openSid = null; slipSid = null; importRows = null; zcheck = null; notice = null; loadErr = null;
     load(false);
   }
   function bind() {

@@ -15,7 +15,7 @@
   'use strict';
   var PAY_TYPE = { monthly: '月給', hourly: '時給', daily: '日給', board: '役員' };
   var SIZES = [50, 100, 0];   /* 0 = 全件 */
-  var st = { q: '', f: false, pt: '', of: '', size: 50, page: 0, sum: false, rep: false, repN: 0, taxN: 0, shN: 0, ym: null, open: {} }, bq = '', bqKey = null, wantTax = null, wantSh = null;
+  var st = { q: '', f: false, pt: '', of: '', size: 50, page: 0, sum: false, rep: false, repN: 0, taxN: 0, shN: 0, tkN: 0, ym: null, open: {} }, bq = '', bqKey = null, wantTax = null, wantSh = null, wantTk = null;
   /* 899px 以下（iPhone・iPad 縦）は今の並び: ページ送りをしない（全件） */
   function narrow() { try { return !!(window.matchMedia && window.matchMedia('(max-width:899px)').matches); } catch (_) { return false; } }
 
@@ -278,6 +278,9 @@
     /* 社会保険の等級の見直し（随時改定・2026-12-26）: 部品（payroll-getsuhen.js）が無ければ札を出さない */
     var GH = window.PayrollGetsuhen; wantSh = GH && typeof c.wantSh === 'function' ? c.wantSh : null;
     if (st.open.sh && st.ym === c.ym && wantSh) wantSh(st.shN);
+    /* 算定基礎届（定時決定・2026-12-26）: 6月に支給した月だけ。部品（payroll-santei-card.js・payroll-santei.js・payroll-zuiji.js）がそろわなければ札を出さない */
+    var TK = window.PayrollSanteiCard, ty = TK && TK.ready() ? TK.yearOf(c.payDate()) : null; wantTk = ty && typeof c.wantTk === 'function' ? c.wantTk : null;
+    if (st.open.tk && st.ym === c.ym && wantTk) wantTk(st.tkN);
     var x = c.canExport, ts = taxSums(c.list, function (sid) { var p = c.profOf(sid); return p && p.data && p.data.resident_city && typeof p.data.resident_city === 'object' ? p.data.resident_city : null; });
     /* 期限は休日をずらした日（所得税・住民税とも・2026-11-29）。祝日の暦が無い時は土日と年末年始だけでずらし、そう添える */
     var nat = holidayFn(window.KintaiHoliday), due = shiftDue(dueDate(c.payDate()), nat);
@@ -294,6 +297,7 @@
       (nat ? '' : '<p class="help">祝日の暦を読めなかったので、期限は土日と年末年始だけでずらしています。</p>') + '</div></details>';
     h += taxCard(c, due, nat);
     if (wantSh) h += GH.cardHtml(typeof c.sh === 'function' ? c.sh() : null, !!st.open.sh);
+    if (wantTk) h += TK.cardHtml(typeof c.tk === 'function' ? c.tk() : null, !!st.open.tk, shiftDue(ty + '-07-10', nat));
     return h + '</div></div>';
   }
   function toolHtml(c, rows, pg) {
@@ -451,6 +455,7 @@
       var was = !!st.open[k]; st.open[k] = !!d.open;
       /* 所得税徴収高計算書を開いた時（閉じていた→開いた時だけ・描き直しで open のまま入れ直した時は数えない）に、賞与を1回読む（payroll.js） */
       if (k === 'sh' && d.open && !was) { st.shN++; if (typeof wantSh === 'function') wantSh(st.shN); }
+      if (k === 'tk' && d.open && !was) { st.tkN++; if (typeof wantTk === 'function') wantTk(st.tkN); }
       if (k === 'tax' && d.open && !was) { st.taxN++; if (typeof wantTax === 'function') wantTax(st.taxN); }
     }, true);
     document.addEventListener('change', function (e) {

@@ -454,6 +454,7 @@
 !/payroll-santei.js
 !/payroll-santei-ui.js
 !/payroll-zuiji.js
+!/payroll-santei-card.js
 # 給与の画面の「過去の明細（freee）」のタブ（2026-12-19）。読むだけの見せ方と取り込みの形の確かめだけで、明細は画面のメモリにだけ持ち、ファイルに氏名・金額は含まない
 !/payroll-freee-archive.js
 # 給与の帳票（freee と同じ形・2026-12-25・試験は check/unit/payroll_freee_forms_test.js）
