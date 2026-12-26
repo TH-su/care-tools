@@ -137,6 +137,7 @@ async function makeEnv(browser, srv, { seeded, floorNos, daycare, dcIdx }) {
         '/rest/v1/rpc/kintai_rejects_get': { ok: true, rows: [] },
         '/rest/v1/rpc/med_trace_month': { ok: true, ver: 1, today: TODAY, months: [] },
         '/rest/v1/rpc/res_ins_count': { ok: true, ver: 1, over: 0, d30: 0, d60: 0 },
+        '/rest/v1/rpc/res_paper_count': { ok: true, ver: 1, due: 0, teikyo: 0 },
         '/rest/v1/rpc/res_svc_count': { ok: true, ver: 1, n: 0 },
         '/rest/v1/rpc/ww_act_list': { ok: true, rows: [] },
         '/rest/v1/rpc/fs_emg_miss_count': { ok: true, ver: 1, today: TODAY, n: 0, total: 0 },
