@@ -17,9 +17,9 @@
 <link rel="preload" as="script" href="staff-actual-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-staff-names.js?v=2026-11-16">
 <link rel="preload" as="script" href="staff-roster.js?v=2026-12-25">
-<link rel="preload" as="script" href="cmt-meet-calc.js?v=2026-12-26">
-<link rel="preload" as="script" href="cmt-meet.js?v=2026-12-26">
-<link rel="preload" as="script" href="staff-master.js?v=2026-12-26">
+<link rel="preload" as="script" href="cmt-meet-calc.js?v=2026-12-26.2">
+<link rel="preload" as="script" href="cmt-meet.js?v=2026-12-26.2">
+<link rel="preload" as="script" href="staff-master.js?v=2026-12-26.3">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -850,6 +850,8 @@ dialog.fdlg::backdrop{background:var(--c-ink);opacity:.45}
 .cmtm-tbl tr.cmtm-none td{background:var(--c-warn-bg)}
 .cmtm-tbl tr.cmtm-plan td{background:var(--c-info-bg)}
 .cmtm-acts{margin:var(--sp-2) 0}
+.cmtm-sample{border-top:1px dashed var(--line,#ccc);padding-top:var(--sp-2);align-items:center}
+.cmtm-sample-ttl{font-size:15px;flex-basis:100%}
 .cmtm-wrap{max-height:none}
 .cmtm-tbl td.act{white-space:nowrap}
 .cmtm-tbl td.act .btn{margin-right:var(--sp-1)}
@@ -874,6 +876,8 @@ dialog.cmtm-dlg{width:min(880px,96vw)}
   #cmtmeet-print .cms-top{text-align:right;font-size:9pt;margin:0 0 2mm}
   #cmtmeet-print h1{font-size:16pt;font-weight:700;text-align:center;letter-spacing:.2em;margin:0 0 4mm;color:#000}
   #cmtmeet-print .cms-sub{margin:0 0 3mm}
+  #cmtmeet-print table.cms-roster th{width:42%}
+  #cmtmeet-print h1 .cms-star{font-size:8pt;font-weight:400;letter-spacing:0;vertical-align:super;margin-left:.5mm}
   #cmtmeet-print table{width:100%;border-collapse:collapse;table-layout:fixed}
   #cmtmeet-print th,#cmtmeet-print td{border:1px solid #000;padding:1.5mm 2.5mm;vertical-align:top;text-align:left;word-break:break-word;overflow-wrap:anywhere}
   #cmtmeet-print th{width:32mm;font-weight:700;background:#fff}
@@ -1709,9 +1713,9 @@ body.cmt-print{page:cmt}
 <script src="su-staff-names.js?v=2026-11-16"></script>
 <script src="staff-roster.js?v=2026-12-25"></script>
 <!-- 委員会の会議と議事録（2026-12-25）。読み込めなくても今までの画面は動く -->
-<script src="cmt-meet-calc.js?v=2026-12-26"></script>
-<script src="cmt-meet.js?v=2026-12-26"></script>
-<script src="staff-master.js?v=2026-12-26"></script>
+<script src="cmt-meet-calc.js?v=2026-12-26.2"></script>
+<script src="cmt-meet.js?v=2026-12-26.2"></script>
+<script src="staff-master.js?v=2026-12-26.3"></script>
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-intro.js?v=2026-12-06"></script>
