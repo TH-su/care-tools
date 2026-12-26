@@ -198,6 +198,8 @@
 !/check/cs_health_auto_e2e.mjs
 # 画面・共通部品の純関数の試験（2026-10-08・CI の「試験」で回す）。*.js は試験、run-all.mjs は全部を回す道具
 !/check/live-check.mjs
+# 公開が、試験した版を配ってよいかを決める（2026-12-26・試験は check/unit/pages_go_test.js）
+!/check/pages-go.mjs
 !/check/unit
 /check/unit/*
 !/check/unit/*.js
