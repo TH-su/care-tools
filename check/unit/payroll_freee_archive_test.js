@@ -533,10 +533,10 @@ const pending = (async () => {
   }
 
   console.log('\n— 6. タブのホワイトリスト・端末に残さない —');
-  t('TABS に freee（年末調整の後・設定の前）', /var TABS = \['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'freee', 'forms', 'settings'\];/.test(J));
+  t('TABS に freee（年末調整の後・設定の前）', /var TABS = \['run', 'slip', 'export', 'bonus', 'profile', 'yearend', 'santei', 'freee', 'forms', 'settings'\];/.test(J));
   t('読み戻しと切り替えは今までの決まりのまま（ホワイトリスト・設定は管理者だけ）', /tab = TABS\.indexOf\(t\) >= 0 && \(t !== 'settings' \|\| isAdmin\(\)\) \? t : 'run';/.test(J) && /if \(TABS\.indexOf\(t\) < 0 \|\| \(t === 'settings' && !isAdmin\(\)\)\) t = 'run';/.test(J));
   const tabs = (H.match(/data-tab="([a-z]+)"/g) || []).map((s) => s.slice(10, -1));
-  t('画面のタブのボタンの並びは TABS と同じ', tabs.join() === 'run,slip,export,bonus,profile,yearend,freee,forms,settings', tabs);
+  t('画面のタブのボタンの並びは TABS と同じ', tabs.join() === 'run,slip,export,bonus,profile,yearend,santei,freee,forms,settings', tabs);
   t('部品は端末に何も残さない・console に出さない', !/localStorage|sessionStorage|indexedDB|document\.cookie|console\./.test(SRC));
   t('部品は通信を自分で作らない（ctx.rpc だけ）', !/fetch\(|XMLHttpRequest|SUAuth/.test(SRC));
   t('payroll.html は部品を payroll.js より前に読み、先読みにも同じ版で置く', H.indexOf('<script src="payroll-freee-archive.js?v=2026-12-25"></script>') > 0 && H.indexOf('<script src="payroll-freee-archive.js?v=') < H.indexOf('<script src="payroll.js?v=') && /<link rel="preload" as="script" href="payroll-freee-archive\.js\?v=2026-12-25">/.test(H));
