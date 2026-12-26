@@ -257,7 +257,16 @@ function revVac_(force){
   RmLazy.loadFile('rm-vacancy.js?v=2026-12-25.2').then(function(){ if(revOk_()&&curView==='rev'&&window.RmVacancy) window.RmVacancy.show(!!force); })
     .catch(function(){ var b=$('revVac'); if(b&&revOk_()) b.textContent='空室と案件の部品を読めませんでした。電波・Wi-Fi を確かめてから「最新に取り直す」を押してください'; });
 }
-function revPurge_(){ if(window.RmVacancy) window.RmVacancy.purge(); REV.stRedo={}; csShare_=null; REV.form={}; REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; REV.plan=[]; REV.stopDb={}; REV.stopForm=null; REV.stopGen++; REV.auto=null; REV.typ=null; REV.autoOpen=false; REV.sel=''; REV.csAsked=false; csRateMaster_=null; }
+/* 月の請求の下書き（2026-12-26）。「下書きを作る」を押すまで部品も記録も読まない */
+function revBill_(how){
+  if(!revOk_()||!window.RmLazy) return;
+  if(window.RmBill){ if(how==='open') window.RmBill.open(); else window.RmBill.show(how==='force'); return; }
+  if(how!=='open') return;
+  var t=$('billOpen'); if(t){ t.disabled=true; t.textContent='読み込み中…'; }
+  RmLazy.loadFile('rm-bill.js?v=2026-12-26').then(function(){ if(revOk_()&&curView==='rev'&&window.RmBill) window.RmBill.open(); })
+    .catch(function(){ var b=$('billOpen'); if(b){ b.disabled=false; b.textContent='下書きを作る'; } toast('月の請求の部品を読めませんでした。電波・Wi-Fi を確かめて、もう一度押してください'); });
+}
+function revPurge_(){ if(window.RmVacancy) window.RmVacancy.purge(); if(window.RmBill) window.RmBill.purge(); REV.stRedo={}; csShare_=null; REV.form={}; REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; REV.plan=[]; REV.stopDb={}; REV.stopForm=null; REV.stopGen++; REV.auto=null; REV.typ=null; REV.autoOpen=false; REV.sel=''; REV.csAsked=false; csRateMaster_=null; }
 function revPaintStatus_(){
   var el=$('revStatus'); if(!el) return;
   el.textContent=revStatusText_();
@@ -387,7 +396,8 @@ function revHtml(mainOnly){
   if(sp) h+='<p class="rev-note">訪問と通所の分け方：その方の週間計画の予定の単位（週間計画が数えた加算込みの単位。無い予定は基本単位）の割合で、介護報酬の見込みを按分しています。週間計画に予定の無い方・結べない方は「分けられない分」です。これから入居する方は、今の入居者の平均の割合で分けています。'+(csShare_?'':'<b>いまは週間計画を読めていないため、全員が「分けられない分」です。</b>')+'</p>';
   h+=revDetail_(ms.filter(function(M){ return M.ym===REV.sel; })[0], b);
   if(mainOnly) return {main:h, o:o};
-  return '<div class="rev" id="revRoot">'+hd+'<section id="revVac" class="rev-vac" aria-label="空室と案件"></section><div id="revMain">'+h+'</div>'+revPlanHtml_()+revPremiseHtml_(o)+'</div>';
+  return '<div class="rev" id="revRoot">'+hd+'<section id="revVac" class="rev-vac" aria-label="空室と案件"></section>'+
+     '<section id="revBill" class="rev-vac" aria-label="月の請求の下書き"><h2>🧾 月の請求の下書き</h2><p class="rev-note">利用料・自費サービス・トロミ代・消耗品を入居者ごとに1枚にまとめ、前の月から消えた項目と、消耗品の入金の遅れを出します。</p><button type="button" class="rev-btn" id="billOpen" data-rev="bill">下書きを作る</button></section><div id="revMain">'+h+'</div>'+revPlanHtml_()+revPremiseHtml_(o)+'</div>';
 }
 /* 数字の部分（大きな数字・グラフ・表・内訳・知らせ）だけを差し替える。入力欄はそのまま。
    ★マウスを押している間（押した部品が消えると1回目のクリックが効かない）は、離した後に差し替える */
@@ -408,7 +418,7 @@ function revRedrawMain_(){
   var fp=$('revFpu'); if(fp) fp.textContent=String(r.o.L.feePerUnit);
   var ll=$('revLimLine'); if(ll) ll.innerHTML=revLimLineText_(r.o.L);
   if(keep){ var el=$('revMain').querySelector(keep); if(el) el.focus(); }
-  revVac_(false);
+  revVac_(false); revBill_();
 }
 /* 描き直した後に同じ部品へ戻るための目印（属性だけ・中身の値は使わない） */
 function revFocusKey_(el){
@@ -593,7 +603,8 @@ function revBind_(){
   function pick(e){ var t=e.target; while(t&&t!==box){ if(t.getAttribute&&t.getAttribute('data-rev')) return t; t=t.parentNode; } return null; }
   box.addEventListener('click',async function(e){
     if(curView!=='rev') return; var t=pick(e); if(!t) return; var a=t.getAttribute('data-rev');
-    if(a==='reload'){ REV.stopForm=null; revEnsure(true); revRedraw_(); revVac_(true); }
+    if(a==='reload'){ REV.stopForm=null; revEnsure(true); revRedraw_(); revVac_(true); revBill_('force'); }
+    else if(a==='bill') revBill_('open');
     else if(a==='basis'){ REV.ui.basis=t.getAttribute('data-val')==='accrual'?'accrual':'cash'; revSaveUi_(); revRedrawMain_(); }
     else if(a==='sel'){ REV.sel=t.getAttribute('data-ym')||''; revRedrawMain_(); var d=$('revDetH'); if(d&&d.scrollIntoView) d.scrollIntoView({block:'nearest'}); }
     else if(a==='addplan') revAddPlan_();
