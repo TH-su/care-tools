@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-xPT5IqNgeWvocGTMDA1mrLlqBcX8kmLmhiKR8+zNQG8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-twtwSZwF4/KhJZLvlioi9n9dGuFfAYnp2TgZZ+QG5UE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -337,11 +337,10 @@ main { max-width: 760px; margin: 0 auto; padding: 12px max(12px, env(safe-area-i
   padding: 6px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
 }
 .bnav button {
-  font: inherit; font-size: 0.6875rem; background: none; border: none; color: var(--g7);
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font: inherit; font-size: 0.9375rem; background: none; border: none; color: var(--g7);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   padding: 4px 10px; cursor: pointer; border-radius: 10px; min-width: 64px; min-height: 46px;
 }
-.bnav button .ic { font-size: 1.25rem; line-height: 1; }
 .bnav button.on { color: var(--pri-d); background: var(--pri-l); font-weight: 700; }
 
 /* ── 日付欄（西暦・和暦のどちらでも打てる） ── */
@@ -536,7 +535,6 @@ table.shgrid textarea.shin { resize: vertical; min-height: 3em; }
   padding: 40px 20px; text-align: center;
 }
 #deviceBlock.on { display: block; }
-#deviceBlock .big { font-size: 2rem; }
 
 /* トースト */
 #toast {
@@ -577,8 +575,8 @@ table.shgrid textarea.shin { resize: vertical; min-height: 3em; }
 .board .bcol { background: var(--g1); border: 1px solid var(--g2); border-radius: var(--r); padding: 8px; min-height: 6em; }
 .board .bh { font-size: 0.8125rem; font-weight: 700; color: var(--g7); margin: 0 2px 8px; display: flex; gap: 6px; align-items: center; }
 .board .bh .n { font-weight: 400; color: var(--g6); font-size: 0.71875rem; }
-.board .cand { margin-bottom: 8px; }
-.board .cand:last-child { margin-bottom: 0; }
+.board .cand { margin: 0; border: 0; border-bottom: 1px solid var(--g3); border-radius: 0; box-shadow: none; }   /* 列の箱の中は、1人ずつの箱にせず細い線で区切る（2026-12-26） */
+.board .cand:last-child { border-bottom: 0; }
 .board .bempty { color: var(--g6); font-size: 0.75rem; text-align: center; padding: 10px 0; }
 
 /* ── 今日やること ── */
@@ -623,7 +621,6 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 .tl { margin: 4px 0 0; }
 .tl .ti { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--g2); }
 .tl .ti:first-child { border-top: none; }
-.tl .ti .ic { flex: none; width: 1.6em; text-align: center; }
 .tl .ti .bd { display: block; flex: 1; min-width: 0; }
 .tl .ti .hd { display: block; font-size: 0.71875rem; color: var(--g7); }
 .tl .ti .tx { display: block; font-size: 0.84375rem; color: var(--g9); word-break: break-word; }
@@ -771,7 +768,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
     <div class="cd af-accept" id="afAccept">
       <h3>受入れ相談の案内</h3>
       <p class="af-accept-tx">居宅のケアマネや入居相談の方に渡す「受入れ相談がしやすい時間帯」の案内（A4縦1枚）を、全支援 週間俯瞰の直近4週の予定から作って印刷します。</p>
-      <a class="btn sm af-accept-go" href="support-overview.html?print=accept">🖨️ 受入れ案内を開いて印刷</a>
+      <a class="btn sm af-accept-go" href="support-overview.html?print=accept">受入れ案内を開いて印刷</a>
       <div id="afAcceptOut" class="af-accept-out"></div>   <!-- 経路「受入れ案内」の案件の数と、この端末で刷った回数（2026-12-17 本人指示・氏名・紹介元は出さない・文と位置は仮置き） -->
     </div>
     <!-- 段階ごとの集計（経路別・2026-12-12 本人指示）。氏名は出さない。期間の選び方は描き直す中身（akpOut）の外に置く（入力の途中で消さない） -->
@@ -789,7 +786,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
         </select>
         <span class="akp-range" id="akpRange" hidden>
         </span>
-        <button class="btn sm" id="akpPrint" type="button">🖨️ この集計を印刷</button>
+        <button class="btn sm" id="akpPrint" type="button">この集計を印刷</button>
       </div>
       <p class="akp-per" id="akpPer"></p>
       <div id="akpOut"></div>
@@ -804,10 +801,10 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 <button class="fab" id="fabNew" type="button" aria-label="新しい案件を起票する">＋</button>
 
 <nav class="bnav" aria-label="画面の切替">
-  <button data-nav="today" type="button"><span class="ic" aria-hidden="true">🔔</span>今日</button>
-  <button data-nav="list" class="on" type="button"><span class="ic" aria-hidden="true">📋</span>一覧</button>
-  <button data-nav="kpi" type="button"><span class="ic" aria-hidden="true">📈</span>集計</button>
-  <button data-nav="help" type="button"><span class="ic" aria-hidden="true">❓</span>使い方</button>
+  <button data-nav="today" type="button">今日</button>
+  <button data-nav="list" class="on" type="button">一覧</button>
+  <button data-nav="kpi" type="button">集計</button>
+  <button data-nav="help" type="button">使い方</button>
 </nav>
 
 <!-- 標準タスク一括追加 -->
@@ -908,7 +905,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
       経路（ケアマネ紹介・病院連携室・家族・本人等）と紹介元を必ず記録します。当日中の返信が原則です。
       経路と紹介元は「集計」の<b>経路ごとの成績</b>に積み上がります。
       「集計」の<b>段階ごとの集計（経路別）</b>では、期間を選ぶと段階ごとの件数・通過率・平均の日数と、今7日以上止まっている案件の数が経路ごとに出ます（氏名は出ません・印刷できます）。</p>
-      <p><b>1-2. 朝いちばんは「🔔 今日」を開く</b><br>
+      <p><b>1-2. 朝いちばんは「今日」を開く</b><br>
       期限が過ぎたタスク・連絡が要る案件・<b>見学から3日たってまだ記録が無い案件</b>・14日以上動いていない案件が、
       一覧の件数ではなく<b>行</b>で出ます。押せばその案件へ飛びます。</p>
       <p><b>2. ステージは上のボタンをタップして進める</b><br>
@@ -929,7 +926,7 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
       <p><b>5. 申込後の聞き取りは「ご相談シート」に入れる</b><br>
       紙の<b>ご相談シートと同じ並び・同じ選択肢</b>です（受付・ご相談者／ご本人・キーパーソン／介護保険／障害福祉・生活保護／
       身体状況／医療／ご意向）。聞きながらそのまま埋められます。<br>
-      詳細画面の <b>🖨 ご相談シートを印刷</b> で、紙とほぼ同じ体裁（A4縦1枚）で印刷できます。
+      詳細画面の <b>ご相談シートを印刷</b> で、紙とほぼ同じ体裁（A4縦1枚）で印刷できます。
       消耗品・寝具リース・オムツ／パッドサイズは、スプレッドシートと同じく画面だけで持ち、紙には出ません。<br>
       入居決定時に入居者マスタの様式へ<b>自動で変換して</b>転載されるので、二重入力になりません
       （紙の3択は「一部介助」へ寄せ、元の記載を様式の備考に残します）。</p>
@@ -966,7 +963,6 @@ details.dcd > .dbody > .cd > h3 { display: none; }   /* 見出しは summary に
 
 <!-- 現場端末ブロック（入居前の相談者の連絡先・保険情報を扱うため、事務所端末専用） -->
 <div id="deviceBlock">
-  <p class="big" aria-hidden="true">🔒</p>
   <p><b>このアプリは事務所の端末専用です</b></p>
   <p style="font-size:0.84375rem;color:var(--g7)">この端末は「現場用」に設定されています。<br>入居申込・調整は入居前の方の連絡先を扱うため、現場端末では開けません。</p>
   <p><a href="index.html">メニューへ戻る</a></p>
@@ -1787,8 +1783,8 @@ function afErrWords_(e, where) {
 function cachePayload() { return JSON.stringify({ db: DB, rev: kvRev, dirty: dirty, at: nowIso() }); }
 function saveCache(keepDiscard) {
   var body;
-  try { body = cachePayload(); } catch (e) { afNote_('端末の保存（形）', e); toast('⚠️ 端末への保存に失敗しました（データの形が壊れています）'); return false; }
-  try { JSON.parse(body); } catch (e) { afNote_('端末の保存（検証）', e); toast('⚠️ 端末への保存に失敗しました（検証に失敗）'); return false; }
+  try { body = cachePayload(); } catch (e) { afNote_('端末の保存（形）', e); toast('⚠ 端末への保存に失敗しました（データの形が壊れています）'); return false; }
+  try { JSON.parse(body); } catch (e) { afNote_('端末の保存（検証）', e); toast('⚠ 端末への保存に失敗しました（検証に失敗）'); return false; }
   try {
     /* ローテーションは「今ある正データ」が十分な大きさの時だけ。壊れた小さな値で
        バックアップを潰さないため（weight-record の cur.length 判定と同じ考え方）。 */
@@ -1827,7 +1823,7 @@ function saveCache(keepDiscard) {
       } catch (e3) { e = e3; }   // 書き直しも落ちた時は、下の afNote_ で1回だけ記録する（二重に記録しない）
     }
     afNote_('端末の保存', e);
-    toast(dirty ? '⚠️ 端末に保存できませんでした（端末の空きが足りない可能性）。サーバーへ送り終わるまで、この画面を閉じないでください' : '⚠️ 端末に保存できませんでした（端末の空きが足りない可能性）。サーバーには保存できています');
+    toast(dirty ? '⚠ 端末に保存できませんでした（端末の空きが足りない可能性）。サーバーへ送り終わるまで、この画面を閉じないでください' : '⚠ 端末に保存できませんでした（端末の空きが足りない可能性）。サーバーには保存できています');
     return false;
   }
 }
@@ -2163,7 +2159,7 @@ function pull(showToast) {
       if (serverLooksLost(remote)) {
         if (rejectedRev !== rev) {
           rejectedRev = rev;
-          SUDialog.alert('⚠️ サーバー側の台帳が大きく減っています。\n\n' +
+          SUDialog.alert('⚠ サーバー側の台帳が大きく減っています。\n\n' +
             'この端末: ' + liveCount(DB) + '件 ／ サーバー: ' + liveCount(remote) + '件\n\n' +
             'この端末の内容を消さないため、取り込みを中止しました。\n' +
             '心当たりが無ければ、別の端末で誤った操作が無かったかを確かめてください。');
@@ -2318,7 +2314,7 @@ function push(force) {
     if (j && (j.error === 'toolarge' || j.error === 'nodata')) {
       setSync('保存できません', 'err');
       SUDialog.alert(j.error === 'toolarge'
-        ? '台帳が大きくなりすぎて保存できません。\n\n右上のバッジ →「⬇️ 控えのファイルに書き出す」でファイルに残したうえで、'
+        ? '台帳が大きくなりすぎて保存できません。\n\n右上のバッジ →「控えのファイルに書き出す」でファイルに残したうえで、'
           + '入居済み・見送りの古い案件を削除してください（削除しても「削除済みも表示」から戻せます）。'
         : '送るデータが空のため、サーバーが保存を拒否しました。\n\n画面を再読み込みしてから、もう一度お試しください。');
       return;
@@ -2419,7 +2415,7 @@ function afTakeServer_(sentAt) {
     } catch (e) {
       afNote_('合わせる前の控え', e);
       setSync('未送信あり', 'err');
-      toast('⚠️ この端末の内容を控えられなかったため、合わせるのをやめました（この端末の内容はそのままです）');
+      toast('⚠ この端末の内容を控えられなかったため、合わせるのをやめました（この端末の内容はそのままです）');
       return false;
     }
     DB = remote; kvRev = Number(g.rev) || 0;
@@ -2466,7 +2462,7 @@ function restoreDiscarded_() {
     setSync('未送信あり'); schedulePush(); renderAll();
     /* 端末の控えへ書けた時だけ「戻しました」（afTakeServer_ と同じ）。書けない時は保存できなかった警告に、控えが残っていることを添える */
     if (saved) toast('合わせる前の控えから戻しました');
-    else toast('⚠️ 端末に保存できませんでした（容量不足の可能性）。控えは残っているので、容量をあけてからもう一度戻せます');
+    else toast('⚠ 端末に保存できませんでした（容量不足の可能性）。控えは残っているので、容量をあけてからもう一度戻せます');
   }).catch(function (e) { afDlgNote_('restoreDiscarded_', e); });
 }
 /* 同期とバックアップの窓の［消す］。確かめの後に、聞いた時と同じ控えだけを消す */
@@ -2483,7 +2479,7 @@ function deleteDiscarded_() {
       if (localStorage.getItem(CACHE_DISCARD) !== raw) { toast('控えが変わったため、消すのをやめました'); return; }
       localStorage.removeItem(CACHE_DISCARD);
       toast('合わせる前の控えを消しました');
-    } catch (e) { afNote_('合わせる前の控えを消す', e); toast('⚠️ 控えを消せませんでした'); }
+    } catch (e) { afNote_('合わせる前の控えを消す', e); toast('⚠ 控えを消せませんでした'); }
   }).catch(function (e) { afDlgNote_('deleteDiscarded_', e); });
 }
 /* su-data の kvPut は opts を素通しする。force はサーバーのガードを人の承認で越えるためだけに使う */
@@ -3134,7 +3130,7 @@ function candCard(c, compact) {
   if (c.desiredDate) tags += '<span class="tag">希望 ' + esc(fmtD(c.desiredDate)) + '</span>';
   if (c.room) tags += '<span class="tag">' + esc(c.room) + '号室予定</span>';
   var nf = candFiles(c.id).length;
-  if (nf) tags += '<span class="tag">📎 ' + nf + '</span>';
+  if (nf) tags += '<span class="tag">書類 ' + nf + '</span>';
   var nd = openNudges(c).length;
   if (c.deleted) {
     tags += '<span class="tag lost">削除済み ' + esc(fmtD(c.deletedAt)) + '</span>';
@@ -3310,7 +3306,7 @@ function nudgeCardHtml(c) {
   var open = list.filter(function (g) { return !g.done; });
   var done = list.filter(function (g) { return g.done; });
   if (!list.length) return '';
-  var h = '<div class="cd' + (open.length ? ' hot' : '') + '"><h3>' + (open.length ? '📣 次にやること（' + open.length + '件）' : '連携の記録') + '</h3>';
+  var h = '<div class="cd' + (open.length ? ' hot' : '') + '"><h3>' + (open.length ? '次にやること（' + open.length + '件）' : '連携の記録') + '</h3>';
   open.forEach(function (g) {
     var cts = contactsFor(c, asArr(g.cats));
     h += '<div class="nudge"><div class="ti">' + esc(g.title) + '</div>' +
@@ -3320,14 +3316,14 @@ function nudgeCardHtml(c) {
       h += '<div class="acts">';
       cts.forEach(function (ct) {
         var href = telHref(ct.tel);
-        if (href) h += '<a class="btn sm" href="' + esc(href) + '">📞 ' + esc(ct.org || catLabel(ct.cat)) + '</a>';
-        if (ct.fax) h += '<button class="btn sm" type="button" data-copyfax="' + esc(ct.fax) + '">📠 FAX ' + esc(ct.fax) + '</button>';
+        if (href) h += '<a class="btn sm" href="' + esc(href) + '">電話：' + esc(ct.org || catLabel(ct.cat)) + '</a>';
+        if (ct.fax) h += '<button class="btn sm" type="button" data-copyfax="' + esc(ct.fax) + '">FAX ' + esc(ct.fax) + '</button>';
       });
       h += '</div>';
     } else {
-      h += '<p class="note warn" style="margin:6px 0 0">この連絡先はまだ登録されていません。「✏️ 編集」の連携先に追加すると、ここから直接かけられます。</p>';
+      h += '<p class="note warn" style="margin:6px 0 0">この連絡先はまだ登録されていません。「編集」の連携先に追加すると、ここから直接かけられます。</p>';
     }
-    h += '<div class="acts"><button class="btn sm pri" type="button" data-ndlog="' + esc(g.id) + '">📝 記録して「連絡済み」にする</button>' +
+    h += '<div class="acts"><button class="btn sm pri" type="button" data-ndlog="' + esc(g.id) + '">記録して「連絡済み」にする</button>' +
       '<button class="btn sm" type="button" data-nddone="' + esc(g.id) + '">連絡済みにする</button></div></div>';
   });
   if (done.length) {
@@ -3397,26 +3393,25 @@ function assessSub(c) {
 function timelineHtml(c) {
   var ev = [];
   asArr(c.log).forEach(function (l) {
-    ev.push({ at: asStr(l.at), ic: '📝',
+    ev.push({ at: asStr(l.at),
       hd: [fmtDt(l.at), l.partner, l.method, l.by ? '記録 ' + String(l.by).slice(0, 60) : ''].filter(Boolean).map(esc).join('　'),
       tx: esc(asStr(l.summary)) });
   });
   var sd = asObj(c.stageDates);
   STAGES.forEach(function (st) {
-    if (sd[st[0]]) ev.push({ at: asStr(sd[st[0]]), ic: '➡️', hd: esc(fmtD(sd[st[0]])), tx: esc(st[1] + 'になりました') });
+    if (sd[st[0]]) ev.push({ at: asStr(sd[st[0]]), hd: esc(fmtD(sd[st[0]])), tx: esc(st[1] + 'になりました') });
   });
-  if (sd.lost) ev.push({ at: asStr(sd.lost), ic: '⏹', hd: esc(fmtD(sd.lost)), tx: esc('見送り・離脱（' + (c.lostReason || '理由未記入') + '）') });
+  if (sd.lost) ev.push({ at: asStr(sd.lost), hd: esc(fmtD(sd.lost)), tx: esc('見送り・離脱（' + (c.lostReason || '理由未記入') + '）') });
   candFiles(c.id).forEach(function (f) {
-    ev.push({ at: asStr(f.at || f.uploadedAt), ic: '📎', hd: esc(fmtDt(f.at || f.uploadedAt)), tx: esc('書類を追加：' + (f.title || f.name || '')) });
+    ev.push({ at: asStr(f.at || f.uploadedAt), hd: esc(fmtDt(f.at || f.uploadedAt)), tx: esc('書類を追加：' + (f.title || f.name || '')) });
   });
   asArr(c.tasks).forEach(function (t) {
-    if (t && t.st === 'done' && t.doneAt) ev.push({ at: asStr(t.doneAt), ic: '✅', hd: esc(fmtD(t.doneAt)), tx: esc(t.title + '（' + catLabel(t.cat) + '）が完了') });
+    if (t && t.st === 'done' && t.doneAt) ev.push({ at: asStr(t.doneAt), hd: esc(fmtD(t.doneAt)), tx: esc(t.title + '（' + catLabel(t.cat) + '）が完了') });
   });
   if (!ev.length) return '<p class="empty" style="padding:8px 0">まだ経過がありません。電話・FAXのやり取りを1行ずつ残してください。</p>';
   ev.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
   return '<div class="tl">' + ev.map(function (e) {
-    return '<div class="ti"><span class="ic" aria-hidden="true">' + e.ic + '</span>' +
-      '<span class="bd"><span class="hd">' + e.hd + '</span><span class="tx">' + e.tx + '</span></span></div>';
+    return '<div class="ti"><span class="bd"><span class="hd">' + e.hd + '</span><span class="tx">' + e.tx + '</span></span></div>';
   }).join('') + '</div>';
 }
 /* 画面の一番上に置く要約。ここだけ見れば電話をかけられる */
@@ -3455,9 +3450,9 @@ function renderView(c) {
   h += '<div class="viewbar">' +
     '<button class="btn sm" id="vBack" type="button">← 一覧</button><span class="sp"></span>' +
     (canUndo() ? '<button class="btn sm" id="vUndo" type="button">↩ 元に戻す</button>' : '') +
-    '<button class="btn sm" id="vEdit" type="button">✏️ 編集</button>' +
-    '<button class="btn sm" id="vSheet" type="button">📄 ご相談シート</button>' +
-    '<button class="btn sm" id="vPrint" type="button">🖨 ご相談シートを印刷</button>' +
+    '<button class="btn sm" id="vEdit" type="button">編集</button>' +
+    '<button class="btn sm" id="vSheet" type="button">ご相談シート</button>' +
+    '<button class="btn sm" id="vPrint" type="button">ご相談シートを印刷</button>' +
     (!c.deleted && c.stage !== 'lost' && c.stage !== 'movedin' ? '<button class="btn sm warn" id="vLost" type="button">見送りにする</button>' : '') +
     (!c.deleted && c.stage === 'lost' ? '<button class="btn sm" id="vRevive" type="button">進行中に戻す</button>' : '') +
     '</div>';
@@ -3493,7 +3488,7 @@ function renderView(c) {
       /* 1件ずつ押せる行にし、記入する所（欄・添付書類・連携タスク）を右に出す（2026-12-02 本人指示） */
       var todoRow = function (title, tplId, sub, taskId) {
         var tg = todoTarget(tplId);
-        var go = todoFilled_(c, tg) ? '☑ 記入済み・連携タスクで完了に' : (tg.to === 'edit' ? '✎ ' : tg.to === 'files' ? '📎 ' : '☑ ') + tg.label;
+        var go = todoFilled_(c, tg) ? '☑ 記入済み・連携タスクで完了に' : (tg.to === 'edit' ? '✎ ' : tg.to === 'files' ? '' : '☑ ') + tg.label;
         return '<button class="todo-go" type="button" data-todo="' + esc(tplId) + '"' + (taskId ? ' data-todotask="' + esc(taskId) + '"' : '') + '>' +
           '<span class="tt">' + esc(title) + '<span class="ts">' + esc(sub) + '</span></span>' +
           '<span class="tgo">' + esc(go) + ' へ ›</span></button>';
@@ -3516,7 +3511,7 @@ function renderView(c) {
     (c.gender ? '<dt>性別</dt><dd>' + esc(c.gender) + '</dd>' : '') +
     (c.birthDate ? '<dt>生年月日</dt><dd>' + esc(c.birthDate) + birthSub(c.birthDate) + '</dd>' : '') +
     (c.careLevel ? '<dt>介護度</dt><dd>' + esc(c.careLevel) + '</dd>' : '') +
-    (c.phone ? '<dt>連絡先</dt><dd>' + esc(c.phone) + (telHref(c.phone) ? ' <a class="btn sm" href="' + esc(telHref(c.phone)) + '">📞 発信</a>' : '') + '</dd>' : '') +
+    (c.phone ? '<dt>連絡先</dt><dd>' + esc(c.phone) + (telHref(c.phone) ? ' <a class="btn sm" href="' + esc(telHref(c.phone)) + '">発信</a>' : '') + '</dd>' : '') +
     (c.source ? '<dt>経路</dt><dd>' + esc(c.source) + (c.sourceDetail ? '：' + esc(c.sourceDetail) : '') + '</dd>' : '') +
     (c.desiredDate ? '<dt>希望入居時期</dt><dd>' + esc(c.desiredDate) + '</dd>' : '') +
     (c.room ? '<dt>予定居室</dt><dd>' + esc(c.room) + '号室</dd>' : '') +
@@ -3552,9 +3547,9 @@ function renderView(c) {
         ((ct.tel || ct.fax) ? '<div class="tel">' + (ct.tel ? 'TEL ' + esc(ct.tel) : '') + (ct.fax ? '　FAX ' + esc(ct.fax) : '') + '</div>' : '') +
         (ct.note ? '<div class="tel">' + esc(ct.note) + '</div>' : '') +
         '<div class="acts">' +
-        (href ? '<a class="btn sm" href="' + esc(href) + '">📞 発信</a>' : '') +
-        (ct.fax ? '<button class="btn sm" type="button" data-copyfax="' + esc(ct.fax) + '">📠 FAX番号をコピー</button>' : '') +
-        '<button class="btn sm" type="button" data-ctlog="' + esc(ct.id) + '">📝 連絡を記録</button>' +
+        (href ? '<a class="btn sm" href="' + esc(href) + '">発信</a>' : '') +
+        (ct.fax ? '<button class="btn sm" type="button" data-copyfax="' + esc(ct.fax) + '">FAX番号をコピー</button>' : '') +
+        '<button class="btn sm" type="button" data-ctlog="' + esc(ct.id) + '">連絡を記録</button>' +
         '</div></div>';
     });
   } else {
@@ -3600,7 +3595,7 @@ function renderView(c) {
   });
   if (!st.total) hTk += '<p class="empty" style="padding:8px 0">タスクがありません。申込が入ったら「標準タスクを追加」を押してください。</p>';
   hTk += '<div class="btn-row" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
-    '<button class="btn sm pri" id="tkTplBtn" type="button">📋 標準タスクを追加</button>' +
+    '<button class="btn sm pri" id="tkTplBtn" type="button">標準タスクを追加</button>' +
     '<button class="btn sm" id="tkAddBtn" type="button">＋ 個別に追加</button></div>';
   hTk += '<div id="tkAddForm" hidden style="margin-top:10px" class="subrow"><div class="frow">' +
     '<div class="fld"><label for="tkCat">相手</label><select id="tkCat">' +
@@ -3636,16 +3631,16 @@ function renderView(c) {
   /* 入居者マスタ連携 */
   var hMs = '<div class="cd"><h3>入居者マスタへの反映</h3>';
   if (c.masterId != null && c.masterId !== '') {
-    hMs += '<p class="note ok">✅ 登録済み（' + esc(fmtDt(c.masterSyncedAt)) + '）。以後の情報の変更は<b>入居者マスタ側</b>で行ってください（<a href="resident-master.html">入居者マスタを開く</a>）。</p>' +
+    hMs += '<p class="note ok">登録済み（' + esc(fmtDt(c.masterSyncedAt)) + '）。以後の情報の変更は<b>入居者マスタ側</b>で行ってください（<a href="resident-master.html">入居者マスタを開く</a>）。</p>' +
       '<p class="note warn"><b>週間計画の確認をお願いします。</b>マスタに登録された方は、週間計画とデイ利用表に「入居済」として出ます。' +
       '入居日より前であれば、<a href="care-schedule.html">週間計画</a>でその方を開き「入居前」を押してください（押すまでデイ利用表にも出続けます）。</p>';
   } else if (c.masterPendingStamp) {
-    hMs += '<p class="note err">⚠️ 前回の登録結果を確認できていません。もう一度登録する前に、必ず「登録確認」を押してください（二重登録防止）。' +
+    hMs += '<p class="note err">⚠ 前回の登録結果を確認できていません。もう一度登録する前に、必ず「登録確認」を押してください（二重登録防止）。' +
       '送ってから6分たつまでは、マスタに見当たらなくても登録し直せません（サーバーが処理中のことがあるため）。</p>' +
       '<button class="btn sm pri" id="msVerifyBtn" type="button">登録確認</button>';
   } else if (stageIdx(c.stage) >= stageIdx('decided') && c.stage !== 'lost' && !c.deleted) {
     hMs += '<p style="font-size:0.84375rem">ここまでに集めた情報（氏名・介護度・保険・ケアマネ・主治医・薬局・ご家族・入居前アセスメント）を入居者マスタへそのまま登録します。</p>' +
-      '<button class="btn pri" id="msOpenBtn" type="button">🗂️ 入居者マスタへ登録</button>';
+      '<button class="btn pri" id="msOpenBtn" type="button">入居者マスタへ登録</button>';
   } else {
     hMs += '<p class="note">「入居決定」まで進むと、ここから入居者マスタへ登録できます。</p>';
   }
@@ -3844,7 +3839,7 @@ function assessViewHtml(c) {
   });
   if (!rows.length) {
     return '<div class="cd"><h3>入居前アセスメント</h3>' +
-      '<p class="empty" style="padding:8px 0">まだ入力がありません。「✏️ 編集」から、生活状況・ADL・食事・排泄・入浴・認知症などを記録できます。<br>' +
+      '<p class="empty" style="padding:8px 0">まだ入力がありません。「編集」から、生活状況・ADL・食事・排泄・入浴・認知症などを記録できます。<br>' +
       '入居者マスタと同じ様式なので、入居決定時にそのまま転載されます。</p></div>';
   }
   return '<div class="cd"><h3>入居前アセスメント</h3><div class="asx-view">' + rows.join('') + '</div>' +
@@ -3932,8 +3927,8 @@ function openContactModal(c, ct, nudge) {
     (nudge ? '<p class="note warn"><b>' + esc(nudge.title) + '</b><br>' + esc(nudge.why) + '</p>' : '') +
     (href || (ct && ct.fax) ?
       '<div class="acts" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-      (href ? '<a class="btn sm pri" href="' + esc(href) + '">📞 ' + esc(ct.tel) + ' へ発信</a>' : '') +
-      (ct && ct.fax ? '<button class="btn sm" type="button" id="cnFax">📠 FAX ' + esc(ct.fax) + ' をコピー</button>' : '') +
+      (href ? '<a class="btn sm pri" href="' + esc(href) + '">' + esc(ct.tel) + ' へ発信</a>' : '') +
+      (ct && ct.fax ? '<button class="btn sm" type="button" id="cnFax">FAX ' + esc(ct.fax) + ' をコピー</button>' : '') +
       '</div>' : '') +
     '<div class="frow">' +
     '<div class="fld"><label for="cnAt">日時</label><input id="cnAt" type="datetime-local"></div>' +
@@ -4474,7 +4469,7 @@ function dateCellHtml(id, attrs, val, aria) {
     'autocomplete="off" placeholder="' + esc(DATE_PH) + '" value="' + esc(v) + '">' +
     '<input class="dpk" type="date" tabindex="-1" aria-hidden="true" value="' + esc(DATE_ISO_RE.test(v) ? v : '') + '">' +
     '<button type="button" class="dpick" data-dpick="' + esc(id) + '" aria-label="' +
-    esc(asStr(aria) || 'この日付') + 'をカレンダーから選ぶ">📅</button>' +
+    esc(asStr(aria) || 'この日付') + 'をカレンダーから選ぶ"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4"/></svg></button>' +
     '</span><span class="dnote"' + (w ? '' : ' hidden') + '>' + esc(w) + '</span>';
 }
 
@@ -4665,7 +4660,7 @@ function assessEditHtml(a) {
   ASSESS_TEXT.forEach(function (p) { byKey[p[0]] = p; });
   var h = '<div class="cd"><h3>ご相談シート（申込後の聞き取り）</h3>' +
     '<p class="note">紙の「ご相談シート」と同じ並び・同じ選択肢です。分かる範囲で構いません。' +
-    '入居決定時に入居者マスタへ転載されます。詳細画面の「📄 ご相談シート」では、' +
+    '入居決定時に入居者マスタへ転載されます。詳細画面の「ご相談シート」では、' +
     '紙とまったく同じ格子で見ながらその場で書き換えられます。' +
     '<br><b>「施設内の補足」だけは紙の様式に欄が無いため、ご相談シートには出ません。</b></p><div class="asx">';
   SHEET_GROUPS.forEach(function (g) {
@@ -5463,7 +5458,7 @@ function renderSheetScreen(c) {
   box.innerHTML =
     '<div class="viewbar"><button class="btn sm" id="shBack" type="button">← 詳細へ</button><span class="sp"></span>' +
     (canUndo() ? '<button class="btn sm" id="shUndo" type="button">↩ 元に戻す</button>' : '') +
-    '<button class="btn sm" id="shPrint" type="button">🖨 印刷</button></div>' +
+    '<button class="btn sm" id="shPrint" type="button">印刷</button></div>' +
     '<p class="note">値の欄を押すと、その場で書き換えられます。紙の様式とまったく同じ並びです。</p>' +
     '<div class="shwrap">' + renderSheetGrid(c, 'edit') + '</div>';
   $('shBack').addEventListener('click', function () { shCommit(); openView(c.id); });
@@ -5842,7 +5837,7 @@ function sendMasterRecord(c, adm) {
     if (saved && saved.id != null) {
       c.masterId = saved.id; c.masterSyncedAt = nowIso(); c.masterPendingStamp = '';
       touch(c); closeModal('mk-master'); renderView(c);
-      toast('✅ 入居者マスタへ登録しました');
+      toast('入居者マスタへ登録しました');
       return;
     }
     return confirmMasterWrite(c, stamp);
@@ -5901,23 +5896,23 @@ function confirmMasterWrite(c, stamp) {
     if (verdict === 'hit') {
       c.masterId = hit.id; c.masterSyncedAt = nowIso(); c.masterPendingStamp = '';
       touch(c); closeModal('mk-master'); renderView(c);
-      toast('✅ 登録しました（応答は届きませんでしたが、登録されていることを確認しました）');
+      toast('登録しました（応答は届きませんでしたが、登録されていることを確認しました）');
     } else if (verdict === 'wait') {
       /* 見当たらないが、サーバーがまだ書いている途中かもしれない。ここで登録し直すと二重登録になる */
       c.masterPendingStamp = stamp || nowIso();
       touch(c); closeModal('mk-master'); renderView(c);
-      toast('⚠️ まだ登録を確認できません。サーバーが処理中の可能性があるので、登録し直さずに約' +
+      toast('⚠ まだ登録を確認できません。サーバーが処理中の可能性があるので、登録し直さずに約' +
         (masterWaitMinutes(stamp, Date.now()) || 1) + '分後に「登録確認」を押してください');
     } else {
       c.masterPendingStamp = '';
       touch(c); closeModal('mk-master'); renderView(c);
-      toast('⚠️ ' + masterAbsentMsg(masterSameNameIds(list, c),
+      toast('⚠ ' + masterAbsentMsg(masterSameNameIds(list, c),
         '登録できませんでした（マスタ側にも入っていないことを確認しました）。もう一度お試しください'));
     }
   }).catch(function () {
     c.masterPendingStamp = stamp || nowIso();
     touch(c); closeModal('mk-master'); renderView(c);
-    toast('⚠️ 登録できたか確認できませんでした。「登録確認」を押してから再実行してください');
+    toast('⚠ 登録できたか確認できませんでした。「登録確認」を押してから再実行してください');
   });
 }
 function verifyMaster(c) {
@@ -5931,7 +5926,7 @@ function verifyMaster(c) {
     var verdict = masterWriteVerdict(hit, stamp, Date.now());
     if (verdict === 'hit') {
       c.masterId = hit.id; c.masterSyncedAt = nowIso(); c.masterPendingStamp = '';
-      toast('✅ 登録されていました（二重登録はありません）');
+      toast('登録されていました（二重登録はありません）');
     } else if (verdict === 'wait') {
       /* 保留は残す（登録ボタンを出さない）。送ってから6分たてば言い切れる */
       toast('まだマスタに見当たりません。サーバーが処理中の可能性があるので、約' +
@@ -6290,11 +6285,11 @@ function renderSyncModal() {
       : '<dt>サーバー</dt><dd>' + (caps ? '確認済み' : '<span style="color:var(--g6)">未確認</span>') +
         ' <button class="btn sm" id="syPing" type="button">確認する</button></dd>') +
     '</dl>' +
-    (caps && !serverOk ? '<p class="note err">🛑 <b>接続先が入居申込・調整の専用サーバーではありません</b>（応答した名札: ' +
+    (caps && !serverOk ? '<p class="note err">⚠ <b>接続先が入居申込・調整の専用サーバーではありません</b>（応答した名札: ' +
       esc(asStr(caps.server) || '不明') + '）。<a href="connection-settings.html">接続設定</a>の「入居申込・調整」に、'
       + '入居申込・調整用に作った Google の受け口の URL が入っているか確認してください。このまま保存すると、相談者の情報が別の置き場へ書き込まれます。</p>' : '') +
-    (caps && serverOk && !guardOk ? (afIsAdmin_ ? '<p class="note err">⚠️ サーバー側の消失ガード（admwipe）が有効になっていません。Apps Script でコードを保存しただけになっていないか確認してください（デプロイ → デプロイを管理 → 鉛筆 → バージョン「新バージョン」→ デプロイ）。</p>'
-      : '<p class="note err">⚠️ サーバーの守りの設定が済んでいません。管理者に伝えてください。</p>') : '') +
+    (caps && serverOk && !guardOk ? (afIsAdmin_ ? '<p class="note err">⚠ サーバー側の消失ガード（admwipe）が有効になっていません。Apps Script でコードを保存しただけになっていないか確認してください（デプロイ → デプロイを管理 → 鉛筆 → バージョン「新バージョン」→ デプロイ）。</p>'
+      : '<p class="note err">⚠ サーバーの守りの設定が済んでいません。管理者に伝えてください。</p>') : '') +
     '<p class="note">接続先の設定は <a href="connection-settings.html">接続設定</a> で行います（このアプリはそこで入れた値を読むだけです）。</p>' +
     '<h2 style="font-size:0.9375rem;margin:12px 0 6px">端末のバックアップ</h2>' +
     '<dl class="kv">' +
@@ -6304,8 +6299,8 @@ function renderSyncModal() {
     (bd ? '<dt>合わせる前の控え</dt><dd>' + bd.n + '件（' + esc(fmtDt(bd.at)) + '）<button class="btn sm" id="syRD" type="button" style="margin-left:6px">復元</button><button class="btn sm" id="syRDdel" type="button" style="margin-left:6px">消す</button></dd>' : '') +
     '</dl>' +
     '<div class="btn-row" style="justify-content:flex-start">' +
-    '<button class="btn sm" id="syExport" type="button">⬇️ 控えのファイルに書き出す</button>' +
-    '<button class="btn sm" id="syImport" type="button">⬆️ 控えのファイルから取り込む</button></div>' +
+    '<button class="btn sm" id="syExport" type="button">控えのファイルに書き出す</button>' +
+    '<button class="btn sm" id="syImport" type="button">控えのファイルから取り込む</button></div>' +
     '<p class="note">書き出したファイルには合言葉は含まれません。取り込みは<b>置き換えではなく統合</b>です（今ある案件は消えません）。</p>' +
     (afIsAdmin_ ? '<h2 style="font-size:0.9375rem;margin:12px 0 6px">Google ドライブに残っている書類</h2><div id="syDrv">' + afDrvHtml_() + '</div>' : '');
   afDrvBind_();
@@ -6739,7 +6734,7 @@ function afStart_() {
   try { if (window.SUPerf) SUPerf.ready(); } catch (e) {}
   if (cacheRecovered) {
     setTimeout(function () {
-      SUDialog.alert('⚠️ この端末の保存データが読めなかったため、バックアップ（' + cacheRecovered + '）から復旧しました。\n\n' +
+      SUDialog.alert('⚠ この端末の保存データが読めなかったため、バックアップ（' + cacheRecovered + '）から復旧しました。\n\n' +
         '案件 ' + DB.candidates.length + '件を表示しています。内容に不足があれば、⟳ でサーバーから最新を取り直してください。');
     }, 300);
   }

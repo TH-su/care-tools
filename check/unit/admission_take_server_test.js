@@ -281,7 +281,7 @@ async function run() {
     p.b.restoreDiscarded_(); await settle();
     t('5-2d 戻した後に端末の控えへ書けなかった時は、合わせる前の控えを消さない', p.ls.getItem(p.b.k) === BAK, p.log.toasts);
     t('5-2j 書けなかった時は「戻しました」を出さず、保存できなかった警告に「控えは残っているので、容量をあけてからもう一度戻せます」を添える',
-      p.log.toasts.indexOf('合わせる前の控えから戻しました') < 0 && p.log.toasts[p.log.toasts.length - 1] === '⚠️ 端末に保存できませんでした（容量不足の可能性）。控えは残っているので、容量をあけてからもう一度戻せます', p.log.toasts);
+      p.log.toasts.indexOf('合わせる前の控えから戻しました') < 0 && p.log.toasts[p.log.toasts.length - 1] === '⚠ 端末に保存できませんでした（容量不足の可能性）。控えは残っているので、容量をあけてからもう一度戻せます', p.log.toasts);
   }
   {
     const p = mkR({ answers: [false] });

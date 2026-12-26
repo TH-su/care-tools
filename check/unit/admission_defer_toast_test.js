@@ -72,10 +72,10 @@ console.log('\n— 4. 知らせるだけの言葉は画面の知らせで出す 
   vm.runInContext("toast('この案件は見つかりません')", sb);
   t('toast は文言をそのまま #toast に出す', sb.el.textContent === 'この案件は見つかりません' && sb.el.classList.on === true);
   const KEEP = [
-    "alert('⚠️ サーバー側の台帳が大きく減っています。",
+    "alert('⚠ サーバー側の台帳が大きく減っています。",
     "alert(j.error === 'toolarge'",
     "alert('お名前が入っていないため、入居者マスタへは登録できません。",
-    "alert('⚠️ この端末の保存データが読めなかったため、バックアップ（"
+    "alert('⚠ この端末の保存データが読めなかったため、バックアップ（"
   ];
   /* 2026-11-13 第6段 AF-02: 止めて見せる4件は画面の中の窓（SUDialog.alert）で出す。su-dialog.js が読めない時の受け口だけがブラウザの窓（window.alert）を1回呼ぶ。
      数は前より厳しく見る（画面の中の窓が4件ちょうど・受け口が1件ちょうど・そのほかの alert( は0件） */
