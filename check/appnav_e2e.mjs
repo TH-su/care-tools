@@ -961,7 +961,7 @@ try {
             const d = document.getElementById('su-apn-panel'), g = (q) => getComputedStyle(d.querySelector(q)), c = getComputedStyle(d), a = g('a.su-apn-item'), x = g('.su-apn-x'), r = d.getBoundingClientRect(), bl = getComputedStyle(document.querySelector('.su-apn-ball'));
             return { bg: c.backgroundColor, rad: c.borderRadius, pad: c.padding, right: Math.round(document.documentElement.clientWidth - r.right), top: Math.round(r.top), a: [a.color, a.fontSize, a.textDecorationLine, a.backgroundColor, a.paddingLeft, a.borderTopWidth], sec: [g('.su-apn-sec').color, g('.su-apn-sec').fontSize], x: [x.color, x.backgroundColor, x.fontSize, x.borderTopWidth, x.minHeight], ball: [bl.width, bl.height, bl.backgroundColor, bl.borderRadius, bl.padding] };
           });
-          const ref = { bg: 'rgba(32, 33, 36, 0.82)', rad: '10px', pad: '0px', right: 8, top: 8, a: ['rgb(255, 255, 255)', '16px', 'none', 'rgba(0, 0, 0, 0)', '14px', '0px'], sec: ['rgb(232, 234, 237)', '15px'], x: ['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)', '22px', '0px', '44px'], ball: ['48px', '48px', 'rgba(32, 33, 36, 0.45)', '50%', '0px'] };
+          const ref = { bg: 'rgb(32, 33, 36)', rad: '10px', pad: '0px', right: 8, top: 8, a: ['rgb(255, 255, 255)', '16px', 'none', 'rgba(0, 0, 0, 0)', '14px', '0px'], sec: ['rgb(232, 234, 237)', '15px'], x: ['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)', '22px', '0px', '44px'], ball: ['48px', '48px', 'rgba(32, 33, 36, 0.45)', '50%', '0px'] };
           t(f + '（' + tag + '）: 窓と丸の見た目が指定どおり', JSON.stringify(s) === JSON.stringify(ref), Object.keys(ref).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(ref[k])).map((k) => [k, s[k]]));
           await shot(page, 'panel-' + f.replace('.html', '') + '-' + tag);
           await ctx.close();

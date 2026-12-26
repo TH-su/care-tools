@@ -20,8 +20,8 @@
   'use strict';
   try {
     if (window.SUAppNav) return;
-    var VERSION = '2026-12-26';
-    var CSS_HREF = 'su-appnav.css?v=2026-12-26';
+    var VERSION = '2026-12-26.2';
+    var CSS_HREF = 'su-appnav.css?v=2026-12-26.2';
     var LOAD_MS = 8000, FAC_MS = 3000, KEEP_MS = 10 * 60000, IDLE_MS = 2 * 60000;   // KEEP_MS＝読めた定義を使い回す長さ・IDLE_MS＝触らない窓を閉じるまで
     var STEP = 8, MAX_SHIFT = 240, MAX_RATE = 0.4, FAR_RATE = 0.6;
     /* 開く先の形。メニュー（index.html の build）が go に受ける2つの形と同じ */
