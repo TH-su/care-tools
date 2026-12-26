@@ -161,6 +161,36 @@
       h('button', { type: 'button', cls: 'btn', id: 'cmtSkipAllBtn', text: '開催していない期間の記録をまとめて作る（' + miss + '件）', disabled: (!miss || M.busy) ? true : null, onclick: function () { skipAll(views); } }),
       h('button', { type: 'button', cls: 'btn', text: '読み直す', disabled: M.busy ? true : null, onclick: function () { if (M.busy) return; M.state = 'idle'; load(true); redraw(); } })
     ]));
+    box.appendChild(sampleBar(views));
+  }
+
+  /* ── 見本の議事録（書き方の手本）: 保存しない・その場で組んで印刷するだけ。星つき・出席者は役の名前（cmt-meet-calc.js の sample） ── */
+  function sampleSheets(v) {
+    var counts = { chair: 0, officer: 0, member: 0, ext: 0 }, today = X.today(), out = [], no = 0;
+    membersAsAtt(v.code).forEach(function (a) { if (counts[a.role] !== undefined) counts[a.role]++; });
+    v.periods.forEach(function (p) {
+      var m = C().sample({ code: v.code, label: txt(v.def.label) || v.code, period: p, no: no + 1, counts: counts, today: today, months: v.months, roleLabel: roleLabel });
+      if (!m) return;
+      no++;
+      var o = sheetOpt(v, no); o.star = true; o.attText = m.attText;
+      out.push(C().sheet(m, o));
+    });
+    return out;
+  }
+  function sampleCount(v) { var n = 0, t = X.today(); v.periods.forEach(function (p) { if (C().sampleDate(p, t)) n++; }); return n; }
+  function rosterHtml(views) {
+    var order = ['chair', 'officer', 'member', 'ext'];
+    return C().rosterSheet(views.map(function (v) {
+      var by = {}; membersAsAtt(v.code).forEach(function (a) { (by[a.role] = by[a.role] || []).push(a.name); });
+      return { label: txt(v.def.label) || v.code, alias: txt(v.def.alias), rows: order.map(function (r) { return { role: roleLabel(r), names: by[r] || [] }; }) };
+    }), { facility: X.facilityName(), printedOn: X.today(), asOf: typeof X.asOf === 'function' ? X.asOf() : X.today() });
+  }
+  function sampleBar(views) {
+    var all = 0; views.forEach(function (v) { all += sampleCount(v); });
+    var kids = [h('span', { cls: 'cmtm-sample-ttl', text: '★ 見本の議事録（書き方の手本。保存しません・開催の記録には数えません）' })];
+    kids.push(h('button', { type: 'button', cls: 'btn', id: 'cmtSampleAllBtn', text: '全部の委員会の見本を印刷（' + all + '回ぶん）', disabled: all ? null : true, onclick: function () { printHtml(function () { return views.map(function (v) { return sampleSheets(v).join(''); }).join(''); }); } }));
+    kids.push(h('button', { type: 'button', cls: 'btn', id: 'cmtRosterBtn', text: '別紙：担当の一覧を印刷', onclick: function () { printHtml(function () { return rosterHtml(views); }); } }));
+    return h('div', { cls: 'row cmtm-acts cmtm-sample' }, kids);
   }
 
   /* 記録の無い開催していない期間に、「開催していない」という記録を作る（開催した事にはしない） */
@@ -222,7 +252,8 @@
     box.appendChild(h('div', { cls: 'row cmtm-acts' }, [
       h('button', { type: 'button', cls: 'btn pri', id: 'cmtmPlanBtn', text: '次回の会議を予定する（議題の案つき）', disabled: can ? null : true, onclick: function () { openEdit(newRec(v, 'plan'), true); } }),
       h('button', { type: 'button', cls: 'btn', id: 'cmtmHeldBtn', text: '開催した会議を記録する', disabled: can ? null : true, onclick: function () { openEdit(newRec(v, 'held'), true); } }),
-      h('button', { type: 'button', cls: 'btn', text: '開催の記録の一覧を印刷', disabled: v.months > 0 ? null : true, onclick: function () { printHtml(function () { return C().listSheet(v.periods, sheetOpt(v, 0)); }); } })
+      h('button', { type: 'button', cls: 'btn', text: '開催の記録の一覧を印刷', disabled: v.months > 0 ? null : true, onclick: function () { printHtml(function () { return C().listSheet(v.periods, sheetOpt(v, 0)); }); } }),
+      h('button', { type: 'button', cls: 'btn', id: 'cmtSampleOneBtn', text: '★ 見本の議事録を印刷（' + sampleCount(v) + '回ぶん）', disabled: sampleCount(v) ? null : true, onclick: function () { printHtml(function () { return sampleSheets(v).join(''); }); } })
     ]));
     /* 一覧: 予定 → 期間ごと（新しい順） */
     var tb = h('tbody');
