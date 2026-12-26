@@ -582,8 +582,13 @@ try {
     await ctx.route(/\/kintai-clock\.html/, (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
     await page.evaluate(() => { window.__old = 1; });
     await page.clock.fastForward(29 * 60000);   /* 29分は一気に送る（1秒ごとの時計を1740回回さない）。版の確かめが走る最後の3分だけ、1つずつ回す */ const before = await page.evaluate(() => window.__old === 1);
-    const nav = page.waitForEvent('load', { timeout: 15000 }).then(() => true, () => false);
-    await page.clock.runFor(3 * 60000); const ok = await nav;
+    /* 画面は版の確かめを、画面の時計の12秒で諦める（次は30分後）。3分を一気に回すと、込んだ機械では本物の読み込みより先に12秒が過ぎて読み込み直さない（2026-12-26 GitHub で1回）。5秒ずつ進め、読み込みの答えが届くのを待ってから次へ進める */
+    let loaded = false, busy = 0; page.once('load', () => { loaded = true; });
+    const own = (r) => /\.(html|js)(\?|$)/.test(r.url());
+    page.on('request', (r) => { if (own(r)) busy++; }); for (const ev of ['requestfinished', 'requestfailed']) page.on(ev, (r) => { if (own(r)) busy--; });
+    const settle = async () => { for (let i = 0, calm = 0; i < 300 && calm < 2 && !loaded; i++) { await page.waitForTimeout(50); calm = busy > 0 ? 0 : calm + 1; } };
+    for (let i = 0; i < 36 && !loaded; i++) { await page.clock.runFor(5000).catch(() => {}); await settle(); }
+    const ok = loaded;
     await page.waitForSelector('#k-body:not([hidden])', { timeout: 15000 });
     t('K 新しい版が出たら、だれも触っていない時に自分で読み込み直して、また打刻できる', before && ok && await page.evaluate(() => !window.__old && !!document.querySelector('script[src="kintai-clock.js?v=2099-01-01"]')), [before, ok]);
     t('K 画面のエラー 0', errors.length === 0, errors);
