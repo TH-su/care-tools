@@ -174,6 +174,26 @@
     return c;
   }
 
+  /* データベースの分で、書き出しに入らないもの（2026-12-26・代表者の決定）。
+     入らない表・箱の正本は、戻せるかの試験（check/import_e2e.mjs の OUT_TABLES・OUT_SCHEMAS・PLATFORM）の理由つきの一覧。
+     そこへ足した時は、ここにも足すか、書かない理由を試験（check/unit/export_zip_test.js の 7）に書く（説明の無い表・箱があると試験が落ちる。
+     一覧に無い物を「入らない」と書いても落ちる。試験が見分けるのは箱・表の型の単位まで）。
+       what … 何が入らないか（領域・表の名前つき）／note … 取り違えやすい「入る物」などの断り（無ければ書かない）
+     画面（accounts.html の「入らないもの」）と使い方（help.html）も、同じ物を職員に分かる言葉で書く */
+  var NOT_IN_DB = [
+    { what: 'ログインの仕組みの中身（Supabase が管理する領域 auth の、パスワード・2段階認証の登録など）',
+      note: '使える人の一覧（メールアドレス・役割）と、アプリの使える人・メニューの設定は入っています' },
+    { what: '添付したファイル（ファイル置き場 Storage にある、職員マスタ・入居申込・調整・採用管理の書類、証の写し、設備・修繕の記録の写真や書類）',
+      note: '入居者の顔写真と家族構成図の絵は、表の中にあるので入っています' },
+    { what: '仕組みの内部の領域（private）にある物（設定と合言葉の類・回数の控え、端末の登録と取り消し・2段階認証を外した記録、勤怠の「記録されていない打刻」の控え、体重の記録を取り消した・完全に消した時の印）' },
+    { what: '給与（月の給与・賞与・年末調整・口座など、名前が payroll_ で始まる表の全部）',
+      note: '給与の画面の「振込と書き出し」で、確定した月の仕訳・賃金台帳・明細一覧を書き出せます（賞与・年末調整は、それぞれのタブから）。それでも給与の全部の控えにはなりません' },
+    { what: '厨房アプリの記録（別の領域 kitchen・kitchen_private）' },
+    { what: '「話して残す」の録音と下書き（別の領域 voice）',
+      note: '決めた日数で消えます。確定した申し送りは、ケアログの記録として入っています' }
+  ];
+  function notInDbLine(x) { return x.what + (x.note ? '。' + x.note : ''); }
+
   /* ── 説明書き ── */
   var SCOPE = { tenant: 'この事業者の行だけ', self: 'この事業者の1行だけ', shared: 'ケアログの表（テナントの印なし・全行）' };
   function pad(s, n) { s = String(s); return s + new Array(Math.max(0, n - s.length) + 1).join(' '); }
@@ -222,12 +242,20 @@
     });
     L.push('');
     L.push('■ 入っていないもの');
-    L.push('・ログインの表（Supabase が管理）・ファイル置き場（Storage）・設定と合言葉の類（private の領域）');
-    L.push('・合言葉・鍵の類の列（名前に token・secret・password・api_key・pin・private_key を含む文字の列。表ごとに上に書いてあります）');
-    m.notIncluded.forEach(function (s) { L.push('・' + s); });
+    L.push('この書き出しだけでは、全部の控えになりません。');
+    L.push('');
+    L.push('〔データベース（Supabase）の側で入らないもの〕');
+    NOT_IN_DB.forEach(function (x) { L.push('・' + notInDbLine(x)); });
+    L.push('・合言葉・鍵の類の列（名前に token・secret・password・api_key・pin・private_key を含む文字の列。表ごとに上に書いてあります）。勤怠の打刻のはじめのパスコードのもと（職員マスタの誕生日・今までの番号）は、この名前に当たらないので入っています。本人が決めた打刻のパスコードは入っていません');
+    if (m.notIncluded && m.notIncluded.length) {
+      L.push('');
+      L.push('〔Google（GAS）の側で読んでいないもの〕');
+      L.push('新しい保存先（データベース）へ切り替えた種類と、データベースへ写している種類は、その分が上のデータベースの表に入っています。');
+      m.notIncluded.forEach(function (s) { L.push('・' + s); });
+    }
     L.push('');
     return '﻿' + L.join('\r\n');
   }
 
-  global.SUExport = { zip: zip, zipParts: zipParts, crc32: crc32, csv: csv, columnsOf: columnsOf, tableOf: tableOf, readme: readme, counts: counts, NAME_RE: NAME_RE };
+  global.SUExport = { zip: zip, zipParts: zipParts, crc32: crc32, csv: csv, columnsOf: columnsOf, tableOf: tableOf, readme: readme, counts: counts, NAME_RE: NAME_RE, NOT_IN_DB: NOT_IN_DB.map(function (x) { return { what: x.what, note: x.note || '', line: notInDbLine(x) }; }) };
 })(typeof window !== 'undefined' ? window : globalThis);
