@@ -2,7 +2,7 @@
  *
  * 固定する約束:
  *   1 欄は詳細画面（renderView）の「意向・人生会議（ACP）」の欄の直後に置く。編集画面（openEdit）には足さない
- *   2 中身は「📋 担当者会議の記録を開く」のリンクだけ。行き先は care-meeting.html?resident=利用者No で、渡すのは resident だけ
+ *   2 中身は「担当者会議の記録を開く」のリンクだけ。行き先は care-meeting.html?resident=利用者No で、渡すのは resident だけ
  *     （氏名・居室などほかの値は付けない）。ほかの画面へのリンク（この方を各アプリで開く）と同じく別タブ（target=_blank・rel=noopener）
  *   3 見た目はボタン（.rlink・高さ44px以上）
  *   4 現場端末（su_device_role が field）では欄ごと出さない
@@ -70,7 +70,7 @@ t('リンクは1つだけ', hrefs.length === 1 && (h.match(/<a\b/g) || []).lengt
 t('行き先は care-meeting.html?resident=利用者No（resident だけ）', hrefs[0] === 'care-meeting.html?resident=1234', hrefs[0]);
 const q = new URLSearchParams(hrefs[0].split('?')[1].replace(/&amp;/g, '&'));
 t('付ける引数は resident の1つだけ（氏名・居室・かな・masterId を付けない）', [...q.keys()].join() === 'resident' && h.indexOf('架空') < 0 && h.indexOf('101') < 0 && h.indexOf('かくう') < 0 && h.indexOf('masterId') < 0, [...q.keys()]);
-t('文言は「📋 担当者会議の記録を開く」、欄の見出しは「担当者会議」', />📋 担当者会議の記録を開く<\/a>/.test(h) && /<div class="sec-lbl">担当者会議<\/div>/.test(h), h);
+t('文言は「担当者会議の記録を開く」、欄の見出しは「担当者会議」', />担当者会議の記録を開く<\/a>/.test(h) && /<div class="sec-lbl">担当者会議<\/div>/.test(h), h);
 t('ほかの画面へのリンクと同じく別タブ（target="_blank" rel="noopener"）', /<a class="rlink" target="_blank" rel="noopener" href=/.test(h) && /<a class="rlink" target="_blank" rel="noopener" href="'\+esc\(residentLink/.test(HTML), h);
 const odd = box.meetingLinkHtml_({ id: 'a"&b<c' });
 t('利用者No に記号が入っても URL の中で符号化され、属性を抜けない', /href="care-meeting\.html\?resident=a%22%26b%3Cc"/.test(odd) && !/<c/.test(odd), odd);

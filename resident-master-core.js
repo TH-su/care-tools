@@ -639,7 +639,7 @@ function rmNoUrlGuide_(){
   d.appendChild(document.createTextNode('入居者マスタの接続先が入っていません。'));
   var a=document.createElement('a'); a.href='connection-settings.html'; a.textContent='接続設定';
   d.appendChild(a);
-  d.appendChild(document.createTextNode('の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「☁️ 同期設定」からも入れられます）。'));
+  d.appendChild(document.createTextNode('の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「同期設定」からも入れられます）。'));
   return d;
 }
 
@@ -667,7 +667,7 @@ function refreshRoster(){
         // サーバ空応答×ローカル非空＝シート初期化ミス等の疑い。唯一の書き手が共有名簿(su_residents_common)を
         // 空配信すると全消費アプリの名簿供給が止まるため、ローカルを温存して警告のみ（空上書き保護）
         emptyGuarded=true;
-        toast('⚠️ サーバーから空の一覧が返されたため、ローカルの一覧を保持しました');
+        toast('⚠ サーバーから空の一覧が返されたため、ローカルの一覧を保持しました');
       }else{
         roster=list.map(normRosterRow);rosterPurged_=false;rosterFetchedAt_=new Date().toISOString();saveRosterCache();writeCommonRoster();   // サーバーから取り直せたので「名簿を捨てた印」を下ろす（emptyGuarded 側では下ろさない）
         /* 統合 0004（2026-09-26・段階移行の①）: 基本項目の写しを Supabase へ。事務所・管理者として Google で
@@ -690,7 +690,7 @@ function refreshRoster(){
   }).catch(function(e){
     if(dg!==devGen||getDeviceRole()==='field')return false;   // 同上（切り替え後の失敗は知らせない）
     setSync('オフライン','err');renderRoster();
-    if(e.message!=='NO_URL')toast('⚠️ 一覧の取得に失敗しました（'+(typeof rmErrWords_==='function'?rmErrWords_(e,'一覧の取得'):'通信がうまくいきませんでした')+'）。少し待ってから、もう一度お試しください');
+    if(e.message!=='NO_URL')toast('⚠ 一覧の取得に失敗しました（'+(typeof rmErrWords_==='function'?rmErrWords_(e,'一覧の取得'):'通信がうまくいきませんでした')+'）。少し待ってから、もう一度お試しください');
     return false;
   });
 }
@@ -808,14 +808,14 @@ function srevStart(){
    ★訪問診療は別オリジン（別WordPress・要ログイン・URLが端末依存）。
      設定されている時だけ出す＝壊れたリンクを踏ませない。 */
 var APP_LINKS=[
-  {href:'care-schedule.html',                     ic:'📅', name:'週間計画',       desc:'週間ケア計画・単位の管理'},
-  {href:'daycare-roster.html',                    ic:'🍵', name:'{{通所}}利用表', desc:'通所の利用予定と帳票', office:'通所'},
-  {href:'facesheet.html',                         ic:'📄', name:'フェイスシート', desc:'入居者の基本情報を1枚に'},
-  {href:'weight-record.html',                     ic:'⚖️', name:'体重管理',       desc:'体重の記録と推移'},
-  {href:'../haiben-record/haiben-record.html',    ic:'🚽', name:'排泄ケア記録',   desc:'排泄の記録'},
-  {href:'genogram.html',                          ic:'🌳', name:'ジェノグラム',   desc:'家系図の作成'},
-  {href:'moushiokuri-viewer.html',                ic:'📝', name:'申送ビューア',   desc:'申し送り・バイタル・食事量'},
-  {href:'training-plan.html',                     ic:'🏃', name:'機能訓練計画書', desc:'{{通所}} 個別機能訓練計画書', office:'通所'}
+  {href:'care-schedule.html',                     name:'週間計画',       desc:'週間ケア計画・単位の管理'},
+  {href:'daycare-roster.html',                    name:'{{通所}}利用表', desc:'通所の利用予定と帳票', office:'通所'},
+  {href:'facesheet.html',                         name:'フェイスシート', desc:'入居者の基本情報を1枚に'},
+  {href:'weight-record.html',                     name:'体重管理',       desc:'体重の記録と推移'},
+  {href:'../haiben-record/haiben-record.html',    name:'排泄ケア記録',   desc:'排泄の記録'},
+  {href:'genogram.html',                          name:'ジェノグラム',   desc:'家系図の作成'},
+  {href:'moushiokuri-viewer.html',                name:'申送ビューア',   desc:'申し送り・バイタル・食事量'},
+  {href:'training-plan.html',                     name:'機能訓練計画書', desc:'{{通所}} 個別機能訓練計画書', office:'通所'}
 ];
 /* その事業所がこの施設にあるか（2026-12-13 代表者の決定「通所・訪問の無い施設も導入できるようにする」）。
    office の付いたリンク（通所だけのアプリ）は、施設情報に通所が無い施設では出さない。読めない・部品の無い時は出す（今までどおり） */
@@ -865,14 +865,13 @@ function renderAppList(){
   var box=$('appList'); if(!box) return;
   var items=APP_LINKS.filter(appLinkShown);
   var vma=safeHttpUrl(CFG.vmaUrl);
-  if(vma) items.push({href:vma, ic:'🩺', name:'訪問診療', desc:'訪問診療の予定・記録（別サイト）'});
+  if(vma) items.push({href:vma, name:'訪問診療', desc:'訪問診療の予定・記録（別サイト）'});
   box.innerHTML=items.map(function(a){
     return '<a href="'+esc(a.href)+'" target="_blank" rel="noopener">'+
-      '<span class="ai" aria-hidden="true">'+esc(a.ic)+'</span>'+
       '<span class="at"><span>'+esc(facFill(a.name))+'</span><span class="ad">'+esc(facFill(a.desc))+'</span></span></a>';
   }).join('');
   /* 訪問診療URLが未設定のときだけ、設定場所を案内する（毎回は出さない） */
-  if(!vma) box.innerHTML+='<p class="applead" style="margin:4px 0 0">訪問診療アプリは「☁️同期設定」でURLを登録すると表示されます。</p>';
+  if(!vma) box.innerHTML+='<p class="applead" style="margin:4px 0 0">訪問診療アプリは「同期設定」でURLを登録すると表示されます。</p>';
 }
 function openApps(){ renderAppList(); $('mApps').classList.add('on'); navEnter(); }
 function closeApps(){ $('mApps').classList.remove('on'); if($('sc-list').classList.contains('on'))navLeave(); }
@@ -1222,7 +1221,7 @@ function admAfterBk_(){
 function admEnsure(){
   if(getDeviceRole()==='field') return;   /* ★現場端末では取りに行かない（2026-10-01） */
   if(admMap||admLoading) return;
-  if(!rmOn_()){ admErr='入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「☁️ 同期設定」からも入れられます）'; paintAdmBar(); return; }
+  if(!rmOn_()){ admErr='入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「同期設定」からも入れられます）'; paintAdmBar(); return; }
   /* ★保存の後で控えが古い時（bkStale_）は使わずに取り直す（保存した入居日を出すため） */
   if(!bkStale_&&admFromBk_()){ paintAdmBar(); if(curView==='adm') renderRoster(); return; }   // 控えから作れた（呼び出し元は先に描いているので描き直す）
   admLoading=true; admErr=''; paintAdmBar();
@@ -1559,7 +1558,7 @@ function rcardHtml(r){
       (r.room?'<span class="tag room">'+esc(r.room)+'号室</span>':'')+
       (r.careLevel?'<span class="tag care">'+esc(r.careLevel)+'</span>':'')+
       (r.active===false?'<span class="tag out">退去</span>':'')+
-      (r.hospitalized?'<span class="tag hosp">🏥 入院中</span>':'')+
+      (r.hospitalized?'<span class="tag hosp">入院中</span>':'')+
       (r.birthDate?'<span class="tag bd">'+esc(fmtJDate(r.birthDate))+'生</span>':'')+
       (r.height?'<span class="tag ht">'+esc(r.height)+'cm</span>':'')+
       (w?'<span class="tag wt" title="この端末の体重管理アプリにある最新値（同期状況により古い場合があります）">'+esc(w.weight)+'kg'+(w.on?'（'+esc(String(w.on).slice(0,10))+'）':'')+'</span>':'')+

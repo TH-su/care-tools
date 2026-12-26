@@ -1,6 +1,6 @@
 /* 入居者マスタの薬の見守り（rm-medwatch.js・2026-12-15 本人指示）の試験
    実行: node check/unit/rm_medwatch_test.js
-   守ること: 事務所の端末で事務所・管理者としてログインしている時だけ、一覧を読んだ後に見る点を付け、「👀 薬の見守り（気になる n）」を出す。
+   守ること: 事務所の端末で事務所・管理者としてログインしている時だけ、一覧を読んだ後に見る点を付け、「薬の見守り（気になる n）」を出す。
      窓は確定した日の新しい順・変わった行はエスケープして出す・［確かめた］は can_decide の人だけ・申し送りの候補と［写す］は全員。
      保存・反映の後の見る点付けは保存の口の答えを見るだけ（本文・答えを変えない）。現場の端末・口が無い時は出さない。
    ★データはすべて架空（記号的な漢字の名前）。出力に console を使わない。 */
@@ -75,7 +75,7 @@ function harness(o) {
     h.ctx.RmMedWatch.gate(); await tick();
     const cl = h.rpcs().filter((c) => c.rpc === 'med_watch_classify');
     t('事務所としてログイン: 一覧を1回読み、見る点が要る行だけ付ける（確定した日が今日−9日より前の行は付けない）', h.rpcs().filter((c) => c.rpc === 'med_watch_list').length === 1 && h.rpcs()[0].args.p_days === 21 && cl.length === 1 && cl[0].args.p_id === 1 && cl[0].args.p_changes, cl);
-    t('ボタン「👀 薬の見守り（気になる n）」（確かめた「気になる」は数えない）', h.els.mwOpen.hidden === false && h.els.mwOpen.textContent === '👀 薬の見守り（気になる 1）', h.els.mwOpen);
+    t('ボタン「薬の見守り（気になる n）」（確かめた「気になる」は数えない）', h.els.mwOpen.hidden === false && h.els.mwOpen.textContent === '薬の見守り（気になる 1）', h.els.mwOpen);
   }
   for (const [name, o] of [['現場の端末', { role: 'field' }], ['ログインしていない', { login: false }], ['現場のアカウント', { acct: 'field' }]]) {
     const h = harness(o);
@@ -95,7 +95,7 @@ function harness(o) {
   {
     const h = harness({ classifyHang: true });
     h.ctx.RmMedWatch.gate(); await tick();
-    t('★ボタンは一覧を読めた時点ですぐ出す（見る点付けの終わりを待たない）', h.els.mwOpen.hidden === false && h.els.mwOpen.textContent === '👀 薬の見守り（気になる 1）' &&
+    t('★ボタンは一覧を読めた時点ですぐ出す（見る点付けの終わりを待たない）', h.els.mwOpen.hidden === false && h.els.mwOpen.textContent === '薬の見守り（気になる 1）' &&
       h.rpcs().filter((c) => c.rpc === 'med_watch_classify').length === 1);
   }
   {
@@ -105,7 +105,7 @@ function harness(o) {
     const t0 = h.els.mwOpen.textContent;
     fail = true;
     h.ctx.RmMedWatch.gate(); await tick();
-    t('★頭で隠さない・一覧を読めなかった時は前のボタンのまま', t0 === '👀 薬の見守り（気になる 1）' && h.els.mwOpen.hidden === false && h.els.mwOpen.textContent === t0 &&
+    t('★頭で隠さない・一覧を読めなかった時は前のボタンのまま', t0 === '薬の見守り（気になる 1）' && h.els.mwOpen.hidden === false && h.els.mwOpen.textContent === t0 &&
       h.rpcs().filter((c) => c.rpc === 'med_watch_list').length === 2);
   }
   {
@@ -207,7 +207,7 @@ function harness(o) {
   const HTML = read('resident-master.html');
   const srcs = [...HTML.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script src="([^"?]+)/g)].map((m) => m[1]);
   t('rm-lazy.js の後に 計算 → 見る点付け → 窓 の順で読む', srcs.indexOf('rm-lazy.js') < srcs.indexOf('med-watch-calc.js') && srcs.indexOf('med-watch-calc.js') < srcs.indexOf('su-medwatch-sweep.js') && srcs.indexOf('su-medwatch-sweep.js') < srcs.indexOf('rm-medwatch.js'));
-  t('ボタンは受診の結果の薬・家族構成図の直しの候補の隣・初めは隠す', /id="gfmOpen"[^\n]*\n[^\n]*\n\s*<button class="bulk-open" id="mwOpen" type="button" hidden>👀 薬の見守り<\/button>/.test(HTML));
+  t('ボタンは受診の結果の薬・家族構成図の直しの候補の隣・初めは隠す', /id="gfmOpen"[^\n]*\n[^\n]*\n\s*<button class="bulk-open" id="mwOpen" type="button" hidden>薬の見守り<\/button>/.test(HTML));
   t('窓（mMedWatch）がある', /<div class="modal" id="mMedWatch" role="dialog" aria-modal="true" aria-labelledby="mMedWatchH">/.test(HTML) && /id="mwBody"/.test(HTML));
   const BOOT = read('resident-master-boot.js'), EDIT = read('resident-master-edit.js');
   t('一覧を読んだ後に gate・用途が変わったら purge・戻るで閉じる', /RmMedWatch\.gate\(\)/.test(BOOT) && /RmMedWatch\.purge\(\)/.test(BOOT) && /RmMedWatch\.isOpen\(\)\)return function\(\)\{return RmMedWatch\.close\(true\)\}/.test(EDIT));

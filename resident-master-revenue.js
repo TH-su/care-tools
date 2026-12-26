@@ -305,7 +305,7 @@ function revApiGet_(params){
 function revVac_(force){
   if(!revOk_()||!window.RmLazy) return;
   if(window.RmVacancy){ window.RmVacancy.show(!!force); return; }
-  RmLazy.loadFile('rm-vacancy.js?v=2026-12-26').then(function(){ if(revOk_()&&curView==='rev'&&window.RmVacancy) window.RmVacancy.show(!!force); })
+  RmLazy.loadFile('rm-vacancy.js?v=2026-12-26.2').then(function(){ if(revOk_()&&curView==='rev'&&window.RmVacancy) window.RmVacancy.show(!!force); })
     .catch(function(){ var b=$('revVac'); if(b&&revOk_()) b.textContent='空室と案件の部品を読めませんでした。電波・Wi-Fi を確かめてから「最新に取り直す」を押してください'; });
 }
 /* 月の請求の下書き（2026-12-26）。「下書きを作る」を押すまで部品も記録も読まない */
@@ -314,7 +314,7 @@ function revBill_(how){
   if(window.RmBill){ if(how==='open') window.RmBill.open(); else window.RmBill.show(how==='force'); return; }
   if(how!=='open') return;
   var t=$('billOpen'); if(t){ t.disabled=true; t.textContent='読み込み中…'; }
-  RmLazy.loadFile('rm-bill.js?v=2026-12-26').then(function(){ if(revOk_()&&curView==='rev'&&window.RmBill) window.RmBill.open(); })
+  RmLazy.loadFile('rm-bill.js?v=2026-12-26.2').then(function(){ if(revOk_()&&curView==='rev'&&window.RmBill) window.RmBill.open(); })
     .catch(function(){ var b=$('billOpen'); if(b){ b.disabled=false; b.textContent='下書きを作る'; } toast('月の請求の部品を読めませんでした。電波・Wi-Fi を確かめて、もう一度押してください'); });
 }
 function revPurge_(){ if(window.RmVacancy) window.RmVacancy.purge(); if(window.RmBill) window.RmBill.purge(); REV.stRedo={}; csShare_=null; REV.form={}; REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; REV.plan=[]; REV.stopDb={}; REV.stopForm=null; REV.stopGen++; REV.welDb={}; REV.welForm=null; REV.welGen++; REV.svc={}; REV.svcGen++; REV.auto=null; REV.typ=null; REV.autoOpen=false; REV.sel=''; REV.csAsked=false; csRateMaster_=null; }
@@ -388,8 +388,8 @@ function revHtml(mainOnly){
   var lv=function(M){ return b==='cash'?M.careLostAbsent+M.facilityLostAbsent+M.selfLostAbsent:M.lostAbsentAccrual; };   /* 入院で減る分（介護報酬＋食費・光熱費＋自費サービス） */
   var xv=function(M){ return b==='cash'?M.self:M.selfAccrual; }, svcOn=ms.some(function(M){ return M.self||M.selfAccrual; });   /* 自費サービス（使っている方がいる時だけ列を出す） */
   if(!REV.sel||!ms.some(function(M){ return M.ym===REV.sel; })){ var cy=revToday_().slice(0,7); REV.sel=ms.some(function(M){ return M.ym===cy; })?cy:ms[0].ym; }
-  var h='<div class="rev-hd"><h2>💴 収支の見通し</h2><span class="rev-st" id="revStatus" role="status" aria-live="polite">'+esc(revStatusText_())+'</span>'+
-     '<button type="button" class="rev-btn" data-rev="reload">🔄 最新に取り直す</button></div>'+
+  var h='<div class="rev-hd"><h2>収支の見通し</h2><span class="rev-st" id="revStatus" role="status" aria-live="polite">'+esc(revStatusText_())+'</span>'+
+     '<button type="button" class="rev-btn" data-rev="reload">最新に取り直す</button></div>'+
      '<p class="rev-note">入退居や入院の影響をすぐ見るための見込みです。実際の入金に合わせた補正はしていないので、経営の判断には実際の入金と合わせた数字を使ってください。</p>';
   var hd=h; h='';
   /* 知らせる帯（前提が欠けている時） */
@@ -412,7 +412,7 @@ function revHtml(mainOnly){
     if(WD.stale) warn.push('生活保護の方の利用料は、登録した額を取り直せなかったため、前に読んだ額で数えています。「最新に取り直す」を押してください');
   }
   if(REV.svc.st==='err'||REV.svc.stale) warn.push('自費サービスを読めなかったため、'+(REV.svc.stale?'前に読んだ内容で数えています':'見通しに入れていません')+'。「最新に取り直す」を押してください');
-  if(o.svcNoRate) warn.push('自費サービスの単価が無い月があるため、'+o.svcNoRate+'名の自費サービスを0円で数えている月があります。「💴 自費サービス」で単価を入れてください');
+  if(o.svcNoRate) warn.push('自費サービスの単価が無い月があるため、'+o.svcNoRate+'名の自費サービスを0円で数えている月があります。「自費サービス」で単価を入れてください');
   if(o.warnings.length) warn.push('入居日・介護度の分からない方が'+o.warnings.length+'名います（'+o.warnings.slice(0,5).map(function(w){ return esc(w.name||'予定')+'：'+esc(w.notes[0]); }).join('／')+(o.warnings.length>5?' ほか':'')+'）');
   if(warn.length) h+='<div class="rev-warn" role="note"><b>⚠ 確かめてください</b><ul>'+warn.map(function(w){ return '<li>'+w+'</li>'; }).join('')+'</ul></div>';
   /* 大きな数字（今月・来月は表示の始まりに関わらず今月を基準にする） */
@@ -458,7 +458,7 @@ function revHtml(mainOnly){
   h+=revDetail_(ms.filter(function(M){ return M.ym===REV.sel; })[0], b, svcOn, o.W);
   if(mainOnly) return {main:h, o:o};
   return '<div class="rev" id="revRoot">'+hd+'<section id="revVac" class="rev-vac" aria-label="空室と案件"></section>'+
-     '<section id="revBill" class="rev-vac" aria-label="月の請求の下書き"><h2>🧾 月の請求の下書き</h2><p class="rev-note">利用料・自費サービス・トロミ代・消耗品を入居者ごとに1枚にまとめ、前の月から消えた項目と、消耗品の入金の遅れを出します。</p><button type="button" class="rev-btn" id="billOpen" data-rev="bill">下書きを作る</button></section><div id="revMain">'+h+'</div>'+revPlanHtml_()+revPremiseHtml_(o)+'</div>';
+     '<section id="revBill" class="rev-vac" aria-label="月の請求の下書き"><h2>月の請求の下書き</h2><p class="rev-note">利用料・自費サービス・トロミ代・消耗品を入居者ごとに1枚にまとめ、前の月から消えた項目と、消耗品の入金の遅れを出します。</p><button type="button" class="rev-btn" id="billOpen" data-rev="bill">下書きを作る</button></section><div id="revMain">'+h+'</div>'+revPlanHtml_()+revPremiseHtml_(o)+'</div>';
 }
 /* 数字の部分（大きな数字・グラフ・表・内訳・知らせ）だけを差し替える。入力欄はそのまま。
    ★マウスを押している間（押した部品が消えると1回目のクリックが効かない）は、離した後に差し替える */
@@ -644,9 +644,9 @@ function revPremiseHtml_(o){
     '<li>施設の利用料は前払い：入居した月に「その月の日割り＋翌月分」、以後は毎月「翌月分」。退去した月は退去日までの日割り（返金の時期のずれは見ない）</li>'+
     '<li>入院中に入るのは家賃と管理費だけ：食費と光熱費は入院した日から日割りで止まり、翌月の受け取りから差し引く</li>'+
     '<li>生活保護の方（入居者マスタの「生保」に印がある方）は、介護度によらず下の「生活保護の方の利用料」で数える。介護報酬は同じ額（自己負担の分も公費で入るため）</li>'+
-    '<li>自費サービスは「💴 自費サービス」に入れた使用と単価から数え、利用した月の翌月に入る（税込み）。パックは1日でも居れば1か月分、自費支援とトロミ代は入院の日と居ない日を日割りで引く。これから入居する方の分は入れていない</li>'+
+    '<li>自費サービスは「自費サービス」に入れた使用と単価から数え、利用した月の翌月に入る（税込み）。パックは1日でも居れば1か月分、自費支援とトロミ代は入院の日と居ない日を日割りで引く。これから入居する方の分は入れていない</li>'+
     '<li>戻る日が分からない入院は <select data-rev="openHosp" aria-label="戻る日が分からない入院の数え方"><option value="auto" id="revOpenAuto"'+(REV.ui.openHosp==='auto'?' selected':'')+'>'+esc(revOpenAutoText_())+'</option><option value="eom"'+(REV.ui.openHosp==='eom'?' selected':'')+'>今月末に戻るとみなす</option><option value="open"'+(REV.ui.openHosp==='open'?' selected':'')+'>戻らない（ずっと入院）とみなす</option></select>（出来事に「戻る予定の日」があれば、その日を使います）</li>'+
-    '<li>入院の期間は、入居者マスタの「🏥 入院／復帰」を押した日から作る（「📅 出来事を入れる」で入れた入院・退院は、上の「自動で見通しに入れる」にチェックがある間、押した日ではなく出来事の日で数える）</li>'+
+    '<li>入院の期間は、入居者マスタの「入院／復帰」を押した日から作る（「出来事を入れる」で入れた入院・退院は、上の「自動で見通しに入れる」にチェックがある間、押した日ではなく出来事の日で数える）</li>'+
     '</ul>';
   h+='<div class="rev-fees"><b>施設の利用料（月額・円）</b>　<span id="revFeeSrc">'+revFeeSrcText_(F.src)+'</span>'+
      '<div class="rev-fgrid">'+['要介護1','要介護2','要介護3','要介護4','要介護5','要支援1','要支援2'].map(function(lv){

@@ -107,7 +107,7 @@ function yjpSlot_(r){
 function yjpPaint_(){
   var b=$('yjpBar'); if(!b) return;
   if(!yjpCan_()||!yjpLoaded){ b.innerHTML=''; b.classList.remove('yjp-over'); return; }
-  var dis=yjpBusy?' disabled':'', h='<span class="yjp-t">📷 薬情・お薬シールの写真を入れる</span>';
+  var dis=yjpBusy?' disabled':'', h='<span class="yjp-t">薬情・お薬シールの写真を入れる</span>';
   if(!yjpDir){
     h+='<button class="btn btn-sec" type="button" data-yjp="dir"'+dis+'>「入れる」フォルダを選ぶ（初回だけ）</button>'+
        '<span class="yjp-hint">ホーム →「薬情よみとり」→「入れる」を選んでください</span>';

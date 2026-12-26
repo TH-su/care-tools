@@ -1,4 +1,4 @@
-/* check/yakujo_assign_e2e.mjs — 入居者マスタ「📥 薬情の取り込み」の振り分けの画面（本人指示 2026-11-12）を、
+/* check/yakujo_assign_e2e.mjs — 入居者マスタ「薬情の取り込み」の振り分けの画面（本人指示 2026-11-12）を、
  * 本物の画面（resident-master.html）と架空の入居者・架空の薬情で通して確かめる。
  *
  *   node check/yakujo_assign_e2e.mjs [--shots <撮影の置き場>]

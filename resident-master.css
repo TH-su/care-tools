@@ -965,9 +965,9 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 /* ── ボトムナビ ── */
 .bnav{position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--g2);
   display:flex; z-index:50; box-shadow:0 -1px 2px rgba(0,0,0,.06),0 -1px 3px rgba(0,0,0,.1)}
-.bnav button{flex:1; border:none; background:none; padding:8px 4px; font-size: 0.6875rem; color:var(--g6);
+.bnav button{flex:1; border:none; background:none; padding:8px 4px; font-size: 0.9375rem; color:var(--g6);
   display:flex; flex-direction:column; align-items:center; gap:2px; min-height:56px; justify-content:center}
-.bnav button.on{color:var(--pri)} .bnav button .ic{font-size: 1.25rem}
+.bnav button.on{color:var(--pri); font-weight:700}
 
 /* ── トースト ── */
 #toast{position:fixed; bottom:80px; left:50%; transform:translateX(-50%) translateY(20px);
@@ -1129,7 +1129,6 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
   text-decoration:none; font-size: 0.875rem; font-weight:700}
 .applist a:hover{border-color:var(--pri); background:var(--pri-l)}
 .applist a:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
-.applist .ai{font-size: 1.25rem; line-height:1; flex:0 0 auto}
 .applist .at{display:flex; flex-direction:column; gap:2px; min-width:0}
 .applist .ad{font-size: 0.6875rem; font-weight:400; color:var(--g7); line-height:1.4}
 .muted{color:var(--g6); font-size: 0.75rem}

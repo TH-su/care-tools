@@ -1,4 +1,4 @@
-/* 入居者マスタの「💴 自費サービス」の入口（rm-lazy.js の RmSvc・resident-master-boot.js の svcRecheck_）の試験（2026-12-25 代表者の指示）
+/* 入居者マスタの「自費サービス」の入口（rm-lazy.js の RmSvc・resident-master-boot.js の svcRecheck_）の試験（2026-12-25 代表者の指示）
    実行: node check/unit/rm_svc_test.js
    守ること: 事務所・管理者の時だけ、数だけの口（res_svc_count）を聞いて入口を出す（2026-12-25 代表者の指示「事務所まで出す形で」）。現場・ログインなし・現場の端末では口も呼ばない。
      事務所・管理者でなくなった時は中身を捨てて入口を隠す。入口の文に額を出さない。窓の部品は端末に残す道・外部の AI への道・console を持たない。
@@ -38,7 +38,7 @@ function harness(o) {
   let h;
   for (const role of ['admin', 'office']) {
     h = harness({ who: { role } }); h.ctx.RmSvc.gate(); await tick();
-    t(role + ': 数だけの口を1回聞いて、入口を人数つきで出す', !h.els.svcOpen.hidden && h.els.svcOpen.textContent === '💴 自費サービス（5名）' && h.rpcs.join() === 'res_svc_count', [h.els.svcOpen.textContent, h.rpcs]);
+    t(role + ': 数だけの口を1回聞いて、入口を人数つきで出す', !h.els.svcOpen.hidden && h.els.svcOpen.textContent === '自費サービス（5名）' && h.rpcs.join() === 'res_svc_count', [h.els.svcOpen.textContent, h.rpcs]);
     h.els.rsvBody.innerHTML = 'x'; h.els.mSvc.classList.add('on'); h.ctx.svcRecheck_(); await tick();
     t(role + ': 画面に戻った時の確かめ直しでは、入口も開いている窓も消さない', !h.els.svcOpen.hidden && h.purged.length === 0 && h.els.rsvBody.innerHTML === 'x' && h.els.mSvc.classList.contains('on'));
     h.ctx.who = { status: 'error' }; h.ctx.svcRecheck_(); await tick();
@@ -58,7 +58,7 @@ function harness(o) {
   h = harness({ none: true }); h.ctx.RmSvc.gate(); await tick();
   t('共通 DB に口が無い時は出さない', h.els.svcOpen.hidden);
   const L = h.ctx.RmLazy.svcLabel;
-  t('入口の文: 0名は人数なし・形が違えば出さない', L({ ok: true, n: 0 }) === '💴 自費サービス' && [null, {}, { ok: false, n: 1 }, { ok: true, n: '1' }, { ok: true, n: -1 }, { ok: true, n: 1.5 }].every((d) => L(d) === null));
+  t('入口の文: 0名は人数なし・形が違えば出さない', L({ ok: true, n: 0 }) === '自費サービス' && [null, {}, { ok: false, n: 1 }, { ok: true, n: '1' }, { ok: true, n: -1 }, { ok: true, n: 1.5 }].every((d) => L(d) === null));
   const code = (rd('rm-svc.js') + rd('res-svc-calc.js')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"])\/\/.*$/gm, '$1');
   t('窓の部品は端末に残さない・console・fetch・ほかの口を使わない', !/localStorage|sessionStorage|indexedDB|console\.|fetch\(|XMLHttpRequest|su-ai|history\./.test(code) && [...code.matchAll(/rpc\('([^']+)'/g)].map((m) => m[1]).sort().join() === 'res_svc_list,res_svc_put,res_svc_rates_put');
   t('公開の許可がある', /^!\/rm-svc\.js$/m.test(rd('.gitignore')) && /^!\/res-svc-calc\.js$/m.test(rd('.gitignore')));

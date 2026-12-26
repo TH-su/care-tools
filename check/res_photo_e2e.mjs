@@ -1,9 +1,9 @@
-/* check/res_photo_e2e.mjs — 入居者マスタの顔写真と「🖼️ 写真つき一覧」（2026-12-02 本人指示）を、本物の画面と架空の入居者16名で通して確かめる。
+/* check/res_photo_e2e.mjs — 入居者マスタの顔写真と「写真つき一覧」（2026-12-02 本人指示）を、本物の画面と架空の入居者16名で通して確かめる。
  *
  *   node check/res_photo_e2e.mjs [--shots <撮影の置き場>]
  *
  * 確かめること（共通 DB 0147 の res_photo_get / res_photo_put / res_photo_del は、この試験の中の偽物＝メモリの表で答える）:
- *   1. 詳細画面: 写真が無い方は「写真なし」の枠と「📷 写真を貼る」。貼ると縮めた JPEG（長い辺 600px 以内）を p_rev=null で送り、枠に出る（読み上げの名前つき）
+ *   1. 詳細画面: 写真が無い方は「写真なし」の枠と「写真を貼る」。貼ると縮めた JPEG（長い辺 600px 以内）を p_rev=null で送り、枠に出る（読み上げの名前つき）
  *   2. 変える: 今の rev を添えて送る。ほかの端末で変わっていた（衝突）時は上書きし直さず、読み直して知らせる
  *   3. 外す: 確かめの窓の OK の後だけ、今の rev で外す
  *   4. 読めない形式は「この形式の写真は読めません…」と出し、送らない
@@ -166,7 +166,7 @@ try {
   await p.waitForFunction(() => window.roster && roster.length > 0, null, { timeout: 20000 });
   await openRes(p, 'R01');
   await p.waitForFunction(() => { const b = document.querySelector('#viewBox .rph-box [data-rph="pick"]'); return b && /写真を貼る/.test(b.textContent); }, null, { timeout: 15000 });
-  t('1. 写真の無い方は「写真なし」の枠と「📷 写真を貼る」', /写真なし/.test(await slotText(p)));
+  t('1. 写真の無い方は「写真なし」の枠と「写真を貼る」', /写真なし/.test(await slotText(p)));
 
   const big = await pngOf(p, 1200, 900);
   await p.setInputFiles('#viewBox .rph-file', { name: 'test.png', mimeType: 'image/png', buffer: big });
@@ -548,7 +548,7 @@ try {
   const ofc = await open({ view: 'pho' });
   await ofc.p.waitForSelector('#phoSheet[data-ph="done"]', { timeout: 30000 }).catch(() => {});
   const hid = await ofc.p.evaluate(() => { const b = document.getElementById('phoRetain'); return b ? b.hidden : null; });
-  t('13a. 事務所のログインでは帯の「🗑 消す期限を過ぎた写真」が出ない', hid === true && off12 !== false, { hid });
+  t('13a. 事務所のログインでは帯の「消す期限を過ぎた写真」が出ない', hid === true && off12 !== false, { hid });
   await ofc.ctx.close();
   const ad = await open({ view: 'pho', admin: true, outs: { R03: '2026-07-01', R04: '2026-10-01' } });
   await ad.p.waitForSelector('#phoSheet[data-ph="done"]', { timeout: 30000 }).catch(() => {});

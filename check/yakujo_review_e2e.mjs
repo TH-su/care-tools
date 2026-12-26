@@ -187,7 +187,7 @@ try {
   t('画面の JS エラーなし（一覧）', r.errors.length === 0, r.errors);
   await r.ctx.close();
 
-  /* 3b. 入口の門（yjGate_）: ログインの確かめ（SUAuth.check）の答えで、管理者の時だけ「🔎 薬情の見直し」を出し、札の数を読む。
+  /* 3b. 入口の門（yjGate_）: ログインの確かめ（SUAuth.check）の答えで、管理者の時だけ「薬情の見直し」を出し、札の数を読む。
      ほかの答え（事務所・2段階認証の前・ログインしていない・確かめられない）では出さず、全員分の記録も札の数も読まない。
      ★確かめの答えだけを差し替え、門そのもの（yjGate_）は画面の本物を通す */
   for (const [label, st, want] of [
@@ -205,7 +205,7 @@ try {
     await r.p.waitForTimeout(800);
     const shown = await r.p.evaluate(() => !document.getElementById('yrOpen').hidden);
     const asked = r.sent.filter((b) => b.op === 'yjAudit');
-    t('★入口の門: ' + label + 'は「🔎 薬情の見直し」を' + (want ? '出し、札の数だけを読む（countOnly）' : '出さず、記録を読まない'),
+    t('★入口の門: ' + label + 'は「薬情の見直し」を' + (want ? '出し、札の数だけを読む（countOnly）' : '出さず、記録を読まない'),
       shown === want && (want ? asked.length === 1 && asked[0].countOnly === true : asked.length === 0), { shown, asked: asked.map((b) => b.countOnly) });
     await r.ctx.close();
   }

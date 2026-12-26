@@ -1,4 +1,4 @@
-/* 入居者マスタの「📁 書類の台帳」の入口（rm-lazy.js の RmPaper・resident-master-boot.js の svcRecheck_）と窓の部品の決まりの試験（2026-12-26 本人の依頼）
+/* 入居者マスタの「書類の台帳」の入口（rm-lazy.js の RmPaper・resident-master-boot.js の svcRecheck_）と窓の部品の決まりの試験（2026-12-26 本人の依頼）
    実行: node check/unit/rm_paper_test.js
    守ること: 事務所・管理者の時だけ、数だけの口（res_paper_count）を聞いて入口を出す。現場・ログインなし・現場の端末では口も呼ばない。
      事務所・管理者でなくなった時は中身を捨てて入口を隠す。窓の部品は端末に残す道・外部への道・console を持たない。
@@ -40,7 +40,7 @@ const only = (a) => a.filter((x) => x === 'res_paper_count').length;
   let h;
   for (const role of ['admin', 'office']) {
     h = harness({ who: { role } }); h.ctx.RmPaper.gate(); await tick();
-    t(role + ': 数だけの口を1回聞いて、入口を数つきで出す・窓は勝手に開かない', !h.els.paperOpen.hidden && h.els.paperOpen.textContent === '📁 書類の台帳（今週動く書類2・提供票まだ7）' && only(h.rpcs) === 1 && !h.opened.length, [h.els.paperOpen.textContent, h.rpcs]);
+    t(role + ': 数だけの口を1回聞いて、入口を数つきで出す・窓は勝手に開かない', !h.els.paperOpen.hidden && h.els.paperOpen.textContent === '書類の台帳（今週動く書類2・提供票まだ7）' && only(h.rpcs) === 1 && !h.opened.length, [h.els.paperOpen.textContent, h.rpcs]);
     h.els.ppBody.innerHTML = 'x'; h.els.mPaper.classList.add('on'); h.ctx.svcRecheck_(); await tick();
     t(role + ': 画面に戻った時の確かめ直しでは、入口も開いている窓も消さない', !h.els.paperOpen.hidden && !h.purged.length && h.els.ppBody.innerHTML === 'x');
     h.ctx.who = { status: 'ok', role: 'field' }; h.ctx.svcRecheck_(); await tick();

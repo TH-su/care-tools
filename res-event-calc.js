@@ -50,7 +50,7 @@
      past: 先の日付では入れられない
      to の [届け先, 候補の文, { early: その日より前に確定できる, now: 今の状態の文（確かめだけの届け先）, label: 届け先の名前をその種類だけ変える }] */
   var KINDS = {
-    'in': { label: '入院', icon: '🏥', on: true, place: 'away', back: true, to: [
+    'in': { label: '入院', on: true, place: 'away', back: true, to: [
       ['master', '入院の印を付ける'],
       ['care_schedule', '入院中にして、予定を止める（予定は消さない）'],
       ['work_schedule', '支援が薄い表示（入院中）になっていて、押印されないことを確かめる', { now: '入院の印が付くと、支援は薄い表示になります' }],
@@ -63,7 +63,7 @@
       ['visit', '入院先へ渡す手紙・薬の情報が要るかを確かめる', { early: true, now: '受診連絡に続けて書けます' }],
       ['accident', '転倒などの事故での入院なら、事故報告書を書く', { now: '事故での入院でなければ「見送り」を押します' }]
     ] },
-    'out': { label: '退院', icon: '🏠', on: true, place: 'home', to: [
+    'out': { label: '退院', on: true, place: 'home', to: [
       ['master', '入院の印を外す'],
       ['care_schedule', '入院中を外して、予定を元に戻す'],
       ['work_schedule', '支援が元の表示に戻っていることを確かめる', { now: '入院の印が外れると、支援は元の表示に戻ります' }],
@@ -75,7 +75,7 @@
       ['family', '順番どおりにご家族へ連絡する', { early: true, now: '連絡の順番は下のボタンで見られます' }],
       ['visit', '退院の時の薬・次の受診を受診連絡に入れる', { now: '受診連絡に続けて書けます' }]
     ] },
-    stay_out: { label: '外泊', icon: '🧳', on: true, place: 'away', back: true, to: [
+    stay_out: { label: '外泊', on: true, place: 'away', back: true, to: [
       ['work_schedule', '外泊の間は支援に入らないことを、各担当へ伝える', { early: true, now: '外泊では薄い表示になりません（予定は出たままです）' }],
       ['daycare', '通所の日を休みにする（利用表・週間名簿の紙は変わらないので、デイへも伝える）', { early: true }],
       ['meal', '止める食事（いつから・いつまで）を厨房へ伝える', { early: true, now: '外泊を入れても、厨房の人数は変わりません' }],
@@ -83,7 +83,7 @@
       ['medwatch', '持って行く薬を渡し、飲む時刻と見てほしい様子をご家族へ伝える', { early: true, now: '外泊でも、見守りの帯は出たままです' }],
       ['family', '迎えと帰りの時刻・外泊中の連絡先をご家族と確かめる', { early: true, now: '連絡の順番は下のボタンで見られます' }]
     ] },
-    stay_back: { label: '外泊からの帰り', icon: '🏡', on: true, place: 'home', to: [
+    stay_back: { label: '外泊からの帰り', on: true, place: 'home', to: [
       ['work_schedule', '支援を始めることを、各担当へ伝える', { early: true, now: '予定は外泊の前のままです' }],
       ['daycare', '外泊で入れた休みを元に戻す', { early: true }],
       ['meal', '食事を始めることを厨房へ伝える', { early: true, now: '帰りを入れても、厨房の人数は変わりません' }],
@@ -91,7 +91,7 @@
       ['medwatch', '残った薬を受け取り、飲めたかと体調を確かめる', { now: '見守りの帯は、外泊の前のまま続いています' }],
       ['family', '外泊中の様子（食事・体調・転倒など）をご家族に聞く', { now: '連絡の順番は下のボタンで見られます' }]
     ] },
-    leave: { label: '退去', icon: '🚪', on: true, place: 'gone', to: [
+    leave: { label: '退去', on: true, place: 'gone', to: [
       ['family', '退去の日時・荷物・預かり物・精算の進め方を、ご家族と確かめる', { early: true, now: '連絡の順番は下のボタンで見られます' }],
       ['meal', '最後の食事（いつの何食まで）を厨房へ伝える', { early: true, now: '入居者マスタで退去にすると、食事の一覧から外れます' }],
       ['daycare', '通所の最後の日を、デイと送迎へ伝える', { early: true }],
@@ -102,7 +102,7 @@
       ['care_schedule', '退去の扱いを、デイ利用表・ワークスケジュール・厨房の人数へ届ける（週間計画の予定は消さない）'],
       ['work_schedule', '退去の後の支援が出ていないことを確かめる', { now: '入居者マスタで退去にし、週間計画で確定すると、今日とこの後の支援が出なくなります' }]
     ] },
-    death: { label: 'ご逝去', icon: '🕊️', on: true, place: 'gone', past: true, to: [
+    death: { label: 'ご逝去', on: true, place: 'gone', past: true, to: [
       ['family', 'ご家族へ連絡し、これからの段取り（お迎え・荷物・精算）を確かめる', { now: '連絡の順番は下のボタンで見られます' }],
       ['meal', '食事を止めることを厨房へ伝える', { now: '入居者マスタで退去にすると、食事の一覧から外れます' }],
       ['daycare', 'お休みではなく利用の終わりであることを、デイと送迎へ伝える'],
@@ -113,14 +113,14 @@
       ['care_schedule', '退去の扱いを、デイ利用表・ワークスケジュール・厨房の人数へ届ける（週間計画の予定は消さない）'],
       ['work_schedule', 'この後の支援が出ていないことを確かめる', { now: '入居者マスタで退去にし、週間計画で確定すると、今日とこの後の支援が出なくなります' }]
     ] },
-    care_change: { label: '区分変更の結果', icon: '📋', on: true, place: '', past: true, dayLabel: '新しい認定期間の開始の日', to: [
+    care_change: { label: '区分変更の結果', on: true, place: '', past: true, dayLabel: '新しい認定期間の開始の日', to: [
       ['care_level', '新しい介護度と認定期間を入れる（前の分は履歴に残る）'],
       ['cs_level', '新しい介護度で、単位と限度額を見比べる（予定は変えない）'],
       ['billing', '開始の日からの分の請求を確かめる（もう請求した月があれば、直しが要るかを決める）', { now: '新しい介護度は、開始の日にさかのぼって効きます' }],
       ['care_mgr', '要介護と要支援をまたぐ時は、担当の事業所（居宅介護支援事業所・地域包括支援センター）の引き継ぎを確かめる', { now: 'ふつうは、要支援は地域包括支援センター、要介護は居宅介護支援事業所が受け持ちます' }],
       ['meeting', '担当者会議を開き、ケアプランを見直す', { now: '介護度の変更は、担当者会議の時期の1つです' }],
       ['training', '計画書の介護度・目標・加算を見直す', { now: '個別機能訓練計画書の無い方は「見送り」を押します' }],
-      ['ins', '新しい被保険者証の写しを受け取り、期限を確かめる', { now: '入居者マスタの「🪪 証の期限」で見られます' }],
+      ['ins', '新しい被保険者証の写しを受け取り、期限を確かめる', { now: '入居者マスタの「証の期限」で見られます' }],
       ['family', '新しい介護度と、負担額・使えるサービスの変わる所をご家族へ伝える', { now: '連絡の順番は下のボタンで見られます' }]
     ] }
   };
@@ -229,7 +229,7 @@
   function orderIn(kind, target) { var k = KINDS[kind], n = 99; k.to.forEach(function (x, i) { if (x[0] === target) n = i; }); return n; }
 
   /* 出来事の1行の文（氏名は入れない） */
-  function evText(ev) { return KINDS[ev.kind].icon + ' ' + md(ev.day) + (isCare(ev.kind) ? 'からの' : ' ') + KINDS[ev.kind].label + (ev.back ? '（戻る予定 ' + md(ev.back) + '）' : ''); }
+  function evText(ev) { return md(ev.day) + (isCare(ev.kind) ? 'からの' : ' ') + KINDS[ev.kind].label + (ev.back ? '（戻る予定 ' + md(ev.back) + '）' : ''); }
   /* 届け先の名前（種類によって変わる物だけ表の label） */
   function labelOf(kind, target) { var x = rowOf(kind, target); return x && x[2] && x[2].label || TARGETS[target].label; }
   function isGone(kind) { return own(KINDS, String(kind)) && KINDS[kind].place === 'gone'; }

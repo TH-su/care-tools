@@ -42,7 +42,7 @@ function meetingLinkHtml_(r){
   if(getDeviceRole()==='field'||!r||r.id==null||r.id==='') return '';
   return '<div class="sec sec-cmeet"><div class="sec-lbl">担当者会議</div><div class="sec-body">'+
     '<div class="cell" style="border-right:none;border-bottom:none">'+
-    '<a class="rlink" target="_blank" rel="noopener" href="'+esc('care-meeting.html?resident='+encodeURIComponent(String(r.id)))+'">📋 担当者会議の記録を開く</a>'+
+    '<a class="rlink" target="_blank" rel="noopener" href="'+esc('care-meeting.html?resident='+encodeURIComponent(String(r.id)))+'">担当者会議の記録を開く</a>'+
     '</div></div></div>';
 }
 /* 詳細画面の「受診連絡」の欄（2026-11-28 本人「推奨どおり」）。受診連絡の画面へのリンクだけを出す。担当者会議の欄と同じ決まり:
@@ -53,7 +53,7 @@ function hvisitLinkHtml_(r){
   if(getDeviceRole()==='field'||!r||r.id==null||r.id==='') return '';
   return '<div class="sec sec-hvisit"><div class="sec-lbl">受診連絡</div><div class="sec-body">'+
     '<div class="cell" style="border-right:none;border-bottom:none">'+
-    '<a class="rlink" target="_blank" rel="noopener" href="'+esc('hospital-visit.html?resident='+encodeURIComponent(String(r.id)))+'">🏥 受診連絡（病院への手紙・受診の結果）を開く</a>'+
+    '<a class="rlink" target="_blank" rel="noopener" href="'+esc('hospital-visit.html?resident='+encodeURIComponent(String(r.id)))+'">受診連絡（病院への手紙・受診の結果）を開く</a>'+
     '</div></div></div>';
 }
 function yjlLoad_(id){
@@ -152,7 +152,7 @@ async function yrReview_(i){
             if(e&&String(e.id||id)===m.id&&e.srcKey===m.srcKey&&e.at===m.at){ e.reviewedAt=ra; e.reviewedBy=rb; }
           });
         });
-        done(''); toast(r.already?'この反映は既に見直されています（'+(rb||'記録あり')+'）':'✅ 見直した印を残しました');
+        done(''); toast(r.already?'この反映は既に見直されています（'+(rb||'記録あり')+'）':'見直した印を残しました');
         if(yrAudit&&Array.isArray(yrAudit.rows)) yrSaveDue_(); else yrCountLoad_();
         if(gen===yrGen) yrPaint_();
         return;

@@ -95,8 +95,8 @@ function fitBdaySheet(){
     warn=document.createElement('div'); warn.className='bday-warn';
     /* 原因（縦＝人数が多い／横＝氏名が長い）で対処が違うので文言を分ける */
     warn.textContent = wide
-      ? '⚠️ お名前の長い方がいるため、A4縦1枚の幅に収まりません。この方の氏名表記をご確認ください（紙では左右が切れます）。'
-      : '⚠️ 人数が多く、この文字サイズではA4縦1枚に収まりません。上の「在籍／退去」で絞り込むか、2枚に分けて印刷してください。';
+      ? '⚠ お名前の長い方がいるため、A4縦1枚の幅に収まりません。この方の氏名表記をご確認ください（紙では左右が切れます）。'
+      : '⚠ 人数が多く、この文字サイズではA4縦1枚に収まりません。上の「在籍／退去」で絞り込むか、2枚に分けて印刷してください。';
     sheet.insertBefore(warn,sheet.firstChild);
   }else if(!over&&warn){ warn.parentNode.removeChild(warn); }
 }
@@ -118,7 +118,7 @@ function bkEnsure(force){
   if(getDeviceRole()==='field') return;   /* ★現場端末では取りに行かない（2026-10-01） */
   if(bkLoading) return;
   if(bkRows&&!force) return;
-  if(!rmOn_()){ bkErr='入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「☁️ 同期設定」からも入れられます）'; paintShBars(); return; }
+  if(!rmOn_()){ bkErr='入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「同期設定」からも入れられます）'; paintShBars(); return; }
   var seq=bkStaleSeq_;
   /* ★出した時の世代。応答を待つ間に現場用へ切り替わったら（devGen が進む）、届いた応答は捨てる（2026-10-01） */
   var dg=devGen;
@@ -238,7 +238,7 @@ function paintShBars(){
   var hb=$('mdHidden');
   if(hb&&curView==='md'){
     var hn=mdHiddenTotal_();
-    hb.textContent=(mdShowHidden?'👁 非表示を隠す':'👁 非表示も表示')+(hn?('（'+hn+'）'):'');
+    hb.textContent=(mdShowHidden?'非表示を隠す':'非表示も表示')+(hn?('（'+hn+'）'):'');
     /* 見た目は aria-pressed のCSSで出す（.on は .mdchip 用で、このボタンには効かない） */
     hb.setAttribute('aria-pressed',mdShowHidden?'true':'false');
   }
@@ -604,7 +604,7 @@ function mfHtml(){
   if(!mealRows){
     return '<div class="sh-sheet" id="mfSheet">'+((mealLoading||!mealMsg)
       ? '<div class="loading">'+esc(mealMsg||'読み込み中…')+'</div>'
-      : '<div class="empty">'+esc(mealMsg)+'<br>上の「🔄 最新に取り直す」を押すか、「同期設定」で接続をご確認ください</div>')+'</div>';
+      : '<div class="empty">'+esc(mealMsg)+'<br>上の「最新に取り直す」を押すか、「同期設定」で接続をご確認ください</div>')+'</div>';
   }
   var buckets={jo:[],hito:[],kizami:[],mix:[],none:[],other:[]};
   var nBroken=0;
@@ -1217,9 +1217,9 @@ function rmPaintPrintLabels_(){
     try{ var pf=SUPrint.prefs(kind).get(); if(pf&&pf.paper) paper=pf.paper; }catch(e){}
     if(paper&&SUPrint.paperLabel){
       var pl=String(SUPrint.paperLabel(paper)).replace(/\s+/g,'');
-      btn.textContent='🖨️ 印刷（'+pl+(kind==='room'?'・1階と2階の2枚':'')+'）';
+      btn.textContent='印刷（'+pl+(kind==='room'?'・1階と2階の2枚':'')+'）';
     }
-    var txt=(btn.textContent||'').replace(/^\s*🖨️\s*/,'').trim();
+    var txt=(btn.textContent||'').trim();
     btn.setAttribute('aria-haspopup','dialog');
     btn.setAttribute('aria-label', txt+' — 用紙と余白の設定を開く');
   });
@@ -1261,7 +1261,7 @@ function fullEnsure(force){
   if(getDeviceRole()==='field') return;
   if(fullLoading) return;
   if(fullMap&&!force) return;
-  if(!rmOn_()){ fullErr='入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「☁️ 同期設定」からも入れられます）'; paintShBars(); return; }
+  if(!rmOn_()){ fullErr='入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「同期設定」からも入れられます）'; paintShBars(); return; }
   var ids=shBase().map(function(r){ return r.id; });
   /* 名簿をまだ一度も受け取っていない（控えも無い）間は「在籍者が居ません」と決めつけない。名簿が届くと名簿の受け取り（refreshRoster）が呼び直す
      （写真つき一覧のまま開くと、名簿が届くまでの一瞬この文が出ていた・全体の見直し 2026-12-03） */

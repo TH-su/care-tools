@@ -147,7 +147,7 @@ async function main(src){
     eq('一覧の控え', L.cache(), { [A]: true, [B]: false, [C]: true });
     eq('共有名簿', L.common(), { [A]: true, [B]: false, [C]: true });
     eq('その方の画面を描き直す', L.log.renderView, [A]);
-    eq('案内', L.log.toast, ['🏥 入院中にしました']);
+    eq('案内', L.log.toast, ['入院中にしました']);
     eq('同期の表示', L.log.sync, ['保存中…', '保存OK']);
     eq('取り直しの通信は出さない', L.gets.length, 0);
   }
@@ -165,7 +165,7 @@ async function main(src){
     eq('B の画面を描き直さない', L.log.renderView, []);
     t('一覧は描き直す', L.log.renderRoster >= 1);
     eq('同期の表示', L.log.sync, ['保存中…', '保存OK']);
-    eq('案内は押した A の居室・氏名を添える', L.log.toast, ['🏥 ' + WHO(A) + 'を入院中にしました']);
+    eq('案内は押した A の居室・氏名を添える', L.log.toast, ['' + WHO(A) + 'を入院中にしました']);
     noWrong(L, '「応答は届きませんでした」とは言わない');
     eq('取り直しの通信は出さない', L.gets.length, 0);
   }
@@ -183,7 +183,7 @@ async function main(src){
     eq('共有名簿: 開いている A の入院の印を消さない', L.common(), { [A]: true, [B]: false, [C]: false });
     eq('開いている A の記録は変えない', [a.hospitalized, a.hospitalizedAt], [true, AT_OLD]);
     eq('A の画面を描き直さない', L.log.renderView, []);
-    eq('案内は退院させた C の居室・氏名を添える', L.log.toast, ['🏠 ' + WHO(C) + 'の入院を解除しました']);
+    eq('案内は退院させた C の居室・氏名を添える', L.log.toast, ['' + WHO(C) + 'の入院を解除しました']);
   }
 
   group('4. 別の方の読み込み中（誰も開いていない間）に応答が届く');
@@ -198,7 +198,7 @@ async function main(src){
     noWrong(L, '「応答は届きませんでした」とは言わない');
     eq('同期の表示', L.log.sync, ['保存中…', '保存OK']);
     eq('画面は描き直さない', L.log.renderView, []);
-    eq('案内は A の居室・氏名を添える（誰も開いていない）', L.log.toast, ['🏥 ' + WHO(A) + 'を入院中にしました']);
+    eq('案内は A の居室・氏名を添える（誰も開いていない）', L.log.toast, ['' + WHO(A) + 'を入院中にしました']);
   }
 
   group('5. 一覧へ戻って同じ方を開き直した後に応答が届く');
@@ -210,7 +210,7 @@ async function main(src){
     eq('開き直した記録が入院中になる', [a2.hospitalized, a2.hospitalizedAt], [true, AT_NEW]);
     eq('その方の画面を描き直す', L.log.renderView, [A]);
     eq('共有名簿', L.common(), { [A]: true, [B]: false, [C]: true });
-    eq('案内', L.log.toast, ['🏥 入院中にしました']);
+    eq('案内', L.log.toast, ['入院中にしました']);
   }
 
   group('6. 2人続けて押し、応答が逆の順で届く');
@@ -227,7 +227,7 @@ async function main(src){
     eq('共有名簿', L.common(), { [A]: true, [B]: true, [C]: true });
     eq('B の画面だけを描く（A の応答では描かない）', L.log.renderView, [B]);
     eq('案内: 開いている B は従来どおり・A には居室・氏名を添える', L.log.toast,
-      ['🏥 入院中にしました', '🏥 ' + WHO(A) + 'を入院中にしました']);
+      ['入院中にしました', '' + WHO(A) + 'を入院中にしました']);
   }
 
   group('7. 失敗の応答 → 取り直して現物で判定（いままでどおり・番号で照合）');
@@ -241,7 +241,7 @@ async function main(src){
     eq('メモリの名簿: A だけ', L.mem(), { [A]: true, [B]: false, [C]: true });
     eq('共有名簿', L.common(), { [A]: true, [B]: false, [C]: true });
     eq('開いている B の記録は変えない', b.hospitalized, false);
-    eq('案内（別の方を開いているので居室・氏名を添える）', L.log.toast, ['🏥 ' + WHO(A) + 'を入院中にしました（応答は届きませんでしたが、反映を確認しました）']);
+    eq('案内（別の方を開いているので居室・氏名を添える）', L.log.toast, ['' + WHO(A) + 'を入院中にしました（応答は届きませんでしたが、反映を確認しました）']);
     t('ボタンを押せる状態へ戻す', L.btn.disabled === false);
   }
   {
@@ -249,7 +249,7 @@ async function main(src){
     L.arrive(a); L.box.toggleHosp();
     L.posts[0].resolve({ ok: false, error: '架空の失敗' }); await flush();
     L.gets[0].resolve({ record: { id: A, hospitalized: true, hospitalizedAt: AT_NEW } }); await flush();
-    eq('同じ方を開いたまま: 案内は従来どおり', L.log.toast, ['🏥 入院中にしました（応答は届きませんでしたが、反映を確認しました）']);
+    eq('同じ方を開いたまま: 案内は従来どおり', L.log.toast, ['入院中にしました（応答は届きませんでしたが、反映を確認しました）']);
     eq('開いている A の記録と画面', [a.hospitalized, a.hospitalizedAt, L.log.renderView], [true, AT_NEW, [A]]);
   }
   {
@@ -259,7 +259,7 @@ async function main(src){
     L.posts[0].reject(new Error('架空の通信失敗')); await flush();
     L.gets[0].resolve({ record: { id: A, hospitalized: false, hospitalizedAt: '' } }); await flush();
     eq('書けていない＋別の方を開いている: 居室・氏名を添えて知らせる', L.log.toast,
-      ['⚠️ ' + WHO(A) + 'の入院・退院を変更できていません: 架空の通信失敗。もう一度お試しください']);
+      ['⚠ ' + WHO(A) + 'の入院・退院を変更できていません: 架空の通信失敗。もう一度お試しください']);
     eq('何も変えない', [L.mem(), b.hospitalized], [{ [A]: false, [B]: false, [C]: true }, false]);
   }
   {
@@ -269,7 +269,7 @@ async function main(src){
     L.posts[0].reject(new Error('架空の通信失敗')); await flush();
     L.gets[0].reject(new Error('架空の通信失敗')); await flush();
     eq('確かめられない＋別の方を開いている: 居室・氏名を添えて知らせる', L.log.toast,
-      ['⚠️ ' + WHO(A) + 'の入院・退院を変更できたか確認できませんでした。画面を再読み込みして、入院の表示を確かめてください']);
+      ['⚠ ' + WHO(A) + 'の入院・退院を変更できたか確認できませんでした。画面を再読み込みして、入院の表示を確かめてください']);
     eq('同期の表示', L.log.sync, ['保存中…', '確認中…', '確認できず']);
     t('ボタンを押せる状態へ戻す', L.btn.disabled === false);
   }
@@ -279,7 +279,7 @@ async function main(src){
     L.posts[0].reject(new Error('架空の通信失敗')); await flush();
     L.gets[0].reject(new Error('架空の通信失敗')); await flush();
     eq('確かめられない＋同じ方: 案内は従来どおり', L.log.toast,
-      ['⚠️ 変更できたか確認できませんでした。画面を再読み込みして、入院の表示を確かめてください']);
+      ['⚠ 変更できたか確認できませんでした。画面を再読み込みして、入院の表示を確かめてください']);
   }
   {
     const L = load(src), a = rec(A, false);
@@ -288,7 +288,7 @@ async function main(src){
     L.gets[0].resolve({ record: { id: A, hospitalized: false, hospitalizedAt: '' } }); await flush();
     eq('書けていなければ何も変えない', [L.mem(), L.common(), a.hospitalized],
       [{ [A]: false, [B]: false, [C]: true }, { [A]: false, [B]: false, [C]: true }, false]);
-    eq('案内', L.log.toast, ['⚠️ 変更できていません: 架空の通信失敗。もう一度お試しください']);
+    eq('案内', L.log.toast, ['⚠ 変更できていません: 架空の通信失敗。もう一度お試しください']);
     eq('同期の表示', L.log.sync, ['保存中…', '確認中…', '保存失敗']);
   }
 
@@ -341,7 +341,7 @@ async function main(src){
       L.arrive(a); L.box.toggleHosp();
       L.list.on = true;                              // 一覧へ戻った（curResident は A のまま）
       L.posts[0].resolve(okRes(true)); await flush();
-      eq('案内に居室・氏名を添える', L.log.toast, ['🏥 ' + WHO(A) + 'を入院中にしました']);
+      eq('案内に居室・氏名を添える', L.log.toast, ['' + WHO(A) + 'を入院中にしました']);
       eq('開いていた A の記録は更新する（同じ方）', [a.hospitalized, L.log.renderView], [true, [A]]);
       eq('名簿・共有名簿', [L.mem(), L.common()], [{ [A]: true, [B]: false, [C]: true }, { [A]: true, [B]: false, [C]: true }]);
     }
@@ -351,7 +351,7 @@ async function main(src){
       L.list.on = true;
       L.posts[0].reject(new Error('架空の通信失敗')); await flush();
       L.gets[0].resolve({ record: { id: A, hospitalized: false, hospitalizedAt: '' } }); await flush();
-      eq('失敗の案内にも添える', L.log.toast, ['⚠️ ' + WHO(A) + 'の入院・退院を変更できていません: 架空の通信失敗。もう一度お試しください']);
+      eq('失敗の案内にも添える', L.log.toast, ['⚠ ' + WHO(A) + 'の入院・退院を変更できていません: 架空の通信失敗。もう一度お試しください']);
     }
   }else{
     say('  －（このソースには無い＝対象外）');
@@ -365,7 +365,7 @@ async function main(src){
       L.arrive(a); L.box.toggleHosp();
       L.reopen(A);                                    // A を開き直している最中
       L.posts[0].resolve(okRes(true)); await flush();
-      eq('案内は居室・氏名つき（誰も開いていない）', L.log.toast, ['🏥 ' + WHO(A) + 'を入院中にしました']);
+      eq('案内は居室・氏名つき（誰も開いていない）', L.log.toast, ['' + WHO(A) + 'を入院中にしました']);
       const stale = { id: A, hospitalized: false, hospitalizedAt: '' };   // 書き込みより先に読んだ古い記録
       L.box.hospApplyPend_(stale);
       eq('古い記録には控えの値を当て直す', [stale.hospitalized, stale.hospitalizedAt], [true, AT_SRV]);
@@ -449,8 +449,8 @@ async function main(src){
     eq('どちらも無い → 添えない', [w({ room: '', name: '' }), w({}), w(null)], ['', '', '']);
     eq('前後の空白だけ落とし、中の空白は残す', w({ room: ' 101 ', name: ' テスト 甲 ' }), '101号室 テスト 甲 様');
     eq('居室が数値でも読める', w({ room: 101, name: 'テスト甲' }), '101号室 テスト甲 様');
-    eq('成功の案内（添えない＝従来の文言のまま）', [m(true, ''), m(false, '')], ['🏥 入院中にしました', '🏠 入院を解除しました']);
-    eq('成功の案内（添える）', [m(true, 'X'), m(false, 'X')], ['🏥 Xを入院中にしました', '🏠 Xの入院を解除しました']);
+    eq('成功の案内（添えない＝従来の文言のまま）', [m(true, ''), m(false, '')], ['入院中にしました', '入院を解除しました']);
+    eq('成功の案内（添える）', [m(true, 'X'), m(false, 'X')], ['Xを入院中にしました', 'Xの入院を解除しました']);
   }else{
     say('  －（このソースには無い＝対象外）');
   }
@@ -497,7 +497,7 @@ async function old(src){
     L.gets[0].resolve({ record: { id: A, hospitalized: true, hospitalizedAt: AT_NEW } }); await flush();
     eq('名簿は番号で正しく付く', L.mem(), { [A]: true, [B]: false, [C]: true });
     eq('案内（応答は届いているのに、届かなかったと言う）', L.log.toast,
-      ['🏥 入院中にしました（応答は届きませんでしたが、反映を確認しました）']);
+      ['入院中にしました（応答は届きませんでしたが、反映を確認しました）']);
   }
 }
 

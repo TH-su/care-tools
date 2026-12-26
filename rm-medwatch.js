@@ -60,7 +60,7 @@
   function paintBtn(rows) {
     var b = btn(); if (!b) return;
     var n = concernOf(rows);
-    b.textContent = '👀 薬の見守り' + (n ? '（気になる ' + n + '）' : '');
+    b.textContent = '薬の見守り' + (n ? '（気になる ' + n + '）' : '');
     b.hidden = !(Array.isArray(rows) && rows.length) && !isOpen();
   }
   /* 見る点を付け、ボタンを描き直す（一覧を読んだ後・保存の後）。

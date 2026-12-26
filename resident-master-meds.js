@@ -406,7 +406,7 @@ function msPaintFoot_(){
   $('msSum').textContent=msSumText_();
   $('msMsg').textContent=msMsg;
   $('msSend').disabled=msBusy||!(msAuthSt&&msAuthSt.ok)||!diff;
-  $('msSend').textContent='📤 送る'+(diff?'（'+diff+'名）':'');
+  $('msSend').textContent='送る'+(diff?'（'+diff+'名）':'');
   $('msClose').disabled=msBusy;
   $('msRecheck').disabled=msBusy||!!(msAuthSt&&msAuthSt.loading);
 }
@@ -416,7 +416,7 @@ function msPaint_(){
   a.className='ms-auth'+(st.ok||st.loading?'':' ng');
   a.innerHTML=esc(st.msg||'')+(st.login
     ? '　<a href="login.html?next=resident-master.html" target="_blank" rel="noopener">ログイン画面を開く（別のタブ）</a>'+
-      '<br>ログインしたら、この小窓の「🔄 もう一度確かめる」を押してください。'
+      '<br>ログインしたら、この小窓の「もう一度確かめる」を押してください。'
     : '');
   $('msScroll').innerHTML='<table class="ms-tbl"><thead><tr><th>居室</th><th>氏名</th><th>時間帯（定期薬から）</th>'+
     '<th>確認が必要な行・読み取れない行</th><th>care-log の今</th><th>差分</th></tr></thead><tbody id="msBody">'+
@@ -507,7 +507,7 @@ function mdLoad_(force, retry){
   /* ★現場端末では取りに行かない。薬剤情報は現場に出さない（SAFE_FIELDS に medsRegular が無い） */
   if(getDeviceRole()==='field') return Promise.reject(new Error('FIELD'));
   if(!medsFxOk_()){ mdErr=MEDS_FX_NG; paintShBars(); return Promise.reject(new Error(MEDS_FX_NG)); }
-  if(!CFG.url){ mdErr='入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「☁️ 同期設定」からも入れられます）'; paintShBars(); return Promise.reject(new Error('NO_URL')); }
+  if(!CFG.url){ mdErr='入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「同期設定」からも入れられます）'; paintShBars(); return Promise.reject(new Error('NO_URL')); }
   mdLoading=true; mdErr=''; paintShBars();
   mdPromiseRetry=!!retry;
   var gen=mdGen;
@@ -746,7 +746,7 @@ async function mdAddDrug(){
   if(dup){
     var ent0=(mdMap&&mdMap[name])||null;
     toast(mdIsHidden(name,ent0)
-      ? ('「'+name+'」は既にありますが、いまは非表示です。「👁 非表示も表示」から戻せます')
+      ? ('「'+name+'」は既にありますが、いまは非表示です。「非表示も表示」から戻せます')
       : ('「'+name+'」は既に一覧にあります'), !mdIsHidden(name,ent0));
     return;
   }
@@ -959,7 +959,7 @@ async function mdSave(){
     if(ren[ri].effect!=='') renItems.push({name:ren[ri].to, effect:ren[ri].effect, ok:ren[ri].ok});
   items=items.concat(dels).concat(hides).concat(renItems);
   if(!items.length){ toast('変更がありません（変えた行・消す行・隠す行だけを保存します）'); return; }
-  if(!CFG.url){ toast('入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「☁️ 同期設定」からも入れられます）',false); return; }
+  if(!CFG.url){ toast('入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「同期設定」からも入れられます）',false); return; }
   if($('mdSave')) $('mdSave').disabled=true;
   mdBusy='保存しています…'; paintShBars();
   mdRenameGuard_(ren).then(function(gd){

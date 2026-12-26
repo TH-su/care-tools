@@ -378,7 +378,7 @@ function mealLoad(force){
   if(getDeviceRole()==='field') return;
   if(mealLoading||mealSaving) return;
   if(mealRows&&!force) return;
-  if(!rmOn_()){ mealRows=null; mealSetMsg_('入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「☁️ 同期設定」からも入れられます）'); paintMealBar(); renderRoster(); return }
+  if(!rmOn_()){ mealRows=null; mealSetMsg_('入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「同期設定」からも入れられます）'); paintMealBar(); renderRoster(); return }
   var seq=++mealSeq;
   var dg=devGen;   // 出した時の世代。現場用へ切り替わった後に届いた応答は捨てる（mealSeq は保存の確認と共用なので進めない）（2026-10-01）
   mealLoading=true; mealSetMsg_('取得中…'); paintMealBar(); renderRoster();
@@ -426,7 +426,7 @@ function mealHtml(q){
     return (mealLoading||!mealMsg)
       ? '<div class="loading">'+esc(mealMsg||'読み込み中…')+'</div>'
       : '<div class="empty">'+esc(mealMsg)+
-        '<br>上の「🔄 最新に取り直す」を押すか、「同期設定」で接続をご確認ください</div>';
+        '<br>上の「最新に取り直す」を押すか、「同期設定」で接続をご確認ください</div>';
   }
   var rows=mealRows.slice();
   if(q) rows=rows.filter(function(r){
@@ -588,7 +588,7 @@ async function mealSaveGo(){
       await SUDialog.alert(failHead+'\n\n'+rmSaveErrWords_(d,'食形態一覧の保存')+det);
       paintMealBar(); return;
     }
-    if(d.saved>0){ setSync('保存OK','ok'); toast('✅ '+d.saved+'名を保存しました'); }
+    if(d.saved>0){ setSync('保存OK','ok'); toast(d.saved+'名を保存しました'); }
     else setSync('保存できず','err');
     /* ★書けなかった方の変更は【残す】。手元へ焼き付けて未保存の印を消すと、
        画面は新しい値・サーバーは旧値のまま、しかも比較対象が新値になるので二度と送れなくなる */
@@ -637,10 +637,10 @@ async function mealSaveGo(){
         if(r2){ var kk; for(kk in c.fields) r2[kk]=c.fields[kk]; }
         delete mealDirty[String(c.id)];
       }
-      if(kN===0){ setSync('保存OK','ok'); toast('✅ 保存しました（応答は届きませんでしたが、全'+aN+'名分の保存を確認しました）'); }
+      if(kN===0){ setSync('保存OK','ok'); toast('保存しました（応答は届きませんでしたが、全'+aN+'名分の保存を確認しました）'); }
       else{
         setSync('保存失敗','err');
-        await SUDialog.alert('通信の応答が届かなかったため、保存の実物を確認しました。\n\n✅ 保存済み: '+aN+'名\n⚠️ 未保存: '+kN+'名（黄色のまま残しています）\n\n未保存の方は、もう一度「保存」を押してください。同じ値の上書きなので二重には反映されません。');
+        await SUDialog.alert('通信の応答が届かなかったため、保存の実物を確認しました。\n\n保存済み: '+aN+'名\n⚠ 未保存: '+kN+'名（黄色のまま残しています）\n\n未保存の方は、もう一度「保存」を押してください。同じ値の上書きなので二重には反映されません。');
       }
       mealSetMsg_(''); mealSaving=false; paintMealBar(); renderRoster();
     }).catch(async function(){
@@ -756,9 +756,9 @@ function fitMealSheet(){
   var usedPct=Math.round(sheet.offsetHeight/MEAL_PRINT_H_PX*100);
   st.remove();
   var warn=sheet.querySelector('.meal-warn'), msg='';
-  if(!heightOk) msg='⚠️ 人数が多い（または備考が長い）ため、いちばん小さい文字でもA3縦1枚に収まりません。'+
+  if(!heightOk) msg='⚠ 人数が多い（または備考が長い）ため、いちばん小さい文字でもA3縦1枚に収まりません。'+
       '検索で絞り込むか、2枚に分けて印刷してください。';
-  else if(!nameOk) msg='⚠️ お名前が長い方がいるため、1行に収めきれませんでした（その方だけ2行になります）。'+
+  else if(!nameOk) msg='⚠ お名前が長い方がいるため、1行に収めきれませんでした（その方だけ2行になります）。'+
       'お名前の表記をご確認ください。';
   if(msg){
     if(!warn){ warn=document.createElement('div'); warn.className='meal-warn'; sheet.insertBefore(warn,sheet.firstChild); }
@@ -952,7 +952,7 @@ function openResident(id){
     /* ★やり直す手段を必ず画面に置く。従来はこの文言だけで、ページを再読み込みするしか
        手が無かった（そして混み合う時間帯は再読み込みも同じ理由で失敗する） */
     $('viewBox').innerHTML='<div class="empty">取得に失敗しました: '+esc(e&&e.gone?String(e.message||''):rmErrWords_(e,'この方の取得'))+
-      (e&&e.gone?'':'<div style="margin-top:12px"><button class="btn btn-sec" id="viewRetry" type="button">🔄 もう一度読み込む</button></div>'+
+      (e&&e.gone?'':'<div style="margin-top:12px"><button class="btn btn-sec" id="viewRetry" type="button">もう一度読み込む</button></div>'+
         '<div style="margin-top:8px;font-size:0.8125rem;color:var(--g6)">混み合う時間帯は、どなたかの保存が終わるまで数十秒かかることがあります。</div>')+
       '</div>';
     var rb=$('viewRetry'); if(rb)rb.addEventListener('click',function(){ openResident(id) });
@@ -982,7 +982,7 @@ function perResidentLinksHtml(r){
   var nm=r.name||'';
   var body=items.map(function(a){
     return '<a class="rlink" target="_blank" rel="noopener" href="'+esc(residentLink(a.href,r.id,nm))+'">'+
-           esc(a.ic)+' '+esc(facFill(a.name))+'</a>';
+           esc(facFill(a.name))+'</a>';
   }).join('');
   /* 印刷ではセクションごと消す。リンクだけ消すと、罫線付きの見出しと空箱が全員分の帳票に残る。 */
   /* 2026-08-14 指示: 縦書き見出し（約170pxの高さの原因）をやめ、ボタン高さに圧縮した横並びの帯にする。
@@ -1707,7 +1707,7 @@ function medsAuditRender(out,st,total){
       (hwPct===null?'比較できる方がいません':(hwPct+'%（'+st.hw.same+' / '+st.hw.cmp+' 行・対象 '+st.hw.people+' 名'+(st.hw.lenNG?'／行数が合わず比較できず '+st.hw.lenNG+' 名':'')+'）'))+'</div>'+
     '<div><b>A4印刷で折り返す行</b>: '+st.wrap.lines+' 行 / '+st.wrap.people+' 名'+
       /* ✅は「全員ぶん測れて0行」の時だけ。取得できず（st.err）の方も測れていないので✅を出さない（同型の誤報防止） */
-      (st.wrap.lines?' <span style="color:var(--warn-tx)">（その方は印刷が1行分ずつ伸びます）</span>':((st.wrap.err||st.err)?'':' ✅'))+
+      (st.wrap.lines?' <span style="color:var(--warn-tx)">（その方は印刷が1行分ずつ伸びます）</span>':((st.wrap.err||st.err)?'':' ✓'))+
       (st.wrap.err?' <span style="color:var(--ng)">⚠ ほかに '+st.wrap.err+' 名は折返しを測定できませんでした＝0行とは数えていません。再読み込み後にもう一度点検してください</span>':'')+'</div>';
   if(keys.length){
     var txt=keys.map(function(k){return k+'\t'+st.unknown[k]}).join('\n');
@@ -1715,7 +1715,7 @@ function medsAuditRender(out,st,total){
        '<p class="muted" style="margin:2px 0">下の枠をコピーして渡してください。薬剤名と件数だけになるよう絞っていますが、<b>渡す前に一度目を通してください</b>。</p>'+
        '<textarea readonly style="width:100%;min-height:120px;font-size:12px;font-family:monospace">'+esc(txt)+'</textarea></div>';
   }else{
-    h+='<div style="margin-top:8px">どちらの辞書にも無かった薬剤: <b>なし</b> ✅</div>';
+    h+='<div style="margin-top:8px">どちらの辞書にも無かった薬剤: <b>なし</b> ✓</div>';
   }
   out.innerHTML=h+'</div>';
 }

@@ -25,27 +25,27 @@
 <link rel="preload" as="script" href="su-res-full.js?v=2026-11-16">
 <link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-res-photo.js?v=2026-12-06">
-<link rel="preload" as="script" href="resident-photo.js?v=2026-12-12">
+<link rel="preload" as="script" href="resident-photo.js?v=2026-12-26">
 <link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
 <link rel="preload" as="script" href="rec-complete-calc.js?v=2026-12-18">
-<link rel="preload" as="script" href="resident-master-core.js?v=2026-12-26.5">
-<link rel="preload" as="script" href="resident-master-sheets.js?v=2026-12-26.5">
-<link rel="preload" as="script" href="resident-master-meds.js?v=2026-12-26.5">
-<link rel="preload" as="script" href="resident-master-medcand.js?v=2026-12-26.5">
-<link rel="preload" as="script" href="resident-master-yakujo.js?v=2026-12-26.5">
-<link rel="preload" as="script" href="resident-master-yjphoto.js?v=2026-12-26.5">
-<link rel="preload" as="script" href="resident-master-detail.js?v=2026-12-26.5">
-<link rel="preload" as="script" href="resident-master-yjreview.js?v=2026-12-26.5">
-<link rel="preload" as="script" href="resident-master-view.js?v=2026-12-26.5">
-<link rel="preload" as="script" href="resident-master-edit.js?v=2026-12-26.5">
-<link rel="preload" as="script" href="resident-master-revenue.js?v=2026-12-26.5">
-<link rel="preload" as="script" href="resident-master-a4.js?v=2026-12-26.5">
-<link rel="preload" as="script" href="resident-master-boot.js?v=2026-12-26.5">
-<link rel="preload" as="script" href="rm-lazy.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="resident-master-core.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="resident-master-sheets.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="resident-master-meds.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="resident-master-medcand.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="resident-master-yakujo.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="resident-master-yjphoto.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="resident-master-detail.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="resident-master-yjreview.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="resident-master-view.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="resident-master-edit.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="resident-master-revenue.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="resident-master-a4.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="resident-master-boot.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="rm-lazy.js?v=2026-12-26.5">
 <link rel="preload" as="script" href="med-watch-table.js?v=2026-12-16">
 <link rel="preload" as="script" href="med-watch-calc.js?v=2026-12-16">
 <link rel="preload" as="script" href="su-medwatch-sweep.js?v=2026-12-16.2">
-<link rel="preload" as="script" href="rm-medwatch.js?v=2026-12-15">
+<link rel="preload" as="script" href="rm-medwatch.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -58,7 +58,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>入居者マスタ</title>
 <!-- 画面の見た目は resident-master.css（2026-12-13 に下の位置の <style> から一字一句そのまま移した・並びの順は同じ） -->
-<link rel="stylesheet" href="resident-master.css?v=2026-12-26.5">
+<link rel="stylesheet" href="resident-master.css?v=2026-12-26.6">
 <!-- 印刷共通モジュール（用紙・余白・収め方の設定画面と、紙1枚に収める採寸の器）。
      ★link で読む＝JS が document.styleSheets からこのファイルの @media print も読めるようにする。
      ★?v= は必須（HTMLの no-store はサブリソースに効かないため、付けないと
@@ -76,7 +76,7 @@
 <div class="hdr">
   <a class="su-menu-back" href="index.html">← メニュー</a>
   <a class="su-help-link" href="help.html?sec=resident-master">使い方</a>
-  <h1>🗂️ 入居者マスタ</h1>
+  <h1>入居者マスタ</h1>
   <span class="sync" id="syncStatus">未接続</span>
 </div>
 <!-- ログインしていない端末の帯（2026-11-02 代表者の依頼・su-login-band.js が中身を入れる。印刷しない） -->
@@ -90,25 +90,25 @@
     <!-- 一括編集（2026-08-08 追加）。★.filter-row の中に置かないこと。既存の init が
          `#filterRow .chip` を総なめして在籍/退去フィルタのハンドラを付けるため、
          ここに chip を1つ足すと在籍フィルタが壊れる（curFilter が null になる） -->
-    <button class="bulk-open" id="bulkOpen" type="button">📊 一括編集</button>
+    <button class="bulk-open" id="bulkOpen" type="button">一括編集</button>
     <!-- 薬情の取り込み（2026-10-22）。管理者が事務所PCでログインしている時だけ出す（yjGate_）。印刷しない -->
-    <button class="bulk-open" id="yjOpen" type="button" hidden>📥 薬情の取り込み</button>
+    <button class="bulk-open" id="yjOpen" type="button" hidden>薬情の取り込み</button>
     <!-- 薬情の反映の見直し（2026-11-11 代表者の決定）。管理者が事務所PCでログインしている時だけ出す（yjGate_）。印刷しない -->
-    <button class="bulk-open" id="yrOpen" type="button" hidden>🔎 薬情の見直し</button>
+    <button class="bulk-open" id="yrOpen" type="button" hidden>薬情の見直し</button>
     <!-- 受診の結果の薬（2026-12-05 本人指示）。受診連絡から渡された薬の変更の反映待ちがある時だけ、事務所・管理者でログインした事務所PCに出す（rm-hvmed.js）。印刷しない -->
-    <button class="bulk-open" id="hvmOpen" type="button" hidden>🏥 受診の結果の薬</button>
+    <button class="bulk-open" id="hvmOpen" type="button" hidden>受診の結果の薬</button>
     <!-- 家族構成図からの直しの候補（2026-12-12 本人指示）。反映待ちがある時だけ、事務所・管理者でログインした事務所PCに出す（rm-genofam.js）。印刷しない -->
-    <button class="bulk-open" id="gfmOpen" type="button" hidden>👪 家族構成図からの直しの候補</button>
+    <button class="bulk-open" id="gfmOpen" type="button" hidden>家族構成図からの直しの候補</button>
     <!-- 薬の見守り（2026-12-15 本人指示・rm-medwatch.js）。直近21日に見守りがある時だけ、事務所・管理者でログインした事務所PCに出す。印刷しない -->
-    <button class="bulk-open" id="mwOpen" type="button" hidden>👀 薬の見守り</button>
+    <button class="bulk-open" id="mwOpen" type="button" hidden>薬の見守り</button>
     <!-- 証の期限（本人依頼 2026-12-20・rm-ins.js）。事務所・管理者でログインした事務所PCで、共通 DB の口がある時だけ出す（件数は rm-lazy.js）。印刷しない -->
-    <button class="bulk-open" id="insOpen" type="button" hidden>🪪 証の期限</button>
+    <button class="bulk-open" id="insOpen" type="button" hidden>証の期限</button>
     <!-- 書類の台帳（2026-12-26 本人の依頼・rm-paper.js）。事務所・管理者でログインした事務所PCで、共通 DB の口がある時だけ出す（件数は rm-lazy.js）。印刷しない -->
-    <button class="bulk-open" id="paperOpen" type="button" hidden>📁 書類の台帳</button>
+    <button class="bulk-open" id="paperOpen" type="button" hidden>書類の台帳</button>
     <!-- 出来事を入れる（2026-12-23 本人指示・rm-event.js）。事務所・管理者でログインした事務所PCで、共通 DB の口がある時だけ出す（件数は rm-lazy.js）。印刷しない -->
-    <button class="bulk-open" id="evOpen" type="button" hidden>📅 出来事を入れる</button>
+    <button class="bulk-open" id="evOpen" type="button" hidden>出来事を入れる</button>
     <!-- 自費サービス（2026-12-25 代表者の指示・rm-svc.js）。事務所・管理者でログインした事務所PCで、共通 DB の口がある時だけ出す（rm-lazy.js）。印刷しない -->
-    <button class="bulk-open" id="svcOpen" type="button" hidden>💴 自費サービス</button>
+    <button class="bulk-open" id="svcOpen" type="button" hidden>自費サービス</button>
   </div>
   <!-- 2026-10-16 第2弾: 「見る」（並べ方）と「帳票」（印刷する表）の2段に分けた。押せば1回で開くのは従来どおり。
        ★段と見出しは見た目のまとまりだけ（role="presentation"）。←→の移動は2段をまたいで14個を順に回る -->
@@ -121,22 +121,22 @@
     <button class="vtab"    data-v="adm"   role="tab" aria-selected="false">入居日順</button>
     <button class="vtab"    data-v="bday"  role="tab" aria-selected="false">誕生日</button>
     <!-- 未入力は印刷しない一覧なので「見る」の段に置く（2026-10-17 代表者の決定。帳票の段だと PC 幅で2行に折り返していた） -->
-    <button class="vtab"    data-v="miss"  role="tab" aria-selected="false">📝 未入力</button>
+    <button class="vtab"    data-v="miss"  role="tab" aria-selected="false">未入力</button>
     <!-- 収支の見通し（2026-11-07 本人指示）。施設の利用料と介護報酬の入金の見込み。画面だけ・印刷しない・現場端末では出さない。
          管理者（2段階認証まで済ませたログイン）だけに出す。初めは隠し、revGate_ が確かめてから出す（代表者の決定 2026-12-25） -->
-    <button class="vtab"    data-v="rev"   role="tab" aria-selected="false" hidden>💴 収支の見通し（管理者機能）</button>
+    <button class="vtab"    data-v="rev"   role="tab" aria-selected="false" hidden>収支の見通し（管理者機能）</button>
    </div>
    <div class="vt-row" role="presentation"><span class="vt-lbl" aria-hidden="true">帳票</span>
-    <button class="vtab"    data-v="meal"  role="tab" aria-selected="false">🍚 食形態</button>
-    <button class="vtab"    data-v="cm"    role="tab" aria-selected="false">📋 ケアマネ一覧</button>
-    <button class="vtab"    data-v="lvl"   role="tab" aria-selected="false">📊 介護度別</button>
-    <button class="vtab"    data-v="room"  role="tab" aria-selected="false">🗺️ 居室一覧</button>
-    <button class="vtab"    data-v="fam"   role="tab" aria-selected="false">👪 家族情報</button>
-    <button class="vtab"    data-v="hist"  role="tab" aria-selected="false">💊 病歴・薬</button>
-    <button class="vtab"    data-v="md"    role="tab" aria-selected="false">🔎 薬効辞書</button>
-    <button class="vtab"    data-v="cert"  role="tab" aria-selected="false">⏳ 認定期限</button>
+    <button class="vtab"    data-v="meal"  role="tab" aria-selected="false">食形態</button>
+    <button class="vtab"    data-v="cm"    role="tab" aria-selected="false">ケアマネ一覧</button>
+    <button class="vtab"    data-v="lvl"   role="tab" aria-selected="false">介護度別</button>
+    <button class="vtab"    data-v="room"  role="tab" aria-selected="false">居室一覧</button>
+    <button class="vtab"    data-v="fam"   role="tab" aria-selected="false">家族情報</button>
+    <button class="vtab"    data-v="hist"  role="tab" aria-selected="false">病歴・薬</button>
+    <button class="vtab"    data-v="md"    role="tab" aria-selected="false">薬効辞書</button>
+    <button class="vtab"    data-v="cert"  role="tab" aria-selected="false">認定期限</button>
     <!-- 写真つき一覧（2026-12-02 本人指示・位置は仮置き）。全員か選んだ方だけを、顔写真と年齢・介護度・お薬・病歴で1人1枚のカードにして見る・刷る -->
-    <button class="vtab"    data-v="pho"   role="tab" aria-selected="false">🖼️ 写真つき一覧</button>
+    <button class="vtab"    data-v="pho"   role="tab" aria-selected="false">写真つき一覧</button>
    </div>
   </div>
   <!-- 入居日順ビュー専用。並び順だけを切り替える（既定＝新しい順）。
@@ -152,7 +152,7 @@
     <button type="button" id="bdayPrev" aria-label="前の年度">◀</button>
     <span id="bdayFY" aria-live="polite"></span>
     <button type="button" id="bdayNext" aria-label="次の年度">▶</button>
-    <button type="button" class="btn-print" id="bdayPrint">🖨️ 印刷（A4縦）</button>
+    <button type="button" class="btn-print" id="bdayPrint">印刷（A4縦）</button>
   </div>
   <!-- 食形態一覧ビュー専用。印刷には出さない（body.meal-on の印刷CSSで消える） -->
   <div class="meal-bar" id="mealBar" style="display:none">
@@ -162,9 +162,9 @@
     </span>
     <span class="st" id="mealStatus" role="status" aria-live="polite"></span>
     <span class="dirtymsg" id="mealDirtyMsg"></span>
-    <button type="button" id="mealReload">🔄 最新に取り直す</button>
-    <button type="button" class="btn-save" id="mealSave" disabled>💾 保存</button>
-    <button type="button" class="btn-print" id="mealPrint">🖨️ 印刷（A3縦）</button>
+    <button type="button" id="mealReload">最新に取り直す</button>
+    <button type="button" class="btn-save" id="mealSave" disabled>保存</button>
+    <button type="button" class="btn-print" id="mealPrint">印刷（A3縦）</button>
   </div>
   <!-- CM表ビュー専用。印刷には出さない（body.cm-on の印刷CSSで消える） -->
   <div class="sh-bar" id="cmBar" style="display:none">
@@ -179,33 +179,33 @@
       <button type="button" id="cmZoomReset" aria-label="100%（ケアマネ一覧の大きさを元に戻す）">100%</button>
     </span>
     <span class="st" id="cmStatus" role="status" aria-live="polite"></span>
-    <button type="button" id="cmReload">🔄 最新に取り直す</button>
-    <button type="button" class="btn-print" id="cmPrint">🖨️ 印刷（A4横）</button>
+    <button type="button" id="cmReload">最新に取り直す</button>
+    <button type="button" class="btn-print" id="cmPrint">印刷（A4横）</button>
   </div>
   <!-- 介護度別ビュー専用。印刷には出さない（body.lvl-on の印刷CSSで消える） -->
   <!-- 居室一覧ビュー専用。1階・2階でA4横2枚に刷る -->
   <div class="sh-bar" id="roomBar" style="display:none">
     <span class="st" id="roomStatus" role="status" aria-live="polite"></span>
-    <button type="button" class="btn-print" id="roomPrint">🖨️ 印刷（A4横・1階と2階の2枚）</button>
+    <button type="button" class="btn-print" id="roomPrint">印刷（A4横・1階と2階の2枚）</button>
   </div>
   <div class="sh-bar" id="lvlBar" style="display:none">
     <span class="st" id="lvlStatus" role="status" aria-live="polite"></span>
-    <button type="button" id="lvlReload">🔄 最新に取り直す</button>
-    <button type="button" class="btn-print" id="lvlPrint">🖨️ 印刷（A4縦）</button>
+    <button type="button" id="lvlReload">最新に取り直す</button>
+    <button type="button" class="btn-print" id="lvlPrint">印刷（A4縦）</button>
   </div>
   <!-- 家族情報ビュー専用。印刷には出さない（body.fam-on の印刷CSSで消える） -->
   <div class="sh-bar" id="famBar" style="display:none">
     <span class="st" id="famStatus" role="status" aria-live="polite"></span>
-    <button type="button" id="famReload">🔄 最新に取り直す</button>
-    <button type="button" class="btn-print" id="famPrint">🖨️ 印刷（A3縦）</button>
+    <button type="button" id="famReload">最新に取り直す</button>
+    <button type="button" class="btn-print" id="famPrint">印刷（A3縦）</button>
   </div>
   <!-- 病歴・薬ビュー専用。印刷には出さない（body.hist-on の印刷CSSで消える） -->
   <div class="sh-bar" id="histBar" style="display:none">
     <span class="st" id="histStatus" role="status" aria-live="polite"></span>
-    <button type="button" id="histReload">🔄 最新に取り直す</button>
+    <button type="button" id="histReload">最新に取り直す</button>
     <!-- 定期薬の用法から服薬の時間帯を読み取り、care-log の与薬チェックへ送る（2026-09-27 代表指示）。紙には出さない -->
-    <button type="button" id="histMedSlots">💊 与薬チェックへ時間帯を送る</button>
-    <button type="button" class="btn-print" id="histPrint">🖨️ 印刷（A3縦）</button>
+    <button type="button" id="histMedSlots">与薬チェックへ時間帯を送る</button>
+    <button type="button" class="btn-print" id="histPrint">印刷（A3縦）</button>
   </div>
   <!-- 写真つき一覧ビュー専用（2026-12-02 本人指示）。印刷には出さない（body.pho-on の印刷CSSで消える）。ボタンは resident-photo.js がつなぐ -->
   <div class="sh-bar" id="phoBar" style="display:none">
@@ -213,9 +213,9 @@
     <button type="button" data-pm="all" aria-pressed="true">全員</button>
     <button type="button" data-pm="pick" aria-pressed="false">選んだ方だけ</button>
     <span class="st" id="phoStatus" role="status" aria-live="polite"></span>
-    <button type="button" id="phoReload">🔄 最新に取り直す</button>
-    <button type="button" id="phoRetain" hidden>🗑 消す期限を過ぎた写真</button>
-    <button type="button" class="btn-print" id="phoPrint">🖨️ 印刷（A4縦）</button>
+    <button type="button" id="phoReload">最新に取り直す</button>
+    <button type="button" id="phoRetain" hidden>消す期限を過ぎた写真</button>
+    <button type="button" class="btn-print" id="phoPrint">印刷（A4縦）</button>
   </div>
   <!-- 薬効辞書ビュー専用。印刷には出さない（body.md-on の印刷CSSで消える） -->
   <div class="sh-bar" id="mdBar" style="display:none">
@@ -224,22 +224,22 @@
     <span class="lb">並び</span>
     <button type="button" class="mdchip" data-o="kana">五十音順</button>
     <button type="button" class="mdchip" data-o="count">使用人数順</button>
-    <button type="button" id="mdHidden" aria-pressed="false">👁 非表示も表示</button>
+    <button type="button" id="mdHidden" aria-pressed="false">非表示も表示</button>
     <button type="button" id="mdAdd">＋ 薬を足す</button>
-    <button type="button" id="mdAi">🤖 未登録をAIで下書き</button>
-    <button type="button" class="btn-save" id="mdSave" disabled>💾 保存</button>
-    <button type="button" class="btn-print" id="mdPrint">🖨️ 印刷（A4縦）</button>
+    <button type="button" id="mdAi">未登録をAIで下書き</button>
+    <button type="button" class="btn-save" id="mdSave" disabled>保存</button>
+    <button type="button" class="btn-print" id="mdPrint">印刷（A4縦）</button>
   </div>
   <!-- 認定期限ビュー専用。印刷には出さない（body.cert-on の印刷CSSで消える） -->
   <div class="sh-bar" id="certBar" style="display:none">
     <span class="st" id="certStatus" role="status" aria-live="polite"></span>
-    <button type="button" id="certReload">🔄 最新に取り直す</button>
-    <button type="button" class="btn-print" id="certPrint">🖨️ 印刷（A4縦）</button>
+    <button type="button" id="certReload">最新に取り直す</button>
+    <button type="button" class="btn-print" id="certPrint">印刷（A4縦）</button>
   </div>
   <!-- 未入力の一覧（2026-10-17 第3弾）。画面だけの一覧で、印刷のボタンは置かない -->
   <div class="sh-bar" id="missBar" style="display:none">
     <span class="st" id="missStatus" role="status" aria-live="polite"></span>
-    <button type="button" id="missReload">🔄 最新に取り直す</button>
+    <button type="button" id="missReload">最新に取り直す</button>
   </div>
   <!-- 食形態一覧表（配布用）ビュー専用。印刷には出さない（body.mf-on の印刷CSSで消える） -->
   <div class="sh-bar" id="mfBar" style="display:none">
@@ -249,8 +249,8 @@
     </span>
     <span class="st" id="mfStatus" role="status" aria-live="polite"></span>
     <label class="mfdate">更新日 <input type="date" id="mfDate"></label>
-    <button type="button" id="mfReload">🔄 最新に取り直す</button>
-    <button type="button" class="btn-print" id="mfPrint">🖨️ 印刷（A4縦）</button>
+    <button type="button" id="mfReload">最新に取り直す</button>
+    <button type="button" class="btn-print" id="mfPrint">印刷（A4縦）</button>
   </div>
   <!-- 薬の変更候補（2026-10-06）。管理者に候補がある時だけ出す（mcPaint_）。印刷しない -->
   <div class="mc-bar" id="mcBar" style="display:none"></div>
@@ -269,13 +269,13 @@
 <section class="scr" id="sc-view">
   <div class="detail-actions">
     <button class="btn btn-gray" id="backBtn">← 一覧</button>
-    <button class="btn btn-pri" id="editBtn">✏️ 編集</button>
-    <button class="btn btn-sec" id="printBtn">🖨️ 全項目を印刷</button>
-    <button class="btn btn-sec" id="a4Btn" title="以前から使用しているA4たて1枚の様式で印刷">🖨️ 1枚にまとめて印刷</button>
-    <button class="btn btn-sec" id="wiBtn" title="人柄と関わり方をA4たて1枚で印刷（新しく関わる職員向け）">🖨️ その方らしさを印刷</button>
+    <button class="btn btn-pri" id="editBtn">編集</button>
+    <button class="btn btn-sec" id="printBtn">全項目を印刷</button>
+    <button class="btn btn-sec" id="a4Btn" title="以前から使用しているA4たて1枚の様式で印刷">1枚にまとめて印刷</button>
+    <button class="btn btn-sec" id="wiBtn" title="人柄と関わり方をA4たて1枚で印刷（新しく関わる職員向け）">その方らしさを印刷</button>
     <!-- 入院/復帰は編集フォームを通さず setState で状態だけを更新する（多端末で同時に触るため） -->
-    <button class="btn btn-sec" id="hospBtn" hidden>🏥 入院にする</button>
-    <button class="btn btn-sec" id="evDetBtn" type="button" hidden>📅 出来事を入れる</button>
+    <button class="btn btn-sec" id="hospBtn" hidden>入院にする</button>
+    <button class="btn btn-sec" id="evDetBtn" type="button" hidden>出来事を入れる</button>
   </div>
   <!-- 欄へ飛ぶ目次（2026-10-16 第2弾）。中身は viewNavPaint_() が詳細の見出しから作る。画面だけ（紙には出さない） -->
   <nav class="vtoc" id="viewToc" aria-label="この方の欄へ移動" hidden></nav>
@@ -286,7 +286,7 @@
 <section class="scr" id="sc-edit">
   <div class="detail-actions">
     <button class="btn btn-gray" id="editCancel">← 取消</button>
-    <button class="btn btn-ok" id="saveBtn">💾 保存</button>
+    <button class="btn btn-ok" id="saveBtn">保存</button>
   </div>
   <!-- 見出しタブ（2026-08-17 指示）。押すとその欄へジャンプする＝表示の切替ではないので
        入力中の値は失われない。中身は buildEditTabs() が編集フォームの見出しから作る。
@@ -299,10 +299,10 @@
 
 <!-- ボトムナビ -->
 <nav class="bnav">
-  <button class="on" data-sc="list"><span class="ic">📋</span>一覧</button>
-  <button data-sc="new"><span class="ic">➕</span>新規</button>
-  <button data-sc="sync"><span class="ic">☁️</span>同期設定</button>
-  <button data-sc="apps"><span class="ic">🔗</span>アプリ</button>
+  <button class="on" data-sc="list">一覧</button>
+  <button data-sc="new">新規</button>
+  <button data-sc="sync">同期設定</button>
+  <button data-sc="apps">アプリ</button>
 </nav>
 
 <!-- 同期設定モーダル -->
@@ -310,7 +310,7 @@
      訪問診療は別オリジン・端末依存のため、URLが設定されている時だけ表示する。 -->
 <div class="modal" id="mApps">
   <div class="box">
-    <h2>🔗 アプリを開く</h2>
+    <h2>アプリを開く</h2>
     <p class="applead">入居者情報の源泉はこの入居者マスタです。各アプリはここの名簿を読み込みます。</p>
     <div id="appList" class="applist"></div>
     <div class="mact"><button class="btn btn-gray" id="appsClose">閉じる</button></div>
@@ -319,7 +319,7 @@
 
 <div class="modal" id="mSync">
   <div class="box">
-    <h2>☁️ クラウド同期設定</h2>
+    <h2>クラウド同期設定</h2>
     <div class="fld" style="margin-bottom:10px">
       <label>この端末の用途</label>
       <select id="cfgDeviceRole" aria-label="この端末の用途">
@@ -340,14 +340,14 @@
       <input id="cfgVmaUrl" placeholder="http://（別サイトのため端末ごとに異なります）" aria-label="訪問診療アプリURL（任意）">
     </div>
     <p class="muted">URL・合言葉はこの端末にのみ保存され、入居者の機微情報は端末に残しません。<br>
-      訪問診療アプリは別サイトのため、URLを登録した端末でだけ「🔗アプリ」に表示されます。</p>
+      訪問診療アプリは別サイトのため、URLを登録した端末でだけ「アプリ」に表示されます。</p>
     <!-- 効能辞書の点検（2026-08-11 追加・画面のみ／読み取り専用／氏名は出さない） -->
     <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--g2)">
       <label style="font-size:0.75rem;color:var(--g6);display:block;margin-bottom:4px">効能辞書の点検</label>
       <p class="muted" style="margin:0 0 8px">
         「薬剤情報（定期）」の各行に効能を当てられているかを、画面・紙と同じ規則（薬効辞書 med_dict ＋予備辞書）で数えます。<b>1文字も書き込みません。</b>
         どちらの辞書にも無かった薬剤名をコピーして渡していただければ、次回に追加します。一覧に出すのは<b>薬剤名らしき先頭の語だけ</b>で、注記の行は除いています。</p>
-      <button class="btn btn-sec" id="medsAuditRun" type="button">🔎 点検する</button>
+      <button class="btn btn-sec" id="medsAuditRun" type="button">点検する</button>
       <div id="medsAuditOut" style="margin-top:10px"></div>
     </div>
     <div class="detail-actions" style="margin-top:14px">
@@ -363,7 +363,7 @@
      印刷は既存の @media print で .modal ごと消えるため、この表は紙に出ない。 -->
 <div class="modal" id="mBulk">
   <div class="box">
-    <h2>📊 一括編集</h2>
+    <h2>一括編集</h2>
     <p class="bulk-note">
       表の上で複数の方をまとめて直せます。<b>直した項目だけ</b>が保存され、他の項目には一切触れません。<br>
       在籍状態・支援経過・家族情報・入院の状態は、取り違えを防ぐためこの画面では扱いません（1人ずつの編集画面で変更してください）。<br>
@@ -380,7 +380,7 @@
     <div class="bulk-foot">
       <span class="grow" id="bulkDirtyMsg">変更はありません</span>
       <button class="btn btn-gray" id="bulkClose" type="button">閉じる</button>
-      <button class="btn btn-ok" id="bulkSave" type="button" disabled>💾 変更を保存</button>
+      <button class="btn btn-ok" id="bulkSave" type="button" disabled>変更を保存</button>
     </div>
   </div>
 </div>
@@ -392,7 +392,7 @@
        §13 の「保存できたか確認しました」の案内まで出なくなる。 -->
 <div class="modal" id="mNameWarn">
   <div class="box">
-    <h2>⚠️ 氏名の文字そのものを変えます</h2>
+    <h2>⚠ 氏名の文字そのものを変えます</h2>
     <div class="nw-body" id="nameWarnBody"></div>
     <div class="bulk-foot">
       <button class="btn btn-gray" id="nameWarnCancel" type="button">やめる</button>
@@ -406,7 +406,7 @@
      .modal は印刷CSSで消えるので紙には出ない。中身は mdWaitUi_ が組み立てる。 -->
 <div class="modal" id="mMedWait" role="dialog" aria-modal="true" aria-labelledby="mMedWaitH">
   <div class="box">
-    <h2 id="mMedWaitH">🖨️ 印刷の準備</h2>
+    <h2 id="mMedWaitH">印刷の準備</h2>
     <p id="mMedWaitMsg" role="status" aria-live="polite" style="white-space:pre-line;margin:0 0 12px"></p>
     <div class="detail-actions" id="mMedWaitAct" style="margin-top:14px;margin-bottom:0"></div>
   </div>
@@ -417,7 +417,7 @@
      ★薬剤名は出さない（読み取れない行は用法の部分だけ）。 -->
 <div class="modal" id="mMedSlots" role="dialog" aria-modal="true" aria-labelledby="mMedSlotsH">
   <div class="box">
-    <h2 id="mMedSlotsH" tabindex="-1">💊 与薬チェックへ服薬の時間帯を送る</h2>
+    <h2 id="mMedSlotsH" tabindex="-1">与薬チェックへ服薬の時間帯を送る</h2>
     <p class="ms-lead">定期薬の用法（朝食後・就寝前など）から時間帯を読み取りました。違っていればチェックを直してから「送る」を押してください。
       送るのは<b>時間帯だけ</b>です（薬の名前は送りません）。頓服は時間帯に数えません。
       用量・服薬時点（朝食後・眠前など）以外の書き込みがある行は<b>「確認が必要な行」</b>として時間帯に入れていません。
@@ -428,8 +428,8 @@
     <div class="ms-foot">
       <span class="grow" id="msMsg" role="status" aria-live="polite"></span>
       <button class="btn btn-gray" id="msClose" type="button">閉じる</button>
-      <button class="btn btn-sec" id="msRecheck" type="button">🔄 もう一度確かめる</button>
-      <button class="btn btn-ok" id="msSend" type="button" disabled>📤 送る</button>
+      <button class="btn btn-sec" id="msRecheck" type="button">もう一度確かめる</button>
+      <button class="btn btn-ok" id="msSend" type="button" disabled>送る</button>
     </div>
   </div>
 </div>
@@ -438,10 +438,10 @@
 <div class="modal" id="mMedCand" role="dialog" aria-modal="true" aria-labelledby="mMedCandH">
   <div class="box">
     <div class="mc-head">
-      <h2 id="mMedCandH" tabindex="-1">💊 薬の変更候補</h2>
+      <h2 id="mMedCandH" tabindex="-1">薬の変更候補</h2>
       <span>
-        <button class="btn btn-gray" id="mcBulkBtn" type="button">🧹 まとめて片付ける</button>
-        <button class="btn btn-sec" id="mcReload" type="button">🔄 取り直す</button>
+        <button class="btn btn-gray" id="mcBulkBtn" type="button">まとめて片付ける</button>
+        <button class="btn btn-sec" id="mcReload" type="button">取り直す</button>
         <button class="btn btn-gray" id="mcClose" type="button">閉じる</button>
       </span>
     </div>
@@ -460,7 +460,7 @@
 <div class="modal" id="mYjRev" role="dialog" aria-modal="true" aria-labelledby="mYjRevH">
   <div class="box">
     <div class="mc-head">
-      <h2 id="mYjRevH" tabindex="-1">🔎 薬情の見直し</h2>
+      <h2 id="mYjRevH" tabindex="-1">薬情の見直し</h2>
       <span><button class="btn btn-gray" id="yrReload" type="button">読み直す</button> <button class="btn btn-gray" id="yrClose" type="button">閉じる</button></span>
     </div>
     <div id="yrBody"></div>
@@ -470,7 +470,7 @@
 <div class="modal" id="mGenoFam" role="dialog" aria-modal="true" aria-labelledby="mGenoFamH">
   <div class="box">
     <div class="mc-head">
-      <h2 id="mGenoFamH" tabindex="-1">👪 家族構成図からの直しの候補</h2>
+      <h2 id="mGenoFamH" tabindex="-1">家族構成図からの直しの候補</h2>
       <span><button class="btn btn-gray" id="gfmReload" type="button">読み直す</button> <button class="btn btn-gray" id="gfmClose" type="button">閉じる</button></span>
     </div>
     <div id="gfmBody"></div>
@@ -482,7 +482,7 @@
 <div class="modal" id="mMedWatch" role="dialog" aria-modal="true" aria-labelledby="mMedWatchH">
   <div class="box">
     <div class="mc-head">
-      <h2 id="mMedWatchH" tabindex="-1">👀 薬の見守り（直近21日）</h2>
+      <h2 id="mMedWatchH" tabindex="-1">薬の見守り（直近21日）</h2>
       <span><button class="btn btn-gray" id="mwReload" type="button">読み直す</button> <button class="btn btn-gray" id="mwClose" type="button">閉じる</button></span>
     </div>
     <div id="mwBody"></div>
@@ -493,7 +493,7 @@
 <div class="modal" id="mIns" role="dialog" aria-modal="true" aria-labelledby="mInsH">
   <div class="box">
     <div class="mc-head">
-      <h2 id="mInsH" tabindex="-1">🪪 証の期限</h2>
+      <h2 id="mInsH" tabindex="-1">証の期限</h2>
       <span><button class="btn btn-gray" id="insReload" type="button">読み直す</button> <button class="btn btn-gray" id="insClose" type="button">閉じる</button></span>
     </div>
     <div id="insBody"></div>
@@ -504,7 +504,7 @@
 <div class="modal" id="mPaper" role="dialog" aria-modal="true" aria-labelledby="mPaperH">
   <div class="box">
     <div class="mc-head">
-      <h2 id="mPaperH" tabindex="-1">📁 書類の台帳</h2>
+      <h2 id="mPaperH" tabindex="-1">書類の台帳</h2>
       <span><button class="btn btn-gray" id="paperReload" type="button">読み直す</button> <button class="btn btn-gray" id="paperClose" type="button">閉じる</button></span>
     </div>
     <div id="ppBody"></div>
@@ -515,7 +515,7 @@
 <div class="modal" id="mSvc" role="dialog" aria-modal="true" aria-labelledby="mSvcH">
   <div class="box">
     <div class="mc-head">
-      <h2 id="mSvcH" tabindex="-1">💴 自費サービス</h2>
+      <h2 id="mSvcH" tabindex="-1">自費サービス</h2>
       <span><button class="btn btn-gray" id="svcReload" type="button">読み直す</button> <button class="btn btn-gray" id="svcClose" type="button">閉じる</button></span>
     </div>
     <div id="rsvBody"></div>
@@ -526,7 +526,7 @@
 <div class="modal" id="mEvent" role="dialog" aria-modal="true" aria-labelledby="mEventH">
   <div class="box">
     <div class="mc-head">
-      <h2 id="mEventH" tabindex="-1">📅 出来事を入れる</h2>
+      <h2 id="mEventH" tabindex="-1">出来事を入れる</h2>
       <span><button class="btn btn-gray" id="evReload" type="button">読み直す</button> <button class="btn btn-gray" id="evClose" type="button">閉じる</button></span>
     </div>
     <div id="evBody"></div>
@@ -536,7 +536,7 @@
 <div class="modal" id="mHvMed" role="dialog" aria-modal="true" aria-labelledby="mHvMedH">
   <div class="box">
     <div class="mc-head">
-      <h2 id="mHvMedH" tabindex="-1">🏥 受診の結果の薬（反映の候補）</h2>
+      <h2 id="mHvMedH" tabindex="-1">受診の結果の薬（反映の候補）</h2>
       <span><button class="btn btn-gray" id="hvmReload" type="button">読み直す</button> <button class="btn btn-gray" id="hvmClose" type="button">閉じる</button></span>
     </div>
     <div id="hvmBody"></div>
@@ -546,7 +546,7 @@
 <div class="modal" id="mYakujo" role="dialog" aria-modal="true" aria-labelledby="mYakujoH">
   <div class="box">
     <div class="mc-head">
-      <h2 id="mYakujoH" tabindex="-1">📥 薬情の取り込み</h2>
+      <h2 id="mYakujoH" tabindex="-1">薬情の取り込み</h2>
       <span><button class="btn btn-gray" id="yjClose" type="button">閉じる</button></span>
     </div>
     <!-- 取り込みの一致率（2026-10-26 代表者の決定）。中身は yjMetPaint_ が textContent で入れる -->
@@ -562,7 +562,6 @@
 <!-- 端末用途ガード（現場タブレットでは入居者マスタを表示しない＝事務所PC専用） -->
 <div class="modal" id="deviceBlock">
   <div class="box" style="text-align:center;max-width:440px">
-    <div style="font-size:44px;margin-bottom:8px">🔒</div>
     <h2 style="justify-content:center">この端末は現場用に設定されています</h2>
     <p class="muted" style="font-size:14px;line-height:1.7">入居者マスタは要配慮個人情報（医療・家族連絡先など）を含むため、<b>事務所PC</b>でご利用ください。</p>
     <div class="detail-actions" style="justify-content:center;margin-top:16px">
@@ -626,7 +625,7 @@ if(!window.SUDialog) window.SUDialog = {
 <!-- 顔写真（共通 DB 0147 の res_photo_*・端末に残さない）と写真つき一覧（2026-12-02 本人指示）。画面の処理より先に読む。読めなくても画面は動く -->
 <script src="res-photo-calc.js?v=2026-12-06.2"></script>
 <script src="su-res-photo.js?v=2026-12-06"></script>
-<script src="resident-photo.js?v=2026-12-12"></script>
+<script src="resident-photo.js?v=2026-12-26"></script>
 <!-- 家族の連絡の順番の確かめ（fam-contact-calc.js・2026-12-13 本人指示）。画面の処理より先に読む -->
 <script src="fam-contact-calc.js?v=2026-12-13.2"></script>
 <!-- 記録の完成度の決まり（rec-complete-calc.js・2026-12-17 本人指示）。画面の処理より先に読む -->
@@ -886,27 +885,27 @@ function mcBuild_(d){
 /* ==== 薬の変更候補の判定ここまで（MC-JUDGE-END） ==== */
 </script>
 <!-- 画面のスクリプトは13の部品に、分ける前の1本（resident-master.js）と同じ並び・同じ中身で分けた（並べる順を変えない・決まりは .claude/rules/resident-master.md） -->
-<script src="resident-master-core.js?v=2026-12-26.5"></script>
-<script src="resident-master-sheets.js?v=2026-12-26.5"></script>
-<script src="resident-master-meds.js?v=2026-12-26.5"></script>
-<script src="resident-master-medcand.js?v=2026-12-26.5"></script>
-<script src="resident-master-yakujo.js?v=2026-12-26.5"></script>
-<script src="resident-master-yjphoto.js?v=2026-12-26.5"></script>
-<script src="resident-master-detail.js?v=2026-12-26.5"></script>
-<script src="resident-master-yjreview.js?v=2026-12-26.5"></script>
-<script src="resident-master-view.js?v=2026-12-26.5"></script>
-<script src="resident-master-edit.js?v=2026-12-26.5"></script>
-<script src="resident-master-revenue.js?v=2026-12-26.5"></script>
-<script src="resident-master-a4.js?v=2026-12-26.5"></script>
-<script src="resident-master-boot.js?v=2026-12-26.5"></script>
+<script src="resident-master-core.js?v=2026-12-26.6"></script>
+<script src="resident-master-sheets.js?v=2026-12-26.6"></script>
+<script src="resident-master-meds.js?v=2026-12-26.6"></script>
+<script src="resident-master-medcand.js?v=2026-12-26.6"></script>
+<script src="resident-master-yakujo.js?v=2026-12-26.6"></script>
+<script src="resident-master-yjphoto.js?v=2026-12-26.6"></script>
+<script src="resident-master-detail.js?v=2026-12-26.6"></script>
+<script src="resident-master-yjreview.js?v=2026-12-26.6"></script>
+<script src="resident-master-view.js?v=2026-12-26.6"></script>
+<script src="resident-master-edit.js?v=2026-12-26.6"></script>
+<script src="resident-master-revenue.js?v=2026-12-26.6"></script>
+<script src="resident-master-a4.js?v=2026-12-26.6"></script>
+<script src="resident-master-boot.js?v=2026-12-26.6"></script>
 <!-- 受診の結果の薬（2026-12-05）と家族構成図からの直しの候補（2026-12-12）の入口のボタンと件数。窓の部品（hv-med-calc.js・hv-med-alert.js・rm-hvmed.js・
      geno-fam-calc.js・rm-genofam.js）は、ボタンを押した時にこの部品が読む（2026-12-13・開いた直後を軽くするため）。画面の部品（resident-master-core.js〜resident-master-boot.js）の後に読む -->
-<script src="rm-lazy.js?v=2026-12-26.4"></script>
+<script src="rm-lazy.js?v=2026-12-26.5"></script>
 <!-- 薬の見守り（2026-12-15 本人指示）: 見る点の表と純関数・見る点を付ける処理（受診連絡と同じ部品）・ボタンと窓。画面の部品の後に読む -->
 <script src="med-watch-table.js?v=2026-12-16"></script>
 <script src="med-watch-calc.js?v=2026-12-16"></script>
 <script src="su-medwatch-sweep.js?v=2026-12-16.2"></script>
-<script src="rm-medwatch.js?v=2026-12-15"></script>
+<script src="rm-medwatch.js?v=2026-12-26"></script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
 <script src="su-intro.js?v=2026-12-06"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>

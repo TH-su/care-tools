@@ -247,7 +247,7 @@ function openEdit(rec){
       var on=!!curHide[p[0]];
       return'<label class="fld" style="flex-direction:row;align-items:center;gap:8px;cursor:pointer;border:1px solid var(--g2);border-radius:8px;padding:10px;min-height:44px"><input type="checkbox" data-psec="'+p[0]+'"'+(on?' checked':'')+' style="width:auto">'+esc(p[1])+'</label>';
     }).join('')+
-  '</div><p class="muted" style="margin-top:6px">チェックした欄は<b>紙に出ません</b>（画面には「🚫 この欄は印刷しません」と出ます）。支援経過は1件ごとにも選べます（下の「支援経過」欄）。</p></div></div>';
+  '</div><p class="muted" style="margin-top:6px">チェックした欄は<b>紙に出ません</b>（画面には「この欄は印刷しません」と出ます）。支援経過は1件ごとにも選べます（下の「支援経過」欄）。</p></div></div>';
 
   h+='<div class="cd"><div class="fgroup"><h3>基本事項</h3><div class="fgrid">'+
     fld('dischargeTo','退去先（自宅/病院/他施設 等）',r.dischargeTo)+
@@ -677,7 +677,7 @@ function renderSupportRows(){
     h+='<div class="fam-row" data-si="'+i+'" style="grid-template-columns:160px 1fr">'+
       '<div class="fld"><label>日付</label><input data-sk="date" type="'+dtype(s.date)+'" value="'+esc(s.date||'')+'"></div>'+
       '<div class="fld"><label>内容</label><textarea data-sk="text" class="slog-ta" style="min-height:56px">'+esc(s.text||'')+'</textarea></div>'+
-      '<label class="rowchk" style="grid-column:1/-1"><input type="checkbox" data-shide="1"'+(s.hide?' checked':'')+'>🚫 この記録は印刷しない</label>'+
+      '<label class="rowchk" style="grid-column:1/-1"><input type="checkbox" data-shide="1"'+(s.hide?' checked':'')+'>この記録は印刷しない</label>'+
       '<button class="fam-del" type="button" data-sdel="'+i+'" style="grid-column:1/-1">削除</button>'+
     '</div>';
   });
@@ -748,7 +748,7 @@ function renderSupportRO(){
   all.sort(function(a,b){return String((b&&b.date)||'').localeCompare(String((a&&a.date)||''))});
   var body=all.map(function(s){
       return '<div class="l"><span class="d">'+esc(fmtJDate(s.date)||s.date||'')+'</span>'+
-        '<span class="t">'+(s&&s.hide?'<span class="nop-mark">🚫 印刷しない</span>':'')+esc(s.text||'')+'</span></div>';
+        '<span class="t">'+(s&&s.hide?'<span class="nop-mark">印刷しない</span>':'')+esc(s.text||'')+'</span></div>';
     }).join('');
   var cap='これまでの記録をまとめて読む（'+all.length+'件・新しい順）';
   var det=box.querySelector('details');
@@ -1779,7 +1779,7 @@ function collectForm(){
 }
 function saveResident(){
   var rec=collectForm();
-  if(!rec.name){toast('⚠️ 氏名は必須です');return}
+  if(!rec.name){toast('⚠ 氏名は必須です');return}
   /* 家族の連絡の順番は1人に1つ（同じ順番が2人にある・氏名の無い人に順番がある時は保存しない・2026-12-13 本人指示） */
   var FCC=typeof window!=='undefined'?window.FamContactCalc:null;
   if(FCC&&Array.isArray(rec.family)){
@@ -1792,7 +1792,7 @@ function saveResident(){
     SUDialog.alert('チェックを1つ以上入れてください。\n全部外すと、すべてのアプリに表示されてしまいます。');
     return;
   }
-  if(!rmOn_()){toast('⚠️ 入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「☁️ 同期設定」からも入れられます）');return}
+  if(!rmOn_()){toast('⚠ 入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「同期設定」からも入れられます）');return}
   rec.updatedAt=new Date().toISOString();
   if(typeof rmWho_==='function'){ rec.updatedBy=rmWho_(); rec.updatedByAt=rec.updatedAt; }   /* 最後に直した人（GAS は dataJson に丸ごと残す） */
   /* ★baseUpdatedAt は record の外に添える（旧GASは未知の項目を無視＝後方互換。
@@ -1806,7 +1806,7 @@ function saveResident(){
   $('saveBtn').disabled=true;setSync('保存中…');
   rmAccessToken_().then(function(at){ if(at) body.accessToken=at; return apiPost(body); }).then(function(d){   /* 証明を添える（2026-10-13） */
     var saved=(d&&d.record)||d;
-    setSync('保存OK','ok');toast('✅ 保存しました');
+    setSync('保存OK','ok');toast('保存しました');
     /* ★切り替えをはさんで届いた応答が、その後に開いた別の方の編集画面の照合用の時刻を書き換えないように。
        事務所PCのままなら常に dg===devGen なので従来どおり（2026-10-01） */
     /* 照合の時刻は保存を出した編集画面のままの時だけ書く（待つ間に開き直した別の編集画面の時刻を書き換えると、古い中身が競合で止まらずに書かれる・反証レビュー 2026-12-03） */
@@ -1822,12 +1822,12 @@ function saveResident(){
     var rf=m0.indexOf('refused:');
     if(rf>=0){
       setSync('保存を止めました','err');
-      SUDialog.alert('⚠️ 保存を止めました（1文字も書き込んでいません。この画面の内容は残っています）。\n\n'+m0.slice(rf+8).trim());
+      SUDialog.alert('⚠ 保存を止めました（1文字も書き込んでいません。この画面の内容は残っています）。\n\n'+m0.slice(rf+8).trim());
       return;
     }
     if(m0.indexOf('conflict')>=0){
       setSync('競合','err');
-      SUDialog.alert('⚠️ 他の端末がこの方を先に保存しています。\nこの画面の内容は保存されていません（1文字も書き込んでいません）。\n\n次の手順で直し直してください：\n1) いま直した箇所を控える（メモ・スクリーンショット）\n2) 一覧に戻って開き直し、最新の内容を確かめる\n3) 必要な箇所をもう一度直して保存する\n\n※開き直さずにもう一度保存しても、同じ理由で保存できません。');
+      SUDialog.alert('⚠ 他の端末がこの方を先に保存しています。\nこの画面の内容は保存されていません（1文字も書き込んでいません）。\n\n次の手順で直し直してください：\n1) いま直した箇所を控える（メモ・スクリーンショット）\n2) 一覧に戻って開き直し、最新の内容を確かめる\n3) 必要な箇所をもう一度直して保存する\n\n※開き直さずにもう一度保存しても、同じ理由で保存できません。');
       return;
     }
     /* ★新規登録（番号がまだ無い方）は、下の取り直しで確かめられない（2026-09-23）。
@@ -1839,7 +1839,7 @@ function saveResident(){
        新しい番号を振る条件（null・未定義・空文字）と同じにする。 */
     if(rec.id==null||rec.id===''){
       setSync('確認できず','err');
-      toast('⚠️ 保存できたか確認できませんでした。画面を再読み込みして、内容が入っているか確かめてください（もう一度保存する前に必ず確認）');
+      toast('⚠ 保存できたか確認できませんでした。画面を再読み込みして、内容が入っているか確かめてください（もう一度保存する前に必ず確認）');
       return;
     }
     /* ★保存が「失敗」と返っても、サーバーには書かれていることがある（data-contracts §13・2026-08-19 実測）。
@@ -1852,7 +1852,7 @@ function saveResident(){
       var got=(d&&d.record)||null;
       if(got&&saveStampSame_(got.updatedAt,rec.updatedAt)){
         setSync('保存OK','ok');
-        toast('✅ 保存しました（通信の応答は届きませんでしたが、保存されていることを確認しました）');
+        toast('保存しました（通信の応答は届きませんでしたが、保存されていることを確認しました）');
         if(editing===ed) editBaseUpdatedAt=String(got.updatedAt||'');   // 同上（別の方・開き直した編集画面へ書き込まない）
         afterSaveOk_(rec,got,dg,ed,seqAtSave);
         return;
@@ -1863,16 +1863,16 @@ function saveResident(){
       var pg=got?Date.parse(got.updatedAt):NaN, ps=Date.parse(rec.updatedAt);
       if(isFinite(pg)&&isFinite(ps)&&pg-ps>=1000){
         setSync('確認できず','err');
-        toast('⚠️ 保存できたか確認できませんでした。画面を再読み込みして、内容が入っているか確かめてください（もう一度保存する前に必ず確認）');
+        toast('⚠ 保存できたか確認できませんでした。画面を再読み込みして、内容が入っているか確かめてください（もう一度保存する前に必ず確認）');
         return;
       }
       setSync('保存失敗','err');
-      toast('⚠️ 保存できませんでした（サーバー側にも入っていないことを確認しました）。もう一度お試しください');
+      toast('⚠ 保存できませんでした（サーバー側にも入っていないことを確認しました）。もう一度お試しください');
     }).catch(function(){
       /* 確認そのものができなかった＝どちらとも言えない。「失敗した」と断定しない。
          断定すると、実際には保存できている時にやり直して二重反映になる */
       setSync('確認できず','err');
-      toast('⚠️ 保存できたか確認できませんでした。画面を再読み込みして、内容が入っているか確かめてください（もう一度保存する前に必ず確認）');
+      toast('⚠ 保存できたか確認できませんでした。画面を再読み込みして、内容が入っているか確かめてください（もう一度保存する前に必ず確認）');
     });
   }).then(function(){$('saveBtn').disabled=false});
 }

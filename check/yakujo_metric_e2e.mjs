@@ -1,4 +1,4 @@
-/* check/yakujo_metric_e2e.mjs — 入居者マスタ「📥 薬情の取り込み」の一致率の注意（2026-12-06 本人指示・値は仮置き）を、
+/* check/yakujo_metric_e2e.mjs — 入居者マスタ「薬情の取り込み」の一致率の注意（2026-12-06 本人指示・値は仮置き）を、
  * 本物の画面（resident-master.html）と架空の記録で通して確かめる。
  *
  *   node check/yakujo_metric_e2e.mjs [--shots <撮影の置き場>]

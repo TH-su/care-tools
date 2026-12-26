@@ -1,4 +1,4 @@
-/* check/yakujo_bulk_e2e.mjs — 入居者マスタ「📥 薬情の取り込み」のまとめて反映（半自動・2026-11-04 代表者の決定）を、
+/* check/yakujo_bulk_e2e.mjs — 入居者マスタ「薬情の取り込み」のまとめて反映（半自動・2026-11-04 代表者の決定）を、
  * 本物の画面（resident-master.html）と架空の入居者・架空の薬情で通して確かめる。
  *
  *   node check/yakujo_bulk_e2e.mjs [--shots <撮影の置き場>]

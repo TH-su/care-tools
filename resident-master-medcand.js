@@ -13,7 +13,7 @@
    ★候補の印は「利用者No・記録の日付・本文の指紋」（台帳の並び順は使わない＝台帳が作り直されても判断がずれない）。
    ★世代は2本: 一覧の読み込み（mcGen）と、開いている候補の作業（mcWorkGen）。閉じても一覧の読み直しは捨てない（2回目の指摘D）。
      書き込みの応答は devGen だけで捨てる（読み直しで成功が消えないように）。
-   ★同じ方・同じ日に既に反映した記録があれば、⛔ で示し「別の変更だと確かめた」印を付けた時だけ反映できる
+   ★同じ方・同じ日に既に反映した記録があれば、⚠ で示し「別の変更だと確かめた」印を付けた時だけ反映できる
      （申送の要約が作り直されると本文が変わり、候補の印も変わるため・2回目の指摘A）。
    ★「医師・薬局に確認してから」は「保留」として残し、一覧に出し続ける（2回目の指摘B）。 */
 /* 開ける候補すべて（変更らしい候補＋畳んだ候補） */
@@ -36,13 +36,13 @@ function mcPaint_(){
     }
     var show=!!(mcSt&&!mcSt.loading&&(n>0||note));
     bar.style.display=show?'':'none';
-    bar.innerHTML=show?('<button type="button" class="mc-open" id="mcOpen"'+(n?'':' disabled')+'>💊 薬の変更候補（'+n+'件）</button>'+
+    bar.innerHTML=show?('<button type="button" class="mc-open" id="mcOpen"'+(n?'':' disabled')+'>薬の変更候補（'+n+'件）</button>'+
       (note?'<span class="mc-note">'+esc(note)+'</span>':'')):'';
   }
   var dm=$('mcDMark');
   if(dm){
     var id=dm.getAttribute('data-id'), k=mcCountFor_(id);
-    var want=k?'<span>💊 薬の変更候補があります（'+k+'件）</span> <button type="button" class="btn btn-sec mc-dbtn" data-id="'+esc(id)+'">見比べる</button>':'';
+    var want=k?'<span>薬の変更候補があります（'+k+'件）</span> <button type="button" class="btn btn-sec mc-dbtn" data-id="'+esc(id)+'">見比べる</button>':'';
     if(dm.innerHTML!==want) dm.innerHTML=want;
   }
   if($('mMedCand')&&$('mMedCand').classList.contains('on')) mcPaintModal_();
@@ -99,7 +99,7 @@ function mcItemHtml_(c){
   return '<button type="button" class="mc-item'+(on?' on':'')+'" data-src="'+esc(c.srcKey)+'" aria-pressed="'+(on?'true':'false')+'">'+
     '<span class="mc-ih">'+esc(fmtJDate(c.srcDate)||c.srcDate)+(c.time?' '+esc(c.time):'')+'　'+esc(c.room?c.room+' ':'')+esc(c.name)+'</span>'+
     (c.hold?'<span class="mc-redo">保留中（'+esc(c.hold)+'）</span>':'')+
-    (c.sameDay?'<span class="mc-redo">⛔ この日の記録から反映済みあり</span>':'')+
+    (c.sameDay?'<span class="mc-redo">⚠ この日の記録から反映済みあり</span>':'')+
     (c.daySkip?'<span class="mc-redo">この日のこの方の記録は、以前「反映しない」と判断済み（'+esc(c.daySkip)+'）</span>':'')+
     (c.dayHold?'<span class="mc-redo">この日のこの方の記録に、保留中の判断あり（'+esc(c.dayHold)+'）</span>':'')+
     (mcSt&&mcSt.unsure&&mcSt.unsure[c.srcKey]?'<span class="mc-redo">反映できたか確かめ中</span>':'')+
@@ -151,7 +151,7 @@ function mcBulkHtml_(){
     return '<label class="ms-ck mc-bulkit"><input type="checkbox" data-bsrc="'+esc(c.srcKey)+'"'+(can&&mcBulk.sel[c.srcKey]?' checked':'')+(can?dis:' disabled')+'>'+
       '<span><b>'+esc(fmtJDate(c.srcDate)||c.srcDate)+'　'+esc(c.room?c.room+' ':'')+esc(c.name)+'</b>'+
       (c.hold||c.dayHold?'（保留中のため、ここでは選べません）':'')+(can||c.hold||c.dayHold?'':'（確かめ中のため選べません）')+
-      (c.sameDay?'<br>⛔ この日の記録から反映済みあり':'')+(c.daySkip?'<br>以前「反映しない」と判断済みの日（'+esc(c.daySkip)+'）':'')+'<br>'+esc(c.text)+'</span></label>';
+      (c.sameDay?'<br>⚠ この日の記録から反映済みあり':'')+(c.daySkip?'<br>以前「反映しない」と判断済みの日（'+esc(c.daySkip)+'）':'')+'<br>'+esc(c.text)+'</span></label>';
   }).join('');
   h+='</div><div class="mc-dec"><label class="mc-lbl" for="mcBulkWhy">反映しない理由（まとめて同じ理由で残します）</label>'+
     '<select id="mcBulkWhy"'+dis+'><option value="">選んでください</option><option>既に反映済み</option><option>定期薬の変更ではない</option><option>その他</option></select>'+
@@ -336,7 +336,7 @@ function mcWorkHtml_(){
      '<div class="mc-col"><label class="mc-lbl" for="mcAfter">直し案（全文・この欄を直せます）</label>'+
      '<textarea id="mcAfter" class="mc-ta" spellcheck="false"'+(mcCur.busy?' disabled':'')+'></textarea></div></div>';
   var sd=mcSameDay_(mcCur);
-  if(sd) h+='<p class="mc-warn">⛔ この日のこの方の記録から、既に反映しています（'+esc(mhAt_(sd))+'）。</p>'+
+  if(sd) h+='<p class="mc-warn">⚠ この日のこの方の記録から、既に反映しています（'+esc(mhAt_(sd))+'）。</p>'+
     '<label class="ms-ck mc-ack"><input type="checkbox" id="mcAck"'+(mcCur.ack?' checked':'')+(mcCur.busy?' disabled':'')+'>同じ変更ではないことを、変更履歴と見比べて確かめました</label>';
   h+='<div class="mc-diff" id="mcDiff">'+mcDiffHtml_()+'</div>';
   h+='<div class="mc-dec"><label class="mc-lbl" for="mcNoteSel">反映しない時の理由</label>'+
@@ -346,7 +346,7 @@ function mcWorkHtml_(){
   var can=mcCanApply_();
   h+='<div class="mc-foot"><span class="grow" id="mcMsg" role="status" aria-live="polite">'+esc(mcCur.msg||'')+'</span>'+
      '<button class="btn btn-gray" type="button" id="mcSkip"'+(mcCur.busy?' disabled':'')+'>反映しない</button>'+
-     '<button class="btn btn-ok" type="button" id="mcApply"'+(can?'':' disabled')+'>✅ 反映する</button></div>';
+     '<button class="btn btn-ok" type="button" id="mcApply"'+(can?'':' disabled')+'>反映する</button></div>';
   return h;
 }
 function mcCanApply_(){
@@ -363,7 +363,7 @@ function mcDiffHtml_(){
     d.del.forEach(function(x){ li.push('<li><span class="mh-tag del">中止</span><span>'+esc(x)+'</span></li>'); });
     h+='<div class="mc-lbl">反映すると、次のように変わります（変更履歴にもこのとおり残ります）</div><ul class="mh-ls">'+li.join('')+'</ul>';
   }
-  if(k.stop) h+='<p class="'+(d?'mc-warn':'mc-sub')+'">'+(d?'⛔ ':'')+esc(k.stop)+'</p>';
+  if(k.stop) h+='<p class="'+(d?'mc-warn':'mc-sub')+'">'+(d?'⚠ ':'')+esc(k.stop)+'</p>';
   k.warn.forEach(function(w){ h+='<p class="mc-warn">⚠ '+esc(w)+'</p>'; });
   return h;
 }
@@ -429,7 +429,7 @@ async function mcApply_(){
     if(dg!==devGen) return;
     if(r&&r.ok===true){
       if(fullMap&&fullMap[cur.c.id]) fullMap[cur.c.id].medsRegular=sent;
-      toast('✅ 定期薬を書き換えました（変更履歴にも残りました）');
+      toast('定期薬を書き換えました（変更履歴にも残りました）');
       cur.edited=false; mcDone_(cur);
       if(curResident&&String(curResident.id)===cur.c.id&&$('sc-view')&&$('sc-view').classList.contains('on')) openResident(cur.c.id);
       refreshRoster();

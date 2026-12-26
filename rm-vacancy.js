@@ -139,7 +139,7 @@
       if (o.rooms.noRoom) w.push('居室の入っていない方が' + o.rooms.noRoom + '名います（その分、空室が多く数えられています）');
       if (o.rooms.outside) w.push('間取りに無い居室の方が' + o.rooms.outside + '名います（空室の数には入れていません）');
     }
-    if (o.unused) w.push('決めていない古い出来事が' + o.unused + '件あり、名簿の方が新しいので使っていません。「📅 出来事を入れる」の「画面ごとの状況」で決めてください');
+    if (o.unused) w.push('決めていない古い出来事が' + o.unused + '件あり、名簿の方が新しいので使っていません。「出来事を入れる」の「画面ごとの状況」で決めてください');
     if (o.oddLeave) w.push('在籍のまま退去日が過ぎている方が' + o.oddLeave + '名います（部屋は空いたと数えています）');
     if (o.avg.skipped) w.push('介護度が分からない・利用料の表に額が無い方が' + o.avg.skipped + '名います（平均に入れていません）');
     h += msgs(w);
@@ -184,7 +184,7 @@
       if (o.stuck.some(function (c) { return c.weekByAvg; })) h += p('「平均で」は、介護度が決まっていないため今の入居者の平均で出した額です。');
     }
     if (o.stuckNoDate) h += p('段階の日付が無く、止まった日数を数えられない案件が' + o.stuckNoDate + '件あります。');
-    h += '<p class="rev-note"><a class="rev-btn vac-link" href="admission-flow.html">🤝 入居申込・調整を開く</a></p></div></div>';
+    h += '<p class="rev-note"><a class="rev-btn vac-link" href="admission-flow.html">入居申込・調整を開く</a></p></div></div>';
 
     /* これからの空室 */
     h += '<h3>これからの空室（退去・入院の出来事と、決まった入居から）</h3>';
@@ -219,8 +219,8 @@
     if (REV.ptrDown) { REV.mainPending = true; return; }   /* 押している間は差し替えない（離した後に revRedrawMain_ が呼ぶ） */
     S.reread = false;
     var h;
-    try { h = '<h2 id="revVacH">🛏️ 空室と案件</h2><p class="rev-note"><b>見込みの数字です。請求には使いません。</b></p>' + body(); }
-    catch (e) { note('描く', e); h = '<h2 id="revVacH">🛏️ 空室と案件</h2><p class="rev-note">空室と案件を計算できませんでした。「最新に取り直す」を押してください。</p>'; }
+    try { h = '<h2 id="revVacH">空室と案件</h2><p class="rev-note"><b>見込みの数字です。請求には使いません。</b></p>' + body(); }
+    catch (e) { note('描く', e); h = '<h2 id="revVacH">空室と案件</h2><p class="rev-note">空室と案件を計算できませんでした。「最新に取り直す」を押してください。</p>'; }
     if (h !== lastHtml || !box.firstChild) {
       var a = document.activeElement, id = a && box.contains(a) ? a.id : '';
       box.innerHTML = h; lastHtml = h;

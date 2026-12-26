@@ -1,4 +1,4 @@
-/* 入居者マスタ：詳細画面の「薬剤情報」の欄の上の「📷 薬情・お薬シールの写真を入れる」帯（2026-10-23 代表者の決定）
+/* 入居者マスタ：詳細画面の「薬剤情報」の欄の上の「薬情・お薬シールの写真を入れる」帯（2026-10-23 代表者の決定）
    実行: node check/unit/master_yakujo_photo_test.js（環境変数 MASTER_HTML で別の版を当てられる）
    守ること:
      1. 出すのは、管理者が事務所の Mac の Chrome で開いている時だけ（iPad・Windows・現場端末・フォルダへ書けないブラウザでは出さない）
@@ -266,7 +266,7 @@ function env(opt) {
     const e2 = env({ picker: () => Promise.resolve(ok) }); e2.ctx.yjpLoaded = true;
     e2.ctx.yjpPickDir_(); await flush();
     t('「入れる」なら受け取り、端末に印を覚える', e2.ctx.yjpDir === ok && e2.saved[0] === ok && e2.ctx.yjpPerm === 'granted');
-    t('受け取ったら「写真を選ぶ」とドラッグの案内を出す', /写真を選ぶ/.test(e2.bar.innerHTML) && /ここに写真をドラッグしても入れられます/.test(e2.bar.innerHTML) && /📷 薬情・お薬シールの写真を入れる/.test(e2.bar.innerHTML));
+    t('受け取ったら「写真を選ぶ」とドラッグの案内を出す', /写真を選ぶ/.test(e2.bar.innerHTML) && /ここに写真をドラッグしても入れられます/.test(e2.bar.innerHTML) && /薬情・お薬シールの写真を入れる/.test(e2.bar.innerHTML));
     const ab = env({ picker: () => { const er = new Error('a'); er.name = 'AbortError'; return Promise.reject(er); } }); ab.ctx.yjpLoaded = true;
     ab.ctx.yjpPickDir_(); await flush();
     t('選ぶ窓を閉じただけなら何も言わない', ab.ctx.yjpMsg === '');

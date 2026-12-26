@@ -554,7 +554,7 @@ async function yjApply_(){
       if(fullMap&&fullMap[c.id]) fullMap[c.id].medsRegular=sent;
       x.status='done'; c.touched=false;
       yjMetAdd_(met); yjFixSend_(fix);
-      toast('✅ 定期薬を書き換えました（変更履歴にも残りました）');
+      toast('定期薬を書き換えました（変更履歴にも残りました）');
       if(yjSt&&yjSt.cur===c){ yjSt.cur=null; yjSt.phase='queue'; }
       if(curResident&&String(curResident.id)===c.id&&$('sc-view')&&$('sc-view').classList.contains('on')) openResident(c.id);
       refreshRoster();
@@ -738,7 +738,7 @@ async function yjBulkApply_(){
     S.bulkMsg='まとめて反映：反映 '+res.done+'人'+(res.already?'・既に反映されていた方 '+res.already+'人':'')+(res.back?'・1人ずつに回した方 '+res.back+'人':'')+(res.unsure?'・反映できたか確かめ中 '+res.unsure+'人（その方の定期薬と変更履歴を確かめてください）':'')+
       (none.length?'・変更なし '+none.length+'件':'')+(stopAll?'。途中で止めました：'+stopAll+'（残りの方は何も書いていません）':'');
     if(res.done){
-      toast('✅ '+res.done+' 人の定期薬を書き換えました（変更履歴にも残りました）');
+      toast(res.done+' 人の定期薬を書き換えました（変更履歴にも残りました）');
       if(curResident&&ids[String(curResident.id)]&&$('sc-view')&&$('sc-view').classList.contains('on')) openResident(String(curResident.id));
       refreshRoster();
       yrAfterApply_();   /* 見直し待ちの一覧とメニューの札の数を読み直す（2026-11-11 反証レビューの指摘1） */
@@ -764,7 +764,7 @@ function yjPaint_(){
   if(S.phase==='open'){
     h+='<p class="yj-lead">事務所の Mac の「薬情よみとり」で作った結果のファイル（薬情よみとり_日付.json）を選んでください。'+
       'ファイルはこの画面の中だけで読み、端末にもサーバーにも保存しません（閉じると消えます）。</p>'+
-      '<label class="yj-file">📂 結果のファイルを選ぶ <input type="file" id="yjFile" accept=".json,application/json"></label>';
+      '<label class="yj-file">結果のファイルを選ぶ <input type="file" id="yjFile" accept=".json,application/json"></label>';
     if(S.msg) h+='<p class="mc-msg" role="status">'+esc(S.msg)+'</p>';
   }
   else if(S.phase==='assign') h+=yjAssignHtml_();

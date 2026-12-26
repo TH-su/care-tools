@@ -23,12 +23,12 @@
 (function () {
   'use strict';
   var FILES = {
-    hvmed: { deps: ['hv-med-calc.js?v=2026-12-05', 'hv-med-alert.js?v=2026-12-12'], main: 'rm-hvmed.js?v=2026-12-14',
+    hvmed: { deps: ['hv-med-calc.js?v=2026-12-05', 'hv-med-alert.js?v=2026-12-12'], main: 'rm-hvmed.js?v=2026-12-26',
       opt: ['hv-med-alert.js?v=2026-12-12'] },   // 知らせの印の部品は読めなくても窓を開く（前と同じ・印を出さないだけ）
     genofam: { deps: ['geno-fam-calc.js?v=2026-12-13.2'], main: 'rm-genofam.js?v=2026-12-13.2', opt: [] },
     ins: { deps: ['res-ins-calc.js?v=2026-12-20', 'su-doc-live.js?v=2026-12-20'], main: 'rm-ins.js?v=2026-12-20',
       opt: ['su-doc-live.js?v=2026-12-20'] },   // 添付の部品は読めなくても窓を開く（写しの欄だけ使えない）
-    event: { deps: ['res-event-calc.js?v=2026-12-23.5', 'su-res-event.js?v=2026-12-23.4', 'fam-contact-pick.js?v=2026-12-13'], main: 'rm-event.js?v=2026-12-25',
+    event: { deps: ['res-event-calc.js?v=2026-12-26', 'su-res-event.js?v=2026-12-23.4', 'fam-contact-pick.js?v=2026-12-13'], main: 'rm-event.js?v=2026-12-26',
       opt: ['fam-contact-pick.js?v=2026-12-13'] },   // 連絡の順番の箱は読めなくても窓を開く（箱だけ出ない）
     svc: { deps: ['res-svc-calc.js?v=2026-12-26'], main: 'rm-svc.js?v=2026-12-26.2', opt: [] },
     paper: { deps: ['res-ins-calc.js?v=2026-12-20', 'res-paper-calc.js?v=2026-12-26'], main: 'rm-paper.js?v=2026-12-26', opt: [] }
@@ -105,17 +105,17 @@
       if (typeof v !== 'number' || !isFinite(v) || v < 0 || Math.floor(v) !== v) return null;
       if (v > 0) parts.push(ks[i][1] + v);
     }
-    return '🪪 証の期限' + (parts.length ? '（' + parts.join('・') + '）' : '');
+    return '証の期限' + (parts.length ? '（' + parts.join('・') + '）' : '');
   }
   /* 出来事の入口の文（res_event_due の答え・res-event-calc.js の dueCount と同じ読み方・0件は件数を付けない）。形が違えば null（出さない） */
   function eventLabel(d) {
     if (!d || typeof d !== 'object' || d.ok !== true || typeof d.n !== 'number' || !isFinite(d.n) || d.n < 0 || Math.floor(d.n) !== d.n) return null;
-    return '📅 出来事を入れる' + (d.n ? '（未確定 ' + d.n + '件）' : '');
+    return '出来事を入れる' + (d.n ? '（未確定 ' + d.n + '件）' : '');
   }
   /* 自費サービスの入口の文（res_svc_count の答え・今月に使っている方の数・0名は数を付けない）。形が違えば null（出さない） */
   function svcLabel(d) {
     if (!d || typeof d !== 'object' || d.ok !== true || typeof d.n !== 'number' || !isFinite(d.n) || d.n < 0 || Math.floor(d.n) !== d.n) return null;
-    return '💴 自費サービス' + (d.n ? '（' + d.n + '名）' : '');
+    return '自費サービス' + (d.n ? '（' + d.n + '名）' : '');
   }
   /* 書類の台帳の入口の文（res_paper_count の答え・メニューの札の res-paper-calc.js の badgeText と同じ文・0の分は省く）。形が違えば null（出さない） */
   function paperLabel(d) {
@@ -126,7 +126,7 @@
       if (typeof v !== 'number' || !isFinite(v) || v < 0 || Math.floor(v) !== v) return null;
       if (v > 0) parts.push(ks[i][1] + v);
     }
-    return '📁 書類の台帳' + (parts.length ? '（' + parts.join('・') + '）' : '');
+    return '書類の台帳' + (parts.length ? '（' + parts.join('・') + '）' : '');
   }
   /* 入口（ボタン・件数）。窓の部品にあった gate・paintBtn・hideBtn と同じ動き。
      cfg.label が関数の窓（証の期限）は、数だけの口を引数なしで聞き、答えの形が合えば件数が0でも出す */
@@ -219,8 +219,8 @@
 
   /* loadFile: 窓を開いた後に、読めなくても開いた部品（証の期限の su-doc-live.js）をもう一度読みに行く口（rm-ins.js の写しの欄・構造 3） */
   window.RmLazy = { load: load, mount: mount, has: has, loadFile: loadFile, FILES: FILES, staleOf: staleOf, insLabel: insLabel, eventLabel: eventLabel, svcLabel: svcLabel, paperLabel: paperLabel };
-  window.RmHvMed = front({ key: 'hvmed', btn: 'hvmOpen', modal: 'mHvMed', body: 'hvmBody', list: 'hv_med_list', label: '🏥 受診の結果の薬', title: '受診の結果の薬', stale: true });
-  window.RmGenoFam = front({ key: 'genofam', btn: 'gfmOpen', modal: 'mGenoFam', body: 'gfmBody', list: 'geno_fam_list', label: '👪 家族構成図からの直しの候補', title: '家族構成図からの直しの候補' });
+  window.RmHvMed = front({ key: 'hvmed', btn: 'hvmOpen', modal: 'mHvMed', body: 'hvmBody', list: 'hv_med_list', label: '受診の結果の薬', title: '受診の結果の薬', stale: true });
+  window.RmGenoFam = front({ key: 'genofam', btn: 'gfmOpen', modal: 'mGenoFam', body: 'gfmBody', list: 'geno_fam_list', label: '家族構成図からの直しの候補', title: '家族構成図からの直しの候補' });
   window.RmIns = front({ key: 'ins', btn: 'insOpen', modal: 'mIns', body: 'insBody', list: 'res_ins_count', label: insLabel, title: '証の期限' });
   window.RmEvent = front({ key: 'event', btn: 'evOpen', btn2: 'evDetBtn', arg2: function () { return typeof curResident !== 'undefined' && curResident && curResident.id != null ? String(curResident.id) : undefined; },
     modal: 'mEvent', body: 'evBody', list: 'res_event_due', label: eventLabel, title: '出来事' });

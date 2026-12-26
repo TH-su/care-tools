@@ -1,4 +1,4 @@
-/* 入居者マスタの「🪪 証の期限」（rm-lazy.js の入口・rm-ins.js の窓・本人依頼 2026-12-20）の試験
+/* 入居者マスタの「証の期限」（rm-lazy.js の入口・rm-ins.js の窓・本人依頼 2026-12-20）の試験
    実行: node check/unit/rm_ins_test.js
    守ること: 事務所の端末で事務所・管理者としてログインしている時だけ、数だけの口（res_ins_count）を聞いて入口を出す（口が無い時は静かに出さない）。
      現場の端末・ログインしていない・現場のアカウントでは呼ばない。端末の用途が変わった後（devGen）の答えは捨てる。
@@ -122,13 +122,13 @@ async function opened(o) {
     const h = harness();
     h.ctx.RmIns.gate(); await tick();
     const c = h.rpcs('res_ins_count');
-    t('事務所としてログイン: 数だけの口を引数なしで1回聞き、「🪪 証の期限（切れ1・30日2）」を出す', c.length === 1 && c[0].args === undefined && h.els.insOpen.hidden === false && h.els.insOpen.textContent === '🪪 証の期限（切れ1・30日2）', h.els.insOpen);
+    t('事務所としてログイン: 数だけの口を引数なしで1回聞き、「証の期限（切れ1・30日2）」を出す', c.length === 1 && c[0].args === undefined && h.els.insOpen.hidden === false && h.els.insOpen.textContent === '証の期限（切れ1・30日2）', h.els.insOpen);
     t('計算の部品はまだ読まない（窓を開くまで）', !h.ctx.ResInsCalc && !h.ctx.SUDocLive);
   }
   {
     const h = harness({ count: { ok: true, over: 0, d30: 0, d60: 0 } });
     h.ctx.RmIns.gate(); await tick();
-    t('口があれば 0件でも出す（負担割合証の確かめの入口）', h.els.insOpen.hidden === false && h.els.insOpen.textContent === '🪪 証の期限');
+    t('口があれば 0件でも出す（負担割合証の確かめの入口）', h.els.insOpen.hidden === false && h.els.insOpen.textContent === '証の期限');
   }
   for (const [name, o] of [['現場の端末', { role: 'field' }], ['ログインしていない', { login: false }], ['現場のアカウント', { acct: 'field' }]]) {
     const h = harness(o);
@@ -149,7 +149,7 @@ async function opened(o) {
     const h = harness();
     const R = h.ctx.RmLazy.insLabel, B = require(path.join(ROOT, 'res-ins-calc.js')).badgeText;
     const samples = [{ ok: true, over: 2, d30: 1, d60: 3 }, { ok: true, over: 0, d30: 4, d60: 0 }, { ok: true, over: 0, d30: 0, d60: 0 }, { ok: true, over: 5, d30: 0, d60: 1 }];
-    t('入口の件数の数え方はメニューの札（ResInsCalc.badgeText）と同じ', samples.every((d) => { const b = B(d); return R(d) === '🪪 証の期限' + (b ? '（' + b.replace(/^証 /, '') + '）' : ''); }));
+    t('入口の件数の数え方はメニューの札（ResInsCalc.badgeText）と同じ', samples.every((d) => { const b = B(d); return R(d) === '証の期限' + (b ? '（' + b.replace(/^証 /, '') + '）' : ''); }));
   }
 
   say('■ 窓（期限の近い順）');
@@ -336,11 +336,11 @@ async function opened(o) {
     const h = await opened({ fromBtn: true });
     h.ctx.SUAuth.client = ((c) => () => { const x = c(); const r = x.rpc; x.rpc = (n, a) => (n === 'res_ins_count' ? (h.calls.push({ rpc: n, args: a }), Promise.resolve({ data: { ok: true, ver: 1, over: 0, d30: 1, d60: 0 } })) : r(n, a)); return x; })(h.ctx.SUAuth.client);
     h.click({ id: 'insClose' }); await tick(60);
-    t('B4 閉じると入口のボタンは出たまま、件数の文だけ直す・焦点は入口のボタン', h.els.insOpen.hidden === false && h.els.insOpen.textContent === '🪪 証の期限（30日1）' && h.focused() === 'insOpen', [h.els.insOpen.hidden, h.els.insOpen.textContent, h.focused()]);
+    t('B4 閉じると入口のボタンは出たまま、件数の文だけ直す・焦点は入口のボタン', h.els.insOpen.hidden === false && h.els.insOpen.textContent === '証の期限（30日1）' && h.focused() === 'insOpen', [h.els.insOpen.hidden, h.els.insOpen.textContent, h.focused()]);
     const h2 = await opened({ fromBtn: true });
     h2.ctx.SUAuth.client = ((c) => () => { const x = c(); const r = x.rpc; x.rpc = (n, a) => (n === 'res_ins_count' ? Promise.resolve({ error: { message: 'Failed to fetch' } }) : r(n, a)); return x; })(h2.ctx.SUAuth.client);
     h2.click({ id: 'insClose' }); await tick(60);
-    t('B4 閉じた後に数が読めなかった時は、前の文のまま出しておく', h2.els.insOpen.hidden === false && h2.els.insOpen.textContent === '🪪 証の期限（切れ1・30日2）');
+    t('B4 閉じた後に数が読めなかった時は、前の文のまま出しておく', h2.els.insOpen.hidden === false && h2.els.insOpen.textContent === '証の期限（切れ1・30日2）');
     const h3 = harness();
     h3.ctx.RmHvMed.gate(); await tick();
     t('B4 ほかの窓（受診の結果の薬）の入口は今までどおり（refresh を持たない）', typeof h3.ctx.RmHvMed.refresh === 'undefined' && typeof h3.ctx.RmIns.refresh === 'function');
@@ -382,7 +382,7 @@ async function opened(o) {
     const vals = [0, 1, 7, 12, -1, 1.5, '1', null, undefined], bad = [];
     for (const a of vals) for (const b of vals) for (const c of vals) {
       const d = { ok: true, over: a, d30: b, d60: c }, l = R(d), x = B(d);
-      const ok = l === null ? x === '' : (l === '🪪 証の期限' + (x ? '（' + x.replace(/^証 /, '') + '）' : '') && (x !== '' || (a === 0 && b === 0 && c === 0)));
+      const ok = l === null ? x === '' : (l === '証の期限' + (x ? '（' + x.replace(/^証 /, '') + '）' : '') && (x !== '' || (a === 0 && b === 0 && c === 0)));
       if (!ok) bad.push([d, l, x]);
     }
     [null, {}, { ok: false, over: 1, d30: 0, d60: 0 }, { ok: true }].forEach((d) => { if (R(d) !== null || B(d) !== '') bad.push([d, R(d), B(d)]); });
@@ -614,7 +614,7 @@ async function opened(o) {
     h.ctx.SUAuth.check = () => Promise.resolve({ status: 'error', message: 'x' });
     h.click({ id: 'insClose' }); await tick(60);
     t('B4 閉じた後の確かめが error（通信で確かめられない）の時は、入口のボタンと前の文をそのまま残す',
-      h.els.insOpen.hidden === false && h.els.insOpen.textContent === '🪪 証の期限（切れ1・30日2）', [h.els.insOpen.hidden, h.els.insOpen.textContent]);
+      h.els.insOpen.hidden === false && h.els.insOpen.textContent === '証の期限（切れ1・30日2）', [h.els.insOpen.hidden, h.els.insOpen.textContent]);
     const h2 = await opened({ fromBtn: true });
     h2.ctx.SUAuth.check = () => Promise.resolve({ status: 'signed_out' });
     h2.click({ id: 'insClose' }); await tick(60);
@@ -949,7 +949,7 @@ async function opened(o) {
     const vs = [FILES.ins.deps[1]].concat(['staff-master.html', 'admission-flow.html'].map((f) => (/src="(su-doc-live\.js\?v=[^"]+)"/.exec(read(f)) || [])[1]));
     t('su-doc-live.js の版は3か所（職員マスタ・入居申込・調整・rm-lazy.js）で1種類', new Set(vs).size === 1 && !!vs[1], vs);
     const HTML = read('resident-master.html'), CSS = read('resident-master.css'), BOOT = read('resident-master-boot.js');
-    t('入口のボタンは hidden で始まり、窓の箱がある', /<button class="bulk-open" id="insOpen" type="button" hidden>🪪 証の期限<\/button>/.test(HTML) && /<div class="modal" id="mIns" role="dialog" aria-modal="true" aria-labelledby="mInsH">/.test(HTML));
+    t('入口のボタンは hidden で始まり、窓の箱がある', /<button class="bulk-open" id="insOpen" type="button" hidden>証の期限<\/button>/.test(HTML) && /<div class="modal" id="mIns" role="dialog" aria-modal="true" aria-labelledby="mInsH">/.test(HTML));
     t('印刷に出さない（窓とボタン）', /@media print\{#mIns,#insOpen\{display:none !important\}\}/.test(CSS));
     t('端末の守り（applyDeviceGuard）で purge・起動で gate を1行ずつ呼ぶ', /if\(typeof RmIns!=='undefined'&&RmIns\) RmIns\.purge\(\);/.test(BOOT) && /if\(typeof RmIns!=='undefined'&&RmIns\) RmIns\.gate\(\);/.test(BOOT));
     t('窓の部品と計算の部品は画面の札・先読みの指示に載せない', !/src="(rm-ins|res-ins-calc)\.js/.test(HTML) && !/href="(rm-ins|res-ins-calc)\.js/.test(HTML));

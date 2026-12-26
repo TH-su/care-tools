@@ -1,4 +1,4 @@
-/* check/yakujo_manual_e2e.mjs — 入居者マスタ「📥 薬情の取り込み」の手で入れる印（2026-12-06 本人指示）を、
+/* check/yakujo_manual_e2e.mjs — 入居者マスタ「薬情の取り込み」の手で入れる印（2026-12-06 本人指示）を、
  * 本物の画面（resident-master.html）と架空の入居者・架空の薬情で通して確かめる。
  *
  *   node check/yakujo_manual_e2e.mjs [--shots <撮影の置き場>]

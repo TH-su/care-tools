@@ -225,7 +225,7 @@
         body.accessToken = at;
         return apiPostRaw(body, 40000).then(function (r) {
           if (dg !== devGen) return;
-          if (r && r.ok === true) return done(cur, 'applied', src.key, '', sent, '✅ 定期薬を書き換えました（変更履歴と薬情の見直しにも残りました）');
+          if (r && r.ok === true) return done(cur, 'applied', src.key, '', sent, '定期薬を書き換えました（変更履歴と薬情の見直しにも残りました）');
           if (r && r.already === '反映') return done(cur, 'applied', src.key, '', null, 'この受診の薬の変更は、既に反映されていました');
           if (r && r.unverified) { cur.msg = 'ログインを確かめられませんでした。ログインし直してから反映してください（何も書いていません）'; return; }
           if (r && r.denied) { cur.msg = String(r.error || '反映する許しがありません（何も書いていません）'); return; }

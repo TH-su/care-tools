@@ -1,4 +1,4 @@
-/* check/revenue_e2e.mjs — 入居者マスタ「💴 収支の見通し」（2026-11-07 本人指示）を、本物の画面と架空の入居者16名で通して確かめる。
+/* check/revenue_e2e.mjs — 入居者マスタ「収支の見通し」（2026-11-07 本人指示）を、本物の画面と架空の入居者16名で通して確かめる。
  *
  *   node check/revenue_e2e.mjs [--shots <撮影の置き場>]
  *
@@ -177,7 +177,7 @@ try {
   const { ctx, p, sent, errs, stopDb } = await open('office', 1280);
   await p.waitForFunction(() => window.roster && roster.length > 0, null, { timeout: 20000 });
   await p.waitForSelector(T_REV, { state: 'visible', timeout: 20000 });
-  t('0. 管理者には「💴 収支の見通し（管理者機能）」のボタンが出る', (await p.textContent(T_REV)).trim() === '💴 収支の見通し（管理者機能）');
+  t('0. 管理者には「収支の見通し（管理者機能）」のボタンが出る', (await p.textContent(T_REV)).trim() === '収支の見通し（管理者機能）');
   await p.click(T_REV);
   await p.waitForSelector('#revMain .rev-tbl tbody tr', { timeout: 20000 });
   await p.waitForFunction(() => window.REV && REV.st && !REV.stLoading && window.bkRows && window.csRateMaster_, null, { timeout: 30000 });

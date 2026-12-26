@@ -1,4 +1,4 @@
-/* check/res_paper_e2e.mjs — 入居者マスタの「📁 書類の台帳」の窓（rm-paper.js・2026-12-26 本人の依頼）を、本物の画面と架空データで通して確かめる。
+/* check/res_paper_e2e.mjs — 入居者マスタの「書類の台帳」の窓（rm-paper.js・2026-12-26 本人の依頼）を、本物の画面と架空データで通して確かめる。
  *
  *   node check/res_paper_e2e.mjs [絵を置くフォルダ]
  *
@@ -120,7 +120,7 @@ try {
     await w.go();
     const n = db.ids.length;
     t('1. 記録の無い時は、動く書類に証と計画書だけ・まだ記録が無い書類が人数つきで出る', await p.locator('.pp-due tbody tr').count() === 2 && new RegExp('ケアプラン ' + (n - 1) + '名').test(await w.body()) && new RegExp('契約書 ' + n + '名').test(await w.body()) && /提供票 入れた月から毎月/.test(await w.body()), await w.body());
-    t('1b. 入口は数なしで出る（0件でも入れられる）', await p.textContent('#paperOpen') === '📁 書類の台帳');
+    t('1b. 入口は数なしで出る（0件でも入れられる）', await p.textContent('#paperOpen') === '書類の台帳');
     await w.shot('pc-0-first');
 
     /* 2 ケアプラン */
@@ -174,7 +174,7 @@ try {
     await p.keyboard.press('Escape'); await p.waitForTimeout(200);
     await p.selectOption(await w.at(0, 'st'), 'done'); await p.click('#paperClose');
     await p.waitForFunction(() => !document.getElementById('mPaper').classList.contains('on') && /提供票まだ/.test(document.getElementById('paperOpen').textContent), null, { timeout: 8000 }).catch(() => null);
-    t('7b. 閉じると中身を捨て、入口の数を読み直す', await p.evaluate(() => document.getElementById('ppBody').innerHTML === '') && /^📁 書類の台帳（今週動く書類1・提供票まだ\d+）$/.test(await p.textContent('#paperOpen')), await p.textContent('#paperOpen'));
+    t('7b. 閉じると中身を捨て、入口の数を読み直す', await p.evaluate(() => document.getElementById('ppBody').innerHTML === '') && /^書類の台帳（今週動く書類1・提供票まだ\d+）$/.test(await p.textContent('#paperOpen')), await p.textContent('#paperOpen'));
     const kept = await p.evaluate(() => JSON.stringify(Object.assign({}, localStorage)) + JSON.stringify(Object.assign({}, sessionStorage)) + location.href);
     t('7c. 端末・住所に台帳の値を残さない', !/res_paper|架空みどり|teikyo|keiyaku|2027-10-31/.test(kept));
     t('7d. 画面のエラー 0 件', w.errs.length === 0, w.errs);

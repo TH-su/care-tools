@@ -78,8 +78,8 @@ t('その文に技術の言葉が無い', !TECH.test(SRV_OLD.replace(/^var RM_SR
   ['設定の窓: 合言葉', '<label for="cfgToken">合言葉</label>'],   /* 見出しを入力欄に結び付けた（2026-11-12）。文は同じ */
   ['設定の窓: 合言葉の入れ方', 'placeholder="管理者から伝えられた合言葉"'],
   ['設定の窓: 端末に残す物の説明', 'URL・合言葉はこの端末にのみ保存され'],
-  ['接続テストの失敗', "toast('⚠️ つながりませんでした（'+rmErrWords_(e,'接続テスト')+'）。URLと合言葉を確かめてください')"],
-  ['一覧の取得の失敗', "toast('⚠️ 一覧の取得に失敗しました（'+(typeof rmErrWords_==='function'?rmErrWords_(e,'一覧の取得'):'通信がうまくいきませんでした')+'）。少し待ってから、もう一度お試しください')"],
+  ['接続テストの失敗', "toast('⚠ つながりませんでした（'+rmErrWords_(e,'接続テスト')+'）。URLと合言葉を確かめてください')"],
+  ['一覧の取得の失敗', "toast('⚠ 一覧の取得に失敗しました（'+(typeof rmErrWords_==='function'?rmErrWords_(e,'一覧の取得'):'通信がうまくいきませんでした')+'）。少し待ってから、もう一度お試しください')"],
   ['薬効辞書: 古い時', "('薬効辞書はまだ使えません。'+RM_SRV_OLD)"],
   ['薬効辞書: 外す指示が反映されない', "'管理者に連絡してください（薬効辞書の Google の受け口の更新が必要です）'"],
   ['変更候補: 古い時の帯', "note='まだ使えません。'+RM_SRV_OLD;"],
@@ -99,16 +99,16 @@ t('変更候補・薬情の反映が古い時の文は3か所（1人ずつ・薬
 t('e.message をそのまま出していた所は rmErrWords_ を通す（呼び出し12か所以上）', count(S, 'rmErrWords_(') >= 12, count(S, 'rmErrWords_('));
 
 console.log('\n【3】接続先が無い時の文');
-const NOURL = '入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「☁️ 同期設定」からも入れられます）';
+const NOURL = '入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「同期設定」からも入れられます）';
 /* 欄の名前は接続設定の実際の見出しに合わせる（connection-settings.html の id:'master' の title）・同期設定のボタンは画面下の固定のメニュー（.bnav）にある */
 {
   const CS = fs.readFileSync(path.join(ROOT, 'connection-settings.html'), 'utf8');
   const m = CS.match(/\{ id:'master', title:'([^']+)'/);
   t('接続設定の見出し「' + (m && m[1]) + '」を文に使う', !!m && NOURL.indexOf('「' + m[1] + '」') >= 0, m && m[1]);
   t('同期設定のボタンは画面下のメニュー（.bnav）にある', /<nav class="bnav">[\s\S]{0,600}data-sc="sync"/.test(S));
-  t('文は「画面下の『☁️ 同期設定』」と言い、「上の／この画面の」と言わない', /画面下の「☁️ 同期設定」/.test(NOURL) && !/(上|この画面)の「☁️ 同期設定」/.test(S));
+  t('文は「画面下の『同期設定』」と言い、「上の／この画面の」と言わない', /画面下の「同期設定」/.test(NOURL) && !/(上|この画面)の「同期設定」/.test(S));
 }
-t('9か所すべて同じ文', count(S, "'" + NOURL + "'") === 6 && count(S, "toast('⚠️ " + NOURL + "')") === 3, [count(S, "'" + NOURL + "'"), count(S, "toast('⚠️ " + NOURL + "')")]);
+t('9か所すべて同じ文', count(S, "'" + NOURL + "'") === 6 && count(S, "toast('⚠ " + NOURL + "')") === 3, [count(S, "'" + NOURL + "'"), count(S, "toast('⚠ " + NOURL + "')")]);
 t('文に技術の言葉が無い', !TECH.test(NOURL));
 [['入居日', "admErr='" + NOURL + "'"], ['帳票の控え', "bkErr='" + NOURL + "'"], ['家族・病歴の一覧', "fullErr='" + NOURL + "'"],
  ['薬効辞書', "mdErr='" + NOURL + "'"], ['薬効辞書の保存', "toast('" + NOURL + "',false)"], ['食形態一覧', "mealSetMsg_('" + NOURL + "')"]]
@@ -167,7 +167,7 @@ console.log('\n【5】rmNoUrlGuide_（接続設定へのリンクつきの案内
   t('接続設定へのリンクがある', !!a && a.href === 'connection-settings.html' && a.textContent === '接続設定', a);
   t('何が足りないか（入居者マスタの接続先）を言う', /入居者マスタの接続先が入っていません/.test(text), text);
   t('次にすること（接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れる）を言う', /接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください/.test(text), text);
-  t('同期設定のボタンの場所は「画面下」', /画面下の「☁️ 同期設定」/.test(text) && !/上の「☁️ 同期設定」/.test(text), text);
+  t('同期設定のボタンの場所は「画面下」', /画面下の「同期設定」/.test(text) && !/上の「同期設定」/.test(text), text);
   t('案内に技術の言葉が無い', !TECH.test(text), text);
   t('外からの値を入れない（innerHTML を使わない）', !/innerHTML/.test(src));
 }
@@ -210,9 +210,9 @@ console.log('\n【9】接続先の設定の窓の取り違えの断りと知ら�
   t('職員向けの取り違えの断りは GAS・URL の語を含まない（フェイスシートと同じ文）', say === 'この接続先は入居者マスタのものではありません（薬学管理・申送など別のアプリの接続先の可能性があります）', say);
   t('MASTER_WRONG_SAY は判定と verifyMasterUrl の並び（3画面で同じ区間）の外に置く', /var MASTER_WRONG_MSG='[^']+';\nfunction verifyMasterUrl\(/.test(S) && S.indexOf('var MASTER_WRONG_SAY=') > S.indexOf('function verifyMasterUrl('));
   t('保存の断りは職員向けの文', S.indexOf("SUDialog.alert('保存していません：'+MASTER_WRONG_SAY+'。\\n今の接続先のままです。')") >= 0);
-  t('接続テストの断りは職員向けの文', S.indexOf("return SUDialog.alert('⚠️ '+MASTER_WRONG_SAY+'。');") >= 0 && !/alert\([^)]*MASTER_WRONG_MSG/.test(S));
+  t('接続テストの断りは職員向けの文', S.indexOf("return SUDialog.alert('⚠ '+MASTER_WRONG_SAY+'。');") >= 0 && !/alert\([^)]*MASTER_WRONG_MSG/.test(S));
   t('保存の後の知らせは「入居者マスタの接続先」の言い方', S.indexOf("toast('保存しました。ただし通信できず、入居者マスタの接続先かは確かめられませんでした')") >= 0 && S.indexOf('入居者マスタのGASかは確かめられませんでした') < 0);
-  t('接続テストの知らせは「入居者マスタの接続先」の言い方', S.indexOf("'✅ 接続OK（入居者マスタの接続先と確認）'") >= 0 && S.indexOf('入居者マスタのGASと確認') < 0);
+  t('接続テストの知らせは「入居者マスタの接続先」の言い方', S.indexOf("'接続OK（入居者マスタの接続先と確認）'") >= 0 && S.indexOf('入居者マスタのGASと確認') < 0);
 }
 
 console.log('\n結果: 成功 ' + pass + ' / 失敗 ' + fail);

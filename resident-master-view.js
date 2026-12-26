@@ -11,7 +11,7 @@ function applyPrintHide(box,r){
     if(body&&!body.querySelector('.nop-tag')){
       var tag=document.createElement('div');
       tag.className='nop-tag';
-      tag.textContent='🚫 この欄は印刷しません（画面には出ます）';
+      tag.textContent='この欄は印刷しません（画面には出ます）';
       body.insertBefore(tag,body.firstChild);
     }
   });
@@ -531,7 +531,7 @@ function wiPrint(){
   try{
     $('wisheet').innerHTML=wiHtml_(curResident);
     if(!wiFit_()) toast('記載量が多く、1枚に入りきらない部分があります');
-  }catch(e){ wiOff(); toast('⚠️ その方らしさの紙を組み立てられませんでした'); return; }
+  }catch(e){ wiOff(); toast('⚠ その方らしさの紙を組み立てられませんでした'); return; }
   document.body.classList.add('wi-on');
   var undo=function(){ wiOff(); window.removeEventListener('afterprint',undo); };
   window.addEventListener('afterprint',undo);
@@ -565,7 +565,7 @@ function glanceHtml_(r){
   return '<div class="glance" aria-label="ひと目で確認">'+
     '<div class="glance-hd"><span class="gname">'+esc(r.name||'')+'</span>'+
       (r.room?'<span class="groom">居室 '+esc(r.room)+'</span>':'')+
-      (r.hospitalized?'<span class="ghosp">🏥 入院中</span>':'')+'</div>'+
+      (r.hospitalized?'<span class="ghosp">入院中</span>':'')+'</div>'+
     '<div class="glance-g">'+
       glanceItem_('介護度・認定', glanceCert_(r))+
       glanceItem_('キーパーソン', glanceVal_(kpTx))+
@@ -759,7 +759,7 @@ function renderView(r){
   var genoImg=getGenogram(r.id,r.name);
   var genoInner=genoImg
     ? '<img class="geno-img" src="'+esc(genoImg)+'" alt="家族構成図">'
-    : '<div class="geno-hint" style="text-align:center;color:var(--g6);font-size: 0.8125rem;padding:10px"><div style="font-size: 2.5rem;line-height:1.1">🧬</div>クリックして<br>家族構成図を作成<br><span style="font-size: 0.6875rem">（ジェノグラムアプリへ）</span></div>';
+    : '<div class="geno-hint" style="text-align:center;color:var(--g6);font-size: 0.8125rem;padding:10px">クリックして<br>家族構成図を作成<br><span style="font-size: 0.6875rem">（ジェノグラムアプリへ）</span></div>';
   h+='<div class="sec"><div class="sec-lbl">家族情報</div><div class="sec-body"><div class="row-cells">'+
     '<div class="cell" style="flex:1.2"><span class="lab">ご家族氏名</span><div class="fulltext">'+esc(famName||'　')+'</div></div>'+
     '<div class="cell" style="flex:1.5"><span class="lab">住所</span><div class="fulltext">'+esc(famAddr||'　')+'</div></div>'+
@@ -989,7 +989,7 @@ function renderView(r){
      （消してしまうと、伏せたのか記録が無いのかを画面で判別できない） */
   var slogHtml=slog.length?slog.map(function(s){
     var np=!!(s&&s.hide);
-    return'<div'+(np?' data-nop-row="1" class="nop-row"':'')+' style="display:flex;gap:10px;padding:1px 0"><span style="flex-shrink:0;font-weight:700;color:var(--pri-d);min-width:92px">'+esc(fmtJDate(s.date)||s.date||'')+'</span><span style="flex:1;white-space:pre-wrap;word-break:break-word">'+(np?'<span class="nop-mark">🚫 印刷しない</span>':'')+esc(s.text||'')+'</span></div>';
+    return'<div'+(np?' data-nop-row="1" class="nop-row"':'')+' style="display:flex;gap:10px;padding:1px 0"><span style="flex-shrink:0;font-weight:700;color:var(--pri-d);min-width:92px">'+esc(fmtJDate(s.date)||s.date||'')+'</span><span style="flex:1;white-space:pre-wrap;word-break:break-word">'+(np?'<span class="nop-mark">印刷しない</span>':'')+esc(s.text||'')+'</span></div>';
   }).join(''):'<span style="color:var(--g5)">　</span>';
   h+='<div class="sec" data-cnt="'+slog.length+'"><div class="sec-lbl">支援経過</div><div class="sec-body"><div class="cell" style="border-right:none;border-bottom:none">'+slogHtml+'</div></div></div>';
   /* 支援経過（自由記載）（2026-12-08 本人指示）。日付の無い自由な文を、書いたまま（改行・字下げも）出す。
@@ -1096,7 +1096,7 @@ function paintHospBtn(r){
   if(!r||r.id==null){b.hidden=true;return}
   var on=!!r.hospitalized;
   b.hidden=false; b.disabled=false;
-  b.textContent=on?'🏠 退院（在籍へ戻す）':'🏥 入院にする';
+  b.textContent=on?'退院（在籍へ戻す）':'入院にする';
   b.setAttribute('aria-pressed',on?'true':'false');
 }
 /* 入院/退院の案内に添える「どなたの」（例「101号室 ○○ 様」）。居室・氏名とも無ければ ''（＝添えない）。
@@ -1109,7 +1109,7 @@ function hospWho_(r){
 }
 /* 入院/退院の成功の案内。who が '' の時は従来どおりの文言 */
 function hospDoneMsg_(on,who){
-  return on?('🏥 '+(who?who+'を':'')+'入院中にしました'):('🏠 '+(who?who+'の':'')+'入院を解除しました');
+  return on?((who?who+'を':'')+'入院中にしました'):((who?who+'の':'')+'入院を解除しました');
 }
 /* 一覧を見ている時は、詳細で開いていた方の案内でも「どなたの」を添える（一覧では誰の変更か見えないため） */
 function hospOnList_(){ var l=$('sc-list'); return !!(l&&l.classList&&l.classList.contains('on')); }
@@ -1135,7 +1135,7 @@ function hospApplyPend_(rec){
 }
 function toggleHosp(){
   if(!curResident||curResident.id==null)return;
-  if(!rmOn_()){toast('⚠️ 入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「☁️ 同期設定」からも入れられます）');return}
+  if(!rmOn_()){toast('⚠ 入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「同期設定」からも入れられます）');return}
   var next=!curResident.hospitalized, b=$('hospBtn');
   /* ★取り直しで照合する時のために「誰の・どちらへの変更か」を控える。
      応答を待つ間に別の方を開かれても、控えた id で判定すれば取り違えない。 */
@@ -1202,11 +1202,11 @@ function toggleHosp(){
         renderRoster();
         return;
       }
-      setSync('保存失敗','err');toast('⚠️ '+((same&&!hospOnList_())||!who?'':who+'の入院・退院を')+'変更できていません: '+rmErrWords_(e,'入院・退院の切り替え')+'。もう一度お試しください');
+      setSync('保存失敗','err');toast('⚠ '+((same&&!hospOnList_())||!who?'':who+'の入院・退院を')+'変更できていません: '+rmErrWords_(e,'入院・退院の切り替え')+'。もう一度お試しください');
     }).catch(function(){
       if(dg!==devGen) return;   // 同上
       var same=!!(curResident&&String(curResident.id)===String(sid));
-      setSync('確認できず','err');toast('⚠️ '+((same&&!hospOnList_())||!who?'':who+'の入院・退院を')+'変更できたか確認できませんでした。画面を再読み込みして、入院の表示を確かめてください');
+      setSync('確認できず','err');toast('⚠ '+((same&&!hospOnList_())||!who?'':who+'の入院・退院を')+'変更できたか確認できませんでした。画面を再読み込みして、入院の表示を確かめてください');
     }).then(function(){ if(b)b.disabled=false; });
   });
 }

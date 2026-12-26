@@ -316,7 +316,7 @@
     }).then(null, function (e) {
       if (my !== gen || dg !== dgNow()) return;
       S.loading = false;
-      if (E.noFn(e)) { S.list = null; S.err = '出来事の窓は準備中です（まだ使えません）。入院・退院は今までどおり「🏥 入院にする」で切り替えてください。'; }
+      if (E.noFn(e)) { S.list = null; S.err = '出来事の窓は準備中です（まだ使えません）。入院・退院は今までどおり「入院にする」で切り替えてください。'; }
       else { note('一覧', e); S.err = '読めませんでした。通信を確かめて［読み直す］を押してください。'; }
       paint();
     });
@@ -465,7 +465,7 @@
     K.kindsOn().forEach(function (k) {
       var l = el('label', 'rev-kind'), i = el('input'); i.type = 'radio'; i.name = 'evKind'; i.id = 'evKind-' + k; i.value = k; i.checked = f.kind === k;
       i.addEventListener('change', function () { f.kind = k; S.msg = ''; S.ng = false; S.dirty = true; f.key = newKey(); paint(); });
-      l.appendChild(i); l.appendChild(el('span', '', K.KINDS[k].icon + ' ' + K.KINDS[k].label)); fs.appendChild(l);
+      l.appendChild(i); l.appendChild(el('span', '', K.KINDS[k].label)); fs.appendChild(l);
     });
     form.appendChild(fs);
     var kd = f.kind ? K.KINDS[f.kind] : null;

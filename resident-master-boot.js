@@ -245,10 +245,10 @@ function testSync(){
        確かめは合言葉も CFG も使わないので、試しの接続先はここで戻す（メモリに残る時間を延ばさない） */
     CFG.url=saved.url;CFG.token=saved.token;
     return verifyMasterUrl(_tu).then(function(v){
-      if(v==='wrong') return SUDialog.alert('⚠️ '+MASTER_WRONG_SAY+'。');
-      else toast(v==='ok'?'✅ 接続OK（入居者マスタの接続先と確認）':'✅ 接続OK');
+      if(v==='wrong') return SUDialog.alert('⚠ '+MASTER_WRONG_SAY+'。');
+      else toast(v==='ok'?'接続OK（入居者マスタの接続先と確認）':'接続OK');
     });
-  }).catch(function(e){toast('⚠️ つながりませんでした（'+rmErrWords_(e,'接続テスト')+'）。URLと合言葉を確かめてください')}).then(function(){CFG.url=saved.url;CFG.token=saved.token});
+  }).catch(function(e){toast('⚠ つながりませんでした（'+rmErrWords_(e,'接続テスト')+'）。URLと合言葉を確かめてください')}).then(function(){CFG.url=saved.url;CFG.token=saved.token});
 }
 
 /* ═══════════ 一括編集 ═══════════ 2026-08-08 追加
@@ -452,7 +452,7 @@ function bulkFamBuild(r, dirty){
 }
 
 function openBulk(){
-  if(!rmOn_()){ toast('⚠️ 入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「☁️ 同期設定」からも入れられます）'); return; }
+  if(!rmOn_()){ toast('⚠ 入居者マスタの接続先が入っていません。接続設定の「入居者マスタ・フェイスシート」にURLと合言葉を入れてください（画面下の「同期設定」からも入れられます）'); return; }
   $('mBulk').classList.add('on');
   navEnter();   // 戻る（スワイプ）1回で、ページを出ずにこのモーダルを閉じられるようにする
   if(bulkRows){ renderBulk(); return; }
@@ -825,7 +825,7 @@ async function saveBulk(){
   /* 1段階目は件数だけ。危険な方（文字が変わる）は2段階目で1件ずつ出す */
   var nmMsg='';
   if(nmv.spaceOnly.length||nmv.keyChanged.length)
-    nmMsg='✏️ 氏名を直す方: '+(nmv.spaceOnly.length+nmv.keyChanged.length)+'名\n'+
+    nmMsg='氏名を直す方: '+(nmv.spaceOnly.length+nmv.keyChanged.length)+'名\n'+
       (nmv.spaceOnly.length?('　・表記だけの調整（スペース）: '+nmv.spaceOnly.length+'名 … 他のアプリへの影響はありません\n'):'')+
       (nmv.keyChanged.length?('　・文字そのものが変わる: '+nmv.keyChanged.length+'名 … このあと、もう一度確認します\n'):'')+'\n';
   /* ★BULK_DOWNSTREAM に name は入れていない。あちらは「直すと現場アプリ側の値まで
@@ -864,7 +864,7 @@ function openNameWarn_(nmv,onOk){
   $('nameWarnBody').innerHTML=
     '<p>次の <b>'+nmv.keyChanged.length+'名</b> の氏名を、スペースではなく<b>文字そのもの</b>を変えます。</p>'+
     '<div class="nw-names">'+names+'</div>'+
-    (nmv.dup.length?('<p class="nw-danger"><b>⚠️ 直した後に同姓同名になります: '+esc(nmv.dup.join('・'))+'</b><br>'+
+    (nmv.dup.length?('<p class="nw-danger"><b>⚠ 直した後に同姓同名になります: '+esc(nmv.dup.join('・'))+'</b><br>'+
       '同姓同名の方は、家族構成図や体重の最新値が同じ方のものとして扱われます。</p>'):'')+
     '<p class="nw-danger"><b>1. デイ利用日が、紙の上で誤って読まれることがあります（いちばん重い）</b><br>'+
       'A4様式・詳細画面の印刷・フェイスシートで「▲ 未確認」になります。'+
@@ -1020,7 +1020,7 @@ function saveBulkGo_(changes,nmv){
       if(/氏名が変わっています/.test(det)){ refreshBulkNames_(); return; }
       btn.disabled=false; return;
     }
-    if(d.saved>0){ setSync('保存OK','ok'); toast('✅ '+d.saved+'名を保存しました'); }
+    if(d.saved>0){ setSync('保存OK','ok'); toast(d.saved+'名を保存しました'); }
     else setSync('保存できず','err');
     if(d.saved>0) bkMarkStale_();   /* 帳票の控えが古くなった印（認定期限は次に描く時に取り直す） */
     /* ★書けなかった方の変更は【残す】。ローカルへ焼き付けて未保存マークを消すと、
@@ -1071,10 +1071,10 @@ function saveBulkGo_(changes,nmv){
       }
       if(kN===0){
         setSync('保存OK','ok');
-        toast('✅ 保存しました（応答は届きませんでしたが、全'+aN+'名分の保存を確認しました）');
+        toast('保存しました（応答は届きませんでしたが、全'+aN+'名分の保存を確認しました）');
       }else{
         setSync('保存失敗','err');
-        await SUDialog.alert('通信の応答が届かなかったため、保存の実物を確認しました。\n\n✅ 保存済み: '+aN+'名（表の色を戻しました）\n⚠️ 未保存: '+kN+'名（黄色のまま残しています）\n\n未保存の方は、もう一度「保存」を押してください。同じ値の上書きなので二重には反映されません。');
+        await SUDialog.alert('通信の応答が届かなかったため、保存の実物を確認しました。\n\n保存済み: '+aN+'名（表の色を戻しました）\n⚠ 未保存: '+kN+'名（黄色のまま残しています）\n\n未保存の方は、もう一度「保存」を押してください。同じ値の上書きなので二重には反映されません。');
       }
       refreshRoster();
     }).catch(async function(){

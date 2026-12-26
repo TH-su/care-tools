@@ -203,7 +203,7 @@
     if (!revOk_()) { box.textContent = ''; lastHtml = ''; return; }
     if (!S.on) return;
     if (REV.ptrDown) { REV.mainPending = true; return; }   /* 押している間は差し替えない（離した後に revRedrawMain_ が呼ぶ） */
-    var h, head = '<h2 id="revBillH">🧾 月の請求の下書き</h2><p class="rev-note"><b>下書きです。請求の確定も送付もしません。</b>実際に出す請求書と見比べて、漏れを見つけるために使います。</p>';
+    var h, head = '<h2 id="revBillH">月の請求の下書き</h2><p class="rev-note"><b>下書きです。請求の確定も送付もしません。</b>実際に出す請求書と見比べて、漏れを見つけるために使います。</p>';
     try { h = head + body(); } catch (e) { note('描く', e); h = head + '<p class="rev-note">下書きを作れませんでした。「最新に取り直す」を押してください。</p>'; }
     if (h === lastHtml && box.querySelector('#revBillH')) return;
     var a = document.activeElement, id = a && box.contains(a) ? a.id : '';

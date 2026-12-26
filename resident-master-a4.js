@@ -762,8 +762,8 @@ function a4PrintNow(){
   a4Off();   // 前回分が残っていても必ず作り直す
   try{
     renderA4(curResident);
-    if(!a4Fit())toast('記載量が多く、1枚には一部が入りません。全件は「🖨️ 全項目を印刷」をお使いください');
-  }catch(e){ a4Off(); toast('⚠️ 1枚にまとめた印刷を組み立てられませんでした'); return; }
+    if(!a4Fit())toast('記載量が多く、1枚には一部が入りません。全件は「全項目を印刷」をお使いください');
+  }catch(e){ a4Off(); toast('⚠ 1枚にまとめた印刷を組み立てられませんでした'); return; }
   document.body.classList.add('a4-on');
   var undo=function(){a4Off();window.removeEventListener('afterprint',undo)};
   window.addEventListener('afterprint',undo);

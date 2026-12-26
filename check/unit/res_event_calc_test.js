@@ -39,7 +39,7 @@ t('2e 外泊も戻る予定の日を送る・帰りは送らない', f({ kind: '
 const cc = (o) => f(Object.assign({ kind: 'care_change' }, o)), CA = (r, d, p) => K.careCheck(r, d, p);
 t('11a 届け先・通所の無い施設では計画書を外す', K.targetsOf('care_change').join() === 'care_level,cs_level,billing,care_mgr,meeting,training,ins,family' && !K.targetsOf('care_change', { noDaycare: true }).includes('training'));
 t('11b 先の日は断る・60日より前は編集画面へ案内・日の欄の名前', cc({}).ok && !cc({ day: '2026-12-24' }).ok && /編集画面/.test(cc({ day: '2026-10-01' }).msg) && /^新しい認定期間の開始の日/.test(cc({ day: '' }).msg) && K.dayLabel('in') === '入院の日');
-t('11c 1行の文', K.evText({ kind: 'care_change', day: '2026-12-01', back: '' }) === '📋 12/1（火）からの区分変更の結果');
+t('11c 1行の文', K.evText({ kind: 'care_change', day: '2026-12-01', back: '' }) === '12/1（火）からの区分変更の結果');
 const cE = mk({ kind: 'care_change', day: '2026-12-01', targets: K.targetsOf('care_change') });
 t('11d 入院・外泊・退去と重なってもよい（どちらを先に入れても）', K.conflict(list(mk({})), { id: '1001', kind: 'care_change', day: T }, true) === '' && ['in', 'out', 'stay_out', 'leave', 'death'].every((k) => K.conflict(list(cE), { id: '1001', kind: k, day: '2026-12-20' }, false) === ''));
 t('11e 体重の対象・戻った日の数え方に入らない', Object.keys(K.weightOff(list(cE))).length === 0 && K.homeAfter(list(mk({ day: '2026-11-20' }), Object.assign({}, cE, { id: 2 })), mk({ day: '2026-11-20' })) === '');
@@ -119,7 +119,7 @@ t('10f 届け先の名前は種類で変わる・入居者マスタの分は在�
 t('10g 退去は体重の対象の外し方に関係しない・isGone は2つだけ', W(mk({ marks: d, day: '2026-12-20' }), LV()) === '1001' && Object.keys(K.KINDS).filter(K.isGone).join() === 'leave,death' && !K.isGone('constructor'));
 
 /* 文・札・住所 */
-t('7a 文', K.evText(list(mk({ back: '2026-12-30' })).rows[0]) === '🏥 12/23（水） 入院（戻る予定 12/30（水））', K.evText(list(mk({ back: '2026-12-30' })).rows[0]));
+t('7a 文', K.evText(list(mk({ back: '2026-12-30' })).rows[0]) === '12/23（水） 入院（戻る予定 12/30（水））', K.evText(list(mk({ back: '2026-12-30' })).rows[0]));
 t('7b 時刻は日本時間', K.stamp('2026-12-23T00:05:00Z') === '12/23 9:05' && K.stamp('x') === '');
 t('7c 札', K.badgeText({ ok: true, n: 2 }) === '出来事の未確定2件' && K.badgeText({ ok: true, n: 0 }) === '' && K.badgeText({ ok: true, n: '2' }) === '' && K.badgeText(null) === '');
 t('7d 住所に入れるのは番号だけ', K.linkOf('visit', '1001') === 'hospital-visit.html?resident=1001' && K.linkOf('care_schedule', '1001') === 'care-schedule.html' && K.linkOf('meal', '1') === '');

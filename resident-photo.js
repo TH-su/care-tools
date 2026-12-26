@@ -89,7 +89,7 @@
       h += '<button type="button" class="rph-btn" data-rph="del"' + (mem.busy ? ' disabled' : '') + '>写真を外す</button>';
     }
     if (can) {
-      h += '<button type="button" class="rph-btn" data-rph="pick"' + (mem.busy ? ' disabled' : '') + '>' + (mem.photo ? '写真を変える' : '📷 写真を貼る') + '</button>';
+      h += '<button type="button" class="rph-btn" data-rph="pick"' + (mem.busy ? ' disabled' : '') + '>' + (mem.photo ? '写真を変える' : '写真を貼る') + '</button>';
       if (mem.photo) h += '<button type="button" class="rph-btn" data-rph="del"' + (mem.busy ? ' disabled' : '') + '>写真を外す</button>';
       h += '<input type="file" accept="image/*" class="rph-file" hidden tabindex="-1" aria-hidden="true">';
     }
@@ -352,7 +352,7 @@
     if (!fm || !bk) {
       var bad = !g.fullLoading && !g.bkLoading && (g.fullErr || g.bkErr);
       return '<div class="sh-sheet pho-sheet" id="phoSheet"><div class="loading">' + E(dataNote() || '取得しています…') +
-        (bad ? E('　上の「🔄 最新に取り直す」を押して、もう一度取ってください') : '') + '</div></div>';
+        (bad ? E('　上の「最新に取り直す」を押して、もう一度取ってください') : '') + '</div></div>';
     }
     var list = base(), ids = showIds(), want = Object.create(null);
     ids.forEach(function (k) { want[k] = 1; });
