@@ -1,0 +1,66 @@
+/* su-appnav.css — 右上に浮かぶアプリ切替の丸と一覧の窓の見た目（2026-12-26 本人指示・su-appnav.js が読む）
+   色は訪問診療アプリの浮かぶ丸と同じ黒の半透明。画面だけに効き、印刷では必ず消す。名前は全部 su-apn で始める（ほかの画面の部品に当てない） */
+.su-apn[hidden] { display: none !important; }
+@media screen {
+  .su-apn { position: fixed; z-index: 120;
+    top: calc(8px + env(safe-area-inset-top, 0px) + var(--su-apn-shift, 0px));
+    right: max(calc(8px + env(safe-area-inset-right, 0px)), calc(100% - 100vw + 8px)); }   /* 右側の値: 横にはみ出す画面で固定の基準が画面より広がった分だけ、内へ寄せる */
+  .su-apn[data-open="1"], .su-apn[data-hide="1"] { visibility: hidden; pointer-events: none; }
+  /* 丸: 訪問診療アプリの丸と同じ色 */
+  .su-apn .su-apn-ball { box-sizing: border-box; width: 48px; height: 48px; min-width: 48px; min-height: 48px; margin: 0; padding: 0; border: 0; border-radius: 50%;
+    background: rgba(32,33,36,.45); color: #fff; cursor: pointer; text-decoration: none;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,.2), inset 0 0 0 1px rgba(255,255,255,.28);
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 120ms cubic-bezier(.16,1,.3,1), transform 120ms cubic-bezier(.16,1,.3,1); }
+  .su-apn .su-apn-ball svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2.25; stroke-linecap: round;
+    filter: drop-shadow(0 0 1.5px rgba(0,0,0,.7)); }   /* 白い画面の上でも三本線が見えるように */
+  @media (hover: hover) { .su-apn .su-apn-ball:hover { background: rgba(32,33,36,.72); } }
+  .su-apn .su-apn-ball:active { transform: scale(.97); background: rgba(32,33,36,.72); }
+  .su-apn .su-apn-ball:focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 7px rgba(32,33,36,.82); background: rgba(32,33,36,.72); }
+  /* 窓（<dialog>・最上層） */
+  dialog.su-apn-panel { position: fixed; inset: auto; margin: 0; padding: 0; border: 0;
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    right: max(calc(8px + env(safe-area-inset-right, 0px)), calc(100% - 100vw + 8px));
+    box-sizing: border-box;
+    width: min(420px, calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+    max-width: none; height: auto;
+    max-height: calc(100vh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    background: rgba(32,33,36,.82); color: #fff; border-radius: 10px; overflow: hidden;
+    box-shadow: 0 4px 16px rgba(0,0,0,.25);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    font-family: inherit; font-size: 16px; line-height: 1.4; text-align: left; }
+  dialog.su-apn-panel:not([open]) { display: none; }
+  dialog.su-apn-panel[open] { display: flex; transform-origin: top right; animation: su-apn-in 200ms cubic-bezier(.16,1,.3,1); }
+  dialog.su-apn-panel::backdrop { background: transparent; }
+  @supports (height: 100dvh) { dialog.su-apn-panel { max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); } }
+  @keyframes su-apn-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { dialog.su-apn-panel[open] { animation: none; } .su-apn .su-apn-ball { transition: none; } }
+  .su-apn-panel .su-apn-box { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .su-apn-panel .su-apn-hd { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 4px 8px 14px; border-bottom: 1px solid rgba(255,255,255,.18); }
+  .su-apn-panel .su-apn-ttl { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 16px; font-weight: 700; color: #fff; }
+  .su-apn-panel .su-apn-sub { display: block; font-size: 15px; font-weight: 400; color: #e8eaed; }
+  .su-apn-panel .su-apn-x { flex: 0 0 auto; min-width: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: none; color: #fff; font: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+  .su-apn-panel .su-apn-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 4px 0 8px; }
+  .su-apn-panel .su-apn-sec { margin: 0; padding: 10px 14px 2px; font-size: 15px; font-weight: 700; color: #e8eaed; }
+  .su-apn-panel .su-apn-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr)); }
+  .su-apn-panel .su-apn-item { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 44px; margin: 0; padding: 6px 14px;
+    color: #fff; font-size: 16px; font-weight: 400; text-decoration: none; overflow-wrap: anywhere; }
+  .su-apn-panel .su-apn-ic { flex: 0 0 24px; text-align: center; }
+  .su-apn-panel .su-apn-nm { flex: 1 1 auto; min-width: 0; }
+  @media (hover: hover) { .su-apn-panel a.su-apn-item:hover, .su-apn-panel .su-apn-x:hover, .su-apn-panel .su-apn-retry:hover { background: rgba(255,255,255,.14); } }
+  .su-apn-panel a.su-apn-item:active, .su-apn-panel .su-apn-x:active, .su-apn-panel .su-apn-retry:active { background: rgba(255,255,255,.24); }
+  .su-apn-panel a.su-apn-item:focus-visible, .su-apn-panel .su-apn-x:focus-visible, .su-apn-panel .su-apn-retry:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+  .su-apn-panel .su-apn-cur { background: rgba(255,255,255,.08); font-weight: 700; box-shadow: inset 4px 0 0 #fff; }
+  .su-apn-panel .su-apn-msg { margin: 0; padding: 10px 14px; font-size: 16px; color: #fff; }
+  .su-apn-panel .su-apn-note { font-size: 15px; color: #e8eaed; border-bottom: 1px solid rgba(255,255,255,.18); }
+  .su-apn-panel .su-apn-retry { margin: 0 14px 8px; min-height: 44px; padding: 8px 16px; border: 1px solid rgba(255,255,255,.6); border-radius: 10px; background: none; color: #fff; font: inherit; font-size: 16px; cursor: pointer; }
+  /* 移る前の確かめ（新しいタブの無い表示だけ） */
+  .su-apn-panel .su-apn-acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 14px 10px; }
+  .su-apn-panel .su-apn-acts .su-apn-retry { margin: 0; }
+  .su-apn-panel .su-apn-go { margin: 0; min-height: 44px; padding: 8px 24px; border: 0; border-radius: 10px; background: #fff; color: rgb(32,33,36); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+  @media (hover: hover) { .su-apn-panel .su-apn-go:hover { box-shadow: inset 0 0 0 99px rgba(32,33,36,.08); } }
+  .su-apn-panel .su-apn-go:active { box-shadow: inset 0 0 0 99px rgba(32,33,36,.18); }
+  .su-apn-panel .su-apn-go:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+}
+@media print { .su-apn, .su-apn-panel { display: none !important; } }

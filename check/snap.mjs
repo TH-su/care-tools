@@ -11,7 +11,7 @@
  *   metrics.json      … 横はみ出し（scrollWidth − 画面幅）・印刷ページ数・画面のエラー数
  *
  * 架空データ専用。接続先が無い状態（＝公開リポジトリをそのまま開いた状態）で撮る。本番の接続先は読まない。
- * 時計は固定（lib.FIXED_TIME）。--hide-report は「不具合を報告」ボタンを消して撮る（ボタン以外の画素一致を確かめる時）。
+ * 時計は固定（lib.FIXED_TIME）。--hide-report は「不具合を報告」ボタンと右上のアプリ切替の丸（su-appnav）を消して撮る（ボタンと丸以外の画素一致を確かめる時）。
  *
  * --repeat N（既定 1）: 各表示を新しいブラウザで N 回撮り、いちばん多かった絵を残す（揺れの確かめ・run.mjs が違いの出た画面だけに使う）。
  *   画面全体を撮る時だけ、入力欄・選択欄の文字の描き方がまれに入れ替わることがある（2026-10-04 実測: 貼り薬カレンダーの iPhone 幅で約1割）。
@@ -137,11 +137,13 @@ async function open(context, page, file) {
   await p.clock.setFixedTime(FIXED_TIME);
   if (hideReport) await p.addInitScript(() => {
     document.addEventListener('DOMContentLoaded', () => {
-      const st = document.createElement('style'); st.textContent = '.sur-fab,.sur-dlg{display:none!important}'; document.head.appendChild(st);
+      const st = document.createElement('style'); st.textContent = '.sur-fab,.sur-dlg,.su-apn,.su-apn-panel{display:none!important}'; document.head.appendChild(st);
     });
   });
   await p.goto(srv.url + '/' + file, { waitUntil: 'load', timeout: 30000 }).catch((e) => errors.push('開けない: ' + e.message));
   await p.waitForTimeout(SETTLE_MS);
+  /* CSP が style-src 'self' だけの画面（未送信の一覧など）では上の差し込みが効かないので、アプリ切替の丸は要素への直接の指定でも消す（2026-12-26） */
+  if (hideReport) await p.evaluate(() => document.querySelectorAll('.su-apn,.su-apn-panel').forEach((n) => n.style.setProperty('display', 'none', 'important'))).catch(() => {});
   /* 撮影の揺れを抑える: フォントの読み込みを待つ・入力欄のフォーカス（カーソル・枠）を外す */
   await p.evaluate(() => Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 3000))])
     .then(() => { try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) { /* 何もしない */ } })).catch(() => {});

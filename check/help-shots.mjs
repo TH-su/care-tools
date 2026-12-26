@@ -307,7 +307,7 @@ for (const key of pages) {
   await context.addInitScript(() => {
     document.addEventListener('DOMContentLoaded', () => {
       const s = document.createElement('style');
-      s.textContent = '.sur-fab,.sur-dlg,.sui-band{display:none!important}*{caret-color:transparent!important}';
+      s.textContent = '.sur-fab,.sur-dlg,.sui-band,.su-apn,.su-apn-panel{display:none!important}*{caret-color:transparent!important}';
       document.head.appendChild(s);
     });
   });
@@ -330,7 +330,7 @@ for (const key of pages) {
     if (cfg.prepare) { const pr = await p.evaluate(cfg.prepare, cfg.arg === undefined ? null : cfg.arg).catch((e) => console.log('  準備に失敗: ' + key + ' ' + String(e.message).split('\n')[0].slice(0, 160))); if (DEBUG) console.log('  準備の答え: ' + JSON.stringify(pr)); await p.waitForTimeout(cfg.after || 1500); }
     if (!cfg.prepare) await p.evaluate(() => { try { window.scrollTo(0, 0); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) { /* 何もしない */ } });
     /* CSP で差し込んだ style が効かない画面もあるので、撮る直前に「不具合を報告」と初回の案内を画面から外す（撮影の中だけ） */
-    await p.evaluate(() => { try { document.querySelectorAll('.sur-fab,.sur-dlg,.sui-band').forEach((n) => n.remove()); } catch (e) { /* 何もしない */ } });
+    await p.evaluate(() => { try { document.querySelectorAll('.sur-fab,.sur-dlg,.sui-band,.su-apn,.su-apn-panel').forEach((n) => n.remove()); } catch (e) { /* 何もしない */ } });
     await p.waitForTimeout(300);
     const png = await p.screenshot({ animations: 'disabled', caret: 'hide' });
     if (keepPng) { const pd = ensureDir(path.join(repoDir, 'check', 'out', 'help-png')); fs.writeFileSync(path.join(pd, key + '.png'), png); }   /* 元の大きさの絵は公開しない置き場（check/out）へ */
