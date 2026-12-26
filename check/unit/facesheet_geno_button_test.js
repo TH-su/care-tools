@@ -31,7 +31,7 @@ const css = (SRC.match(/button\.geno-box\{[^}]*\}/) || [''])[0];
 t('B1 button.geno-box の打ち消しがある', css !== '');
 ['width:100%', 'margin:0', 'padding:0', 'font:inherit', 'color:inherit', 'line-height:inherit', 'text-align:inherit', 'appearance:none']
   .forEach((k, i) => t('B' + (i + 2) + ' 打ち消しに ' + k, css.indexOf(k) >= 0));
-t('B10 案内の span を塊として並べる', /\.geno-hint,\.geno-hint-ic\{display:block\}/.test(SRC));
+t('B10 案内の span を塊として並べる', /\.geno-hint\{display:block\}/.test(SRC));
 t('B12 幅899px以下でも枠の高さ320px（共通の見た目のボタン44pxに負けない強さ）', /#viewBox button\.geno-box\{min-height:320px\}/.test(SRC));
 t('B11 紙では枠の線と指の形を消す指定が残っている', /\.geno-box\{border:none !important; cursor:default !important\}/.test(SRC));
 

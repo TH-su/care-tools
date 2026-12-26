@@ -342,7 +342,7 @@ function logList(arr,withMeta){
     /* 1件ごとの「印刷しない」（入居者マスタで指定・2026-08-17）。画面には薄く残して印を付ける
        ＝伏せたのか記録が無いのかを画面で見分けられるようにする */
     var np=!!(s&&s.hide);
-    return'<div class="logline'+(np?' nop-row':'')+'"'+(np?' data-nop-row="1"':'')+'><span class="d">'+esc(d)+'</span><span class="t">'+(np?'<span class="nop-mark">🚫 印刷しない</span>':'')+esc(s.text||s.value||'')+(meta?'<br><span style="color:var(--g6);font-size: 0.75rem">'+esc(meta)+'</span>':'')+tag+'</span></div>';
+    return'<div class="logline'+(np?' nop-row':'')+'"'+(np?' data-nop-row="1"':'')+'><span class="d">'+esc(d)+'</span><span class="t">'+(np?'<span class="nop-mark">印刷しない</span>':'')+esc(s.text||s.value||'')+(meta?'<br><span style="color:var(--g6);font-size: 0.75rem">'+esc(meta)+'</span>':'')+tag+'</span></div>';
   }).join('')+'</div>';
 }
 /* ══ 印刷しない欄（2026-08-17 指示）══
@@ -379,7 +379,7 @@ function applyPrintHide(box,r){
     if(body&&!body.querySelector('.nop-tag')){
       var tag=document.createElement('div');
       tag.className='nop-tag';
-      tag.textContent='🚫 この欄は印刷しません（画面には出ます）';
+      tag.textContent='この欄は印刷しません（画面には出ます）';
       body.insertBefore(tag,body.firstChild);
     }
   });

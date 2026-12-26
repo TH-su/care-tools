@@ -3,7 +3,7 @@
  *   node check/facesheet_emg_e2e.mjs [--shots <撮影の置き場>]
  *
  * 確かめること（共通 DB の fs_emg_get・fs_emg_log は、この試験の中の偽物で答える）:
- *   1. 現場の端末・現場のログイン: 一覧の札ごとに「🚑 病院・救急隊用」があり、押す→確かめの窓の OK の2押しで印刷が始まる。
+ *   1. 現場の端末・現場のログイン: 一覧の札ごとに「病院・救急隊用」があり、押す→確かめの窓の OK の2押しで印刷が始まる。
  *      呼ぶ口は fs_emg_get の1本だけ（番号だけを送る）。紙に8つの節と目印の語が全部あり、PDF は A4 1枚。
  *      刷った後は紙の箱が空。端末（localStorage・sessionStorage）・URL に氏名・薬・電話番号が残らない
  *   2. 書いてある量がいちばん多い方（定期薬20行・既往12件・測定40件・食事21件）でも PDF は1枚
@@ -142,7 +142,7 @@ try {
     const { ctx, p, errs } = await open({});
     const n = await p.evaluate(() => ({ cards: document.querySelectorAll('#rosterBox .rcard').length, btns: document.querySelectorAll('#rosterBox .fsemg-btn').length,
       label: (document.querySelector('#rosterBox .fsemg-btn') || {}).textContent, aud: document.getElementById('fsAudWrap').hidden }));
-    t('1a. 一覧の札ごとに「🚑 病院・救急隊用」のボタンがある（渡す相手の選びは現場では出ない）', n.cards > 0 && n.btns === n.cards && n.label === '🚑 病院・救急隊用' && n.aud, n);
+    t('1a. 一覧の札ごとに「病院・救急隊用」のボタンがある（渡す相手の選びは現場では出ない）', n.cards > 0 && n.btns === n.cards && n.label === '病院・救急隊用' && n.aud, n);
     const id = await p.evaluate(() => document.querySelector('#rosterBox .fsemg-btn').getAttribute('data-fsemg-id'));
     await p.evaluate(() => document.querySelector('#rosterBox .fsemg-btn').click());           /* 1押し目 */
     const txt = await pressOk(p, true);                                                          /* 2押し目 */
@@ -162,7 +162,7 @@ try {
     t('1j. PDF は A4 1枚', pages(f) === 1, pages(f));
     let ptxt = null;
     try { ptxt = execFileSync('pdftotext', ['-layout', f, '-'], { encoding: 'utf8' }); } catch (e) { ptxt = null; }
-    if (ptxt != null) t('1k. PDF に氏名と電話番号があり、画面の一覧は出ていない', ptxt.indexOf('000-0000-9001') >= 0 && ptxt.indexOf('病院・救急隊用') >= 0 && ptxt.indexOf('🚑') < 0, ptxt.slice(0, 300));
+    if (ptxt != null) t('1k. PDF に氏名と電話番号があり、画面の一覧は出ていない', ptxt.indexOf('000-0000-9001') >= 0 && ptxt.split('病院・救急隊用').length === 2 && ptxt.indexOf('階別4列') < 0 && ptxt.indexOf('不具合を報告') < 0, ptxt.slice(0, 300));
     else console.log('  - 1k. pdftotext が無いため未実施');
     await p.waitForFunction(() => !document.documentElement.classList.contains('fs-emg-on'), null, { timeout: 5000 }).catch(() => {});
     t('1l. 刷った後は紙の箱が空・印が外れる', (await paperText(p)) === '' && await p.evaluate(() => !document.documentElement.classList.contains('fs-emg-on')));

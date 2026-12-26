@@ -288,7 +288,7 @@
         wrap = el('div', 'fsemg-cell');
         card.parentElement.insertBefore(wrap, card);
         wrap.appendChild(card);
-        var b = el('button', 'fsemg-btn', '🚑 ' + C.LABEL);
+        var b = el('button', 'fsemg-btn', C.LABEL);
         b.type = 'button';
         b.setAttribute('data-fsemg-id', id);
         var nm = card.querySelector('.nm');

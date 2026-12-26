@@ -200,10 +200,10 @@ function runMd(err){
   t('G5 画面に出す取り違えの断りは「GAS」を含まない職員向けの文', say2 && !/GAS|URL/.test(say2) && /入居者マスタのものではありません/.test(say2), say2);
   t('G6 保存と接続テストの断りは職員向けの文を画面の中の窓で出す',
     SRC.indexOf("SUDialog.alert('保存していません：'+MASTER_WRONG_SAY+'。\\n今の接続先のままです。')") >= 0
-    && SRC.indexOf("setSync('別アプリの接続先','err'); SUDialog.alert('⚠️ '+MASTER_WRONG_SAY+'。'); return;") >= 0
+    && SRC.indexOf("setSync('別アプリの接続先','err'); SUDialog.alert('⚠ '+MASTER_WRONG_SAY+'。'); return;") >= 0
     && !/alert\([^)]*MASTER_WRONG_MSG/.test(SRC));
   t('G7 現場用へ切り替えた時の保存の失敗は、窓を閉じてから読み込み直す（閉じられなくても読み込み直す）',
-    SRC.indexOf("if(!saved){ SUDialog.alert('⚠️ 保存できませんでした（プライベートモード等）').then(fsReload_, fsReload_); return; }") >= 0);
+    SRC.indexOf("if(!saved){ SUDialog.alert('⚠ 保存できませんでした（プライベートモード等）').then(fsReload_, fsReload_); return; }") >= 0);
 
   say('\n合格 ' + ok + ' / 不合格 ' + ng);
   process.exit(ng ? 1 : 0);

@@ -410,7 +410,7 @@ function renderOfficeView(r){
     '<div class="cell" data-fs-aud-part="psych" style="border-right:none;border-bottom:none"><span class="lab">精神疾患の既往／通院</span><div class="fulltext">'+esc(r.psychHistory||'　')+'</div></div>'
   );
   var genoImg=getGenogram(r.id,r.name);
-  var genoInner=genoImg?('<img class="geno-img" src="'+esc(genoImg)+'" alt="家族構成図">'):'<span class="geno-hint" style="text-align:center;color:var(--g6);font-size: 0.8125rem;padding:10px"><span class="geno-hint-ic" style="font-size: 2.5rem">🧬</span>ジェノグラムアプリで作成</span>';
+  var genoInner=genoImg?('<img class="geno-img" src="'+esc(genoImg)+'" alt="家族構成図">'):'<span class="geno-hint" style="text-align:center;color:var(--g6);font-size: 0.8125rem;padding:10px">ジェノグラムアプリで作成</span>';
   /* 家族情報。★住所を追加し、4項目1行の並びをマスタに揃えた（2026-08-15）。
      ★家族構成図は家族情報の一部。PC・MacBook（幅900px以上）と紙では、家族情報の4項目の行の下を
        左に事業所・右に家族構成図の横並びにし、家族情報と事業所をそれぞれ太線で囲む（本人指示 2026-11-03）。
@@ -1122,11 +1122,11 @@ function saveSync(){
     /* ★接続先を書けなかった時は、読み込み直すとトーストが消えるので先に知らせる（文言は下のトーストと同じ） */
     /* 画面の中の窓は止まらないので、OK を押してから読み込み直す（先に読み込み直すと文が見えない）。
        事務所の画面は上の applyRoleBadge が捨てて一覧へ戻し、世代も進めてある（窓の間に届いた応答は捨てる） */
-    if(!saved){ SUDialog.alert('⚠️ 保存できませんでした（プライベートモード等）').then(fsReload_, fsReload_); return; }
+    if(!saved){ SUDialog.alert('⚠ 保存できませんでした（プライベートモード等）').then(fsReload_, fsReload_); return; }
     fsReload_(); return;
   }
   applyRoleBadge();closeSync();boot();
-  toast(saved?'✅ 保存しました':'⚠️ 保存できませんでした（プライベートモード等）');
+  toast(saved?'保存しました':'⚠ 保存できませんでした（プライベートモード等）');
 }
 function testSync(){
   /* ★テストのために CFG を書き換えるが、保存せず閉じた場合に未保存のURLを
@@ -1145,11 +1145,11 @@ function testSync(){
       /* ★ping が通っても入居者マスタとは限らない（別アプリのGASも自分の合言葉なら通る）。名乗りまで確かめる（2026-10-10） */
       return verifyMasterUrl(tried.url).then(function(v){
         /* 窓の答えは待たない（待つと、試しの接続先が窓を閉じるまで CFG に残る） */
-        if(v==='wrong'){ setSync('別アプリの接続先','err'); SUDialog.alert('⚠️ '+MASTER_WRONG_SAY+'。'); return; }
-        setSync('接続OK','ok'); toast(v==='ok'?'✅ 接続できました（入居者マスタの接続先と確認）':'✅ 接続できました');
+        if(v==='wrong'){ setSync('別アプリの接続先','err'); SUDialog.alert('⚠ '+MASTER_WRONG_SAY+'。'); return; }
+        setSync('接続OK','ok'); toast(v==='ok'?'接続できました（入居者マスタの接続先と確認）':'接続できました');
       });
     })
-    .catch(function(e){setSync('接続失敗','err');toast('⚠️ '+fsErrWords_(e,'接続テスト','接続できませんでした。接続先のURLと合言葉が入居者マスタと同じかを確かめてください'))})
+    .catch(function(e){setSync('接続失敗','err');toast('⚠ '+fsErrWords_(e,'接続テスト','接続できませんでした。接続先のURLと合言葉が入居者マスタと同じかを確かめてください'))})
     /* テスト中に保存・再テストされた場合（世代が進む）は巻き戻さない */
     .then(function(){if(myGen===cfgTestGen_){CFG.url=saved.url;CFG.token=saved.token}});
 }
@@ -1166,7 +1166,7 @@ function readMasterIdParam(){
   if(!p.get('masterId'))return null;                        // 指定なし＝通常起動
   var id=String(p.get('masterId')).trim();
   if(!/^[0-9A-Za-z_-]{1,32}$/.test(id)){                    // 想定外の形式は開かない
-    try{toast('⚠️ 指定された入居者を開けませんでした（一覧から選んでください）')}catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.openFailToast.1', e); }
+    try{toast('⚠ 指定された入居者を開けませんでした（一覧から選んでください）')}catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.openFailToast.1', e); }
     return null;
   }
   return {id:id};

@@ -122,7 +122,7 @@ function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'
 function fsNoCfgMsg_(asText){
   if(isField()) return 'この端末には入居者マスタの接続先が入っていません。事務所に知らせてください。';
   return '入居者マスタの接続先が未設定です。'+(asText?'接続設定':'<a href="connection-settings.html">接続設定</a>')+
-    'のページの「入居者マスタ・フェイスシート」に、接続先のURLと合言葉を入れてください（画面下の「☁️ 設定」からも入れられます）。';
+    'のページの「入居者マスタ・フェイスシート」に、接続先のURLと合言葉を入れてください（画面下の「設定」からも入れられます）。';
 }
 /* 失敗を職員に出す文。ラテン文字を含まない日本語だけの断り（ログインしていない等・su-res-read.js が返す）はそのまま出し、
    障害ではないので記録しない。英語・技術の文の時だけ fallback の文に替え、通信の失敗でなければ元の文を記録（fsNote_）に残す（入居者マスタの rmErrWords_ と同じ考え方） */
@@ -356,7 +356,7 @@ function refreshRosterFromGas(){
          通信は成功しているので catch には入らない＝ここで守らないと名簿が消える（原則4）。 */
       if(!list.length&&roster.length){
         setSync('要確認（サーバー応答が空）','err');
-        toast('⚠️ サーバーの名簿が空でした。手元の一覧はそのまま表示しています');
+        toast('⚠ サーバーの名簿が空でした。手元の一覧はそのまま表示しています');
         renderRoster();return false;
       }
       roster=list.map(function(r){
@@ -372,7 +372,7 @@ function refreshRosterFromGas(){
       });
     }
     setSync('同期OK','ok');renderRoster();return true;
-  }).catch(function(e){setSync('オフライン','err');renderRoster();if(e.message!=='NO_URL'){toast('⚠️ '+fsErrWords_(e,'一覧の取得','一覧を取得できませんでした。通信の状態を確かめて、しばらくしてから開き直してください'))}return false});
+  }).catch(function(e){setSync('オフライン','err');renderRoster();if(e.message!=='NO_URL'){toast('⚠ '+fsErrWords_(e,'一覧の取得','一覧を取得できませんでした。通信の状態を確かめて、しばらくしてから開き直してください'))}return false});
 }
 
 /* ═══════════ 一覧の表示パターン（2026-08-15: 入居者マスタと同じ5ビューへ）═══════════
@@ -575,7 +575,7 @@ var fsFacWaiting_=false;
      （メニューの「困った時」と同じ「施設の管理者」）で書く。
    ★入居者マスタ・デイ利用表と一字一句そろえる区画（SU_FAC_NG_MSG・試験 facility_print_gate）は変えない。フェイスシートの関門だけがこちらを出す */
 var FS_FAC_NG_MS=10000;   /* 10秒（70字ほどを読み切る長さ） */
-var FS_FAC_NG_MSG='⚠️ 施設情報が読めず印刷を止めたので、画面を読み込み直しても同じ時は、施設の管理者に「フェイスシートで施設情報が読めない」と伝えてください';
+var FS_FAC_NG_MSG='⚠ 施設情報が読めず印刷を止めたので、画面を読み込み直しても同じ時は、施設の管理者に「フェイスシートで施設情報が読めない」と伝えてください';
 function fsFacGate_(go){
   if(fsFacWaiting_)return;
   fsFacWaiting_=true;
@@ -720,7 +720,7 @@ function rcardHtml(r){
       (r.room?'<span class="tag room">'+esc(r.room)+'号室</span>':'')+
       (r.careLevel?'<span class="tag care">'+esc(r.careLevel)+'</span>':'')+
       (r.active===false?'<span class="tag out">退去</span>':'')+
-      ((office&&r.hospitalized)?'<span class="tag hosp">🏥 入院中</span>':'')+
+      ((office&&r.hospitalized)?'<span class="tag hosp">入院中</span>':'')+
       ((office&&r.birthDate)?'<span class="tag bd">'+esc(fmtJDate(r.birthDate))+'生</span>':'')+
       ((office&&r.height)?'<span class="tag ht">'+esc(r.height)+'cm</span>':'')+
       (w?'<span class="tag wt" title="この端末の体重管理アプリにある最新値（同期状況により古い場合があります）">'+esc(w.weight)+'kg'+(w.on?'（'+esc(String(w.on).slice(0,10))+'）':'')+'</span>':'')+
@@ -866,8 +866,8 @@ function fitBdaySheet(){
   if(over&&!warn){
     warn=document.createElement('div'); warn.className='bday-warn';
     warn.textContent = wide
-      ? '⚠️ お名前の長い方がいるため、A4縦1枚の幅に収まりません。この方の氏名表記をご確認ください（紙では左右が切れます）。'
-      : '⚠️ 人数が多く、この文字サイズではA4縦1枚に収まりません。上の「在籍／退去」で絞り込むか、2枚に分けて印刷してください。';
+      ? '⚠ お名前の長い方がいるため、A4縦1枚の幅に収まりません。この方の氏名表記をご確認ください（紙では左右が切れます）。'
+      : '⚠ 人数が多く、この文字サイズではA4縦1枚に収まりません。上の「在籍／退去」で絞り込むか、2枚に分けて印刷してください。';
     sheet.insertBefore(warn,sheet.firstChild);
   }else if(!over&&warn){ warn.parentNode.removeChild(warn); }
 }
@@ -981,7 +981,7 @@ function mealLoadOneByOne_(seq){
     /* ★名簿がまだ届いていない（起動直後・オフライン等）。ここで空の表を作ると、
        0名の紙が「全員ぶんの一覧」として出てしまう。作らずに理由を出す。 */
     mealRows=null; mealVia=''; mealLoading=false;
-    mealSetMsg_('名簿を読み込めていないため作れませんでした。「🔄 最新に取り直す」を押してください');
+    mealSetMsg_('名簿を読み込めていないため作れませんでした。「最新に取り直す」を押してください');
     paintMealBar(); renderRoster(); return;
   }
   mealSetMsg_('取得中… 0/'+list.length+'名');
@@ -1029,7 +1029,7 @@ function mealHtml(q){
     return (mealLoading||!mealMsg)
       ? '<div class="loading">'+esc(mealMsg||'読み込み中…')+'</div>'
       : '<div class="empty">'+esc(mealMsg)+
-        '<br>上の「🔄 最新に取り直す」を押すか、「設定」で接続をご確認ください</div>';
+        '<br>上の「最新に取り直す」を押すか、「設定」で接続をご確認ください</div>';
   }
   var rows=mealRows.slice();
   if(q) rows=rows.filter(function(r){
@@ -1206,9 +1206,9 @@ function fitMealSheet(){
   st.remove();
   /* 収まらない時は黙って溢れさせない。画面にだけ理由を出す（印刷物には出さない） */
   var warn=sheet.querySelector('.meal-warn'), msg='';
-  if(!heightOk) msg='⚠️ 人数が多い（または備考が長い）ため、いちばん小さい文字でもA3縦1枚に収まりません。'+
+  if(!heightOk) msg='⚠ 人数が多い（または備考が長い）ため、いちばん小さい文字でもA3縦1枚に収まりません。'+
       '検索で絞り込むか、2枚に分けて印刷してください。';
-  else if(!nameOk) msg='⚠️ お名前が長い方がいるため、1行に収めきれませんでした（その方だけ2行になります）。'+
+  else if(!nameOk) msg='⚠ お名前が長い方がいるため、1行に収めきれませんでした（その方だけ2行になります）。'+
       'お名前の表記をご確認ください。';
   if(msg){
     if(!warn){ warn=document.createElement('div'); warn.className='meal-warn'; sheet.insertBefore(warn,sheet.firstChild); }

@@ -248,9 +248,9 @@ function main(){
     L.paintDetail();
     L.cfgForm('https://example.invalid/new', 'tok-架空', 'field');
     L.box.saveSync();
-    eq('office→field（接続先の保存失敗）: alert 1回・文言は既存トーストの失敗側と同じ', L.cnt.alert, ['⚠️ 保存できませんでした（プライベートモード等）']);
+    eq('office→field（接続先の保存失敗）: alert 1回・文言は既存トーストの失敗側と同じ', L.cnt.alert, ['⚠ 保存できませんでした（プライベートモード等）']);
     t('office→field（接続先の保存失敗）: alert の文言がソースの toast の失敗側と一字一句同じ',
-      SRC.includes("toast(saved?'✅ 保存しました':'" + L.cnt.alert[0] + "');"), L.cnt.alert);
+      SRC.includes("toast(saved?'保存しました':'" + L.cnt.alert[0] + "');"), L.cnt.alert);
     eq('office→field（接続先の保存失敗）: alert の後に reload 1回（順序）', L.cnt.order, ['alert', 'reload']);
     eq('office→field（接続先の保存失敗）: 用途 field・boot 0回・reload の時点で curRec null', [L.box.getDeviceRole(), L.cnt.boot, L.cnt.reloadAt], ['field', 0, [['field', null]]]);
   }
@@ -263,7 +263,7 @@ function main(){
     L.store.set('su_device_role', 'office');
     L.cfgForm('https://example.invalid/new', '', 'field');
     L.box.saveSync();
-    eq('描画 field・保存値 office → field を保存: reload 0回・boot 1回・toast 成功（従来どおり）', [L.cnt.reload, L.cnt.boot, L.cnt.toast], [0, 1, ['✅ 保存しました']]);
+    eq('描画 field・保存値 office → field を保存: reload 0回・boot 1回・toast 成功（従来どおり）', [L.cnt.reload, L.cnt.boot, L.cnt.toast], [0, 1, ['保存しました']]);
     eq('描画 field・保存値 office → field を保存: alert なし・用途 field・curRec に触らない', [L.cnt.alert, L.box.getDeviceRole(), L.v('curRec')], [[], 'field', REC]);
   }
   {
@@ -286,7 +286,7 @@ function main(){
     L.box.saveSync();
     let cfg = null; try{ cfg = JSON.parse(L.store.get('rmaster_cfg')); }catch(e){}
     eq('office→office: reload 0回・boot 1回・closeSync 1回', [L.cnt.reload, L.cnt.boot, L.cnt.closeSync], [0, 1, 1]);
-    eq('office→office: toast「✅ 保存しました」', L.cnt.toast, ['✅ 保存しました']);
+    eq('office→office: toast「保存しました」', L.cnt.toast, ['保存しました']);
     eq('office→office: rmaster_cfg に url/token・vmaUrl は残る', cfg && [cfg.url, cfg.token, cfg.vmaUrl], ['https://example.invalid/new', 'tok-架空', 'https://example.invalid/vma']);
     eq('office→office: CFG も更新・curRec に触らない', [L.v('CFG.url'), L.v('curRec')], ['https://example.invalid/new', REC]);
   }
@@ -297,7 +297,7 @@ function main(){
     L.paintDetail();
     L.cfgForm('https://example.invalid/new', '', 'field');
     L.box.saveSync();
-    eq('field→field: reload 0回・boot 1回・toast 成功', [L.cnt.reload, L.cnt.boot, L.cnt.toast], [0, 1, ['✅ 保存しました']]);
+    eq('field→field: reload 0回・boot 1回・toast 成功', [L.cnt.reload, L.cnt.boot, L.cnt.toast], [0, 1, ['保存しました']]);
     eq('field→field: curRec・画面に触らない', [L.v('curRec'), L.cnt.showScreen], [REC, []]);
   }
   {

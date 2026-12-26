@@ -6,7 +6,7 @@
      D 入居者マスタと逐語同一の部品（PRINT_SECS・printHideSet・applyPrintHide）は呼ぶだけで書き換えない（逐語同一の確かめは master_support_free_test）。
        印刷の間だけ付ける（beforeprint・afterprint・印刷メディアの保険）・社内用では何もしない・余白の印は左上の箱（右上は施設情報の印のまま1つ）
      E 渡した控え: 呼ぶ関数は契約の3つだけ・送るのは番号と種類（取り消しは番号だけ）・日付は送らない・ログインしていない端末と現場の端末では呼ばない・遅れて届いた答えを捨てる・取り消しは確かめてから
-     F 部品の読み込み: fs-aud-calc.js は3つの部品より前・版は 2026-12-20・印刷に出さない・console.log・空の catch を足していない
+     F 部品の読み込み: fs-aud-calc.js は3つの部品より前・版は 2026-12-20・3つの部品は 2026-12-26・印刷に出さない・console.log・空の catch を足していない
      G 印: 精神疾患の既往・服薬管理の行・移行前の記載に効かない属性 data-fs-aud-part を付け、家族情報（ケアマネ用は伏せない）には付けない
    実行: node check/unit/facesheet_aud_page_test.js（FACESHEET_HTML で別の facesheet.html を当てられる） */
 'use strict';
@@ -144,7 +144,7 @@ console.log('F 部品の読み込みと守り');
   const iCalc = RAW.indexOf('<script src="fs-aud-calc.js?v=2026-12-20"></script>');
   const iList = RAW.indexOf('<script src="facesheet-list.js?v=');
   t('F1 fs-aud-calc.js は3つの部品より前に読む', iCalc > 0 && iCalc < iList);
-  t('F2 3つの部品の版は同じ 2026-12-20', ['list', 'detail', 'print'].every((p) => RAW.indexOf('<script src="facesheet-' + p + '.js?v=2026-12-20"></script>') > 0));
+  t('F2 3つの部品の版は同じ 2026-12-26', ['list', 'detail', 'print'].every((p) => RAW.indexOf('<script src="facesheet-' + p + '.js?v=2026-12-26"></script>') > 0));
   t('F3 先読みの指示にも載せる', /<link rel="preload" as="script" href="fs-aud-calc\.js\?v=2026-12-20">/.test(RAW));
   t('F4 console.log を足していない', !/console\.log/.test(AUD) && !/console\.log/.test(fs.readFileSync(path.join(ROOT, 'fs-aud-calc.js'), 'utf8')));
   t('F5 空の catch を足していない', !/catch\(e\)\{\s*\}/.test(AUD));
