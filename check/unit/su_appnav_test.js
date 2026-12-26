@@ -331,5 +331,13 @@ t('su-appnav.js にアプリの表を持たない（index.html と su-menu.js �
   t('印刷では丸も窓も消す', pr.length === 1 && /\.su-apn,\s*\.su-apn-panel/.test(pr[0].sel) && /display:\s*none\s*!important/.test(pr[0].inner));
 }
 
+{
+  /* 8px の確かめを粗い9点だけに戻さない（丸いボタンの角を見落として 7px に止まった・2026-12-26）。通し試験は帯が出た後も測る */
+  const fine = JS.slice(JS.indexOf('function rimFine(r) {'), JS.indexOf('function put(n) {')), plc = JS.slice(JS.indexOf('function place() {'), JS.indexOf('function lookSoon('));
+  t('8px の確かめ: 外周を RIM_STEP おきになぞる関数がある（2本の線・左と上下）', /RIM_STEP = 2[,;]/.test(JS) && /for \(var o = GAP - 0\.5; o > 0; o -= GAP \/ 2\)/.test(fine) && /y \+= RIM_STEP/.test(fine) && /x \+= RIM_STEP/.test(fine));
+  t('8px の確かめ: 細かいなぞりは決めた1か所にだけ掛け、足りなければ探し直す（候補の全部には掛けない＝重くしない）', /!rimFine\(at\(n\)\)/.test(plc) && /near\[k0\] = true/.test(plc) && /near\[k\] \|\| rimOf\(at\(from \+ k\)\)/.test(plc) && (JS.match(/rimFine\(/g) || []).length === 2);
+  const E2E = read('check/appnav_e2e.mjs');
+  t('通し試験は、接続先の案内の帯が出た後の位置も測る', E2E.includes("waitForSelector('#su-cfg-hint'") && E2E.includes('window.SUCfgHint._empty()') && E2E.includes('接続先の案内の帯が出た後も、押せる部品との間は 8px 以上'));
+}
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

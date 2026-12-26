@@ -23,10 +23,10 @@
   'use strict';
   try {
     if (window.SUAppNav) return;
-    var VERSION = '2026-12-26.2';
-    var CSS_HREF = 'su-appnav.css?v=2026-12-26.2';
+    var VERSION = '2026-12-26.3';
+    var CSS_HREF = 'su-appnav.css?v=2026-12-26.3';
     var LOAD_MS = 8000, FAC_MS = 3000, KEEP_MS = 10 * 60000, IDLE_MS = 2 * 60000;   // KEEP_MS＝読めた定義を使い回す長さ・IDLE_MS＝触らない窓を閉じるまで
-    var STEP = 8, MAX_SHIFT = 240, MAX_RATE = 0.4, FAR_RATE = 0.6;
+    var STEP = 8, MAX_SHIFT = 240, MAX_RATE = 0.4, FAR_RATE = 0.6, RIM_STEP = 2, RIM_TRIES = 6;
     /* 開く先の形。メニュー（index.html の build）が go に受ける2つの形と同じ */
     var GO_SITE = /^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/;
     var GO_SIB = /^\.\.\/[a-z0-9-]+\/(?:[a-z0-9-]+\.html)?(?:#\/[a-z0-9\/-]+)?$/;
@@ -566,15 +566,29 @@
       }
       return worst;
     }
-    /* 丸のすぐ外（上下左へ 8px）に押せる部品があるか（隣の押せる部品との間を 8px 以上あける）。字と絵は数えない・右は画面の端なので見ない */
+    /* 丸のすぐ外（上下左へ 8px）に押せる部品があるか（隣の押せる部品との間を 8px 以上あける）。字と絵は数えない・右は画面の端なので見ない。
+       rimOf＝9つの点で粗く見る（安い。候補の高さを順に見る時はこれだけ）。
+       rimFine＝外周を 2px おきに細かくなぞる（1回 170点ほど）。粗い点だけだと、点と点の間に入る部品（丸いボタンの角・細いボタン）を見落として、
+       間が 8px に足りない所に止まる（2026-12-26）。重いので、候補の全部には掛けず、決めた1か所の確かめにだけ使う（place） */
+    function rimSee(seen, x, y) {
+      var e = document.elementFromPoint(x, y);   // 丸の外なので、いちばん上の1つだけでよい（画面の外の点は何も返らない）
+      if (!e || own(e) || seen.indexOf(e) >= 0) return false;
+      seen.push(e);
+      return pressed(e) && counts(e);
+    }
     function rimOf(r) {
       var L = r.left - GAP, T = r.top - GAP, B = r.bottom + GAP - 0.01, m = (r.left + r.right) / 2, h = (B - T) / 4, seen = [];
       var ps = [[L, T], [L, T + h], [L, T + 2 * h], [L, T + 3 * h], [L, B], [m, T], [m, B], [r.right - 1, T], [r.right - 1, B]];
-      for (var i = 0; i < ps.length; i++) {
-        var e = document.elementFromPoint(ps[i][0], ps[i][1]);   // 丸の外なので、いちばん上の1つだけでよい（画面の外の点は何も返らない）
-        if (!e || own(e) || seen.indexOf(e) >= 0) continue;
-        seen.push(e);
-        if (pressed(e) && counts(e)) return true;
+      for (var i = 0; i < ps.length; i++) if (rimSee(seen, ps[i][0], ps[i][1])) return true;
+      return false;
+    }
+    /* 外周（8px 外）と、その内側（4px 外）の2本の線。外から入り込む部品は外の線を必ずまたぐ。内の線は、線と線の間に角だけ入る形のため */
+    function rimFine(r) {
+      var seen = [];
+      for (var o = GAP - 0.5; o > 0; o -= GAP / 2) {
+        var l = r.left - o, t = r.top - o, b = r.bottom + o;
+        for (var y = t; y <= b; y += RIM_STEP) if (rimSee(seen, l, y)) return true;
+        for (var x = l; x < r.right; x += RIM_STEP) if (rimSee(seen, x, t) || rimSee(seen, x, b)) return true;
       }
       return false;
     }
@@ -602,8 +616,16 @@
         if (down && hit(cur) < (top ? 1 : 2)) return;
         var from = down ? cur : 0;
         /* 上限まで押せる部品しか無い時（右端に押せる部品が縦に並ぶ画面）だけ、もう少し下まで探す＝押せる部品の上には置かない */
-        var n = from + seek([Math.min(MAX_SHIFT, H * MAX_RATE) - from, H * FAR_RATE - from], STEP,
-          function (k) { return hit(from + k); }, function (k) { return rimOf(at(from + k)); });
+        /* 決めた高さだけ細かくなぞって確かめ、8px に足りなければその高さを「そばに押せる部品あり」として探し直す（RIM_TRIES 回まで）。
+           空く所が無くて同じ高さへ戻った時は、今までどおりそこに置く */
+        var near = {}, n = from;
+        for (var tries = 0; tries <= RIM_TRIES; tries++) {
+          var k0 = seek([Math.min(MAX_SHIFT, H * MAX_RATE) - from, H * FAR_RATE - from], STEP,
+            function (k) { return hit(from + k); }, function (k) { return near[k] || rimOf(at(from + k)); });
+          n = from + k0;
+          if (near[k0] || tries === RIM_TRIES || !rimFine(at(n))) break;
+          near[k0] = true;
+        }
         fresh = false;
         put(n);
       } catch (e) { note('位置', e); } finally { tops = {}; }   // 画面の部品をつかんだままにしない
