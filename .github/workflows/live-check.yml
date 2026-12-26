@@ -39,13 +39,17 @@ jobs:
     timeout-minutes: 5
     outputs:
       go: ${{ steps.see.outputs.go }}
+      sha: ${{ steps.see.outputs.sha }}
     steps:
       - name: 「公開」の実行の中の「配る」の段が動いたかを見る
         id: see
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.event.workflow_run.id }}
+          DISPLAY_TITLE: ${{ github.event.workflow_run.display_title }}
         run: |
+          # 「公開」が配った版＝実行の題の番号（main の先頭でない版を配ることがある・2026-12-26）。題に無ければ今までどおり
+          sha=$(printf '%s' "$DISPLAY_TITLE" | grep -Eo '[0-9a-f]{40}' | head -n 1) && echo "sha=$sha" >> "$GITHUB_OUTPUT"
           n=1
           if [ -n "$RUN" ]; then
             n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" --jq '[.jobs[].steps[] | select(.name == "配る" and .conclusion != "skipped")] | length')
@@ -68,7 +72,7 @@ jobs:
       - name: リポジトリを取り出す（公開した版）
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ needs.judge.outputs.sha || github.event.workflow_run.head_sha || github.sha }}
 
       - name: Node を用意する
         uses: actions/setup-node@v7
