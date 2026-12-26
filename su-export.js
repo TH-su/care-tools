@@ -250,7 +250,7 @@
     if (m.notIncluded && m.notIncluded.length) {
       L.push('');
       L.push('〔Google（GAS）の側で読んでいないもの〕');
-      L.push('新しい保存先（データベース）へ切り替えた種類と、データベースへ写している種類は、その分が上のデータベースの表に入っています。');
+      L.push('新しい保存先（データベース）へ切り替えた種類と、データベースへ写している種類は、その分が上のデータベースの表に入っています（添付したファイルを除く）。');
       m.notIncluded.forEach(function (s) { L.push('・' + s); });
     }
     L.push('');

@@ -417,10 +417,24 @@ console.log('\n— 5. GAS の読み方 —');
     t('説明書きに「入っていないもの」の節があり、最後の節で、「全部の控えになりません」と書く',
       at > 0 && rd7.lastIndexOf('■ ') === at && sec.indexOf('この書き出しだけでは、全部の控えになりません。') > 0, at);
     t('説明書き: データベースの側と Google の側を分けて書き、Google の側には「切り替えた種類はデータベースの表に入っている」と書く',
-      !!dbPart && sec.slice(sec.indexOf(HG)).indexOf('新しい保存先（データベース）へ切り替えた種類と、データベースへ写している種類は、その分が上のデータベースの表に入っています。') > 0 &&
+      !!dbPart && sec.slice(sec.indexOf(HG)).indexOf('新しい保存先（データベース）へ切り替えた種類と、データベースへ写している種類は、その分が上のデータベースの表に入っています（添付したファイルを除く）。') > 0 &&
       sec.slice(sec.indexOf(HG)).indexOf('・申送ビューア') > 0 && dbPart.indexOf('申送ビューア') < 0, '');
-    t('データベースの側の行（NOT_IN_DB）は、説明書きのデータベースの側に1回ずつ出る',
-      dbl.length >= 3 && dbl.every(x => x.what && lines.filter(y => y === x.line).length === 1), dbl.length);
+    t('説明書きの Google の側: 申し送りの正本を Google と言い切らない（写した分とケアログに書いた申し送りは、データベースの表に入っていると書く）',
+      sec.indexOf('正本は Google') < 0 &&
+      sec.slice(sec.indexOf(HG)).indexOf('・申送ビューアの、Google のスプレッドシートにある申し送り（入居者ごとに抜き出す読み口だけで、全部を読む口が無い）。データベースへ写した分と、ケアログに書いた申し送りは、上のデータベースの表に入っています') > 0, '');
+    t('データベースの側の行（NOT_IN_DB）は、説明書きのデータベースの側に1回ずつ出て、ほかの行は合言葉・鍵の類の列の1行だけ',
+      dbl.length >= 3 && dbl.every(x => x.what && lines.filter(y => y === x.line).length === 1) && lines.length === dbl.length + 1, [dbl.length, lines.length]);
+    /* 「何が入らないか」の文そのもの（同じ行に別の物を足す・減らすを見つけるため。文を変える時は、実物と突き合わせてからここも直す） */
+    const WHAT = [
+      'ログインの仕組みの中身（Supabase が管理する領域 auth の、パスワード・2段階認証の登録など）',
+      '添付したファイル（ファイル置き場 Storage にある、職員マスタ・入居申込・調整・採用管理の書類、証の写し、設備・修繕の記録の写真や書類）',
+      '仕組みの内部の領域（private）にある物（設定と合言葉の類・回数の控え、端末の登録と取り消し・2段階認証を外した記録、勤怠の「記録されていない打刻」の控え、体重の記録を取り消した・完全に消した時の印）',
+      '給与（月の給与・賞与・年末調整・口座など、名前が payroll_ で始まる表の全部）',
+      '厨房アプリの記録（別の領域 kitchen・kitchen_private）',
+      '「話して残す」の録音と下書き（別の領域 voice）'
+    ];
+    t('説明書きの「何が入らないか」の文は、決めた6つのまま（足す・減らす時は、実物と突き合わせてからここも直す）',
+      JSON.stringify(dbl.map(x => x.what)) === JSON.stringify(WHAT), dbl.map(x => x.what).filter(w => WHAT.indexOf(w) < 0).map(w => w.slice(0, 16)));
     const hit = (x, k) => x.what.indexOf(EXPLAIN[k].readme) >= 0 && word(x.what, EXPLAIN[k].name);
     const missR = told.filter(k => !dbl.some(x => hit(x, k)));
     t('説明書き: 入らない表・箱のどれにも、「何が入らないか」に語と表・箱の名前のある行がある（名前で探せる）', told.length >= 3 && missR.length === 0, missR);
@@ -457,10 +471,23 @@ console.log('\n— 5. GAS の読み方 —');
     const pre = mU ? SEC.slice(0, SEC.indexOf(mU[0])) : '';
     t('画面: 書き出しの欄に「入らないもの」の一覧（ul#ex-not）がある', !!mU && items.length >= 3, items.length);
     t('画面: 一覧のすぐ前の段落が「入らないもの（この書き出しだけでは、全部の控えになりません）」', /<b>入らないもの<\/b>（この書き出しだけでは、全部の控えになりません）<\/p>\s*$/.test(pre), pre.slice(-60));
-    const opened = (pre.match(/<(div|section|details|template|dialog)\b[^>]*>/g) || []).length - (pre.match(/<\/(div|section|details|template|dialog)>/g) || []).length;
-    const hid = pre.replace(/<section class="cd" id="sec-export" hidden>/, '').match(/<[a-z]+\b[^>]*\shidden[\s>=][^>]*>/g) || [];
-    t('画面: 一覧は、書き出しの欄のすぐ下にある（閉じていない入れ物の中に無い・欄そのもののほかに、隠す印の付いた段落が前に無い）',
-      !!mU && opened === 1 && hid.length === 0, { 開いたままの入れ物: opened, 隠す印: hid.length });
+    /* 一覧を包んでいる入れ物（開いたままのタグ）を積み重ねで求め、隠す物（hidden・aria-hidden・template・dialog・details）が無いことを見る。
+       見える div で包むのは構わない。書き出しの欄そのもの（管理者にだけ出すための hidden）は数えない */
+    const VOID = /^(br|hr|img|input|meta|link|source|wbr|col|area|base|embed|track)$/;
+    const stack = [];
+    pre.replace(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, (m, close, name, attr) => {
+      name = name.toLowerCase();
+      if (VOID.test(name) || /\/\s*$/.test(attr)) return m;
+      if (close) { const k = stack.map(x => x.name).lastIndexOf(name); if (k >= 0) stack.length = k; }
+      else stack.push({ name, tag: m });
+      return m;
+    });
+    const hides = (tag) => /\shidden[\s>=]/.test(tag) || /\saria-hidden\s*=\s*["']?true/.test(tag) || /^<(template|dialog|details)\b/i.test(tag);
+    const wraps = stack.slice(1);   // 0 番目は書き出しの欄そのもの
+    const ulTag = mU ? mU[0].slice(0, mU[0].indexOf('>') + 1) : '';
+    t('画面: 一覧は、書き出しの欄の中で隠れていない（包んでいる入れ物にも一覧そのものにも、隠す印が無い）',
+      !!mU && stack.length >= 1 && /id="sec-export"/.test(stack[0].tag) && !wraps.some(x => hides(x.tag)) && !hides(ulTag),
+      { 包んでいる入れ物: wraps.map(x => x.name), 一覧: ulTag.slice(0, 40) });
     t('画面: 一覧は「全データを書き出す」のボタンより前にある', !!mU && SEC.indexOf(mU[0]) < SEC.indexOf('id="b-export"') && SEC.indexOf('id="b-export"') > 0, '');
     const scr = told.filter(k => EXPLAIN[k].screen);
     const missS = scr.filter(k => !items.some(x => first(x).indexOf(EXPLAIN[k].screen) >= 0));
@@ -470,11 +497,22 @@ console.log('\n— 5. GAS の読み方 —');
     const extraS = items.filter(x => !scr.some(k => first(x).indexOf(EXPLAIN[k].screen) >= 0) && !(keys.indexOf('schema:private') >= 0 && x === PRIV_ITEM));
     t('画面の「入らないもの」に、一覧に無い物を書いた項目が無い', items.length > 0 && extraS.length === 0, extraS.map(x => x.slice(0, 16)));
     t('画面の「入らないもの」に、箱 private にある業務の記録の項目がある（説明書きと同じ3つ）', items.indexOf(PRIV_ITEM) >= 0, '');
+    /* 項目の文そのもの（同じ項目に別の物を足す・減らすを見つけるため。文を変える時は、実物と突き合わせてからここも直す） */
+    const ITEMS = [
+      '給与（月の給与・賞与・年末調整・口座）',
+      '厨房アプリの記録',
+      '「話して残す」の録音と下書き',
+      '添付したファイル（職員マスタ・入居申込・調整・採用管理の書類、証の写し、設備・修繕の記録の写真や書類）。入居者の顔写真と家族構成図の絵は入ります',
+      'ログインの仕組みの中身（パスワード・2段階認証の登録）と、合言葉・鍵の類（本人が決めた打刻のパスコードを含む）。使える人の一覧と、アプリの使える人・メニューの設定は入ります',
+      PRIV_ITEM
+    ];
+    t('画面の「入らないもの」の項目は、決めた6つの文のまま（足す・減らす時は、実物と突き合わせてからここも直す）',
+      JSON.stringify(items) === JSON.stringify(ITEMS), items.filter(x => ITEMS.indexOf(x) < 0).map(x => x.slice(0, 16)));
     t('画面の「入る物」の断り（顔写真と家族構成図の絵／使える人の一覧とアプリの使える人・メニューの設定）は、そのままの文で書く',
       items.some(x => /^添付したファイル（[^。]*）。入居者の顔写真と家族構成図の絵は入ります$/.test(x)) &&
       items.some(x => /^ログインの仕組みの中身（[^。]*）と、合言葉・鍵の類（本人が決めた打刻のパスコードを含む）。使える人の一覧と、アプリの使える人・メニューの設定は入ります$/.test(x)), '');
     t('画面: くわしい一覧の場所（README.txt の「入っていないもの」）を、一覧のすぐ後に書く',
-      /<\/ul>\s*<p class="muted">[^<]*README\.txt[^<]*「入っていないもの」[^<]*<\/p>/.test(SEC), '');
+      /<\/ul>\s*(?:<\/div>\s*)*<p class="muted">[^<]*README\.txt[^<]*「入っていないもの」[^<]*<\/p>/.test(SEC), '');
     const ALL = /全部の表と|全部のデータ|すべてのデータ|すべての表|全部の控えになります/;
     t('画面の説明は「全部の表」と言い切らない（入らないものを除く、と書く）',
       !ALL.test(SEC.replace(/<[^>]+>/g, '')) && SEC.indexOf('（下の「入らないもの」を除く全部）') > 0 &&
