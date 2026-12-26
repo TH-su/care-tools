@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-g7LWplzkzDdrHSLOA/cc/3wWrBlWXJozQZ7VTTafL6U='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-j4fVQ7X+9+FSvF20T9Q9jBQs+LhSzVXsZHkpnPMsErs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
@@ -24581,8 +24581,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261226100019';
-  var WS_APP_VER = 2026122403;   /* 2026-12-24 翌日へ写した夜勤の枠・片づけた中身の無い枠を、前の版の画面が開いた時に元へ戻して送らないよう上げた（サーバーの下限は上げていない）
+  var WS_BUILD = '20261226114442';
+  var WS_APP_VER = 2026122601;   /* 2026-12-26 複製・貼り付けで足した支援（dupByHand）を知らない前の版の画面が、2人目の札を元の札へ畳んで消して送らないよう上げた（本人指示・サーバーの下限もこの版へ上げる）
+                                  * （2026122403: 2026-12-24 翌日へ写した夜勤の枠・片づけた中身の無い枠を、前の版の画面が開いた時に元へ戻して送らないよう上げた（サーバーの下限は上げていない）
                                   * （2026122401: 2026-12-24 手で作った20分未満の札を読み込みで捨てないようにした。前の版の画面が、開いただけでその札を捨てて送り返さないよう上げた
                                   * （サーバーの下限は上げていない。古い画面は自動の読み込み直しで入れ替わる））
                                   * （2026112701: 2026-11-27 週間計画の予約した次の計画（nextPlans）で先の日の盤面を作るようにした。前の版の画面が先の日の盤面を現行の予定で作り直し、
