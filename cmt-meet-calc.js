@@ -5,7 +5,7 @@
  * ・試験: check/unit/cmt_meet_calc_test.js（架空の職員だけ） */
 (function (root) {
   'use strict';
-  var VERSION = '2026-12-26.2';
+  var VERSION = '2026-12-26.3';
 
   function txt(v) { return (v === null || v === undefined) ? '' : String(v); }
   function esc(s) { return txt(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -406,15 +406,20 @@
     return d <= today && d >= p.from ? d : '';
   }
   /* 見本の議事録を1件組み立てる。o: { code, label, period, no(1から), counts:{chair,officer,member,ext}, today, months } */
+  /* 見本の文（議題・話し合った事・決まった事）。開催した記録を書き起こす時の書き方の例にも使う。o: { code, label, no } */
+  function sampleText(o) {
+    o = o || {};
+    var t = SAMPLE_COMMON, lab = SAMPLE_CODE[txt(o.code)] || txt(o.label);
+    for (var i = 0; i < SAMPLE_THEMES.length; i++) if (SAMPLE_THEMES[i][0].test(lab)) { t = SAMPLE_THEMES[i][1]; break; }
+    var k = ((Number(o.no) || 1) - 1) % (t.length / 3) * 3;
+    return { agenda: t[k].map(function (x, j) { return (j + 1) + '. ' + x; }).join('\n'),
+      discuss: t[k + 1].map(function (x) { return '・' + x; }).join('\n'), decide: t[k + 2].map(function (x) { return '・' + x; }).join('\n') };
+  }
   function sample(o) {
     o = o || {};
     var date = sampleDate(o.period, txt(o.today));
     if (!date) return null;
-    var t = SAMPLE_COMMON, lab = SAMPLE_CODE[txt(o.code)] || txt(o.label);
-    for (var i = 0; i < SAMPLE_THEMES.length; i++) if (SAMPLE_THEMES[i][0].test(lab)) { t = SAMPLE_THEMES[i][1]; break; }
-    var k = ((Number(o.no) || 1) - 1) % (t.length / 3) * 3;
-    var num = function (a) { return a.map(function (x, j) { return (j + 1) + '. ' + x; }).join('\n'); };
-    var dot = function (a) { return a.map(function (x) { return '・' + x; }).join('\n'); };
+    var st = sampleText(o);
     var c = o.counts || {}, att = [];
     var rl = function (r, d) { var x = typeof o.roleLabel === 'function' ? txt(o.roleLabel(r)) : ''; return x || d; };
     var roles = [['chair', rl('chair', '委員長')], ['officer', rl('officer', '担当者')], ['member', rl('member', '委員')], ['ext', rl('ext', '外部委員')]];
@@ -426,7 +431,7 @@
     var mo = Number(o.months) || 0;
     var next = mo > 0 ? sampleDate({ from: addDays(o.period.to, 1), to: addDays(addMonths(addDays(o.period.to, 1), mo), -1) }, '9999-12-31') : '';
     return { id: '', code: txt(o.code), status: 'held', date: date, sample: true, attText: att.join('\n'),
-      body: { time: '15:00〜15:40', place: '', absent: 'なし', agenda: num(t[k]), discuss: dot(t[k + 1]), decide: dot(t[k + 2]),
+      body: { time: '15:00〜15:40', place: '', absent: 'なし', agenda: st.agenda, discuss: st.discuss, decide: st.decide,
         notify: '申し送りと掲示で、全職員に伝える。', carry: '今回決めた事の結果', nextDate: next, writer: roles[1][1] } };
   }
   /* 別紙: 委員会・係の担当の一覧（今の構成図の中身）。list: [{ label, alias, rows: [{ role, names: [] }] }] */
@@ -459,7 +464,7 @@
     isDate: isDate, isYm: isYm, addMonths: addMonths, addDays: addDays, jp: jp, jpYm: jpYm,
     parseStart: parseStart, cycleOf: cycleOf, startOf: startOf, periods: periods, nextDue: nextDue, dueText: dueText, missed: missed,
     agenda: agenda, agendaText: agendaText, normBody: normBody, checkMeet: checkMeet, newId: newId, cfgId: cfgId, skipId: skipId,
-    assign: assign, sheet: sheet, listSheet: listSheet, attText: attText, sample: sample, sampleDate: sampleDate, rosterSheet: rosterSheet
+    assign: assign, sheet: sheet, listSheet: listSheet, attText: attText, sample: sample, sampleText: sampleText, sampleDate: sampleDate, rosterSheet: rosterSheet
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') root.CmtMeetCalc = api;
