@@ -52,6 +52,7 @@ function match(n, q) {
   if (q === 'ul') return n.tag === 'ul';
   if (q === '.td-more') return n.className === 'td-more';
   if (q === '.due') return /(^| )due( |$)/.test(n.className);
+  if (q === '.paperdue') return n.className === 'paperdue';
   if (q === '.nm') return n.className === 'nm';
   if (q === '.sec-freq') return /sec-freq/.test(n.className);
   if (q === '[data-office-only]') return 'data-office-only' in n.attrs;
@@ -93,6 +94,9 @@ t('現場端末では事務所専用のタイルを数えず帯を隠す', o.lin
 o = runBand(false, (m) => { const s = node('section', 'sec'); m.appendChild(s); for (let i = 0; i < 7; i++) tile(s, 'T' + i, 'k' + i + '_due', 't' + i + '.html', [['期限切れ' + (i + 1), false]]); });
 t('6つ以上はほかの件数を1行で出す', o.links.length === 5 && /ほか2件/.test((o.band.querySelector('.td-more') || {}).textContent || ''));
 
+/* 書類の台帳の札（2026-12-26）: 同じタイルのほかの札と別の1行・台帳の窓を指す */
+o = runBand(false, (m) => { const s = node('section', 'sec'); m.appendChild(s); const a = tile(s, '入居者マスタ', 'rm_yjrev_due', 'resident-master.html', [['見直し待ち2', false]]); a.appendChild(node('span', 'paperdue', '今週動く書類3')); });
+t('書類の台帳の札は別の1行にして、台帳の窓を指す', o.links.map((l) => l.attrs.href + '|' + l.children.map((c) => c.textContent).join('/')).join() === 'resident-master.html?open=paper|書類の台帳/今週動く書類3,resident-master.html|入居者マスタ/見直し待ち2', o.links.map((l) => l.attrs.href));
 /* 帯の組み立て（drawToday） */
 const dt = dtSrc;
 t('帯は端末の控えを読まない・書かない', !/localStorage|dueText\(|dueLegal\(/.test(dt));

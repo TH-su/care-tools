@@ -760,6 +760,73 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
   .ins-f input[type=file]{width:100%; box-sizing:border-box}
 }
 @media print{#mIns,#insOpen{display:none !important}}
+/* 書類の台帳（2026-12-26 本人の依頼・rm-paper.js）。画面だけ（窓とボタンは印刷しない）。色は今の変数と証の期限の窓（.ins-）にそろえる */
+#mPaper .box{max-width:1080px; width:96vw; max-height:92vh}
+#mPaper .btn{min-height:44px; box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; text-decoration:none}
+.pp-tabs{display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 10px}
+.pp-tab{min-height:44px; padding:6px 14px; border:1px solid var(--g3); border-radius:8px; background:#fff; color:var(--g9); font:inherit; font-size:.9375rem; font-weight:700; cursor:pointer}
+.pp-tab[aria-pressed="true"]{background:var(--pri-l); border-color:var(--pri); color:var(--pri-d)}
+.pp-main .pp-tab[aria-pressed="true"]{background:var(--pri); border-color:var(--pri); color:#fff}
+.pp-tab:focus-visible,.pp-scroll:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+.pp-sub{margin:4px 0 8px; color:var(--g7); font-size:.9375rem; line-height:1.6}
+.pp-line{display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center; margin:8px 0; color:var(--g9); font-size:1rem}
+.pp-h{margin:20px 0 4px; font-size:1.0625rem; color:var(--g9)}
+.pp-warn{margin:8px 0; color:#8a3a00; font-weight:700; font-size:.9375rem}
+.pp-tbl{width:100%; border-collapse:collapse; font-size:.9375rem}
+.pp-tbl th,.pp-tbl td{padding:6px 8px; border-bottom:1px solid var(--g3); text-align:start; vertical-align:middle}
+.pp-tbl thead th{background:var(--g1); color:var(--g7); font-size:.875rem; font-weight:700; white-space:nowrap}
+.pp-tbl tbody th{font-weight:400}
+.pp-name{word-break:keep-all; font-weight:700; color:var(--g9)}
+.pp-room,.pp-note{color:var(--g7); font-weight:400; font-size:.875rem; white-space:nowrap}
+.pp-tag{display:inline-block; box-sizing:border-box; min-width:7em; padding:0 6px; margin-right:6px; border:1px solid var(--g7); border-radius:4px; color:var(--g7); font-weight:700; font-size:.875rem; text-align:center; white-space:nowrap}
+.pp-over .pp-tag{border-color:#a50e0e; color:#a50e0e; background:var(--ng-l)}
+.pp-d7 .pp-tag{border-color:var(--warn-tx); color:#8a3a00; background:var(--warn-bg)}
+.pp-d30 .pp-tag{border-color:#8a3a00; color:#8a3a00}
+.pp-c-ac{text-align:end !important; white-space:nowrap}
+.pp-blank{list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:0 24px}
+.pp-blank li,.pp-of li{display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; justify-content:space-between; padding:4px 0; border-bottom:1px solid var(--g3); font-size:.9375rem; color:var(--g9)}
+.pp-ask{display:grid; gap:8px; justify-items:start}
+.pp-ask textarea{width:100%; box-sizing:border-box; padding:8px 10px; font:inherit; font-size:1rem; line-height:1.6; border:1px solid #767676; border-radius:6px; background:#fff; color:var(--g9)}
+.pp-f{display:grid; gap:2px; font-size:.9375rem; max-width:100%}
+.pp-f>span{color:var(--g7); font-weight:700}
+.pp-f select,.pp-in input[type=date],.pp-in select{min-height:44px; box-sizing:border-box; max-width:100%; padding:0 8px; font:inherit; font-size:1rem; border:1px solid #767676; border-radius:6px; background:#fff; color:var(--g9)}
+.pp-in input:disabled,.pp-in select:disabled{background:var(--g1); color:var(--g7); border-color:var(--g3)}
+.pp-of{margin:0 0 12px; padding:6px 12px 8px; border:1px solid var(--g3); border-radius:8px}
+.pp-of ul{list-style:none; margin:0; padding:0}
+.pp-of li:last-child{border-bottom:0}
+.pp-ofh{display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; justify-content:space-between; min-height:44px; border-bottom:1px solid var(--g3)}
+.pp-ofh h3{margin:0; font-size:1rem; color:var(--g9)}
+.pp-act{display:inline-flex; flex-wrap:wrap; gap:8px; align-items:center}
+.pp-ok{color:var(--g9)}
+.pp-chk{display:inline-flex; gap:8px; align-items:center; min-height:44px; min-width:44px; cursor:pointer; white-space:nowrap}
+.pp-chk input{width:22px; height:22px; flex:0 0 auto; margin:0}
+.pp-lbl{display:none}
+.pp-err,.pp-msg.err{color:#a50e0e; font-weight:700}
+.pp-dirty{color:#8a3a00; font-weight:700}
+.pp-msg{margin:6px 0; color:var(--g9); font-weight:700; font-size:.9375rem}
+.pp-foot{position:sticky; bottom:-18px; margin-bottom:-18px; display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center; padding:10px 0; background:#fff; border-top:1px solid var(--g3)}
+.pp-scroll{overflow-x:auto}
+.pp-all td{white-space:nowrap}
+.pp-all tbody th{position:sticky; left:0; background:#fff; white-space:nowrap}
+.pp-bad{color:#a50e0e; font-weight:700}
+.pp-dim{color:var(--g7)}
+.pp-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+@media (max-width:899px){
+  /* 1人を縦のカードにする（表を横に送らない。全員の表だけは箱の中で横に送る） */
+  .pp-due,.pp-due tbody,.pp-in,.pp-in tbody{display:block}
+  .pp-due thead,.pp-in thead{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+  .pp-due tr{display:grid; grid-template-columns:1fr auto; gap:2px 12px; padding:8px 0; border-bottom:1px solid var(--g3)}
+  .pp-due th,.pp-due td,.pp-in th,.pp-in td{border:0; padding:0; min-width:0}
+  .pp-c-end{grid-column:1 / -1}
+  .pp-due .pp-c-nm{grid-column:1}
+  .pp-due .pp-c-kd{grid-column:1}
+  .pp-due .pp-c-ac{grid-column:2; grid-row:2 / span 2; align-self:center}
+  .pp-in tr{display:flex; flex-wrap:wrap; gap:4px 16px; align-items:flex-end; padding:10px 0; border-bottom:1px solid var(--g3)}
+  .pp-in .pp-c-nm,.pp-in .pp-c-st{flex:1 1 100%}
+  .pp-lbl{display:block; color:var(--g7); font-size:.875rem}
+  #mPaper .mc-head{position:sticky; top:-18px; z-index:3; margin-top:-18px; padding:10px 0 6px; background:#fff}
+}
+@media print{#mPaper,#paperOpen{display:none !important}}
 /* 自費サービス（2026-12-25 代表者の指示・rm-svc.js）。画面だけ（窓とボタンは印刷しない）。色は今の変数と証の期限の窓（.ins-）にそろえる */
 #mSvc .box{max-width:1240px; width:96vw; max-height:92vh}
 #mSvc .btn{min-height:44px}
