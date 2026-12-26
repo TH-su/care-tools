@@ -105,6 +105,11 @@ const pSx = { stars: (pS.text.match(/★/g) || []).length, named: names.filter((
 t('見本の紙: 1回ごとに1枚・全部の題に星・出席者は役の名前で、職員の実名が1つも出ない', pS.n >= 2 && pS.pages === pS.n && pSx.stars === pS.n && /委員長/.test(pS.text) && pSx.named.length === 0, [pS.n, pS.pages, pSx]);
 const pR = await paper(() => page.click('#cmtRosterBtn'), 'roster');
 t('別紙（担当の一覧）: 星なし・今の担当の実名が出る', pR.n === 1 && /委員会・係の担当の一覧/.test(pR.text) && !/★/.test(pR.text) && names.some((n) => pR.text.includes(n)), pR.text.slice(0, 200));
+/* 開いている委員会を替えた後の「見本の議事録を印刷」は、今開いている委員会の紙になる */
+const oneLab = await page.evaluate(() => { const b = document.querySelector('#cmtOrgCard h3, #cmtOrgTtl'); return b ? b.textContent : ''; });
+const pO = await paper(() => page.click('#cmtSampleOneBtn'), 'sample_one');
+const pOx = await page.evaluate(() => (document.querySelector('#cmtMeet') || document.body).textContent.length);
+t('この委員会の見本: 会議の箱のボタンから・全部の題に星・職員の実名が出ない', pO.n >= 1 && (pO.text.match(/★/g) || []).length === pO.n && names.filter((n) => pO.text.includes(n)).length === 0 && pOx > 0, [pO.n, oneLab]);
 t('見本と別紙は保存しない（記録の件数が増えない）・ふつうの議事録の紙には星が無い', DB.size === dbN0 && !/★/.test(p1.text), [dbN0, DB.size]);
 
 /* 5. 開催していない期間の記録をまとめて作る（開催した事にはしない） */

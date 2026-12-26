@@ -39,6 +39,9 @@ t('見本の紙: 題の右肩に星・出席者の欄は役の名前', /<h1>議�
 t('ふつうの議事録の紙には星が付かない', !/cms-star/.test(C.sheet({ status: 'held', date: '2025-01-10', body: { attendees: [{ id: 'a', name: '見本 一郎', role: 'chair' }] } }, { label: 'x' })));
 t('見本: 回ごとに議題が入れ替わる・名前に合う中身が無い係は共通の中身', sm.body.agenda !== C.sample({ code: 'abuse', label: '虐待防止委員会', period: sp[1], no: 2, today: T, months: 6 }).body.agenda && /この期間の振り返り/.test(C.sample({ code: 'z', label: 'なにかの係', period: sp[0], no: 1, today: T, months: 6 }).body.agenda));
 t('別紙（担当の一覧）: 役ごとの名前・担当の無い係は断り書き', /委員長：見本 一郎/.test(C.rosterSheet([{ label: 'A', rows: [{ role: '委員長', names: ['見本 一郎'] }] }, { label: 'B', rows: [] }], { printedOn: T })) && /担当が決まっていません/.test(C.rosterSheet([{ label: 'B', rows: [] }], {})));
+const agS = (code, label) => C.sample({ code, label, period: sp[0], no: 1, today: T, months: 6 }).body.agenda;
+t('見本: 既定の委員会は記号で中身を決める（名前の一部で別の委員会の中身にならない）', /業務の困り事/.test(agS('safety', '利用者の安全並びに介護サービスの質の確保及び職員の負担軽減に資する方策を検討するための委員会')) && /この期間の振り返り/.test(agS('disaster', '非常災害対策')) && /この期間の振り返り/.test(agS('hygiene', '衛生推進者の選任')) && /事故・ヒヤリハット/.test(agS('accident', '事故発生防止委員会')) && /業務継続計画/.test(agS('bcp', '業務継続計画（BCP）')) && /身体拘束/.test(agS('xnew', '身体拘束の係')));
+t('別紙: 人を数えた日（基準日）を時点として出す', /2025年4月1日 時点の担当です/.test(C.rosterSheet([], { printedOn: T, asOf: '2025-04-01' })));
 /* 割り振り */
 const rows = [
   { id: 'S1', name: '見本 甲', position: '管理者', jobTitle: '介護職員', c: [{ code: 'abuse', role: 'chair' }] },
