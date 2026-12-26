@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-j4fVQ7X+9+FSvF20T9Q9jBQs+LhSzVXsZHkpnPMsErs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-VWdmNmOk99smMX9vNoOe0iJcEb8bQXI9TAZDsN03aaY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
@@ -23363,7 +23363,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       }
       /* モーダル/入力欄にフォーカス中はショートカット無効（誤操作防止） */
       var tag = (e.target && e.target.tagName) ? e.target.tagName : '';
-      var inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ui.editingId;
+      var inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || editingShown_();
       var modalOpen = document.querySelector('.modal.on, .modal-bg.on');
       if (inField || modalOpen) return;
       if ((e.metaKey || e.ctrlKey) && (e.key === 'd' || e.key === 'D')) {
@@ -24581,7 +24581,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261226114442';
+  var WS_BUILD = '20261226124323';
   var WS_APP_VER = 2026122601;   /* 2026-12-26 複製・貼り付けで足した支援（dupByHand）を知らない前の版の画面が、2人目の札を元の札へ畳んで消して送らないよう上げた（本人指示・サーバーの下限もこの版へ上げる）
                                   * （2026122403: 2026-12-24 翌日へ写した夜勤の枠・片づけた中身の無い枠を、前の版の画面が開いた時に元へ戻して送らないよう上げた（サーバーの下限は上げていない）
                                   * （2026122401: 2026-12-24 手で作った20分未満の札を読み込みで捨てないようにした。前の版の画面が、開いただけでその札を捨てて送り返さないよう上げた
@@ -24621,9 +24621,17 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function isNewerBuild_(pb) { return !!pb && /^\d{14}$/.test(WS_BUILD) && pb > WS_BUILD; }
   /* 入力の途中か: 札の編集画面を開いている、または画面の中の入力欄に入力中。案内だけの画面（施設情報の初期設定など）は数えない
    * （開いたまま放置された画面で、読み込み直しと送信をいつまでも止めないため） */
+  /* 札の編集の窓が今、開いているか。編集中の札の番号（ui.editingId）は窓を閉じても残るので、窓そのものが出ているかで決める
+   * （閉じた後も「入力の途中」と数え続け、新しい版への読み込み直しと Delete・Ctrl+D が止まったままになった・2026-12-26） */
+  function editingShown_() {
+    try {
+      var me = $('mEdit');
+      return !!(ui.editingId && me && String(me.className || '').indexOf('on') >= 0);
+    } catch (e) { return !!ui.editingId; }   /* 確かめられない時は今までどおり「入力の途中」（入力を消さない側） */
+  }
   function editorOpen_() {
     try {
-      if (ui.editingId) return true;
+      if (editingShown_()) return true;
       var ae = document.activeElement;
       /* 止めて知らせる窓の答えを待つ間も読み込み直さない（2026-11-13） */
       return !!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.closest && ae.closest('.modal.on')) || wsDialogBusy_();
