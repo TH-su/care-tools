@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-9UmNaJLNukuZffoSfc0iFeOM9Hj4Xl1LhLi6JF6n6ko='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-g7LWplzkzDdrHSLOA/cc/3wWrBlWXJozQZ7VTTafL6U='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
@@ -12718,6 +12718,59 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
     if (window.confirm(msg)) onOk(); else if (onNo) onNo();
   }
+  /* 3つ目の選択肢つきの確かめ（「控えから戻す」の窓だけが使う・ほかの窓は wsConfirm_ のまま2つのボタン）。
+   * 画面の中の窓（SUDialog.confirm）を今までどおり出し、開いた窓のボタンの行の左端に3つ目のボタンを1つ足す（共通部品は変えない）。
+   * 3つ目を押すと「キャンセル」と同じ道で窓を閉じ（開いてすぐの押下・閉じた押下の続きの守りは共通部品のまま効く）、onNo の代わりに on3 を呼ぶ。
+   * 3つ目の説明の文（extra）は、3つ目のボタンを出せる時だけ msg の後ろに付ける。画面の中の窓が使えない時は wsConfirm_ と同じ（2つの選択肢・説明の文なし）。
+   * OK・キャンセル・Enter・Esc の動きは wsConfirm_ と同じ */
+  function wsConfirm3_(msg, extra, label3, onOk, onNo, on3) {
+    var D = wsDlg_(), p = null, can3 = false, m = msg, st = { picked: false, done: false }, tries = 0;
+    try { can3 = !!D && typeof document.createElement('dialog').showModal === 'function'; } catch (e0) { can3 = false; wsNote_('確かめの窓（3つ目の選択肢）', e0); }
+    if (!can3) { wsConfirm_(msg, onOk, onNo); return; }
+    m = msg + extra;
+    try { p = D.confirm(m); } catch (e) { p = null; wsNote_('確かめの窓（3つ目の選択肢・表示）', e); }
+    if (!(p && typeof p.then === 'function')) { wsConfirm_(msg, onOk, onNo); return; }   /* 窓を出せない時は、ふつうの確かめ（落とし先は wsConfirm_ の中の1つだけ） */
+    p.then(function (ok) { st.done = true; if (st.picked) on3(); else if (ok) onOk(); else if (onNo) onNo(); });
+    /* ほかの窓の後ろで待っている時は、この窓が開くまで見に行く（開いたら1回だけ足す） */
+    (function attach_() {
+      if (st.done) return;
+      var put = false;
+      try { put = wsDlgThird_(m, label3, st); } catch (e1) { wsNote_('確かめの窓（3つ目の選択肢・ボタン）', e1); return; }
+      if (!put && ++tries < 3000) setTimeout(attach_, 100);
+    })();
+  }
+  /* 開いている画面の中の窓（文が m と同じもの）に3つ目のボタンを足す。足した・足せない形だった＝true／まだ開いていない＝false。
+   * 見た目は「キャンセル」と同じ（型の名前と、共通部品が要素に付けた指定を写す）。文は textContent。左端に置き、狭い幅では行が折り返す */
+  function wsDlgThird_(m, label3, st) {
+    var list = document.querySelectorAll('dialog.sud-dlg[open]'), dlg = null, i, pm;
+    for (i = 0; i < list.length; i++) {
+      pm = list[i].querySelector('.sud-msg');
+      if (pm && pm.textContent === m && !list[i].querySelector('.ws-dlg3')) { dlg = list[i]; break; }
+    }
+    if (!dlg) return false;
+    var row = dlg.querySelector('.sud-row'), bs = row ? row.querySelectorAll('button.sud-btn') : [];
+    if (!row || bs.length !== 2) { wsNote_('確かめの窓（3つ目の選択肢・形）', new Error('dialog shape')); return true; }
+    var cancel = bs[0], b = document.createElement('button'), t0 = Date.now();
+    b.type = 'button';
+    b.className = cancel.className + ' ws-dlg3';
+    b.textContent = label3;
+    b.style.cssText = cancel.style.cssText;
+    b.style.marginRight = 'auto';
+    b.addEventListener('click', function (e) {
+      /* 窓を開いた押下の続き（素早い二度押しの2回目）では答えない（共通部品の OK・キャンセルと同じ 350ms・指とマウスだけ） */
+      if (e && e.detail > 0 && Date.now() - t0 < 350) return;
+      st.picked = true;
+      try {
+        cancel.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, detail: (e && e.detail) || 0,
+                                                       clientX: (e && e.clientX) || 0, clientY: (e && e.clientY) || 0 }));
+      } catch (e2) { wsNote_('確かめの窓（3つ目の選択肢・閉じる）', e2); }
+      if (dlg.open) st.picked = false;   /* 窓が閉じなかった時は選んだことにしない（その後の OK・キャンセルを取り違えない） */
+    });
+    row.insertBefore(b, cancel);
+    /* 狭い画面ではボタンの行が1段増える＝初めに合わせた OK が窓の下へ隠れないよう、見える所へ寄せ直す */
+    try { var ae = document.activeElement; if (ae && dlg.contains(ae) && typeof ae.scrollIntoView === 'function') ae.scrollIntoView({ block: 'nearest' }); } catch (e3) { wsNote_('確かめの窓（3つ目の選択肢・寄せ直し）', e3); }
+    return true;
+  }
   /* 入力の窓（prompt・WS-04 2026-11-14）。画面の中の窓（SUDialog.prompt）があればそちら、無い・古い（prompt の無い版）・例外の時はブラウザの窓に落とす。
      答え（入れた文字・キャンセルは null）は onAns に渡す。画面の中の窓は答えを待たずに先へ進むので、呼ぶ側は onAns の中で条件を取り直す */
   function wsPrompt_(msg, def, onAns) {
@@ -18909,7 +18962,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         var rawB_ = localStorage.getItem(dayKey(rows[i].date));
         /* 既に退避がある日（＝2回目の押下）は上書きしない。保留中も自動調整後の盤面が
          * wsday_ に書かれ続けるため、上書きすると最初に捨てた版＝復旧資産が失われる。 */
-        if (rawB_ && localStorage.getItem('wsbase_conflict_' + rows[i].date) === null) {
+        /* 「この控えは使わない」にした控え（stashUnused_）は、要らないと決めた物なので新しい退避で上書きする（上書きすると「控えから戻す」がまた出る） */
+        if (rawB_ && (localStorage.getItem('wsbase_conflict_' + rows[i].date) === null || (typeof stashUnused_ === 'function' && stashUnused_(rows[i].date)))) {
           /* 戻せる控えの印（2026-10-27）を付ける。読めない時はそのまま写す（印の無い控えは「控えから戻す」に出さない） */
           var dB_ = (typeof stashTag_ === 'function') ? decodeDay_(rawB_) : null;
           localStorage.setItem('wsbase_conflict_' + rows[i].date, (dB_ && dB_.meta) ? encodeDay_(stashTag_(dB_, 'discard')) : rawB_);
@@ -18986,6 +19040,42 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       return !!(why && Object.prototype.hasOwnProperty.call(STASH_RESTORABLE_, why));
     } catch (e) { wsNote_('戻せる控えの確かめ', e); return true; }   /* 確かめられない時は上書きしない側 */
   }
+  /* 「この控えは使わない」（本人指示「必要ないアラートなら出ないように調整せよ」）: 要らない控えの日に「控えから戻す」が出続けないよう、
+   * 人が窓で選んだ時だけ、控えの理由の印（meta.stashWhy）を戻せる理由に無い値（STASH_UNUSED_）へ書き換える。控えの中身は消さない・変えない
+   * （退避した時刻 stashAt は残し、使わないにした時刻 stashOffAt を足す）。入口は出なくなり、hasRestorableStash_ も false＝次の退避で上書きできる。
+   * 盤面・送信・未送信の印・ほかの鍵には触れない */
+  var STASH_UNUSED_ = 'unused';
+  var STASH_UNUSE_LABEL_ = 'この控えは使わない';
+  var STASH_UNUSE_LINE_ = '\n\nこの控えがもう要らない時は「この控えは使わない」を押すと、このボタンは出なくなります（控えの中身はこの端末に残ります）。';
+  function stashUnused_(date) {
+    try {
+      var d = decodeDay_(localStorage.getItem('wsbase_conflict_' + date));
+      return !!(d && d.meta && d.meta.stashWhy === STASH_UNUSED_);
+    } catch (e) { wsNote_('使わない控えの確かめ', e); return false; }   /* 確かめられない時は上書きしない側 */
+  }
+  /* 窓で「この控えは使わない」を押した後。date・v0（日と案）・raw0（控えの文字列）は窓を出した時の値。
+   * 日や案が変わった・控えが入れ替わった・保存できない時は何も書き換えずに知らせる */
+  function unuseConflictStash_(date, v0, raw0) {
+    if (wsIsFieldDevice_()) { toast(FIELD_BOARD_MSG, true); return; }
+    if (wsView_() !== v0 || ui.currentDate !== date || ui.altId) { toast('表示している日や案が変わったため、控えはそのままにしています。もう一度押してください', true); paintConflictRestore_(); return; }
+    var key = 'wsbase_conflict_' + date, raw = null, d = null, enc = '', saved = false;
+    try { raw = localStorage.getItem(key); } catch (e) { wsNote_('控えの読み込み（使わない）', e); raw = null; }
+    if (raw === null || raw === '' || raw !== raw0) { toast('この日の控えが変わったため、そのままにしています。もう一度押してください', true); paintConflictRestore_(); return; }
+    d = decodeDay_(raw);
+    if (!d || !d.meta || typeof d.meta !== 'object' || typeof d.meta.stashWhy !== 'string' || !Object.prototype.hasOwnProperty.call(STASH_RESTORABLE_, d.meta.stashWhy)) {
+      toast('この日の戻せる控えが見つかりません', true); paintConflictRestore_(); return;
+    }
+    d.meta.stashWhy = STASH_UNUSED_;
+    d.meta.stashOffAt = new Date().toISOString();
+    try {
+      enc = encodeDay_(d);
+      localStorage.setItem(key, enc);
+      saved = localStorage.getItem(key) === enc;
+    } catch (eS) { wsNote_('使わない控えの保存', eS); saved = false; }
+    if (!saved) { toast('この端末に保存できなかったため、「控えから戻す」はそのままです。もう一度押してください', true); paintConflictRestore_(); return; }
+    try { paintConflictRestore_(); } catch (eR) { wsNote_('使わない控え（表示）', eR); }
+    toast('この日の「控えから戻す」は出さないようにしました');
+  }
   var conflictCache_ = { raw: null, day: null, sig: '' };
   function conflictStashFor_(date) {
     var raw = null;
@@ -19041,8 +19131,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     /* 今の盤面とロックも、窓を出した時と違えば置き換えない（窓の文は出した時の盤面とロックで書いたため） */
     var curNow_ = daySig(cur) + '|' + (curLocked ? 1 : 0);
     if (ok_ !== WS_OK_) {
-      var v0_ = wsView_(), stSig_ = st.sig;
-      wsConfirm_(msg, function () { if (wsView_() === v0_) restoreConflictStash_(WS_OK_, stSig_, curNow_); });
+      var v0_ = wsView_(), stSig_ = st.sig, raw0_ = conflictCache_.raw;
+      /* 3つ目の選択肢「この控えは使わない」（要らない控えの日にボタンが出続けないようにする・本人指示）。OK・キャンセルは今までどおり */
+      wsConfirm3_(msg, STASH_UNUSE_LINE_, STASH_UNUSE_LABEL_, function () { if (wsView_() === v0_) restoreConflictStash_(WS_OK_, stSig_, curNow_); }, null,
+                  function () { unuseConflictStash_(date, v0_, raw0_); });
       return;
     }
     if (st.sig !== sig0_ || curNow_ !== cur0_) { toast('この日の控えが変わったため戻していません。もう一度押してください', true); paintConflictRestore_(); return; }
@@ -24489,7 +24581,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261226073103';
+  var WS_BUILD = '20261226100019';
   var WS_APP_VER = 2026122403;   /* 2026-12-24 翌日へ写した夜勤の枠・片づけた中身の無い枠を、前の版の画面が開いた時に元へ戻して送らないよう上げた（サーバーの下限は上げていない）
                                   * （2026122401: 2026-12-24 手で作った20分未満の札を読み込みで捨てないようにした。前の版の画面が、開いただけでその札を捨てて送り返さないよう上げた
                                   * （サーバーの下限は上げていない。古い画面は自動の読み込み直しで入れ替わる））
