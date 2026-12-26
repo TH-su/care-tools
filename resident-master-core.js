@@ -1553,13 +1553,15 @@ function rcardHtml(r){
   var w=weightIdx[String(r.id)];
   /* tabindex・role … キーボードと読み上げでも開けるように（2026-12-23）。Enter・Space は下の押す処理と同じ所で受ける */
   return '<div class="rcard" data-id="'+esc(r.id)+'" tabindex="0" role="button">'+
+    /* 入院中の札は氏名と同じ行の右端（2026-12-26 本人指示）。札の無い方の並びは前のまま */
+    (r.hospitalized?'<div class="nmr"><div class="nmk">':'')+
     '<div class="nm">'+esc(r.name)+'</div>'+
     (r.kana?'<div class="kn">'+esc(r.kana)+'</div>':'')+
+    (r.hospitalized?'</div><span class="tag hosp">入院中</span></div>':'')+
     '<div class="meta">'+
       (r.room?'<span class="tag room">'+esc(r.room)+'号室</span>':'')+
       (r.careLevel?'<span class="tag care">'+esc(r.careLevel)+'</span>':'')+
       (r.active===false?'<span class="tag out">退去</span>':'')+
-      (r.hospitalized?'<span class="tag hosp">🏥 入院中</span>':'')+
       (r.birthDate?'<span class="tag bd">'+esc(fmtJDate(r.birthDate))+'生</span>':'')+
       (r.height?'<span class="tag ht">'+esc(r.height)+'cm</span>':'')+
       (w?'<span class="tag wt" title="この端末の体重管理アプリにある最新値（同期状況により古い場合があります）">'+esc(w.weight)+'kg'+(w.on?'（'+esc(String(w.on).slice(0,10))+'）':'')+'</span>':'')+
@@ -1570,6 +1572,76 @@ function rcardHtml(r){
       (typeof rcTagHtml_==='function'?rcTagHtml_(r):'')+
     '</div></div>';
 }
+/* ── 「標準」＝行で並べる（2026-12-26 本人指示）──
+   PC は階ごとの表を左右に2つ（1人2段）、スマホは見出しの無い1人2段。形は CSS（RROW-BEGIN）が幅で切り替え、中身は1通りだけ作る。
+   ★並び順は一覧の並び（居室→ふりがな）のまま階に分けるだけ。階が決まらない方は「階未設定」に出す（落とさない） */
+var RR_IC_H='<svg class="rr-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.8v3.8M8 10.9v.2"/></svg>';
+var RR_IC_L='<svg class="rr-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 14.4 13.6H1.6Z"/><path d="M8 6.6v3.2M8 11.6v.2"/></svg>';
+/* 体重の測った日を短く出す（12/18）。11か月より前は年を付ける（前の年の同じ月と読み違えないように） */
+function rrDay_(on){
+  var m=/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?/.exec(String(on||'')); if(!m) return '';
+  var n=new Date(), old=(n.getFullYear()-m[1])*12+(n.getMonth()+1-m[2])>=11;
+  return old?m[1]+'/'+parseInt(m[2],10):m[3]?parseInt(m[2],10)+'/'+parseInt(m[3],10):parseInt(m[2],10)+'月';
+}
+/* 1人分の行。押すと箱と同じ動き。記録の完成度は箱の札と同じ値（rcOf_・resident-master-view.js） */
+function rrowHtml(r){
+  var w=weightIdx[String(r.id)], d=w?rrDay_(w.on):'', hz=!!r.hospitalized, out=r.active===false;
+  var c=typeof rcOf_==='function'?rcOf_(r):null, low=!!(c&&c.low);
+  return '<div class="rrow'+(hz?' wn':'')+(hz||out||low?' st':'')+((hz||out)&&low?' st2':'')+'" data-id="'+esc(r.id)+'" tabindex="0" role="button">'+
+    '<span class="rr-room">'+(r.room?esc(r.room):'—')+'</span>'+
+    '<span class="rr-nk"><span class="nm">'+esc(r.name)+'</span>'+(r.kana?'<span class="kn">'+esc(r.kana)+'</span>':'')+'</span>'+
+    '<span class="rr-care"><span class="rr-lv">'+(r.careLevel?esc(r.careLevel):'—')+'</span>'+
+      (hz||out?'<span class="rr-st">'+(out?'<span class="rr-out">退去</span>':'')+(out&&hz?' ':'')+(hz?'<span class="rr-hs">'+RR_IC_H+'入院中</span>':'')+'</span>':'')+'</span>'+
+    '<span class="rr-bd">'+(r.birthDate?esc(fmtJDate(r.birthDate)):'—')+'</span>'+
+    '<span class="rr-body"><span class="rr-kg"'+(w?' title="この端末の体重管理アプリにある最新値（'+esc(String(w.on||'').slice(0,10))+'・同期状況により古い場合があります）"':'')+'>'+
+      (w?esc(w.weight)+'kg'+(d?'<span class="rr-on">（'+esc(d)+'）</span>':''):'体重 —')+'</span>'+
+      '<span class="rr-ht">'+(r.height?esc(r.height)+'cm':'身長 —')+'</span></span>'+
+    '<span class="rr-rec">'+(c?'<span class="rr-rc '+(low?'rr-low':'rr-full')+'" title="'+esc(c.title)+'">'+(low?RR_IC_L+'欠け ':'')+c.pct+'%</span>':'')+
+      (r.id!=null&&String(r.id)!==''?'<span class="rr-no">No.'+esc(r.id)+'</span>':'')+'</span></div>';
+}
+function rrSecHtml_(title,people,nofloor){
+  var short=!nofloor&&title.length<=3;   /* 長い階の名前・階未設定は、見出しの行の上に1行で出す */
+  return '<section class="rr-sec'+(nofloor?' nofloor':'')+(people.length?'':' rr-zero')+'" role="group" aria-label="'+esc(title)+' '+people.length+'名">'+
+    (short?'':'<h3>'+esc(title)+'</h3>')+
+    '<div class="rr-head" aria-hidden="true"><span class="rr-fl">'+(short?esc(title):'居室')+'</span><span>氏名<small>'+people.length+'名</small></span><span>介護度</span><span>生年月日</span><span>体重・身長</span><span class="rr-hrec">記録・No.</span></div>'+
+    (people.length?people.map(rrowHtml).join(''):'<p class="rr-none">該当する方はいません</p>')+'</section>';
+}
+/* 階の番号は施設情報の floors() だけから作る（フェイスシートの fsFloorNos_ と同じ考え方・読めない時は１階・２階） */
+function stdFloorNos_(){
+  var fs=null, out=[];
+  try{ fs=(window.SUFacility&&typeof SUFacility.floors==='function')?SUFacility.floors():null; }catch(e){ fs=null; /* 捨ててよい: 読めない時は既定の2階建て */ }
+  (Array.isArray(fs)?fs:[]).forEach(function(x){ var n=x&&x.no; if(typeof n==='number'&&n%1===0&&n>=1&&n<=9&&out.indexOf(n)<0) out.push(n); });
+  return (out.length?out:[1,2]).sort(function(a,b){return a-b});
+}
+var stdFloorSig_=null;
+function stdSigOf_(){ return stdFloorNos_().map(function(n){return n+floorLbl(n)}).join('/'); }
+function stdHtml_(list){
+  var nos=stdFloorNos_(), fb={0:[]}; stdFloorSig_=stdSigOf_();
+  nos.forEach(function(n){fb[n]=[]});
+  list.forEach(function(r){var f=roomToFloor(r.room);(fb[f]||fb[0]).push(r)});
+  return '<div class="rr-wrap">'+nos.map(function(n){return rrSecHtml_(floorLbl(n),fb[n])}).join('')+
+    (fb[0].length?rrSecHtml_('階未設定（居室が未登録・'+nos.join('/')+'以外で始まる）',fb[0],true):'')+'</div>';
+}
+/* 施設情報が描いた後に届き、階が変わった時だけ描き直す */
+function stdFloorOnFacility_(){
+  var sc=$('sc-list');
+  if(stdFloorSig_===null||curView!=='std'||!sc||!sc.classList.contains('on')||stdSigOf_()===stdFloorSig_) return;
+  renderRoster();
+}
+/* 上に貼り付く見出しの高さを写す（表の見出しの行が、画面の見出しの下に隠れないように） */
+function rrTop_(){
+  var h=typeof document!=='undefined'?document.querySelector('.hdr'):null, b=$('rosterBox');
+  if(h&&b&&b.style) b.style.setProperty('--rr-top',h.offsetHeight+'px');
+}
+/* 人数の横に、行の色・印の意味を添える（決まった文だけ） */
+function rrKey_(el,text){
+  if(!el||!el.appendChild) return;
+  var s=document.createElement('span'); s.className='rr-key'; s.textContent=text; el.appendChild(s);
+}
+document.addEventListener('DOMContentLoaded',function(){
+  window.addEventListener('resize',rrTop_);
+  try{ if(window.SUFacility&&typeof SUFacility.onReady==='function') SUFacility.onReady(function(){ setTimeout(stdFloorOnFacility_,0); }); }catch(e){ /* 捨ててよい: 読み口が無ければ既定の2階建てのまま */ }
+});
 /* 検索語が利用者Noの形（「122」「No122」「No.122」「№122」・全角数字も可）なら数字だけを返す。違えば ''。
    ★番号は【完全一致】で引く（「12」で 112・120 を拾わない）。氏名・ふりがな・居室の部分一致は今のまま */
 function rmNoQuery_(q){
@@ -1607,6 +1679,7 @@ function renderRoster(){
   try{ weightIdx=buildWeightIndex(list); }catch(e){ weightIdx={}; }   // 体重が出ないだけで一覧は必ず描画する
   var cntEl=$('rosterCount');
   if(cntEl) cntEl.textContent=list.length?(list.length+'名'):'';
+  if(cntEl&&cntEl.classList) cntEl.classList.toggle('rr-on-std',curView==='std');   /* 「標準」の画面の幅と人数の字（0名の時も幅を変えない） */
   /* ★食形態一覧は【自前のデータ】（getMealList）で描く。共有名簿が空でも表は出せるので、
      下の「入居者がいません」より手前で片付ける。件数はビュー専用バーに出す。 */
   /* ★帳票ビューは母集団が roster（絞り込み前）なので、絞り込み後の件数を出すと
@@ -1704,10 +1777,14 @@ function renderRoster(){
   }else if(curView==='cert'){
     html=certHtml();
   }else{
-    html='<div class="rlist">'+list.map(rcardHtml).join('')+'</div>';
+    html=stdHtml_(list);
+    /* 黄色の行・欠けの意味を、人数の横に添える（その行がある時だけ） */
+    if(list.some(function(r){return r.hospitalized})) rrKey_(cntEl,'黄色の行＝入院中');
+    if(html.indexOf('rr-low')>=0) rrKey_(cntEl,'欠け＝決めた項目に空きがある方');
+    rrTop_();
   }
   box.innerHTML=html;
-  Array.prototype.forEach.call(box.querySelectorAll('.rcard'),function(el){
+  Array.prototype.forEach.call(box.querySelectorAll('.rcard,.rrow'),function(el){
     el.addEventListener('click',function(){openResident(this.getAttribute('data-id'))});
     el.addEventListener('keydown',function(e){
       if(e.target!==this||(e.key!=='Enter'&&e.key!==' ')||e.isComposing) return;

@@ -108,7 +108,7 @@ async function open(opts) {
   const errs = [];
   p.on('pageerror', (e) => errs.push(String(e && e.message)));
   await p.goto(srv.url + '/facesheet.html', { waitUntil: 'load' });
-  await p.waitForFunction(() => document.querySelectorAll('#rosterBox .rcard').length > 0, null, { timeout: 20000 });
+  await p.waitForFunction(() => document.querySelectorAll('#rosterBox .rrow').length > 0, null, { timeout: 20000 });
   /* 印刷の窓は開かず、押されたことだけを数える（PDF は下で Chrome に作らせる） */
   await p.evaluate(() => { window.__prints = 0; window.print = function () { window.__prints++; }; window.__toasts = []; const o = window.toast; window.toast = function (m, ms) { window.__toasts.push(String(m)); return o.apply(this, arguments); }; });
   return { ctx, p, errs };
@@ -140,7 +140,7 @@ try {
   /* ── 1: 現場の端末・現場のログイン ── */
   {
     const { ctx, p, errs } = await open({});
-    const n = await p.evaluate(() => ({ cards: document.querySelectorAll('#rosterBox .rcard').length, btns: document.querySelectorAll('#rosterBox .fsemg-btn').length,
+    const n = await p.evaluate(() => ({ cards: document.querySelectorAll('#rosterBox .rrow').length, btns: document.querySelectorAll('#rosterBox .fsemg-btn').length,
       label: (document.querySelector('#rosterBox .fsemg-btn') || {}).textContent, aud: document.getElementById('fsAudWrap').hidden }));
     t('1a. 一覧の札ごとに「🚑 病院・救急隊用」のボタンがある（渡す相手の選びは現場では出ない）', n.cards > 0 && n.btns === n.cards && n.label === '🚑 病院・救急隊用' && n.aud, n);
     const id = await p.evaluate(() => document.querySelector('#rosterBox .fsemg-btn').getAttribute('data-fsemg-id'));
@@ -260,7 +260,7 @@ try {
     store.calls = [];
     const { ctx, p, errs } = await open({ role: 'office' });
     t('6a. 事務所PCの一覧の札にはボタンを出さない', await p.evaluate(() => document.querySelectorAll('#rosterBox .fsemg-btn,#rosterBox .fsemg-cell').length === 0));
-    const id = await p.evaluate(() => document.querySelector('#rosterBox .rcard').getAttribute('data-id'));
+    const id = await p.evaluate(() => document.querySelector('#rosterBox .rrow').getAttribute('data-id'));
     await p.evaluate((i) => openResident(i), id);
     await p.waitForFunction((i) => window.curRec && String(curRec.id) === i, id, { timeout: 15000 });
     t('6b. 「渡す相手」に「病院・救急隊用」がある', await p.evaluate(() => !document.getElementById('fsAudWrap').hidden && Array.prototype.some.call(document.getElementById('fsAud').options, (o) => o.value === 'emg' && o.textContent === '病院・救急隊用')));

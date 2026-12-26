@@ -250,16 +250,21 @@ function rcSummary_(){
   rcMemo={bk:bkRows, ro:roster, cs:rcCs.map, it:ik, sum:sum, byId:by};
   return sum;
 }
-/* 一覧の札。在籍の方で、判定できた項目がある時だけ */
-function rcTagHtml_(r){
+/* 1人分の値（一覧の札と「標準」の行が同じ物を使う）。在籍の方で、判定できた項目がある時だけ */
+function rcOf_(r){
   try{
-    if(!r||r.active===false) return '';
-    var s=rcSummary_(); if(!s) return '';
-    var x=rcMemo.byId[String(r.id)]; if(!x||!x.total) return '';
+    if(!r||r.active===false) return null;
+    var s=rcSummary_(); if(!s) return null;
+    var x=rcMemo.byId[String(r.id)]; if(!x||!x.total) return null;
     var t=x.miss.length?('欠け：'+x.miss.join('・')):'決めた項目はすべて入っています';
     if(x.unk.length) t+='（確かめられない：'+x.unk.join('・')+'）';
-    return '<span class="tag rc'+(x.miss.length?' rc-low':'')+'" title="'+esc(t)+'">記録 '+x.pct+'%</span>';
-  }catch(e){ return ''; }
+    return {pct:x.pct, low:x.miss.length>0, title:t};
+  }catch(e){ return null; }
+}
+/* 一覧の箱の札 */
+function rcTagHtml_(r){
+  var c=rcOf_(r);
+  return c?'<span class="tag rc'+(c.low?' rc-low':'')+'" title="'+esc(c.title)+'">記録 '+c.pct+'%</span>':'';
 }
 /* 「📝 未入力」の上に置く表 */
 function rcBlockHtml_(){

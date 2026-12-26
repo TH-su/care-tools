@@ -294,8 +294,8 @@ async function flow1() {
 
     /* 入居者マスタで開いて、編集画面で介護度・居室・身長を直して保存（本物のボタン操作） */
     page = await open(env, 'resident-master.html');
-    await page.waitForSelector(`.rcard[data-id="${ME.id}"]`, { timeout: 15000 });
-    await page.click(`.rcard[data-id="${ME.id}"]`);
+    await page.waitForSelector(`.rrow[data-id="${ME.id}"]`, { timeout: 15000 });
+    await page.click(`.rrow[data-id="${ME.id}"]`);
     await page.waitForFunction(() => { const b = document.getElementById('editBtn'); return b && !b.disabled && b.offsetParent; }, null, { timeout: 15000 });
     const viewName = await page.evaluate(() => (document.getElementById('viewBox').innerText || '').split('\n')[0]);
     t('入居者マスタ: 押した方（' + ME.name + '）の詳細が開く', viewName.trim() === ME.name, viewName);
@@ -1066,7 +1066,7 @@ async function flow8master() {
   };
   try {
     const page = await open(env, 'resident-master.html');
-    await page.waitForSelector(`.rcard[data-id="${ME.id}"]`, { timeout: 15000 });
+    await page.waitForSelector(`.rrow[data-id="${ME.id}"]`, { timeout: 15000 });
     /* 一括編集の保存: 居室を直して「変更を保存」 */
     let n = 0;
     const room = `#bulkBody input[data-id="${ME.id}"][data-k="room"]`;

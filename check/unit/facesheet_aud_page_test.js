@@ -144,7 +144,7 @@ console.log('F 部品の読み込みと守り');
   const iCalc = RAW.indexOf('<script src="fs-aud-calc.js?v=2026-12-20"></script>');
   const iList = RAW.indexOf('<script src="facesheet-list.js?v=');
   t('F1 fs-aud-calc.js は3つの部品より前に読む', iCalc > 0 && iCalc < iList);
-  t('F2 3つの部品の版は同じ 2026-12-20', ['list', 'detail', 'print'].every((p) => RAW.indexOf('<script src="facesheet-' + p + '.js?v=2026-12-20"></script>') > 0));
+  t('F2 3つの部品の版は同じ 2026-12-26', ['list', 'detail', 'print'].every((p) => RAW.indexOf('<script src="facesheet-' + p + '.js?v=2026-12-26"></script>') > 0));
   t('F3 先読みの指示にも載せる', /<link rel="preload" as="script" href="fs-aud-calc\.js\?v=2026-12-20">/.test(RAW));
   t('F4 console.log を足していない', !/console\.log/.test(AUD) && !/console\.log/.test(fs.readFileSync(path.join(ROOT, 'fs-aud-calc.js'), 'utf8')));
   t('F5 空の catch を足していない', !/catch\(e\)\{\s*\}/.test(AUD));

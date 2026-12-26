@@ -54,7 +54,7 @@ function facility(floors) {
 }
 
 /* 画面の本物の関数を入れる箱。偽物は小さな DOM と、カード（氏名だけの印）と体重の索引だけ */
-const FNS = ['fsFloorNos_', 'roomToFloor', 'floorLbl', 'roomNo', 'byRoom', 'secHtml', 'renderRoster', 'fsFloorOnFacility_'];
+const FNS = ['fsFloorNos_', 'roomToFloor', 'floorLbl', 'roomNo', 'byRoom', 'secHtml', 'renderRoster', 'fsFloorOnFacility_', 'rrSecHtml_', 'stdHtml_', 'rrTop_', 'rrKey_'];
 function makeBox(fac, opts) {
   opts = opts || {};
   const els = {
@@ -68,6 +68,7 @@ function makeBox(fac, opts) {
     $: id => els[id] || null,
     esc: s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
     rcardHtml: r => '<i data-id="' + r.masterId + '"></i>',
+    rrowHtml: r => '<i class="rrow" data-id="' + r.masterId + '"></i>',
     byKana: (a, b) => String(a.kana || '').localeCompare(String(b.kana || ''), 'ja'),
     isField: () => false,
     buildWeightIndex: () => ({}),
@@ -138,6 +139,17 @@ say('\n— B. 階別の一覧 —');
   t('階別（左右）で1階が0名でも空の箱を置く（左=1階が崩れない）', /^<div class="fl-2col"><div><\/div><div class="rsec">/.test(r.html), r.html.slice(0, 60));
 }
 
+say('\n— B2. 「標準」の階ごとの表（2026-12-26）—');
+{
+  const heads = html => (html.match(/aria-label="([^"]*)"/g) || []).map(s => s.slice(12, -1));
+  let r = draw(undefined, 'std');
+  t('既定: １階・２階・階未設定 の順で、全員をちょうど1回ずつ出す', JSON.stringify(heads(r.html)) === JSON.stringify(['１階 2名', '２階 1名', '階未設定（居室が未登録・1/2以外で始まる） 3名']) && (r.html.match(/data-id=/g) || []).length === 6, heads(r.html));
+  r = draw([{ no: 1, label: '１階' }], 'std');
+  t('平屋: ２階の表を出さない', heads(r.html).length === 2 && heads(r.html)[0] === '１階 2名', heads(r.html));
+  r = draw(undefined, 'std', [ROSTER[2]]);
+  t('片方の階が0名でも表の場所は動かさず、いない事を書く', heads(r.html)[0] === '１階 0名' && /該当する方はいません/.test(r.html) && !/階未設定/.test(r.html), heads(r.html));
+}
+
 say('\n— C. 施設情報が後から届いた時の描き直し —');
 {
   /* 部品が無い状態で描いた後に、3階建ての施設情報が届いた */
@@ -153,10 +165,15 @@ say('\n— C. 施設情報が後から届いた時の描き直し —');
   late.floors = () => [{ no: 1, label: '１階' }, { no: 2, label: '２階' }, { no: 3, label: '３階' }];
   box.fsFloorOnFacility_();
   t('階の並びが変わったら描き直す（３階入居者が出る）', titles(els.rosterBox.innerHTML).indexOf('３階入居者') >= 0, titles(els.rosterBox.innerHTML));
-  const b2 = makeBox(late, { view: 'std', roster: ROSTER });
+  const b2 = makeBox(late, { view: 'kana', roster: ROSTER });
   b2.box.fsFloorSig_ = '1/2'; b2.els.rosterBox.innerHTML = 'そのまま';
   b2.box.fsFloorOnFacility_();
-  t('階別以外を見ている時は描き直さない', b2.els.rosterBox.innerHTML === 'そのまま');
+  t('階で分けない表示（五十音など）を見ている時は描き直さない', b2.els.rosterBox.innerHTML === 'そのまま');
+  /* 「標準」も階ごとの表になった（2026-12-26）ので、階別と同じように描き直す */
+  const b5 = makeBox(late, { view: 'std', roster: ROSTER });
+  b5.box.fsFloorSig_ = '1/2'; b5.els.rosterBox.innerHTML = 'そのまま';
+  b5.box.fsFloorOnFacility_();
+  t('「標準」を見ている時も、階の並びが変わったら描き直す', /aria-label="３階 1名"/.test(b5.els.rosterBox.innerHTML), b5.els.rosterBox.innerHTML.slice(0, 200));
   const b3 = makeBox(late, { view: 'fl2', roster: ROSTER, listOn: false });
   b3.box.fsFloorSig_ = '1/2'; b3.els.rosterBox.innerHTML = 'そのまま';
   b3.box.fsFloorOnFacility_();
