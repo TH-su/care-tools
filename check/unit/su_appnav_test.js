@@ -170,21 +170,19 @@ console.log('\n— 3. 各画面の1行 —');
 const PAGES = ('accident-report admission-flow app-access ats care-meeting care-schedule connection-settings daycare-roster equip-log facesheet genogram help hospital-visit ' +
   'kintai-clock kintai menu-settings moushiokuri-viewer patch-calendar payroll perf-report resident-master shadow-check staff-master supplies support-overview training-plan unsent voice-note weight-record').split(' ').map((x) => x + '.html');
 const NOT = ['index', 'login', 'enroll', 'visit-overview', 'overview-compare', 'kotowaza-jiten', 'kintai-self'].map((x) => x + '.html');
-/* 別の正本から配る3画面（正本の組み立てが入れる・配った後はこの3画面も必須）。版の文字だけは数えない:
-   正本の組み立ては「公開中の画面の版」を読んで入れるので、care-tools で部品の版を上げた直後は、3画面は1つ前の版の文字になる
-   （同じファイルを読むので動きは同じ・次の配信でそろう。3画面にも版の一致を課すと、版を上げる PR がどれも取り込めなくなる＝shared_version_test が3画面を数えないのと同じ） */
-const SEP = ['work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];
+const SEP = ['work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];   // 別の正本から配る（正本の組み立てが入れる・配った後はこの3画面も必須）
 t('載せる画面は29と、別の正本から配る3', PAGES.length === 29 && SEP.length === 3);
 const vers = new Set();
 for (const p of PAGES.concat(SEP)) {
   const s = read(p), m = [...s.matchAll(/<script src="su-appnav\.js\?v=([0-9A-Za-z._-]+)"><\/script>/g)];
+  /* 別の正本から配る3画面の版の文字は数えない: care-tools の PR では直せず、次に配る時に組み立てがほかの画面の版を読んで追い付く（数えると、部品の版を上げる PR が必ず落ちる） */
   if (SEP.indexOf(p) < 0) m.forEach((x) => vers.add(x[1]));
   const at = m.length ? m[0].index : -1, rep = s.lastIndexOf('<script src="su-report.js');
   const csp = [...s.matchAll(/<meta\b[^>]*http-equiv="Content-Security-Policy"[^>]*>/g)].map((x) => x[0]);
   t(p + ': 1本だけ・su-report.js より前・CSP が全部 connect-src に \'self\' を持つ', m.length === 1 && (rep < 0 ? at < s.lastIndexOf('</body>') : at < rep) &&
     csp.length > 0 && csp.every((c) => /connect-src[^;"]*'self'/.test(c)), { n: m.length, at, rep, csp: csp.length });
 }
-t('版は1種類で、部品の VERSION と同じ（別の正本から配る3画面は数えない）', vers.size === 1 && vers.has(A.VERSION), [...vers]);
+t('版は1種類で、部品の VERSION と同じ（別の正本から配る3画面の版の文字は数えない）', vers.size === 1 && vers.has(A.VERSION), [...vers]);
 t('CSS の版も部品と同じ', JS.indexOf("'su-appnav.css?v=" + A.VERSION + "'") > 0);
 for (const p of NOT) t(p + ': 載せない', read(p).indexOf('su-appnav') < 0);
 {
