@@ -162,6 +162,9 @@ const probe = (page) => page.evaluate(() => {
   const w = document.getElementById('su-apn'), b = w.getBoundingClientRect(), hid = getComputedStyle(w).visibility === 'hidden';
   const xs = [b.left + 3, (b.left + b.right) / 2, b.right - 3], ys = [b.top + 3, (b.top + b.bottom) / 2, b.bottom - 3], pts = xs.flatMap((x) => ys.map((y) => [x, y]));
   const top = (p) => document.elementsFromPoint(p[0], p[1]).filter((e) => !w.contains(e))[0];
+  /* buried＝丸より手前に描かれている物（丸の点のいちばん上が丸でない）。丸が見えず押せない。覆い（窓・止めの板）の下は cover で別に見る */
+  let buried = '';
+  for (const p of pts) { const e0 = document.elementsFromPoint(p[0], p[1])[0]; if (e0 && !w.contains(e0)) buried = e0.id ? '#' + e0.id : e0.tagName.toLowerCase() + '.' + String(e0.getAttribute('class') || '').split(' ')[0]; }
   let press = '', soft = '', cover = '', under = '';   // under＝送られて丸の下を通っているだけの押せる部品（数えない・表に出すだけ）
   for (const p of pts) {
     const e = top(p); if (!e) continue;
@@ -174,7 +177,7 @@ const probe = (page) => page.evaluate(() => {
     else if ((() => { for (let a = e; a; a = a.parentElement) if (a.tabIndex >= 0 && a.hasAttribute('tabindex') && !/auto|scroll/.test(getComputedStyle(a).overflow)) return true; return false; })()) press = who;
     else if (e.closest('svg,img,canvas,video,iframe') || [...e.childNodes].some((n) => { if (n.nodeType !== 3 || !n.nodeValue.trim()) return false; const g = document.createRange(); g.selectNodeContents(n); return [...g.getClientRects()].some((q) => q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top); })) soft = who;
   }
-  return { hid, cover, press, soft, under, x: b.left, y: b.top, right: b.right, vw: visualViewport.width, shift: parseInt(w.style.getPropertyValue('--su-apn-shift') || '0', 10), over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  return { hid, cover, press, soft, under, buried, x: b.left, y: b.top, right: b.right, vw: visualViewport.width, shift: parseInt(w.style.getPropertyValue('--su-apn-shift') || '0', 10), over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
 });
 /* 丸と、いちばん近い押せる部品の間（px・41＝40px より離れている）。部品と別に、丸の外側を 1px ずつ広げながら細かく見て測る（右は画面の端なので見ない）。
    room＝上限（画面の高さの4割か 240px）の中に、押せる部品に重ならず間が 8px 以上の所があるか（無い画面だけ、間が狭いままでよい）。
@@ -772,6 +775,14 @@ try {
     const loud = table.filter((r) => r.w === PC.width && (!r.quiet || r.quiet[1] || r.quiet[0] !== (r.own || 0)));
     t('丸を押さずに開いただけの画面では、menu_get を呼ばず su_menu_v1 を書かない（自分で聞く画面: ' + table.filter((r) => r.own).map((r) => r.file).join('・') + '）', loud.length === 0, loud.map((r) => [r.file, r.quiet, r.own]));
     /* 押せる部品との間: 8px 以上の所が上限の中に無い画面だけ、間が狭いままでよい（名前と間を出す） */
+    /* 丸より手前に描かれる物（接続先の案内の帯など）の下に、丸が入っていない（見えて押せる）。帯の後も同じ。
+       分かっている例外は1つだけ: 入居申込・調整を幅 195px（文字 200% 相当）で開いて帯が出た時。丸（高さ 48px）の通る列には、上から「使い方」・再読込・帯・
+       報告のボタン・「＋」・下のメニューが並び、いちばん広い空きでも 40px しか無い（2026-12-26 に列を上から下まで調べた）。帯を × で閉じると丸は出る。
+       ここに無い組み合わせで起きたら落とす（部品を変えて避けさせると、空きが無い画面では押せる部品の上に乗るので、部品は変えていない） */
+    const BURIED_OK = ['admission-flow.html 195 #su-cfg-hint'];
+    const buried = table.concat(lateRows).filter((r) => !r.hid && !r.bad && r.buried), buriedNew = buried.filter((r) => !BURIED_OK.includes(r.file + ' ' + r.w + ' ' + r.buried));
+    t('丸は、手前に描かれる物の下に入っていない（置く所が無いと分かっている ' + BURIED_OK.length + ' 通りを除く）', buriedNew.length === 0, buriedNew.map((r) => [r.file, r.w, r.buried, r.shift]));
+    console.log('  手前の物の下に入っている（置く所が無い）: ' + (buried.map((r) => r.file + ' ' + r.w + 'px（' + r.buried + '）').join('、') || 'なし'));
     const seenG = table.filter((r) => !r.hid && !r.bad), tight = seenG.filter((r) => r.gap < 8);
     for (const r of seenG.filter((x) => x.gap < 8 && x.room !== false)) console.log('  間が狭い: ' + r.file + ' ' + r.w + 'px 間' + r.gap + 'px（' + r.near + '）・ずらした量 ' + r.shift + 'px・' + r.room + 'px なら空いている');
     t('押せる部品との間は 8px 以上（空く所が上限の中に無い画面を除く）', seenG.length > 0 && seenG.every((r) => r.gap >= 8 || r.room === false), tight.map((r) => [r.file, r.w, r.gap, r.near, r.room]));
