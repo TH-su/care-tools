@@ -250,16 +250,21 @@ function rcSummary_(){
   rcMemo={bk:bkRows, ro:roster, cs:rcCs.map, it:ik, sum:sum, byId:by};
   return sum;
 }
-/* 一覧の札。在籍の方で、判定できた項目がある時だけ */
-function rcTagHtml_(r){
+/* 1人分の値（一覧の札と「標準」の行が同じ物を使う）。在籍の方で、判定できた項目がある時だけ */
+function rcOf_(r){
   try{
-    if(!r||r.active===false) return '';
-    var s=rcSummary_(); if(!s) return '';
-    var x=rcMemo.byId[String(r.id)]; if(!x||!x.total) return '';
+    if(!r||r.active===false) return null;
+    var s=rcSummary_(); if(!s) return null;
+    var x=rcMemo.byId[String(r.id)]; if(!x||!x.total) return null;
     var t=x.miss.length?('欠け：'+x.miss.join('・')):'決めた項目はすべて入っています';
     if(x.unk.length) t+='（確かめられない：'+x.unk.join('・')+'）';
-    return '<span class="tag rc'+(x.miss.length?' rc-low':'')+'" title="'+esc(t)+'">記録 '+x.pct+'%</span>';
-  }catch(e){ return ''; }
+    return {pct:x.pct, low:x.miss.length>0, title:t};
+  }catch(e){ return null; }
+}
+/* 一覧の箱の札 */
+function rcTagHtml_(r){
+  var c=rcOf_(r);
+  return c?'<span class="tag rc'+(c.low?' rc-low':'')+'" title="'+esc(c.title)+'">記録 '+c.pct+'%</span>':'';
 }
 /* 「📝 未入力」の上に置く表 */
 function rcBlockHtml_(){
@@ -565,7 +570,7 @@ function glanceHtml_(r){
   return '<div class="glance" aria-label="ひと目で確認">'+
     '<div class="glance-hd"><span class="gname">'+esc(r.name||'')+'</span>'+
       (r.room?'<span class="groom">居室 '+esc(r.room)+'</span>':'')+
-      (r.hospitalized?'<span class="ghosp">🏥 入院中</span>':'')+'</div>'+
+      (r.hospitalized?'<span class="ghosp hosp-y">🏥 入院中</span>':'')+'</div>'+
     '<div class="glance-g">'+
       glanceItem_('介護度・認定', glanceCert_(r))+
       glanceItem_('キーパーソン', glanceVal_(kpTx))+
@@ -651,7 +656,7 @@ function renderView(r){
   // 安全ハイライト帯（現場で即確認すべき項目）
   var hl=[];
   // 入院中は在不在そのものが変わるため先頭に出す（配薬・記録・食事の手配に直結）
-  if(r.hospitalized)hl.push('<span style="background:var(--warn-bg);color:var(--warn-tx);border-radius:999px;padding:3px 10px;font-weight:700">🏥 入院中</span>');
+  if(r.hospitalized)hl.push('<span class="hosp-y" style="background:var(--warn-bg);color:var(--warn-tx);border-radius:999px;padding:3px 10px;font-weight:700">🏥 入院中</span>');
   /* ★data-nop-of は「この値がどの欄から来たか」。その欄を『印刷しない』にした時、
      ここに再掲されたぶんも一緒に紙から外すために要る（伏せ漏れの防止・2026-08-17）。
      入院中だけは欄に属さない状態表示なので付けない＝伏せ指定では消えない。 */

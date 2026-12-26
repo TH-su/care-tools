@@ -130,7 +130,6 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
 .tag.rc{background:var(--ok-l); color:var(--ok); border:1px solid var(--ok)}
 .tag.rc.rc-low{background:var(--ng-l); color:var(--ng); border-color:var(--ng)}
 @media print{.tag.rc,.rc-sheet{display:none !important}}
-.tag.hosp{background:var(--warn-bg); color:var(--warn-tx); font-weight:700}
 /* 詳細画面「この方を各アプリで開く」のリンク。タップ領域は44px以上（HIG） */
 .rlink{display:inline-flex; align-items:center; gap:5px; min-height:44px; padding:6px 11px;
   border:1px solid var(--g3); border-radius:8px; background:#fff; color:var(--pri-d);
@@ -2020,3 +2019,90 @@ body.meal-on #sc-list{max-width:none}
 /* 見出しの「← メニュー」「使い方」: 高さ22pxは押しにくいので、マウスの端末は32px・指で押す端末は44px（2026-12-25・仮置き） */
 @media screen and (min-width:900px){.su-menu-back{min-height:32px;font-size:0.9375rem} .su-help-link{min-height:32px;font-size:0.9375rem}}
 @media screen and (min-width:900px) and (pointer:coarse){.su-menu-back{min-height:44px} .su-help-link{min-height:44px}}
+/* RROW-BEGIN 一覧の「標準」＝行で並べる（2026-12-26 本人指示。PC は階ごとの表を左右に2つ・スマホは1人2段）と「入院中」の黄色。
+   ★resident-master.css と facesheet.html で、この印から RROW-END まで一字一句同じにする（試験 resident_rows_test が確かめる）。
+   ★左右に並べる幅だけは、列の数が違うので印の外に置く。640px 以下は階別と同じ境目で、見出しの行を出さず1人2段にたたむ。
+   ★「入院中」は色だけに頼らず、必ず文字を出す。地 #FFE600 と字 #2B2100 の差は 12:1 以上 */
+:root{--hosp-bg:#FFE600; --hosp-tx:#2B2100; --hosp-line:#B89600}
+.tag.hosp{background:var(--hosp-bg); color:var(--hosp-tx); font-weight:700; border:1px solid var(--hosp-line)}
+/* 詳細の画面の「入院中」の札も同じ黄色（2026-12-26 本人指示）。画面だけ＝紙の色は前のまま。色のほか（大きさ・位置・絵文字）は元の指定のまま */
+@media screen{.hosp-y{background:var(--hosp-bg) !important; color:var(--hosp-tx) !important; border-color:var(--hosp-line) !important}}
+/* 箱の「入院中」は氏名と同じ行の右端。氏名が長い時は氏名の側を折り返し、札は右上に留める */
+.rcard .nmr{display:flex; align-items:flex-start; justify-content:space-between; gap:8px}
+.rcard .nmr>.nmk{flex:1 1 auto; min-width:0; overflow-wrap:anywhere}
+.rcard .nmr>.tag.hosp{flex:0 0 auto; white-space:nowrap; font-size:0.9375rem; line-height:1.4}
+.rr-wrap{display:grid; grid-template-columns:minmax(0,1fr); gap:12px 16px; align-items:start}
+.rr-sec{min-width:0; background:#fff; border-bottom:1px solid var(--g3)}
+.rr-sec>h3{margin:0; padding:6px 8px; font-size:0.9375rem; font-weight:700; color:var(--g9); background:var(--g1)}
+.rr-sec.nofloor>h3{background:var(--warn-bg)}
+.rr-head,.rrow{display:grid; grid-template-columns:var(--rr-cols); column-gap:6px; align-items:center; padding:0 8px;
+  font-size:0.9375rem; line-height:1.3; font-variant-numeric:tabular-nums; text-align:left}
+.rr-wrap{--rr-cols:2.25rem minmax(0,1fr) 4.125rem 7.375rem 7.5rem 5.375rem}
+.rr-wrap.rr-norec{--rr-cols:2.25rem minmax(0,1fr) 4.125rem 7.375rem 7.5rem}
+.rr-wrap.rr-field{--rr-cols:2.25rem minmax(0,1fr) 4.125rem}
+.rr-head{min-height:30px; font-weight:700; color:var(--g7); background:var(--g1); border-bottom:1px solid var(--g5); white-space:nowrap}
+.rr-head small{font-size:0.9375rem; font-weight:400; margin-left:8px}
+.rr-head .rr-fl{color:var(--g9)}
+@media screen{.rr-head{position:sticky; top:var(--rr-top,0px); z-index:5}}
+.rrow{width:100%; min-height:46px; margin:0; padding-top:2px; padding-bottom:2px; border:0; border-top:1px solid var(--g3); border-radius:0; background:#fff; color:var(--g9);
+  font-family:inherit; font-weight:400; letter-spacing:inherit; cursor:pointer; -webkit-appearance:none; appearance:none; break-inside:avoid}
+.rr-head+.rrow,.rr-head+.fsemg-cell>.rrow{border-top:0}
+.rrow:hover{background:var(--pri-l)}
+.rrow.wn,.rrow.wn:hover{background:var(--hosp-bg)}
+.rrow:focus-visible{outline:3px solid var(--pri); outline-offset:-3px; border-radius:0}
+.rrow>span{min-width:0}
+.rrow span{overflow-wrap:anywhere}
+.rrow .nm{display:block; font-size:1.0625rem; font-weight:700; line-height:1.25}
+.rrow .kn,.rrow .rr-ht,.rrow .rr-no,.rrow .rr-on{color:var(--g6)}
+.rrow .kn,.rrow .rr-lv,.rrow .rr-st,.rrow .rr-kg,.rrow .rr-ht,.rrow .rr-rc,.rrow .rr-no{display:block}
+.rrow .rr-room{font-size:1.0625rem}
+.rrow .rr-hs,.rrow .rr-out,.rrow .rr-low{font-weight:700; white-space:nowrap}
+.rrow .rr-hs{color:var(--hosp-tx)}
+.rrow .rr-out,.rrow .rr-low{color:var(--ng)}
+.rrow .rr-full{color:var(--g6)}
+/* 測った日は「（2025/12）」のひとまとまりで折り返す。長い体重・生年月日も列の中で折り返し、隣の列へ出さない */
+.rrow .rr-on{display:inline-block; white-space:nowrap}
+.rr-ic{width:15px; height:15px; margin-right:2px; vertical-align:-2px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round}
+.rr-none{margin:0; padding:12px 8px; font-size:0.9375rem; color:var(--g6)}
+/* 行の色・印の意味の一言は、人数の欄（aria-live）の外に置く（検索の1打鍵ごとに読み上げが長くならないように） */
+.rr-keys{font-size:0.9375rem; color:var(--g7)}
+.rr-keys>span{margin-left:16px}
+.roster-count.rr-on-std{font-size:0.9375rem}
+@media screen{.roster-count.rr-on-std,.roster-count.rr-on-std+.rr-keys:not([hidden]){display:inline}
+  .roster-count.rr-on-std~#rosterBox{margin-top:8px}}
+@media screen and (min-width:900px){
+  #sc-list.on:has(>.rr-on-std){max-width:1560px; display:grid; grid-template-columns:var(--rr-side,0px) auto auto minmax(0,1fr) var(--rr-side,0px); align-content:start; align-items:center}
+  #sc-list.on:has(>.rr-on-std)>*{grid-column:2 / -2; min-width:0}
+  #sc-list.on:has(>.rr-on-std)>#rosterBox{grid-column:1 / -1; margin-top:0}
+  #sc-list.on:has(>.rr-on-std)>.filter-row{grid-column:2; margin:0 12px 6px 0}
+  #sc-list.on:has(>.rr-on-std)>.roster-count{grid-column:3; margin:0 0 6px}
+  #sc-list.on:has(>.rr-on-std)>.rr-keys{grid-column:4; margin:0 0 6px}
+}
+@media (max-width:640px){
+  .rr-wrap{gap:0}
+  .rr-head,.rr-sec.rr-zero{display:none}
+  .rrow{grid-template-columns:2.25rem minmax(0,1fr) fit-content(7.75rem) fit-content(5.5rem); gap:1px 8px; align-items:baseline; align-content:center; min-height:52px; padding:5px 8px}
+  .rr-head+.rrow,.rr-head+.fsemg-cell>.rrow{border-top:1px solid var(--g3)}
+  .rrow .rr-nk,.rrow .rr-care,.rrow .rr-body,.rrow .rr-rec{display:contents}
+  .rrow .rr-room{grid-area:1 / 1; font-size:0.9375rem}
+  .rrow .nm{grid-area:1 / 2 / auto / 4; font-size:1rem}
+  .rrow .rr-lv{grid-area:1 / 4; text-align:right}
+  .rrow .kn{grid-area:2 / 1 / auto / 3}
+  .rrow .rr-bd{grid-area:2 / 3}
+  .rrow .rr-kg{grid-area:2 / 4; text-align:right}
+  .rrow .rr-ht,.rrow .rr-on,.rrow .rr-no,.rrow .rr-full{display:none}
+  .rrow .rr-st,.rrow .rr-rc{grid-area:1 / 3; justify-self:end}
+  .rrow.st .nm{grid-column-end:3}
+  /* 入院中と記録の欠けが両方ある方は、欠けを3段目に送る */
+  .rrow.st2 .rr-rc{grid-area:3 / 1 / auto / 5}
+}
+/* iPhone の表示200%の幅: 横に4つ並ばないので、1つずつ折り返す */
+@media (max-width:340px){
+  .rrow{display:flex; flex-wrap:wrap; gap:1px 8px}
+  .rrow .nm{flex:1 1 60%}
+  .rrow .kn{flex:1 1 100%}
+}
+@media print{.rrow .rr-no,.rrow .rr-rc,.rr-head .rr-hrec,.rr-keys{display:none !important}}
+/* RROW-END */
+/* 階ごとの表を左右に並べる幅（記録・No. の列がある分、フェイスシートより広い） */
+@media screen and (min-width:1200px){.rr-wrap{grid-template-columns:repeat(2,minmax(0,1fr))}}

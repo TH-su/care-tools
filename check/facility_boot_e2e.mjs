@@ -442,7 +442,7 @@ async function main() {
         env.st.tag = 'resident-master.html';
         page = await env.context.newPage();
         await page.goto(srv.url + '/resident-master.html', { waitUntil: 'load' });
-        await page.waitForSelector(`.rcard[data-id="${third[0].id}"]`, { timeout: 15000 }).catch(() => {});
+        await page.waitForSelector(`.rrow[data-id="${third[0].id}"]`, { timeout: 15000 }).catch(() => {});
         t('入居者マスタ: ' + topFloor.no + '階の方が名簿に出る', (await page.evaluate(() => document.body.innerText || '')).includes(third[0].name));
         /* 食形態の「配布用」（mf）はボタンが無く、食形態の画面の中から移る＝画面の切り替えの関数（setView）で開く */
         const rmView = async (v, ok) => { if (await page.$(`button.vtab[data-v="${v}"]`)) await page.click(`button.vtab[data-v="${v}"]`); else await page.evaluate((x) => window.setView(x), v); return waitFor(() => page.evaluate((src) => { const s = document.body.innerText || ''; return new Function('s', 'return ' + src)(s) ? s : null; }, ok)); };

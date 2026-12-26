@@ -279,7 +279,7 @@
       var box = $id('rosterBox');
       if (!box) return;
       var on = field();
-      Array.prototype.forEach.call(box.querySelectorAll('.rcard'), function (card) {
+      Array.prototype.forEach.call(box.querySelectorAll('.rcard,.rrow'), function (card) {
         var wrap = card.parentElement && card.parentElement.classList.contains('fsemg-cell') ? card.parentElement : null;
         if (!on) { if (wrap) { wrap.parentElement.insertBefore(card, wrap); wrap.parentElement.removeChild(wrap); } return; }
         if (wrap) return;
