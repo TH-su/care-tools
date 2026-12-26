@@ -83,6 +83,33 @@ t('設定で固定の賃金にしていない定額の手当の変化は、対�
 t('取り込みの印は true の形（payroll.js が直した形）でも読む', G.baseDays({ pay_type: 'hourly' }, { workDays: 16, paidDays: 3, imported: true }, per) === 16);
 t('健保だけ2等級の時、厚年は「改定なし」と出す', (() => { const m = mk(up, [0, 82000, 82000, 82000]); m.forEach((x) => { x.profiles.a.ins = { health: { on: true, std: 68000 }, pension: { on: true, std: 88000 } }; }); return /健保 68,000 → <b>78,000|健保 68,000（改定なし）/.test(G.cardHtml({ state: 'ok', res: J(m) }, true)) && /厚年 88,000（改定なし）/.test(G.cardHtml({ state: 'ok', res: J(m) }, true)); })());
 
+console.log('— 4b. 厚生年金の上限の引き上げ・期間の途中の昇給（2026-12-26）—');
+const SY = (a, b, ym) => { const s = G.step(R, 'pension', a, b, ym); return s && [s.d, s.hit, s.ask, s.cap].join(); };
+t('対象月を渡さない・2027年8月分までは今の上限のまま', SY(620000, 665000) === '1,true,false,' && SY(620000, 665000, '2027-08') === '1,true,false,' && SY(650000, 900000, '2027-08') === '0,false,false,' && SY(680000, 900000, '2027-08') === null);
+t('2027年9月分から: 59万円→68万円は2等級以上・62万円→68万円も2等級で対象', SY(590000, 665000, '2027-09') === '3,true,false,' && SY(620000, 665000, '2027-09') === '2,true,false,');
+t('前の上限（65万円）の人は、上がった月と次の月は「上限が上がる時」・その後は新しい上限に届いた人として見る', SY(650000, 670000, '2027-09') === '1,true,true,move' && SY(650000, 670000, '2027-10') === '1,true,true,move' && SY(650000, 670000, '2027-11') === '1,true,true,new');
+t('新しい上限の1つ下から: 額で分けずに確かめる（例外の額の公表が無い）', SY(650000, 695000, '2027-12') === '1,true,true,new' && SY(650000, 694999, '2027-12') === '1,true,true,new' && SY(620000, 649999, '2027-12') === '1,false,false,');
+t('2028年・2029年の段階でも、前の上限と新しい上限で見る', SY(680000, 700000, '2028-09') === '1,true,true,move' && SY(680000, 730000, '2028-12') === '1,true,true,new' && SY(680000, 729999, '2028-12') === '1,true,true,new' && SY(710000, 770000, '2029-12') === '1,true,true,new');
+t('いちばん上から1つ下がる時は、上限が上がる月の前の上限の人も前の報酬を確かめる', SY(680000, 664999, '2027-12') === '-1,true,true,' && SY(650000, 634999, '2027-09') === '-1,true,true,' && SY(650000, 634999, '2027-12') === '-1,false,false,');
+t('健保は対象月を渡しても変わらない', [['2026-12'], ['2027-09'], ['2029-12']].every(([y]) => { const f = (a, b) => JSON.stringify(G.step(R, 'health', a, b, y)) === JSON.stringify(G.step(R, 'health', a, b)); return f(1330000, 1415000) && f(650000, 700000) && f(260000, 290000) && f(1390000, 1354999); }));
+/* 月をずらした4か月分（最後の月 = end） */
+const at = (m, end) => { m.forEach((x, i) => { x.ym = G.shiftYm(end, i - 3); x.period = { from: G.shiftYm(x.ym, -1) + '-16', to: x.ym + '-15' }; }); return m; };
+const capM = (std, pay, end) => { const m = at(mk(up, [0, pay, pay, pay]), end); m.forEach((x) => { x.profiles.a.ins = { health: { on: true, std }, pension: { on: true, std: Math.min(std, 680000) } }; }); return J(m); };
+t('判定は改定の月の上限で引く: 8月分の改定は厚年62万円→65万円・9月分の改定は68万円', capM(620000, 700000, '2027-07').done[0].steps.pension.std === 650000 && capM(620000, 700000, '2027-08').done[0].steps.pension.std === 680000);
+t('前の上限の人の9月分の改定は、理由つきで「確かめる」', (() => { const x = capM(650000, 670000, '2027-08').done[0]; return x.state === 'check' && /上限が上がる時/.test(x.why.join()) && !/いちばん上か下/.test(x.why.join()); })());
+t('新しい上限が今の標準報酬の人も数える（表に無いと落とさない）', (() => { const x = capM(680000, 600000, '2028-01').done.concat(capM(680000, 600000, '2028-01').off)[0]; return x && x.steps.pension && x.steps.pension.d === -3; })());
+t('待っている人も、その人の改定の月の上限で見込む', (() => { const m = at(mk([{}, {}, { base: 240000 }, { base: 240000 }], [0, 600000, 700000, 700000]), '2027-07'); m.forEach((x) => { x.profiles.a.ins = INS(620000); }); return J(m).wait[0].revise === '2027-09' && J(m).wait[0].steps.pension.std === 680000; })());
+const seg = (m, i) => { m[i].items.a.lines[0].basis = '12/16〜12/31：100000円 ／ 1/1〜1/15：120000円'; return m; };
+t('途中の昇給: 1か月分そろった月から数え、対象と言い切らず確かめる', (() => { const x = J(seg(mk(up, [230000, 290000, 290000, 290000]), 0)).done[0]; return x.start === '2027-01' && x.avg === 290000 && x.state === 'check' && x.why.length === 1 && /途中から効く/.test(x.why[0]) && /1月支給から/.test(x.why[0]); })());
+t('途中の昇給は二重に数えない・待っている人には印', (() => { const x = J(seg(mk([{}, {}, { base: 240000 }, { base: 240000 }], [240000, 260000, 300000, 300000]), 1)); return x.done.length === 0 && x.wait.length === 1 && x.wait[0].start === '2027-02' && x.wait[0].mid === true && /前の月分の途中から変わり/.test(G.cardHtml({ state: 'ok', res: x }, true)); })());
+t('区切りがあっても固定の賃金が変わっていなければ印を付けない・区切りの無い昇給は今までどおり対象', J(seg(mk([{}, {}, {}, {}], [0, 260000, 260000, 260000]), 0)).done.length === 0 && J(mk(up, [0, 290000, 290000, 290000])).done[0].state === 'target');
+t('賃金が下がった人も、上限が上がる時に前の上限なら「確かめる」（反証レビュー）', (() => { const m = at(mk([{ base: 760000 }, { base: 700000 }, { base: 700000 }, { base: 700000 }], [760000, 700000, 700000, 700000]), '2027-08'); m.forEach((x) => { x.profiles.a.ins = { health: { on: true, std: 750000 }, pension: { on: true, std: 650000 } }; }); const r = J(m); return r.off.length === 0 && r.done[0].state === 'check' && /上限が上がる時/.test(r.done[0].why.join()); })());
+t('前の月分に明細が無くても、版の適用開始日が途中なら確かめる・期間の初日なら今までどおり対象', ['2026-12-20', '2026-12-16'].map((d) => { const m = mk(up, [null, 290000, 290000, 290000]); m[0].items = null; m[1].from = { a: d }; m[0].period.from = '2026-11-16'; return J(m).done[0].state; }).join() === 'target,target' && (() => { const m = mk(up, [null, 290000, 290000, 290000]); m[0].items = null; m[1].from = { a: '2026-12-01' }; return J(m).done[0].state === 'check'; })());
+t('数え始めの月の中にも区切りがあれば確かめる', (() => { const x = J(seg(mk(up, [230000, 290000, 290000, 290000]), 1)).done[0]; return x.state === 'check' && /期間の途中でも/.test(x.why.join()); })());
+t('待っている人は「固定の賃金が変わっていません」の一覧に重ねて出さない', (() => { const x = J(seg(mk([{}, {}, { base: 300000 }, { base: 300000 }], [230000, 300000, 300000, 300000]), 1)); return x.wait.length === 1 && x.off.length === 0; })());
+t('payroll.js が版の適用開始日を渡す', /o\.from\[p\.staff_id\] = p\.effective_from/.test(read('payroll.js')));
+t('区切りの見分け方は「随時改定」のタブと同じ', (() => { const re = "/^\\d{1,2}\\/\\d{1,2}〜\\d{1,2}\\/\\d{1,2}：/"; return read('payroll-getsuhen.js').includes(re) && read('payroll-zuiji.js').includes(re); })());
+
 console.log('— 5. 描く・決まり —');
 const m5 = mk(up, [0, 290000, 290000, 290000]); m5[3].names.a = '<img src=x onerror=1>'; D.qual.name = '資格手当';
 const h = G.cardHtml({ state: 'ok', res: J(m5) }, true);

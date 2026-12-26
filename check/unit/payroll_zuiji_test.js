@@ -281,5 +281,14 @@ boots = [
 r = one(Z.judge({ boots: boots }), 'a');
 eq('選択制の掛金を増やすと「下がった」と読む（下書きの月は設定から読み、同じ額なら変わらない）', r.map((x) => [x.changeYm, x.dir]), [['2027-04', 'down']]);
 
+console.log('厚生年金の上限が上がる月の改定で、前の上限（65万円）から1等級下がる人は要確認（2026-12-26）');
+[['2027-05', 'review'], ['2027-06', 'review'], ['2027-07', 'no']].forEach(function (c) {
+  const m0 = c[0], F = function (b) { return prof('k', { base: b, ins: { health: { on: true, std: 650000 }, pension: { on: true, std: 650000 } } }); };
+  const bs = [boot(m0, 'confirmed', [['k', item([['basic', 660000]])]], [F(660000)])];
+  [1, 2, 3].forEach(function (n) { bs.push(boot(ST.ymAdd(m0, n), 'confirmed', [['k', item([['basic', 634000]])]], [F(634000)])); });
+  const x = one(Z.judge({ boots: bs }), 'k')[0];
+  eq(x.applyYm + '分の改定', x.status, c[1]);
+});
+
 console.log('\n' + pass + ' 件合格・' + fail + ' 件不合格');
 process.exit(fail ? 1 : 0);
