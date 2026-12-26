@@ -340,6 +340,7 @@ PR ごとの回（flow-check.yml）に書いていない通し試験（`check/*_
 - 切り替えスイッチ（`su-backend.json`）を触る PR は単独で出し、他の変更と混ぜない。
 - `mailer/`（SilverMail・Node/React・ローカル専用）と `universe-sandbox/`（three.js の実験）は
   介護ツールとは別物。`npm` を使うのはこの2つと `check/`（検証道具）の中だけ。`kotowaza-jiten.html` は移転済みの案内のみ。
+- 公開が終わるたびに、GitHub の「公開後の画面の確かめ」（`.github/workflows/live-check.yml`・`check/live-check.mjs`）が、公開サイトの打刻・自分の勤怠・勤怠管理・給与の画面を自動で開いて確かめる（画面は本物・データベースの答えは架空データの偽物・本番のデータは読まない・書かない）。この4つの画面を公開した後の報告は、この回の結果を見てから書く。落ちた時の知らせは公開の失敗と同じ（赤い×と GitHub からのメールだけ）。ログインの後の本物のデータの表示は、この確かめに入っていない（本人指示 2026-12-26）。
 - **公開（pages.yml）が失敗した時**の知らせは、実行の記録の赤い×と GitHub からの失敗のメールだけにする。Issue 機能は入れない（代表者の決定 2026-10-26）。
 - 施設情報の Secret（FACILITY_PROFILE_JSON）を直す・貼り直す時は、`node check/facility-secret-check.mjs --clip` を実行し、「コピーしてから Enter」と出て待つ間に貼る**全体**をコピーして Enter で確かめ（またはファイルを渡す）、「形はOK」が出てから Secret に貼る。公開の手順も同じ判定を使う（NG は項目と理由だけを出し、値は出さない）（本人指示 2026-10-26）。
 - **現場からの不具合報告**は、非公開リポジトリ TH-su/care-tools-reports の GitHub Issue（ラベル「現場報告」）として届く（受け口は `check/gas/`。2026-10-14 に公開リポジトリから移した）。

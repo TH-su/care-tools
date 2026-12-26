@@ -38,6 +38,7 @@
 !/.github/workflows/flow-check.yml
 # 夜だけの通し試験（2026-12-24・毎晩。check/nightly-e2e.mjs）
 !/.github/workflows/nightly-e2e.yml
+!/.github/workflows/live-check.yml
 # 画面ごとの商用の点を毎晩出す（2026-11-12・知らせであって門ではない。check/score.mjs）
 !/.github/workflows/score.yml
 # 画面の指摘の Issue に配置図の絵を付ける（2026-10-04・提案3）
@@ -194,6 +195,7 @@
 !/check/cs_health_e2e.mjs
 !/check/cs_health_auto_e2e.mjs
 # 画面・共通部品の純関数の試験（2026-10-08・CI の「試験」で回す）。*.js は試験、run-all.mjs は全部を回す道具
+!/check/live-check.mjs
 !/check/unit
 /check/unit/*
 !/check/unit/*.js
