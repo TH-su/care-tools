@@ -12,6 +12,7 @@
  *   0・9. 管理者だけに出す（事務所のアカウント・直リンク・前の表示の控えでは出さない・読まない。代表者の決定 2026-12-25）
  *   10. 「空室と案件」の節（2026-12-25 本人指示）: 空室・入院・案件・止まっている案件が金額で並ぶ／出来事で空室が変わる／読むだけで残さない／管理者でない人は部品も案件も読まない
  *   17. 自費サービスと生活保護の方の利用料（本人指示 2026-12-26）: 自動で足される／額の登録／使用を直すと入る／読めない・額が無い時は知らせる／管理者でない人は読まない
+ *   20. 「月の請求の下書き」の節（2026-12-26 本人指示）: 押すまで何も読まない／利用料・自費・消耗品が1人1枚に合わさる／消えた項目・入金の遅れ・締めていない月を知らせる／読むだけで残さない
  *   7. 印刷に出ない（@media print で消える）・横にはみ出さない（PC と iPhone の幅）
  * ★架空データだけ（CLAUDE.md §2-1）。通信は全部横取りし、外へは出ない。
  */
@@ -126,6 +127,21 @@ async function open(role, width, o) {
     if (stopDb.lost) return route.abort();   /* 登録は済んだが返事が届かない */
     return out({ ok: true, written: true, rev: stopDb.row.rev });
   });
+  /* 月の請求の下書きが読む物（架空）: 自費サービス・消耗品の受け口・入金の記録 */
+  const bill = { calls: [], fail: false, closed: ['2026-09'] };
+  await ctx.route((u) => /\/rpc\/(sup_payment_list|sup_mode_get)$|\/functions\/v1\/sup-write$/.test(u.pathname), (route) => {
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }, q = route.request();
+    if (q.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+    const b = JSON.parse(q.postData() || '{}'), name = new URL(q.url()).pathname.split('/').pop();
+    bill.calls.push(name === 'sup-write' ? 'sup:' + b.action + (b.from ? ':' + b.from + ':' + b.to : '') : name + (b.p_from ? ':' + b.p_from + ':' + b.p_to : ''));
+    const mv = (id, rid, date, itemId, amount) => ({ id, type: 'out', residentId: rid, date, itemId, qty: 1, amount });
+    const v = name === 'sup_mode_get' ? { mode: 'live' }
+      : name === 'sup_payment_list' ? { ok: true, invoices: [{ ym: '2026-09', resident: 'R04', billed: 700, handedOn: '2026-10-10', handMethod: 'hand', pay: { due: '2026-10-27', paid: null, method: null, amount: null, src: 'hand', at: '', by: '' } }], orphans: [], due: [] }
+      : bill.fail ? { ok: false, error: 'forbidden' }
+      : b.action === 'list' ? { ok: true, role: 'admin', items: [{ id: 'i1', name: '架空おむつ<b>大</b>', billType: 'unit', taxRate: 10 }, { id: 'i2', name: '架空パッド', billType: 'unit', taxRate: 10 }], prices: {}, closedMonths: bill.closed }
+      : { ok: true, moves: [mv('m1', 'R04', '2026-10-05', 'i1', 900), mv('m2', 'R04', '2026-09-05', 'i1', 700), mv('m3', 'R06', '2026-09-08', 'i2', 300), mv('m4', '', '2026-10-08', 'i2', 50)] };
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: h, body: JSON.stringify(v) });
+  });
   await ctx.route(/\/rest\/v1\/rpc\/(rev_welfare_fee_(get|put)|res_svc_list)/, (route) => {
     const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }, q = route.request(), u = q.url();
     if (q.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
@@ -150,10 +166,10 @@ async function open(role, width, o) {
   await p.clock.setFixedTime(NOW);
   const errs = [], logs = [], files = [];
   p.on('console', (m) => logs.push(m.text()));
-  p.on('request', (q) => { if (/(rm-vacancy|vacancy-calc|admission-kpi-calc)\.js/.test(q.url())) files.push(q.url()); });
+  p.on('request', (q) => { if (/(rm-vacancy|vacancy-calc|admission-kpi-calc|rm-bill|month-bill-calc)\.js/.test(q.url())) files.push(q.url()); });
   p.on('pageerror', (e) => errs.push(String(e && e.message)));
   await p.goto(srv.url + '/resident-master.html' + (o.q || ''), { waitUntil: 'load' });
-  return { ctx, p, sent, errs, who, vac, logs, files, stopDb, more };
+  return { ctx, p, sent, errs, who, vac, logs, files, stopDb, more, bill };
 }
 
 try {
@@ -500,6 +516,51 @@ try {
     await n.ctx.close();
   }
 
+  /* 20. 月の請求の下書き（管理者だけ） */
+  for (const w of [1280, 390]) {
+    const q = await open('office', w, { q: '?view=rev', welIds: ['R06'], wel: { rev: 1, fee: 61000, meal: 30000, utility: 3000 }, svc: { rates: [{ from: '2000-01', ex: 1000, me: 2000, ti: 3000, unit: 100, tax: 10, rev: 1 }],
+      rows: [{ rid: 'R04', from: '2000-01', ex: true, me: false, ti: false, mi: 30, to: true, ty: 1500, rev: 1 }, { rid: 'R05', from: '2000-01', ex: false, me: true, ti: false, mi: 0, to: null, ty: 0, rev: 1 }, { rid: 'R05', from: '2026-10', ex: false, me: false, ti: false, mi: 0, to: null, ty: 0, rev: 1 }] } }), { p: v, bill } = q, at = w === 390 ? 'iPhone' : 'PC';
+    await v.waitForFunction(() => document.querySelector('#revVac .vac-two') && REV.st && !REV.stLoading && RmVacancy.state() === 'ok' && REV.svc.st === 'ok' && REV.welDb.st === 'ok', null, { timeout: 30000 });
+    if (w === 1280) t('20. 押すまでは、部品も消耗品も入金の記録も読まない', bill.calls.length === 0 && !q.files.some((x) => /bill/.test(x)), bill.calls);
+    await v.click('#billOpen');
+    await v.waitForFunction(() => { const e = document.getElementById('revBill'); return e.querySelector('.bill-tbl') && !/読んでいます/.test(e.innerText); }, null, { timeout: 20000 });
+    const box = (s) => v.$eval('#revBill', (e) => e.innerText.replace(/[\s ]+/g, ' ')), T = await box();
+    if (w === 1280) {
+      const M = await v.evaluate(() => { const o = RevenueCalc.compute({ residents: RmVacancy.forecast(revScope_().map((r) => { const b = bkOf(r), s = REV.st[r.id]; return { key: String(r.id), name: r.name, welfare: bulkTruthy(b.welfare), careLevel: r.careLevel, admit: _ymd(b.admissionDate), leave: _ymd(b.dischargeDate), active: true, hz: s.hz, absences: s.ab.map((a) => ({ from: a.from, to: a.to || '2026-11-08' })) }; })).list, start: '2026-11', months: 1, fees: revFees_().fees, absentStop: revStop_().stop, welfareFee: revWelfare_() }); return { fac: o.months[0].facility, ui: RevenueCalc.yen(o.months[0].facility) }; });
+      const own = 1100 + 220 + 1500, total = M.fac + own + 900;
+      t('20b. 利用料（収支の見通しと同じ計算）＋自費サービス＋消耗品が、1つの合計になる', T.includes('利用料 ' + M.ui + '・自費 2,820・消耗品 900') && T.includes(total.toLocaleString('en-US') + '円'), { M, T: T.slice(0, 900) });
+      t('20c. 前の月にあって消えた項目を、氏名つきで出す', /消えた項目：食事サポートパック/.test(T) && /消えた項目：架空パッド/.test(T) && /前の月から消えた項目 2件/.test(T), T.slice(0, 1500));
+      t('20d. 9月分の消耗品が未入金で、10月分と重なると知らせる', /9月分 700円 の消耗品の入金をまだ確かめていません（10月分と重なります）。予定日を過ぎています/.test(T));
+      t('20e. 締めていない月・共用の分を知らせ、確定も送付もしないと明記する', /10月の消耗品はまだ締めていません/.test(T) && /共用の）消耗品 1回分/.test(T) && /確定も送付もしません/.test(T));
+      t('20f. 読んだのは要る2か月分だけで、書く要求は0本', JSON.stringify(bill.calls.filter((x) => x !== 'sup_mode_get').sort()) === JSON.stringify(['sup:list', 'sup:listMoves:2026-09-01:2026-10-31', 'sup_payment_list:2023-10:2026-09'].sort()), bill.calls);
+    }
+    const idx = await v.evaluate(() => [...document.querySelectorAll('#revBill .bill-nm')].findIndex((e) => e.textContent === roster.find((r) => r.id === 'R04').name));
+    await v.click('#billN' + idx);
+    const one = await v.$eval('#revBill .bill-one', (e) => e.innerText.replace(/[\s ]+/g, ' '));
+    t('20g. ' + at + '：名前を押すと1枚が開き、項目と前の月との違いが並ぶ（記号は文字のまま）', /排泄ケアパック 10月分/.test(one) && /架空おむつ<b>大<\/b> 10月分/.test(one) && /増えた 架空おむつ<b>大<\/b> 700円 900円/.test(one), one);
+    const lay = await v.evaluate(() => ({ over: document.documentElement.scrollWidth - document.documentElement.clientWidth, cut: [...document.querySelectorAll('#revBill .rev-tw')].filter((e) => e.scrollWidth > e.clientWidth + 1).length,
+      small: [...document.querySelectorAll('#revBill button, #revBill select')].filter((e) => e.getBoundingClientRect().height < 44).length }));
+    t('20h. ' + at + '：横にはみ出さない・表の右が切れない・押す所は44px以上', lay.over <= 0 && lay.cut === 0 && lay.small === 0, lay);
+    if (shots) { await v.addStyleTag({ content: '#suReportBtn{visibility:hidden}' }); await v.evaluate(() => { document.querySelectorAll('body *').forEach((e) => { if (/fixed|sticky/.test(getComputedStyle(e).position)) e.style.visibility = 'hidden'; }); }); await v.locator('#revBill').screenshot({ path: path.join(shots, 'bill-' + w + '.png') }); }
+    if (w === 1280) {
+      await v.evaluate(() => { REV.force = true; renderRoster(); });
+      t('20i. 画面を作り直しても、開いた1枚が残り、読み直さない', await v.$('#revBill .bill-one') !== null && bill.calls.filter((x) => x === 'sup:list').length === 1);
+      await v.selectOption('#billYm', '-1');
+      await v.waitForFunction(() => /10月の請求の合計/.test(document.getElementById('revBill').innerText) && !/読んでいます/.test(document.getElementById('revBill').innerText));
+      t('20j. 請求する月を替えると、その月に要る分を読み直す', bill.calls.includes('sup:listMoves:2026-08-01:2026-09-30'), bill.calls);
+      bill.fail = true; await v.click('[data-rev="reload"]');
+      await v.waitForFunction(() => /消耗品を読めなかったため/.test(document.getElementById('revBill').innerText), null, { timeout: 10000 });
+      const F = await box();
+      t('20k. 消耗品を読めない時は0円と言わず、入っていないと知らせる', /消耗品 —/.test(F) && /未読/.test(F), F.slice(0, 600));
+      const nm = await v.evaluate(() => roster.map((r) => r.name).filter(Boolean)), left = await v.evaluate(() => { const o = {}; Object.keys(localStorage).filter((k) => /rev|bill|sup/i.test(k)).forEach((k) => { o[k] = localStorage.getItem(k); }); return JSON.stringify(o) + JSON.stringify(Object.assign({}, sessionStorage)) + location.href; });
+      t('20l. 端末・住所・console に氏名と品目が残らない・画面の例外0件', !nm.some((n) => left.includes(n) || q.logs.some((x) => x.includes(n))) && !/架空おむつ/.test(left) && q.errs.length === 0, q.errs);
+      Object.assign(q.who, OFFICE); await v.evaluate(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'sb-check-auth-token' })); });
+      await v.waitForFunction(() => revSt_ === 'no', null, { timeout: 10000 });
+      t('20m. 事務所のアカウントへ替わると、下書きが画面から消える', !(await v.content()).includes('架空おむつ') && !(await seen(v, '#revBill')));
+    }
+    await q.ctx.close();
+  }
+
   /* 6. 現場端末 */
   {
     const fee1 = sample.residenceFees.monthly['要介護1'];
@@ -520,7 +581,7 @@ try {
     await o3.p.waitForTimeout(1500);
     const csRead = o3.sent.filter((a) => /^cs:|getResident|getBulk/.test(a || ''));
     t('6. 現場端末では週間計画・入院の記録・入居日を読まない', csRead.length === 0, csRead);
-    t('6b. 現場端末では空室と案件の部品・案件・出来事を読まない', o3.vac.cases.length === 0 && o3.vac.events === 0 && o3.files.length === 0 && o3.stopDb.gets === 0 && o3.more.welGets === 0 && o3.more.svcGets === 0, o3.files);
+    t('6b. 現場端末では空室と案件の部品・案件・出来事を読まない', o3.vac.cases.length === 0 && o3.vac.events === 0 && o3.files.length === 0 && o3.stopDb.gets === 0 && o3.more.welGets === 0 && o3.more.svcGets === 0 && o3.bill.calls.length === 0, o3.files);
     await o3.ctx.close();
   }
 
@@ -538,7 +599,7 @@ try {
     r.key = await q.p.evaluate(() => document.activeElement.getAttribute('data-v') + '/' + curView);
     r.read = q.sent.filter((a) => a === 'getResident' || /^cs:/.test(a || '')).length;
     t('9. ' + name + '：ボタンも中身も出ない・入院の記録と週間計画を読まない・矢印キーは次のタブへ', !r.btn && r.view !== 'rev' && !r.num && !r.forced && r.read === 0 && !/rev/.test(r.key) && r.key.split('/')[0] === r.key.split('/')[1] && q.errs.length === 0, { r, e: q.errs });
-    t('9. ' + name + '：空室と案件の部品・案件・出来事の一覧を読まない', q.vac.cases.length === 0 && q.vac.events === 0 && q.files.length === 0 && q.stopDb.gets === 0 && q.more.welGets === 0 && q.more.svcGets === 0 && !(await seen(q.p, '#revVac')), { f: q.files, v: q.vac });
+    t('9. ' + name + '：空室と案件の部品・案件・出来事の一覧を読まない', q.vac.cases.length === 0 && q.vac.events === 0 && q.files.length === 0 && q.stopDb.gets === 0 && q.more.welGets === 0 && q.more.svcGets === 0 && q.bill.calls.length === 0 && !(await seen(q.p, '#revVac')), { f: q.files, v: q.vac });
     await q.ctx.close();
   };
   await Promise.all([
