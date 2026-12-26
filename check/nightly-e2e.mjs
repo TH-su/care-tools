@@ -31,7 +31,7 @@ export const SKIP = {
 export const RUNS = {
   'facility_boot_e2e.mjs': [[], ['--profile', 'check/fixtures/facility-profile.alt2f-nodc.mjs']],
   /* 全部を1回で回すと約10分で、1本の上限（10分）に掛かる。組を3つに分けて回す（3つで全部の組・組の名前は試験の頭の説明と同じ） */
-  'appnav_e2e.mjs': [['--only', 'basic,single,role,menuonly,same,state,misc'], ['--only', 'overlap,scroll'], ['--only', 'follow']],
+  'appnav_e2e.mjs': [['--only', 'basic,single,role,menuonly,same,state,misc,outside'], ['--only', 'overlap,scroll'], ['--only', 'follow']],
 };
 
 /* PR ごとの回で回している試験の名前。run: の値が「node check/〇〇_e2e.mjs 引数」だけの行を数える。

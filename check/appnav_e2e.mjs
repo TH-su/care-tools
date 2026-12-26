@@ -11,6 +11,7 @@
  *   scroll  少し送って窓を開け閉めした時・送った状態で読み込み直した時・初回の案内を閉じた時の丸の高さ・丸の二度押し
  *   follow  全画面で、ウィンドウと中の枠を送っても丸が同じ所にあり、少し送って開け閉めしても貼り付いた部品に重ならない（check/out/appnav/scroll.json）
  *   misc    枠の中では出ない・送っても付いてくる・窓・指摘の板・覆いが出ている間は隠れる・印刷に出ない・文字 200%
+ *   outside 同じサイトの別のフォルダのアプリ（排泄ケア記録・ケアログ・厨房の形の架空の画面）から読んでも、見た目・一覧・開く先を care-tools の置き場から解く
  * を確かめ、check/out/appnav/ に絵を残す。
  */
 import fs from 'node:fs';
@@ -968,6 +969,154 @@ try {
           await ctx.close();
         }
       }
+    }
+  }
+
+  if (want('outside')) {
+    console.log('\n— 8. 同じサイトの別のフォルダのアプリから読んだ時 —');
+    /* 公開のサイトと同じ並び（/care-tools/ の隣に /haiben-record/・/care-log/・/kitchen-app/）を、横取りで作る。
+       /care-tools/… はこのリポジトリの同じファイル・外のアプリは、CSP が script-src 'self' で、右上に押せる部品のある架空の画面（部品の読み込みは1本だけ） */
+    const VER = /var VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'su-appnav.js'), 'utf8'))[1];
+    const SIB = { 'haiben-record': 'haiben-record.html', 'care-log': '', 'kitchen-app': '' };
+    /* auth: 排泄ケア記録の形（ログインした端末で、care-tools のログインの部品を自分で読む画面）。通信先に共通 DB を足す */
+    const AUTH_TAGS = (() => { const u = fs.readFileSync(path.join(ROOT, 'unsent.html'), 'utf8'); return [/<script src="(supabase-js-[0-9.]+\.js)"><\/script>/, /<script src="(su-auth\.js\?v=[0-9A-Za-z._-]+)"><\/script>/].map((re) => '<script src="../care-tools/' + re.exec(u)[1] + '"></script>').join(''); })();
+    const html = (name, auth) => '<!doctype html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+      + '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; connect-src \'self\'' + (auth ? ' ' + SB : '') + '; object-src \'none\'; base-uri \'self\'; form-action \'self\'">'
+      + '<title>架空の外のアプリ ' + name + '</title><style>body{margin:0;font:16px sans-serif}header{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:8px;background:#e8eaed}'
+      + 'header button{min-height:44px}main{height:2400px;padding:16px}</style></head><body><header><b>架空の外のアプリ</b><span><button type="button" id="kari-b1">架空の設定</button><button type="button" id="kari-b2">架空の連携</button></span></header>'
+      + '<main>架空の本文</main>' + (auth ? AUTH_TAGS : '') + '<script src="../care-tools/su-appnav.js?v=' + VER + '"></script></body></html>';
+    const site = async (ctx, seen) => {
+      await ctx.route(srv.url + '/care-tools/**', (r) => { const u = r.request().url(); seen.push([r.request().resourceType(), u.slice(srv.url.length)]); return r.continue({ url: srv.url + '/' + u.slice((srv.url + '/care-tools/').length) }); });
+      for (const dir of Object.keys(SIB)) await ctx.route(srv.url + '/' + dir + '/**', (r) => {
+        const u = new URL(r.request().url()); seen.push([r.request().resourceType(), u.pathname + u.search]);
+        const ok = r.request().resourceType() === 'document' && (u.pathname === '/' + dir + '/' || u.pathname === '/' + dir + '/' + (SIB[dir] || 'index.html'));
+        return ok ? r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html(dir, u.searchParams.get('kari') === 'auth') }) : r.fulfill({ status: 404, body: 'not found' });
+      });
+      await ctx.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => { window.__csp.push(e.violatedDirective + ' ' + e.blockedURI); }); });
+    };
+    const admin = { su_menu_v1: JSON.stringify({ role: 'admin', config: null, at: '2026-12-26T00:00:00Z' }), [TOKEN]: SESSION, su_device_role: 'office' };
+    const list = (page) => page.evaluate(() => [...document.querySelectorAll('#su-apn-panel .su-apn-item')].map((e) => ({ to: e.getAttribute('data-to'), attr: e.getAttribute('href'), href: e.href || null, cur: e.classList.contains('su-apn-cur'), nm: e.textContent })));
+    const CT = srv.url + '/care-tools/';
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+    /* 比べる元: care-tools の中の画面の一覧（今までと同じ・住所は定義のまま） */
+    let inside = null;
+    {
+      const { ctx, page, errs } = await open('help.html', { st: admin });
+      await openList(page);
+      inside = await list(page);
+      const css = await page.evaluate(() => [...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => l.getAttribute('href')).filter((h) => /su-appnav/.test(h)));
+      t('care-tools の中の画面: 見た目の住所と行の住所は、今までどおり定義のまま（相対）', css.length === 1 && css[0] === 'su-appnav.css?v=' + VER && inside.length > 10 && inside.filter((x) => !x.cur).every((x) => x.attr === x.to), { css, bad: inside.filter((x) => !x.cur && x.attr !== x.to).slice(0, 3) });
+      t('care-tools の中の画面: 兄弟のアプリの行は今の画面にしない・例外なし', inside.filter((x) => x.cur).every((x) => !/^\.\.\//.test(x.to)) && errs.length === 0, errs);
+      await ctx.close();
+    }
+
+    for (const [dir, file, hash, mine] of [['haiben-record', 'haiben-record.html', '', '../haiben-record/haiben-record.html'], ['care-log', '', '', '../care-log/'], ['care-log', '', '#/record/daycare', '../care-log/#/record/daycare'], ['kitchen-app', 'index.html', '', '../kitchen-app/']]) {
+      const seen = [], name = '/' + dir + '/' + file + hash;
+      const { ctx, page, errs } = await open(dir + '/' + file + hash, { st: admin, setup: (c) => site(c, seen) });
+      await settle(page, 600);
+      const css = await page.evaluate(() => [...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => l.href).filter((h) => /su-appnav/.test(h)));
+      const pr = await probe(page);
+      t(name + ': 丸が出て、見た目は care-tools の置き場から読む', css.length === 1 && css[0] === CT + 'su-appnav.css?v=' + VER && !pr.hid, { css, pr });
+      t(name + ': 丸は右上の押せる部品に重ならない', !pr.press && !pr.cover, pr);
+      const y0 = pr.y;
+      await page.evaluate(() => window.scrollTo(0, 900)); await settle(page, 600);
+      const pr2 = await probe(page);
+      t(name + ': 送っても付いてくる（貼り付いた見出しのボタンに重ならない）', !pr2.hid && !pr2.press && Math.abs(pr2.y - y0) <= 1 && Math.abs(pr2.x - pr.x) <= 1, { y0, pr2 });
+      await page.evaluate(() => window.scrollTo(0, 0)); await settle(page, 600);
+      await openList(page);
+      const got = await list(page);
+      /* 名前は比べない: 外のアプリは施設情報の部品を読まないので、事業所の名前が一般名（通所介護 など）になる */
+      t(name + ': 一覧は care-tools の中の画面と同じ並び（事業所の名前は一般名・差し替えの印を残さない）', same(got.map((x) => x.to), inside.map((x) => x.to)) && got.every((x) => x.nm && !/\{\{|\}\}/.test(x.nm)), { n: got.length, want: inside.length, bad: got.filter((x) => /\{\{/.test(x.nm)) });
+      t(name + ': 行の住所は care-tools の置き場から解いた物', got.filter((x) => !x.cur).every((x) => x.href === new URL(x.to, CT).href && x.attr === x.href), got.filter((x) => !x.cur && x.href !== new URL(x.to, CT).href).slice(0, 3));
+      t(name + ': 今の画面の印は自分の行の1枚だけ', same(got.filter((x) => x.cur).map((x) => x.to), [mine]), got.filter((x) => x.cur));
+      if (hash) t(name + ': # の続きの無いケアログの行は押せる行のまま', got.some((x) => x.to === '../care-log/' && !x.cur && x.href === srv.url + '/care-log/'));
+      const paths = seen.map((x) => x[1]);
+      t(name + ': 定義と su-menu.js は care-tools から読み、自分のフォルダへは読みに行かない', paths.some((p) => p === '/care-tools/index.html') && paths.some((p) => /^\/care-tools\/su-menu\.js\?v=/.test(p))
+        && seen.filter((x) => x[0] !== 'document' && x[1].indexOf('/' + dir + '/') === 0).length === 0, seen.filter((x) => x[1].indexOf('/care-tools/su-appnav') !== 0));
+      const csp = await page.evaluate(() => window.__csp);
+      t(name + ': CSP（script-src \'self\'）のままで止められた物が無い・例外なし', csp.length === 0 && errs.length === 0, { csp, errs });
+      if (!hash) await shot(page, 'outside-' + dir);
+      /* care-tools の画面の行 → 新しいタブで care-tools の画面が開き、そこにも丸がある */
+      const [pop] = await Promise.all([ctx.waitForEvent('page'), page.click(ROW + '[data-to="help.html"]')]);
+      await pop.waitForLoadState('load'); await pop.waitForSelector('#su-apn', { state: 'attached', timeout: 15000 });
+      t(name + ': 「使い方」の行は新しいタブで care-tools の使い方を開き、開いた先にも丸がある・元の画面は残る', pop.url() === CT + 'help.html' && page.url() === srv.url + name && !(await isOpen(page)), [pop.url(), page.url()]);
+      /* 開いた先（care-tools）の丸から、元の外のアプリへ戻れる */
+      await pop.bringToFront(); await settle(pop, 600); await openList(pop);
+      const back = dir === 'care-log' ? '../care-log/' : mine;
+      const [pop2] = await Promise.all([ctx.waitForEvent('page'), pop.click(ROW + '[data-to="' + back + '"]')]);
+      await pop2.waitForLoadState('load'); await pop2.waitForSelector('#su-apn', { state: 'attached', timeout: 15000 });
+      t(name + ': 開いた先の丸から外のアプリを開くと、そこにも丸がある', pop2.url() === new URL(back, CT).href && (await pop2.locator('#su-apn .su-apn-ball').count()) === 1, pop2.url());
+      await ctx.close();
+    }
+
+    {
+      /* 外のアプリどうし（ケアログ → 厨房）と「メニュー」の行 */
+      const seen = [];
+      const { ctx, page } = await open('care-log/', { st: admin, setup: (c) => site(c, seen) });
+      await openList(page);
+      const [pop] = await Promise.all([ctx.waitForEvent('page'), page.click(ROW + '[data-to="../kitchen-app/"]')]);
+      await pop.waitForLoadState('load'); await pop.waitForSelector('#su-apn', { state: 'attached', timeout: 15000 });
+      t('ケアログ → 厨房: 新しいタブで厨房が開き、開いた先にも丸がある', pop.url() === srv.url + '/kitchen-app/', pop.url());
+      await pop.close(); await page.bringToFront(); await calm(page);
+      await openList(page);
+      const [pop2] = await Promise.all([ctx.waitForEvent('page'), page.click(ROW + '[data-to="index.html"]')]);
+      await pop2.waitForLoadState('load');
+      t('「メニュー」の行は care-tools のメニューを開く（外のアプリの index.html ではない）', pop2.url() === CT + 'index.html' && (await pop2.locator('#menuDef').count()) === 1, pop2.url());
+      await ctx.close();
+    }
+    {
+      /* ホーム画面に追加したアプリ: 確かめてから、解いた住所へ今の画面を入れ替える */
+      const seen = [];
+      const { ctx, page } = await open('kitchen-app/', { vp: IPH, mobile: true, st: admin, setup: async (c) => { await site(c, seen); await c.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true })); } });
+      let pops = 0; ctx.on('page', () => { pops++; });
+      await openList(page);
+      await page.click(ROW + '[data-to="unsent.html"]'); await page.waitForTimeout(400);
+      t('ホーム画面のアプリ（厨房の形）: 行を押しても移らず、確かめの面が出る', page.url() === srv.url + '/kitchen-app/' && (await page.locator('#su-apn-ask').count()) === 1);
+      await Promise.all([page.waitForURL(CT + 'unsent.html'), page.click('.su-apn-acts .su-apn-go')]);
+      t('［移る］で care-tools の画面へ今の画面が入れ替わる（新しいタブは開かない）', page.url() === CT + 'unsent.html' && pops === 0, [page.url(), pops]);
+      await ctx.close();
+    }
+    {
+      /* 役割の控えが無い端末: ログインの部品を読み込まず、確かめにも行かない（事務所向けを出さずに案内の1行） */
+      const seen = [], sb = [];
+      const { ctx, page } = await open('care-log/', { st: { [TOKEN]: SESSION, su_device_role: 'office' }, setup: async (c) => { await site(c, seen); await c.route(SB + '/**', (r) => { sb.push(r.request().url()); return r.abort(); }); } });
+      await openList(page);
+      const got = await list(page), note = await page.evaluate(() => { const n = document.querySelector('#su-apn-panel .su-apn-note'); return n ? n.textContent : ''; });
+      t('役割の控えが無い端末（ログインの部品の無い画面）: 案内の1行を出し、確かめの通信をしない・ログインの部品を読み込まない', /役割をまだ確かめられていない/.test(note) && sb.length === 0 && !seen.some((x) => /su-auth|supabase-js/.test(x[1])) && got.length > 3, { note, sb, n: got.length });
+      const offices = await page.evaluate(async () => { const d = JSON.parse(new DOMParser().parseFromString(await (await fetch('../care-tools/index.html')).text(), 'text/html').getElementById('menuDef').textContent); return d.sections.flatMap((s) => s.tiles.filter((x) => s.officeOnly || x.officeOnly || x.adminOnly).map((x) => x.href)); });
+      t('役割の控えが無い端末: 事務所向け・管理者向けのアプリを1枚も出さない', offices.length > 3 && got.every((x) => offices.indexOf(x.to) < 0), got.filter((x) => offices.indexOf(x.to) >= 0));
+      await ctx.close();
+    }
+    {
+      /* 役割の控えが無い端末で、ログインの部品がもう読み込まれている画面（排泄ケア記録の形）: 開いただけでは聞かず、窓を開いた時に1回だけ確かめる（care-tools の中と同じ） */
+      const seen = [], rpc = [];
+      const { ctx, page, errs } = await open('haiben-record/haiben-record.html?kari=auth', { st: { [TOKEN]: SESSION, su_device_role: 'office' },
+        setup: async (c) => { await site(c, seen); await c.route(SB + '/**', (r) => { const m = /\/rpc\/([a-z0-9_]+)/.exec(r.request().url()); if (m && r.request().method() !== 'OPTIONS') rpc.push(m[1]); return supabase(r); }); } });
+      await page.waitForFunction(() => !!window.SUAuth, null, { timeout: 10000 });
+      await page.waitForTimeout(600);
+      const before = rpc.filter((x) => x === 'menu_get').length;
+      await openList(page);
+      await page.waitForFunction(() => localStorage.getItem('su_menu_v1') !== null, null, { timeout: 10000 }).catch(() => {});
+      await page.waitForTimeout(500);
+      const got = await list(page), note = await page.evaluate(() => { const n = document.querySelector('#su-apn-panel .su-apn-note'); return n ? n.textContent : ''; });
+      t('ログインの部品がある外の画面（排泄ケア記録の形）: 開いただけでは役割を聞かず、窓を開いた時に1回だけ確かめる', before === 0 && rpc.filter((x) => x === 'menu_get').length === 1, { before, rpc });
+      t('確かめた後は案内の1行が消え、care-tools の中と同じ並びが出る（今の画面の印は自分の行・CSP 違反なし・例外なし）', !/確かめられていない/.test(note) && same(got.map((x) => x.to), inside.map((x) => x.to)) && same(got.filter((x) => x.cur).map((x) => x.to), ['../haiben-record/haiben-record.html'])
+        && (await page.evaluate(() => window.__csp)).length === 0 && errs.length === 0, { note, n: got.length, cur: got.filter((x) => x.cur).map((x) => x.to), errs });
+      await ctx.close();
+    }
+    {
+      /* 現場の端末: 事務所向けを出さない（care-tools の中と同じ絞り込み） */
+      const seen = [];
+      const { ctx, page } = await open('haiben-record/haiben-record.html', { vp: IPH, mobile: true, st: Object.assign({}, admin, { su_device_role: 'field' }), setup: (c) => site(c, seen) });
+      await openList(page);
+      const got = await list(page);
+      const { ctx: c2, page: p2 } = await open('help.html', { vp: IPH, mobile: true, st: Object.assign({}, admin, { su_device_role: 'field' }) });
+      await openList(p2);
+      const want2 = await list(p2);
+      t('現場の端末（排泄ケア記録の形・iPhone）: care-tools の中の画面と同じ一覧', got.length > 3 && same(got.map((x) => x.to), want2.map((x) => x.to)), { got: got.length, want: want2.length });
+      await shot(page, 'outside-haiben-iphone');
+      await ctx.close(); await c2.close();
     }
   }
 } finally {
