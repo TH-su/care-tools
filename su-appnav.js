@@ -15,18 +15,22 @@
  *   - 読み込めなくても画面は動く。例外を外に出さない。二重に読み込んでも1つしか動かない
  *   - 枠（iframe）の中では出さない。印刷の紙には出さない（su-appnav.css の @media print）
  * 使い方: 各画面の su-report.js の行の直前で <script src="su-appnav.js?v=…"></script> を1行読む。
- *   data-list="menu" を付けた画面（同じサイトの読み取りを CSP が止めている画面）では、一覧を読みに行かず「メニュー」の行だけを出す */
+ *   data-list="menu" を付けた画面（同じサイトの読み取りを CSP が止めている画面）では、一覧を読みに行かず「メニュー」の行だけを出す
+ * 同じサイトの別のフォルダのアプリ（排泄ケア記録・ケアログ・厨房）から読む時: <script src="../care-tools/su-appnav.js?v=…"></script> の1本だけ。
+ *   見た目・メニューの定義・su-menu.js・開く先は、この部品を読み込んだ住所のフォルダ（care-tools の置き場）から解く。
+ *   care-tools の画面から読んだ時の住所と動きは変えない（置き場は ''＝今までどおり画面からの相対の住所） */
 (function () {
   'use strict';
   try {
     if (window.SUAppNav) return;
-    var VERSION = '2026-12-26';
-    var CSS_HREF = 'su-appnav.css?v=2026-12-26';
+    var VERSION = '2026-12-26.2';
+    var CSS_HREF = 'su-appnav.css?v=2026-12-26.2';
     var LOAD_MS = 8000, FAC_MS = 3000, KEEP_MS = 10 * 60000, IDLE_MS = 2 * 60000;   // KEEP_MS＝読めた定義を使い回す長さ・IDLE_MS＝触らない窓を閉じるまで
     var STEP = 8, MAX_SHIFT = 240, MAX_RATE = 0.4, FAR_RATE = 0.6;
     /* 開く先の形。メニュー（index.html の build）が go に受ける2つの形と同じ */
     var GO_SITE = /^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/;
     var GO_SIB = /^\.\.\/[a-z0-9-]+\/(?:[a-z0-9-]+\.html)?(?:#\/[a-z0-9\/-]+)?$/;
+    var SIB_PARTS = /^\.\.\/([a-z0-9-]+)\/([a-z0-9-]+\.html)?(#\/[a-z0-9\/-]+)?$/;   // GO_SIB と同じ形を、フォルダ・ファイル名・# の続きに分ける
     var FAC_NAME = { '施設名': '施設', '施設': '施設', '訪問': '訪問介護', '通所': '通所介護' };
 
     function note(where, e) {
@@ -34,6 +38,20 @@
     }
 
     /* ── 純関数（画面に触らない・試験は check/unit/su_appnav_test.js） ── */
+    /* この部品の置き場（care-tools のフォルダ）。画面と同じフォルダから読まれた時は ''（今までどおり、画面からの相対の住所で読む）。
+       同じサイトの別のフォルダの画面から読まれた時だけ、読み込んだ住所のフォルダ（末尾は /）。別のサイトの住所・読めない住所は ''（使わない） */
+    function baseOf(src, href) {
+      try {
+        var s = new URL(String(src || ''), href), page = new URL('.', href), dir = new URL('.', s);
+        if (!/^https?:$/.test(s.protocol) || s.origin !== page.origin) return '';
+        return dir.pathname === page.pathname ? '' : dir.href;
+      } catch (e) { return ''; }
+    }
+    /* 定義の住所 → 開く住所。置き場が '' なら定義のまま。あれば置き場から解く（xxx.html は care-tools の中・../アプリ/ は兄弟のフォルダ・https はそのまま） */
+    function urlOf(to, base) {
+      if (!base) return to;
+      try { return new URL(to, base).href; } catch (e) { return to; }
+    }
     /* 開く先。go が決まった形なら go、違えば href。リンクにしてよい形でなければ ''（その行は出さない） */
     function goOf(tile, menu) {
       if (!tile) return '';
@@ -54,6 +72,7 @@
     }
     /* 今の画面の行（1枚だけ）。ファイル名が同じで、開く先の ?… が全部今の住所にもある物のうち、値の数がいちばん多い物 */
     function markCur(secs, loc) {
+      if (loc && loc.out) return markSib(secs, loc);
       var file = String(loc && loc.file || '') || 'index.html', now = params(loc && loc.search), best = null, bestN = -1;
       secs.forEach(function (s) {
         s.tiles.forEach(function (t) {
@@ -61,6 +80,23 @@
           var want = params(t.to.indexOf('?') >= 0 ? t.to.slice(t.to.indexOf('?')) : '');
           if (!want.every(function (p) { return now.indexOf(p) >= 0; })) return;
           if (want.length > bestN) { best = t; bestN = want.length; }
+        });
+      });
+      if (best) best.cur = true;
+      return secs;
+    }
+    /* 別のフォルダのアプリの中から開いた時の今の画面の行（1枚だけ）。フォルダとファイル名が同じ行のうち、# の続きが今の住所の頭と合う物でいちばん長い物
+       （ケアログの2行は # の続きだけが違う）。care-tools の中の画面の行には付けない（ファイル名が同じでも別の画面） */
+    function markSib(secs, loc) {
+      var file = String(loc.file || '') || 'index.html', hash = String(loc.hash || ''), best = null, bestN = -1;
+      secs.forEach(function (s) {
+        s.tiles.forEach(function (t) {
+          var m = SIB_PARTS.exec(t.to);
+          var f = m ? (m[2] || 'index.html') : '';
+          if (!m || m[1] !== loc.sib || (f !== file && f !== file + '.html')) return;   // 公開サイトは .html を省いた住所でも同じ画面を返す
+          var h = m[3] || '';
+          if (h && hash !== h && hash.indexOf(h + '/') !== 0 && hash.indexOf(h + '?') !== 0) return;
+          if (h.length > bestN) { best = t; bestN = h.length; }
         });
       });
       if (best) best.cur = true;
@@ -114,7 +150,7 @@
     /* 新しいタブが無い表示か（iPhone・iPad のホーム画面に追加したアプリだけ）。display-mode では見ない（PC や Android の入れたアプリでは新しい窓で開くため） */
     function oneWindow(nav) { try { return !!nav && nav.standalone === true; } catch (e) { return false; } }
 
-    var api = { VERSION: VERSION, pick: pick, goOf: goOf, facName: facName, shiftFor: shiftFor, seek: seek, oneWindow: oneWindow };
+    var api = { VERSION: VERSION, pick: pick, goOf: goOf, facName: facName, shiftFor: shiftFor, seek: seek, oneWindow: oneWindow, baseOf: baseOf, urlOf: urlOf };
     window.SUAppNav = api;
 
     var inFrame = false;
@@ -123,6 +159,9 @@
 
     var menuOnly = false;   // 一覧を読めない画面（読み込みの行の data-list="menu"）
     try { menuOnly = !!document.currentScript && document.currentScript.getAttribute('data-list') === 'menu'; } catch (e) { menuOnly = false; }
+    var BASE = '';          // care-tools の置き場（care-tools の画面では ''）
+    try { BASE = document.currentScript ? baseOf(document.currentScript.src, location.href) : ''; } catch (e) { BASE = ''; }
+    function at(to) { return urlOf(to, BASE); }
 
     var SVG = 'http://www.w3.org/2000/svg';
     var wrap = null, ball = null, dlg = null, body = null, xBtn = null, sub = null;
@@ -159,7 +198,7 @@
         function bad() { if (s.parentNode) s.parentNode.removeChild(s); ng(new Error('su-menu.js を読めない')); }
         s.onload = function () { if (window.SUMenu && typeof window.SUMenu.view === 'function') ok(); else bad(); };
         s.onerror = bad;
-        s.src = src;
+        s.src = BASE + src;
         document.head.appendChild(s);
       });
     }
@@ -168,7 +207,7 @@
       if (age >= 0 && age < KEEP_MS) return Promise.resolve(loaded);
       if (loading) return loading;
       var timer = 0;
-      var work = fetch('index.html', { cache: 'no-store' }).then(function (r) {
+      var work = fetch(BASE + 'index.html', { cache: 'no-store' }).then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.text();
       }).then(function (text) {
@@ -211,8 +250,13 @@
       try { if (F && typeof F.has === 'function') ['訪問', '通所'].forEach(function (k) { if (F.has(k) === false) absent.push(k); }); } catch (e) { absent = []; note('施設の事業所', e); }
       try { dev = localStorage.getItem('su_device_role'); } catch (e) { dev = null; }
       return { menu: M, role: role, config: cache && cache.config, apps: Array.isArray(apps) ? apps : null, absent: absent, deviceRole: dev,
-        fill: F && typeof F.fill === 'function' ? function (t) { return F.fill(t); } : null,
-        loc: { file: String(location.pathname || '').split('/').pop() || 'index.html', search: String(location.search || '') } };
+        fill: F && typeof F.fill === 'function' ? function (t) { return F.fill(t); } : null, loc: locOf() };
+    }
+    /* 今の住所。別のフォルダのアプリの中（置き場がある時）だけ、フォルダの名前と # の続きも見る */
+    function locOf() {
+      var parts = String(location.pathname || '').split('/'), loc = { file: parts.pop() || 'index.html', search: String(location.search || '') };
+      if (BASE) { loc.out = true; loc.sib = parts.pop() || ''; loc.hash = String(location.hash || ''); }
+      return loc;
     }
 
     /* 役割の控えが無い時だけ、メニューと同じ道で1回だけ確かめる（窓を開いた時だけ・ログインの部品がもうある画面だけ＝ここから読み込ませない）。
@@ -233,7 +277,7 @@
       var a = el(t.cur ? 'span' : 'a', t.cur ? 'su-apn-item su-apn-cur' : 'su-apn-item');
       if (t.cur) a.setAttribute('aria-current', 'page');
       else {
-        a.setAttribute('href', t.to); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener');
+        a.setAttribute('href', at(t.to)); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener');
         /* 既定の動き（新しいタブを開く）を止めず、その後で閉じる */
         a.addEventListener('click', function (e) {
           if (single) { e.preventDefault(); ask(t); openedAt = nowMs(); } else { armGhost(e); setTimeout(close, 0); }
@@ -299,7 +343,7 @@
       var box = el('div', 'su-apn-acts'), go = el('button', 'su-apn-go', '移る'), no = el('button', 'su-apn-retry', 'やめる');
       go.type = 'button'; no.type = 'button';
       no.setAttribute('aria-describedby', 'su-apn-ask');
-      go.addEventListener('click', function (e) { shut(e); location.assign(t.to); });
+      go.addEventListener('click', function (e) { shut(e); location.assign(at(t.to)); });
       no.addEventListener('click', function () {
         if (menuOnly) drawMenuOnly();
         else if (loaded) drawList(loaded.def);
@@ -604,7 +648,7 @@
       if (typeof dlg.showModal !== 'function') {   // 窓を出せないブラウザ: 丸をメニューへのリンクにする
         dlg = null;
         ball = el('a', 'su-apn-ball');
-        ball.setAttribute('href', 'index.html'); ball.setAttribute('target', '_blank'); ball.setAttribute('rel', 'noopener');
+        ball.setAttribute('href', at('index.html')); ball.setAttribute('target', '_blank'); ball.setAttribute('rel', 'noopener');
         ball.setAttribute('aria-label', 'メニューを新しいタブで開く');
       } else {
         ball = el('button', 'su-apn-ball'); ball.type = 'button';
@@ -656,7 +700,7 @@
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
     };
     link.onerror = function () { note('見た目', 'su-appnav.css を読めない'); };
-    link.href = CSS_HREF;
+    link.href = BASE + CSS_HREF;
     (document.head || document.documentElement).appendChild(link);
   } catch (e) { /* 読み込みの失敗を外に出さない */ }
 })();
