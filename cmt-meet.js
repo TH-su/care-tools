@@ -253,6 +253,7 @@
       h('button', { type: 'button', cls: 'btn pri', id: 'cmtmPlanBtn', text: '次回の会議を予定する（議題の案つき）', disabled: can ? null : true, onclick: function () { openEdit(newRec(v, 'plan'), true); } }),
       h('button', { type: 'button', cls: 'btn', id: 'cmtmHeldBtn', text: '開催した会議を記録する', disabled: can ? null : true, onclick: function () { openEdit(newRec(v, 'held'), true); } }),
       h('button', { type: 'button', cls: 'btn', text: '開催の記録の一覧を印刷', disabled: v.months > 0 ? null : true, onclick: function () { printHtml(function () { return C().listSheet(v.periods, sheetOpt(v, 0)); }); } }),
+      h('button', { type: 'button', cls: 'btn', id: 'cmtFromSampleBtn', text: '見本を元に、開催した会議を記録する', disabled: can ? null : true, onclick: function () { openEdit(newFromSample(v), true); } }),
       h('button', { type: 'button', cls: 'btn', id: 'cmtSampleOneBtn', text: '★ 見本の議事録を印刷（' + sampleCount(v) + '回ぶん）', disabled: sampleCount(v) ? null : true, onclick: function () { printHtml(function () { return sampleSheets(v).join(''); }); } })
     ]));
     /* 一覧: 予定 → 期間ごと（新しい順） */
@@ -312,6 +313,15 @@
       if (plan) { body.place = txt(plan.body.place); body.time = txt(plan.body.time); }
     }
     return { id: C().newId(), code: v.code, status: status, date: date, rev: 0, body: body };
+  }
+  /* 見本を元に、開催した会議の記録を書き起こす: 議題だけを入れ、ほかは実際の内容を人が入れる（話し合った事・決まった事は例を薄い字で見せるだけ） */
+  function newFromSample(v) {
+    var held = 0; v.meets.forEach(function (m) { if (m.status === 'held') held++; });
+    var st = C().sampleText({ code: v.code, label: txt(v.def.label) || v.code, no: held + 1 });
+    var rec = newRec(v, 'held');
+    rec.body = { agenda: st.agenda };
+    rec.hint = { discuss: st.discuss, decide: st.decide };
+    return rec;
   }
   async function saveCfg(v, months, start) {
     if (M.busy) return;
@@ -423,8 +433,11 @@
     $('cmeCarry').value = txt(b.carry); $('cmeNext').value = txt(b.nextDate); $('cmeFrom').value = txt(b.from); $('cmeTo').value = txt(b.to);
     $('cmeReason').value = txt(b.reason); $('cmeAction').value = txt(b.action); $('cmeWriter').value = txt(b.writer);
     fillAtt(rec.code, b.attendees || []);
+    var hint = rec.hint || {};                                  /* 見本から書き起こす時だけ: 書き方の例を薄い字で出す（欄の中身ではない・保存されない） */
+    $('cmeDiscuss').placeholder = hint.discuss ? '書き方の例（このままでは保存されません）\n' + hint.discuss : '';
+    $('cmeDecide').placeholder = hint.decide ? '書き方の例（このままでは保存されません）\n' + hint.decide : '';
     $('cmeDel').hidden = !!isNew;
-    X.setState('cmeState', '', '', '');
+    X.setState('cmeState', hint.discuss ? 'warn' : '', hint.discuss ? '議題だけ見本から入れました' : '', hint.discuss ? '日付・出席した方・話し合った事・決まった事は、実際の内容を入れてください。' : '');
     syncGroups();
     ED.snap = isNew ? '' : JSON.stringify(collect());
     var dlg = $('cmtMeetDlg');
