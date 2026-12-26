@@ -78,13 +78,36 @@ const Q_SKIP = ['看護師', '准看護師', '介護福祉士', '介護支援専
 const Q_SKIP2 = ['訪問介護員（初任者研修）', 'ホームヘルパー（初任者研修修了）', 'ヘルパー（実務者研修修了）', '介護福祉士 社会福祉主事任用資格', '看護師（社会福祉主事）', '認知症サポーター 准看護師', 'ヘルパー3級 介護福祉士'];
 const Q_KEEP = ['ヘルパー3級', '訪問介護員３級', '訪問介護員養成研修3級課程', 'ヘルパー', 'ガイドヘルパー', '社会福祉主事', '社会福祉士主事', '社会福祉主事任用資格', '認知症サポーター', '認知症ケア専門士', '喀痰吸引等基礎研修', '福祉用具専門相談員', '調理師', '介護助手', '看護助手', '獣医師', '医師事務作業補助者', 'リンパマッサージ', 'タイ古式マッサージ', '実践者研修', ''];
 /* まだ資格でない・日本以外の国の資格・証明書で確かめる物は、名前に資格の語が入っていても外さない（令和3年度 問3・問7、令和6年度 問155・反証レビュー 2026-12-26） */
-const Q_KEEP2 = ['EPA介護福祉士候補者', '介護福祉士候補者', '看護師（フィリピン）', 'ベトナム看護師資格', '海外の介護福祉士', '初任者研修受講中', '実務者研修受講中', 'ヘルパー2級未修了', '介護福祉士取得見込み', '看護師免許申請中', '認知症介護実践者研修受講中', '認知症介護基礎研修受講予定', '介護福祉士養成施設卒業', '介護福祉士養成校卒'];
+const Q_KEEP2 = ['ヘルパー3級 H12', '訪問介護員3級 平成12', 'ヘルパー3級 2011', '認知症介護基礎研修 未受講', '認知症介護基礎研修なし', '看護師免許なし', '介護福祉士以外', 'EPA介護福祉士候補者', '介護福祉士候補者', '看護師（フィリピン）', 'ベトナム看護師資格', '海外の介護福祉士', '初任者研修受講中', '実務者研修受講中', 'ヘルパー2級未修了', '介護福祉士取得見込み', '看護師免許申請中', '認知症介護実践者研修受講中', '認知症介護基礎研修受講予定', '介護福祉士養成施設卒業', '介護福祉士養成校卒'];
 t('解釈通知と Q&A にある資格は、名前で受けなくてよいと分かる（全角の数字・漢数字の級・半角カナも）', Q_SKIP.every(qOther), Q_SKIP.filter((n) => !qOther(n)));
 t('1つの名前に2つの資格が書いてあっても、資格のある方は受けなくてよいと分かる', Q_SKIP2.every(qOther), Q_SKIP2.filter((n) => !qOther(n)));
 t('ヘルパー3級・社会福祉主事・認知症サポーター・民間の資格・級の無いヘルパー・ほかの基礎研修・資格でない名前は、対象のまま', Q_KEEP.every((n) => !qOther(n)), Q_KEEP.filter(qOther));
 t('候補者・受講中・見込み・日本以外の国の資格・養成施設の卒業は、名前では外さない（人が確かめて対象外にする）', Q_KEEP2.every((n) => !qOther(n)), Q_KEEP2.filter(qOther));
 t('名前の欄（name）で届いても同じ・CSV の「ヘルパー1・2級」が「・」で切れた形（ヘルパー1）も読む', A.hasCareQual({ quals: [{ code: 'other', name: '歯科衛生士' }] }) === true && A.hasCareQual({ quals: [{ code: 'other', name: 'ヘルパー3級' }] }) === false && qOther('ヘルパー1') === true && qOther('2級') === false);
 t('職員マスタの選択肢で足した資格（記号だけ・名前なし）は見分けられないので、対象のまま（人が対象外にする）', A.hasCareQual({ quals: [{ code: 'x1' }] }) === false);
+{
+  /* 選択肢の名前（共通 DB の anp_staff の qualOpts・統合 0270）を付けてから見る */
+  const M = A.qualOptMap([{ code: 'x1', label: ' 歯科衛生士 ' }, { code: 'x2', label: '手話通訳' }, { code: 'x3', label: 'ヘルパー3級' }, { code: 'cook', label: '看護師' }, { code: 'cw', label: '調理師' },
+    { code: 'x1', label: '二重' }, { code: 'x 4', label: '看護師' }, { code: 'x5', label: '' }, { code: 5, label: '看護師' }, { code: 'x6', label: 9 }, null, 'x7', ['x8', '看護師'], { code: 'x9', label: 'あ'.repeat(61) }]);
+  t('選択肢の表: 足した記号だけが入る（初めからある記号・形の違う物・二重・長すぎる名前は入れない・名前の前後の空白を除く）', JSON.stringify(M) === JSON.stringify({ x1: '歯科衛生士', x2: '手話通訳', x3: 'ヘルパー3級' }), M);
+  t('選択肢の表: 配列でない・無い時は空の表（落ちない）', [undefined, null, {}, 'x', 5, { x1: '歯科衛生士' }].every((v) => Object.keys(A.qualOptMap(v)).length === 0));
+  const named = (q, m) => A.hasCareQual({ quals: A.qualsNamed(q, m) });
+  t('選択肢で足した資格: 名前が受けなくてよい資格なら外れ、そうでなければ対象のまま', named([{ code: 'x1' }], M) === true && named([{ code: 'x2' }], M) === false && named([{ code: 'x3' }], M) === false && named([{ code: 'x9' }], M) === false);
+  t('初めからある記号は、選択肢で名前を書き換えられても記号で決まる（調理師 cook は対象・介護福祉士 cw は受けなくてよい）', named([{ code: 'cook' }], { cook: '看護師' }) === false && named([{ code: 'cw' }], { cw: '調理師' }) === true && named([{ code: 'none' }], { none: '医師' }) === false);
+  const src = [{ code: 'x1', acquiredOn: '2020-01-01' }, { code: 'other', label: '手話通訳' }, { code: 'x2', label: '看護師' }, 'ヘルパー2級', null];
+  const got = A.qualsNamed(src, M);
+  t('名前を付けた写し: 元の並びは変えない・ほかの欄は残す・名前をもう持つ物と文字だけの資格はそのまま', got !== src && src[0].label === undefined && got[0].label === '歯科衛生士' && got[0].acquiredOn === '2020-01-01' && got[1] === src[1] && got[2] === src[2] && got[3] === 'ヘルパー2級' && got[4] === null && got.length === 5, got);
+  t('名前を付けた写し: 表が無い・資格が配列でない時も落ちない', A.qualsNamed([{ code: 'x1' }]).length === 1 && A.qualsNamed([{ code: 'x1' }], null)[0].label === undefined && A.qualsNamed(null, M).length === 0 && A.qualsNamed('x', M).length === 0);
+  t('名前を付けた写し: 表の継いだ鍵（toString など）を名前にしない', A.qualsNamed([{ code: 'toString' }, { code: 'constructor' }], M).every((x) => x.label === undefined)
+    && A.qualsNamed([{ code: 'x1' }], Object.create({ x1: '看護師' }))[0].label === undefined);
+  t('継いだ鍵と同じ記号（constructor・toString・__proto__ など）を、受けなくてよい資格と読まない', ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__'].every((c) => A.hasCareQual({ quals: [{ code: c }] }) === false)
+    && JSON.stringify(A.qualOptMap([{ code: 'constructor', label: '看護師' }, { code: 'toString', label: '医師' }])) === JSON.stringify({ constructor: '看護師', toString: '医師' }));
+  t('選択肢の表: 境目（記号24字・名前60字は入る／25字・61字は入らない）', Object.keys(A.qualOptMap([{ code: 'a'.repeat(24), label: 'あ'.repeat(60) }])).length === 1 && Object.keys(A.qualOptMap([{ code: 'a'.repeat(25), label: '看護師' }, { code: 'x1', label: 'あ'.repeat(61) }])).length === 0);
+  /* 初めからある記号の一覧は、職員マスタの既定の資格（staff-master-calc.js）と同じ */
+  const SMC = require('../../staff-master-calc.js');
+  const def = Object.keys((SMC.ENUMS || {}).qualCodes || {});
+  t('初めからある資格の記号は、職員マスタの既定の資格と同じ（名前を付けない記号の一覧がずれていない）', def.length === 18 && def.every((c) => Object.keys(A.qualOptMap([{ code: c, label: '看護師' }])).length === 0), def);
+}
 {
   const its = { facility: A.itemsFor('facility', { cfg: A.normCfg({}), sec: A.sectionOf(null) }) };
   const nc = (q) => A.newcomers([{ id: 'S9001', name: '架空 新', hireDate: '2025-11-01', retireDate: '', siteFacility: true, quals: q }], its, [], '2026-01-14', { since: '2025-01-13', from: '2025-04-01', hireDays: 30, exemptOf: () => [] });

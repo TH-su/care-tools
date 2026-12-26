@@ -25,19 +25,19 @@ const FAKE_SESSION = JSON.stringify({
 export const storage = { su_device_role: 'office', 'sb-jhbernqawjrzqwrmqrih-auth-token': FAKE_SESSION };
 
 /* 架空の職員（anp_staff の答えの形。資格と委員会は JSON の文字列のまま） */
-const st = (id, name, kana, hire, sites, quals, cmts, extra) => Object.assign({ id, name, kana, hireDate: hire, retireDate: '', onLeave: false, employmentType: 'fulltime', jobTitle: '介護職員', position: '',
+export const staffRow = (id, name, kana, hire, sites, quals, cmts, extra) => Object.assign({ id, name, kana, hireDate: hire, retireDate: '', onLeave: false, employmentType: 'fulltime', jobTitle: '介護職員', position: '',
   siteFacility: sites.includes('f'), siteVisit: sites.includes('v'), siteDay: sites.includes('d'), siteCm: false, primarySite: 'facility',
   qualsJson: JSON.stringify(quals.map((code) => ({ code }))), committeesJson: JSON.stringify(cmts.map(([code, role]) => ({ code, role }))) }, extra || {});
 export const STAFF = [
-  st('S0001', '架空 甲', 'カクウ コウ', '2019-04-01', 'f', ['cw'], [['restraint', 'chair'], ['abuse', 'chair'], ['accident', 'member']], { jobTitle: '施設長' }),
-  st('S0002', '見本 乙', 'ミホン オツ', '2020-06-01', 'fv', ['jitsumu'], [['restraint', 'member'], ['infection', 'chair'], ['accident', 'chair']]),
-  st('S0003', '試験 丙', 'シケン ヘイ', '2021-10-01', 'f', ['nurse'], [['restraint', 'member'], ['infection', 'member'], ['abuse', 'member']], { jobTitle: '看護職員' }),
-  st('S0004', '検証 丁', 'ケンショウ テイ', '2022-04-01', 'fd', ['shonin'], [['accident', 'member'], ['abuse', 'member']]),
-  st('S0005', '例示 戊', 'レイジ ボ', '2023-02-01', 'd', ['cw'], [['infection', 'member']], { jobTitle: '生活相談員' }),
-  st('S0006', '仮名 己', 'カメイ キ', '2024-08-01', 'v', ['helper2'], []),
-  st('S0007', '模擬 庚', 'モギ コウ', '2025-05-12', 'f', [], []),
-  st('S0008', '練習 辛', 'レンシュウ シン', '2025-12-01', 'fd', [], []),
-  st('S0009', '退職 壬', 'タイショク ジン', '2018-04-01', 'f', ['cw'], [], { retireDate: '2025-08-31' }),
+  staffRow('S0001', '架空 甲', 'カクウ コウ', '2019-04-01', 'f', ['cw'], [['restraint', 'chair'], ['abuse', 'chair'], ['accident', 'member']], { jobTitle: '施設長' }),
+  staffRow('S0002', '見本 乙', 'ミホン オツ', '2020-06-01', 'fv', ['jitsumu'], [['restraint', 'member'], ['infection', 'chair'], ['accident', 'chair']]),
+  staffRow('S0003', '試験 丙', 'シケン ヘイ', '2021-10-01', 'f', ['nurse'], [['restraint', 'member'], ['infection', 'member'], ['abuse', 'member']], { jobTitle: '看護職員' }),
+  staffRow('S0004', '検証 丁', 'ケンショウ テイ', '2022-04-01', 'fd', ['shonin'], [['accident', 'member'], ['abuse', 'member']]),
+  staffRow('S0005', '例示 戊', 'レイジ ボ', '2023-02-01', 'd', ['cw'], [['infection', 'member']], { jobTitle: '生活相談員' }),
+  staffRow('S0006', '仮名 己', 'カメイ キ', '2024-08-01', 'v', ['helper2'], []),
+  staffRow('S0007', '模擬 庚', 'モギ コウ', '2025-05-12', 'f', [], []),
+  staffRow('S0008', '練習 辛', 'レンシュウ シン', '2025-12-01', 'fd', [], []),
+  staffRow('S0009', '退職 壬', 'タイショク ジン', '2018-04-01', 'f', ['cw'], [], { retireDate: '2025-08-31' }),
 ];
 const QUIZ = [['虐待に気づいた時は、まず自分だけで解決しようとする。', 0], ['不適切なケアを見た時は、決まった窓口に相談する。', 1], ['虐待の通報をした職員は、そのことで不利益な扱いを受けない。', 1]];
 /* 架空の記録（研修・訓練）。2025年度（2025-04〜2026-03）の中に置く */
@@ -134,7 +134,7 @@ export function routesFor(opt = {}) {
       if (/^(anp_|cmt_meet_)/.test(name) && role === 'field') return json({ code: '42501', message: '事務所・管理者だけが使えます' }, 403);
       if (name === 'anp_list') return json({ ok: true, rows: [...db.values()].filter((r) => !r.void).map((r) => ({ id: r.id, kind: r.kind, item: r.item, date: r.date, body: r.body, rev: r.rev, at: '2026-01-14T00:00:00Z' })), files });
       if (name === 'anp_put') return json(put(p));
-      if (name === 'anp_staff') return json(opt.staffNotLive ? { ok: false, error: 'notlive' } : { ok: true, rows: STAFF, committees: [], externals: {} });
+      if (name === 'anp_staff') return json(opt.staffNotLive ? { ok: false, error: 'notlive' } : Object.assign({ ok: true, rows: STAFF.concat(opt.staffAdd || []), committees: [], externals: {} }, opt.qualOpts === undefined ? {} : { qualOpts: opt.qualOpts }));
       if (name === 'anp_badge') return json(badge());
       if (name === 'anp_file_add') {
         if (!/^[A-Za-z0-9_]{4,40}$/.test(String(p.p_ref || ''))) return json({ ok: false, error: 'badref' });
