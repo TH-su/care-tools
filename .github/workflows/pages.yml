@@ -9,8 +9,11 @@
 # ・配るのは main の「試験」（unit-tests.yml）が成功した後だけ（2026-10-14 監査10月版 第4版 4）。
 #   以前は main に入った時点で試験の結果を待たずに配っていた。手動の配信（workflow_dispatch）は残す＝今の main をそのまま配る
 # ・試験の終わる順が入れ替わった時（続けて2本取り込んだ時、前の版の試験が後に終わる）に古い版で上書きしないよう、
-#   試験した版が今の main の先頭でなければ配らない（実行は成功のまま・後の版の試験の成功で配られる）。
-#   その間 care-publish-pr.sh は「公開中の中身が main と違う」と出す（後の版の配信を待てば一致する）
+#   試験した版が、今配っている版より後の時だけ配る（main の先頭の版は必ず配る）。決め方は check/pages-go.mjs。
+#   今配っている版は、配る時に公開サイトへ置く deployed-sha.txt（コミットの番号だけ）で知る。
+#   2026-12-26 まで「今の main の先頭の版だけ配る」だったが、取り込みが続くと試験が終わる頃には先頭が進んでいて、
+#   公開が見送られ続けた（3回続けて見送り・約35分）ので、比べる相手を今配っている版に変えた（本人指示 2026-12-26）。
+#   先頭でない版を配った間 care-publish-pr.sh は「公開中の中身が main と違う」と出す（後の版の配信を待てば一致する）
 # ・公開できなかった時の知らせは、実行の記録の赤い×と GitHub からの失敗のメールだけにする（2026-10-26 代表者の決定 B）。
 #   2026-10-25 に入れた「公開の失敗」の Issue を立てる仕事は外した（このリポジトリは Issue 機能を切っていて立てられず、
 #   その仕事自体が失敗していた）。Issue 機能は入れない。
@@ -54,18 +57,29 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: 試験した版が今の main の先頭かを確かめる（古い版で上書きしない）
+      - name: 試験した版を配ってよいかを確かめる（古い版で上書きしない）
         id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           now=$(git ls-remote origin refs/heads/main | cut -f1)
           got=$(git rev-parse HEAD)
+          dep=""; cmp=""
           if [ -n "$now" ] && [ "$now" != "$got" ]; then
-            echo "::notice::試験した版 ${got:0:7} は今の main の先頭 ${now:0:7} ではないので配りません（後の版の試験が成功した時に配られます）"
-            echo "試験した版 ${got:0:7} は main の先頭 ${now:0:7} ではないので配っていません" >> "$GITHUB_STEP_SUMMARY"
-            echo "go=0" >> "$GITHUB_OUTPUT"
-          else
-            echo "go=1" >> "$GITHUB_OUTPUT"
+            # 今配っている版（公開サイトの印）。読めない・形が違う時は空のまま＝先頭でない版は配らない
+            site="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
+            dep=$(curl -fsS --max-time 20 -H 'Cache-Control: no-cache' "$site/deployed-sha.txt?t=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" 2>/dev/null | head -c 64 | tr -d '[:space:]' || true)
+            if printf '%s' "$dep" | grep -Eq '^[0-9a-f]{40}$'; then
+              cmp=$(gh api "repos/$GITHUB_REPOSITORY/compare/$dep...$got" --jq .status 2>/dev/null || true)
+            else
+              dep=""
+            fi
           fi
+          out=$(node check/pages-go.mjs --got "$got" --head "$now" --deployed "$dep" --cmp "$cmp")
+          go=$(printf '%s\n' "$out" | sed -n 1p); why=$(printf '%s\n' "$out" | sed -n 2p)
+          echo "::notice::${got:0:7}（main の先頭 ${now:0:7}・今配っている版 ${dep:0:7}）: $why"
+          echo "${got:0:7}（main の先頭 ${now:0:7}・今配っている版 ${dep:0:7}）: $why" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$go" = "go=1" ]; then echo "go=1" >> "$GITHUB_OUTPUT"; else echo "go=0" >> "$GITHUB_OUTPUT"; fi
 
       - name: 本番の施設情報を置く（Secret FACILITY_PROFILE_JSON）
         if: steps.head.outputs.go == '1'
@@ -97,6 +111,11 @@ jobs:
           git ls-files -z | xargs -0 cp --parents -t "$RUNNER_TEMP/site"
           cp facility-profile.json "$RUNNER_TEMP/site/facility-profile.json"
           echo "配るファイル: $(find "$RUNNER_TEMP/site" -type f | wc -l) 件"
+
+      # 次の回が「今配っている版より後か」を比べるための印（コミットの番号だけ・公開リポジトリの番号なので秘密ではない）
+      - name: 配る版の印を置く（deployed-sha.txt）
+        if: steps.head.outputs.go == '1'
+        run: printf '%s\n' "$(git rev-parse HEAD)" > "$RUNNER_TEMP/site/deployed-sha.txt"
 
       - name: Pages の設定を読む
         if: steps.head.outputs.go == '1'
