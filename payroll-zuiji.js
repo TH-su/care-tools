@@ -136,6 +136,10 @@
     var tg = top && top[kind];
     return !!(tg && g.grade === tg.grade);
   }
+  /* 上限が上がった月とその次の月の改定では、今の額が前の上限の人も端とみる（給与の設定は前の上限のまま・payroll-getsuhen.js の old と同じ・2026-12-26） */
+  function atEdgeCur(kind, g, ym) {
+    return atEdge(kind, g, ym) || (kind === 'pension' && atEdge(kind, g, ymAdd(ym, -2)));
+  }
 
   /* ── 2. 判定 ── */
   function judge(src) {
@@ -219,7 +223,7 @@
     var dirOk = df.dir === 'up' ? (r.diffH > 0 || r.diffP > 0) : df.dir === 'down' ? (r.diffH < 0 || r.diffP < 0) : null;
     /* 端の1等級（上限・下限で等級が1つしか動かない）は特例の条件があるので人が確かめる */
     var edge1 = !big && ((r.diffH !== null && Math.abs(r.diffH) === 1 && (atEdge('health', r.cur.health, applyYm) || atEdge('health', g.health, applyYm))) ||
-      (r.diffP !== null && Math.abs(r.diffP) === 1 && (atEdge('pension', r.cur.pension, applyYm) || atEdge('pension', g.pension, applyYm))));
+      (r.diffP !== null && Math.abs(r.diffP) === 1 && (atEdgeCur('pension', r.cur.pension, applyYm) || atEdge('pension', g.pension, applyYm))));
     if (edge1) w('edge1', '等級表の上限か下限での1等級の差です（特例で随時改定になる場合があります・決まりを確かめてください）');
     /* もう変えた: 新しい額を置く月分（runYm）の版が新しい額になっている */
     var runSig = sigs.filter(function (x) { return x.ym === runYm && x.has; })[0];
