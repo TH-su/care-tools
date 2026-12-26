@@ -420,6 +420,7 @@ const CENSUS = {
   "payroll-yearend-ui.js": [],
   "payroll-santei.js": [],   // 定時決定の純関数（2026-11-26）: 代入なし（DOM に触れない）
   "payroll-santei-ui.js": [],   // 定時決定のタブ（2026-11-26）: 代入なし（文字を返し、入れるのは payroll.js の put・外の値は全部 esc を通す）
+  "payroll-santei-card.js": [],   // 算定基礎届の札（2026-12-26）: 代入なし（文字を返し、入れるのは payroll.js の put・外の値は全部 esc を通す）
   "payroll-zuiji.js": [],   // 随時改定の純関数（2026-11-28）: 代入なし（DOM に触れない）
   "payroll-freee-forms.js": [],   /* 2026-12-25: 帳票（freee と同じ形）の文を作るだけ（入れるのは payroll.js の put・外からの値は esc を通す） */
   "kintai-freee-forms.js": [],   /* 2026-12-25: 勤怠の freee と同じ形の紙・CSV の文を作るだけ（外からの値は esc を通す） */
@@ -484,6 +485,10 @@ const CENSUS = {
   "vacancy-calc.js": [],   // 空室と案件の計算の純関数（2026-12-25）: 画面に触らない
   "rm-vacancy.js": [
     [E, "box.innerHTML = h"],   // 空室と案件の節（2026-12-25）: 名前・居室・段階・介護度・日付・文は全部 esc、金額は数だけ（RevenueCalc.yen）を esc
+  ],
+  "month-bill-calc.js": [],   // 月の請求の下書きの計算の純関数（2026-12-26）: 画面に触らない
+  "rm-bill.js": [
+    [E, "box.innerHTML = h"],   // 月の請求の下書き（2026-12-26）: 氏名・番号・品目名・知らせの文・日付は全部 esc、金額は数だけ（RevenueCalc.yen）を esc、違いの種類は決まった語
   ],
   "res-photo-calc.js": [],   // 顔写真の純関数（2026-12-02）: 代入なし
   "fs-aud-calc.js": [],   // フェイスシートの渡す相手と渡した控えの純関数（2026-12-20）: 代入なし

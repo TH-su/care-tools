@@ -1625,6 +1625,7 @@ function renderRoster(){
     box.innerHTML=revHtml();
     revPaintForm_();
     revVac_(false);   /* 空室と案件の節（2026-12-25） */
+    revBill_();   /* 月の請求の下書き（2026-12-26・開いている時だけ描く） */
     return;
   }
   if(curView==='meal'){

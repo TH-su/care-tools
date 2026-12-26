@@ -1954,6 +1954,38 @@ body.meal-on #sc-list{max-width:none}
   #revRoot .vac-stack tbody th{text-align:start; font-weight:700}
   #revRoot .vac-stack tbody td::before{content:attr(data-h); flex:none; color:var(--g7)}
 }
+/* 月の請求の下書き（2026-12-26・管理者だけ） */
+.bill-chk{list-style:none; margin:0 0 8px; padding:0; border-top:1px solid var(--g2)}
+.bill-chk li{display:grid; grid-template-columns:minmax(8em,12em) minmax(0,1fr); gap:0 14px; padding:7px 2px; border-bottom:1px solid var(--g2); line-height:1.6}
+.bill-nm{min-height:44px; padding:0 4px; border:0; background:none; color:inherit; font:inherit; font-weight:700; text-align:start; text-decoration:underline; text-underline-offset:4px; cursor:pointer}
+#revRoot .bill-tbl>tbody>tr:not(.bill-more)>*{padding-block:2px}
+.bill-tbl th small,.bill-one th small{display:block; font-weight:400; font-size:.9375rem; color:var(--g7)}
+.bill-one{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 24px; text-align:start}
+#revRoot .bill-tbl .bill-one th,#revRoot .bill-tbl .bill-one td{white-space:normal}
+#revRoot .bill-tbl .bill-one td{white-space:nowrap}
+.bill-k{display:inline-block; min-width:3.4em}
+.bill-k.gone{color:#a11212}
+@media (max-width:999px){ .bill-one{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:700px){
+  .bill-chk li{grid-template-columns:minmax(0,1fr)}
+  #revRoot .bill-tbl .nil{display:none!important}   /* iPhone では、額の無い項目の行を省く */
+  #revRoot .bill-tbl .bill-more>td{display:block; text-align:start}
+  #revRoot .bill-tbl .bill-more td::before{content:none}
+  #revRoot .bill-tbl .bill-one table{display:table; width:100%}
+  #revRoot .bill-tbl .bill-one tbody{display:table-row-group}
+  #revRoot .bill-tbl .bill-one thead{display:table-header-group}
+  #revRoot .bill-tbl .bill-one tr{display:table-row; padding:0}
+  #revRoot .bill-tbl .bill-one caption{display:table-caption}
+  #revRoot .bill-tbl .bill-one tbody th,#revRoot .bill-tbl .bill-one tbody td{display:table-cell; padding:8px 6px}
+  #revRoot .bill-tbl .bill-one td,#revRoot .bill-tbl .bill-one thead th:not(:first-child){text-align:end}
+  #revRoot .bill-tbl .bill-one thead th,#revRoot .bill-tbl .bill-one tfoot :is(th,td){display:table-cell; padding:8px 6px}
+  #revRoot .bill-tbl tfoot tr{display:block; padding:8px 12px; border-top:2px solid var(--g3)}
+  #revRoot .bill-tbl tfoot{display:block}
+  #revRoot .bill-tbl .bill-one tfoot{display:table-footer-group}
+  #revRoot .bill-tbl .bill-one tfoot tr{display:table-row}
+  #revRoot .bill-tbl>tfoot th,#revRoot .bill-tbl>tfoot td{display:flex; justify-content:space-between; gap:12px; border:0; padding:3px 0}
+  #revRoot .bill-tbl>tfoot td::before{content:attr(data-h); color:var(--g7)}
+}
 @media print{ .rev{display:none!important} }
 /* 見出しの「← メニュー」（ホーム画面から開いた iPhone でもメニューへ戻れるように・画面だけ・印刷しない・2026-11-12） */
 .su-menu-back{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;text-decoration:none}

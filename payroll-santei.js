@@ -97,6 +97,7 @@
     function w(code, msg) { out.warns.push({ code: code, msg: msg }); }
     if (p.cur && int(p.cur.health) && !out.cur.health) w('cur_bad', '今の健康保険の標準報酬月額が等級表にありません');
     if (p.pensionOn !== false && p.cur && int(p.cur.pension) && !out.cur.pension) w('cur_bad', '今の厚生年金の標準報酬月額が等級表にありません');
+    if (p.exclude === true) w('excluded', '「計算から外す（休職・支給なし）」の人です。休職中でも健康保険に入っていれば届が要ります');
     if (!p.cur || !int(p.cur.health)) w('cur_missing', '今の健康保険の標準報酬月額が空です（差を出せません）');
 
     /* 区分 */
@@ -173,11 +174,13 @@
       (out.next.pension && (!out.cur.pension || out.next.pension.std !== out.cur.pension.std))));
     if (out.status === 'keep') out.change = false;
     out.months.forEach(function (r) { r.warns.forEach(function (x) { if (!out.warns.some(function (y) { return y.code === x.code && y.msg === x.msg; })) out.warns.push(x); }); });
+    /* 従前のままになった人も、月や日数が欠けている・確かでない時は「変わらない」と言い切らない（2026-12-26 反証レビュー）。遡及の印だけは平均に使わないので見ない */
+    if (out.status === 'keep') { var kw = out.warns.filter(function (x) { return REVIEW[x.code] && x.code !== 'retro_hint'; })[0]; if (kw) { out.status = 'review'; out.reason = kw.msg + '（使える月が無いので従前の額にしています）'; } }
     if (out.status === 'ok' && out.warns.some(function (x) { return REVIEW[x.code]; })) { out.status = 'review'; out.reason = out.warns.filter(function (x) { return REVIEW[x.code]; })[0].msg; }
     return out;
   }
   /* この警告があれば「要確認」（計算はするが反映の前に人が見る） */
-  var REVIEW = { unconfirmed: 1, days_missing: 1, def_missing: 1, days_absent: 1, retro_hint: 1, cur_bad: 1, run_missing: 1, two_pays: 1, days_half: 1, days_imported: 1 };
+  var REVIEW = { unconfirmed: 1, days_missing: 1, def_missing: 1, days_absent: 1, retro_hint: 1, cur_bad: 1, run_missing: 1, two_pays: 1, days_half: 1, days_imported: 1, excluded: 1 };
 
   function compute(input) {
     input = obj(input);
@@ -339,13 +342,13 @@
     /* 加入していて明細が1か月も無い人（例: 4〜6月に休職）も入れる */
     Object.keys(profs).forEach(function (sid) {
       var d = obj((curOf(sid) || {}).data);
-      if (!people[sid] && obj(obj(d.ins).health).on === true && d.exclude !== true) personOf(sid, (curOf(sid) || {}).name);
+      if (!people[sid] && obj(obj(d.ins).health).on === true) personOf(sid, (curOf(sid) || {}).name);
     });
     var list = Object.keys(people).sort().map(function (sid) {
       var P = people[sid];
       P.months = months.map(function (m) { return P.months[m] || { ym: m, missing: true, noRun: !runMonths[m] }; });
       return P;
-    }).filter(function (P) { return !P.exclude; });
+    }).filter(function (P) { return !P.exclude || P.ins.on; });   /* 計算から外した人も、健康保険に入っていれば黙って落とさず「要確認」で出す（2026-12-26） */
     return { people: list, warns: warns };
   }
 
