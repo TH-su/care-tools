@@ -20,8 +20,11 @@
   var MIN = 60000, HOUR = 3600000, DAY = 86400000, JST = 9 * HOUR, DUP_MS = 10 * MIN, FIT_MS = 4 * HOUR;
   /* v2: 予定の開始からこの分を過ぎて打刻が無ければ「まだ出勤していません」（設定にしない固定値）。
      予定の無い勤務は出勤からこの時間までを「勤務中」とみなす */
-  var NOT_IN_GRACE_MIN = 15, WORKING_NO_SCHED_MS = 16 * HOUR;
+  var NOT_IN_GRACE_MIN = 15, WORKING_NO_SCHED_MS = 16 * HOUR, SPLIT_NEAR_MS = 30 * MIN;
+  /* 数えられる組（出勤と退勤がそろった組・分割の予定を1組で通した日の片方＝予定の境目で閉じる組） */
+  function fullPair(pp) { return (pp.in || pp.splitStart != null) && (pp.out || pp.splitEnd != null); }
 
+  var LH_WEEK = 'week';   /* 法定休日の週の決まり（代表者の決定 2026-11-25） */
   var DEFAULTS = {
     breakThresholdH: 6, breakH: 1, nightBreakH: 2,
     earlyAlertMin: 30, overtimeAlertMin: 30,
@@ -31,7 +34,7 @@
     overtimeMonthWarnH: 45,
     weekStartDow: 0,        // 週40時間を数える週の始まり（0=日曜・就業規則に定めが無ければ日曜）
     csvTime: 'hmm',
-    legal_holiday: null,    // 法定休日の曜日（null＝決めない／0=日曜〜6=土曜・v2 2026-11-19。キーは凍結仕様どおりの名前）
+    legal_holiday: null,    // 法定休日の曜日（null＝決めない／0=日曜〜6=土曜・v2 2026-11-19。キーは凍結仕様どおりの名前）／'week'＝週の決まり（月曜〜日曜の週に休みが1日も無い時だけ、その週の最後の勤務日・代表者の決定 2026-11-25）
     close_day: 0,           // 締め日（0＝月末・1〜28・0101）。期間そのものは DB が決める（計算は渡された期間を使う）。設定の保存でこの値を落とさないために持つ
     /* v5 段4（2026-11-20）: どれも既定は今の動きと同じ（丸めなし・時間単位の有休を使わない） */
     roundUnitMin: 1,        // 丸めの単位（1・5・10・15・30分）。働いた人に有利な向きだけに効かせる（遅刻の出勤は切り捨て・早退の退勤と認めた残業の終わりは切り上げ）
@@ -103,6 +106,8 @@
     /* 予定を使わず打刻どおりに数える人（2026-12-20・訪問ごとに打刻する時給の人・仮置き）: { 職員ID: true }。無い時は鍵を作らない（今の出力と1バイトも変えない） */
     var fs0 = cleanFreeStaff(c.freeStaff);
     if (fs0) out.freeStaff = fs0;
+    /* v6（2026-11-24）: 休憩を打刻で数える（真偽・無い時は false と同じ）。true の時だけ鍵を作る（無い・false の施設は今の出力と1バイトも変えない＝締めの控えの config も同じ） */
+    if (c.breakPunch === true) out.breakPunch = true;
     return out;
   }
   /* 予定を使わず打刻どおりに数える人の確かめ: 職員ID（人ごとの休憩と同じ形）で値が true の鍵だけを残す（最大100人）。1人もいなければ null */
@@ -140,10 +145,11 @@
     }
     return n ? out : null;
   }
-  /* 法定休日の設定の確かめ（v2）: null・undefined・'' は「決めない」、0〜6 の整数（または '0'〜'6'）は曜日。
-   * 返す: { ok, value:null|0〜6 } （ok=false の時 value は null＝決めないに戻す） */
+  /* 法定休日の設定の確かめ（v2）: null・undefined・'' は「決めない」、0〜6 の整数（または '0'〜'6'）は曜日、'week' は週の決まり（2026-11-25）。
+   * 返す: { ok, value:null|0〜6|'week' } （ok=false の時 value は null＝決めないに戻す） */
   function checkLegalHoliday(v) {
     if (v == null || v === '') return { ok: true, value: null };
+    if (v === LH_WEEK) return { ok: true, value: LH_WEEK };
     if (typeof v === 'string' && /^[0-6]$/.test(v)) return { ok: true, value: +v };
     if (typeof v === 'number' && v >= 0 && v <= 6 && Math.floor(v) === v) return { ok: true, value: v };
     return { ok: false, value: null };
@@ -407,6 +413,26 @@
           if (pp.in.at >= bc.start - FIT_MS && pp.in.at <= bc.end + FIT_MS) inFit = true;
           if (pp.out.at >= bc.start - FIT_MS && pp.out.at <= bc.end + FIT_MS) outFit = true;
         }
+        /* 同じ日の分割の予定（例 7-9 と 17-21）を1組の打刻（6:31 出勤・21:10 退勤）で通した日は、
+           出勤を前の塊・退勤を後ろの塊に置き、前の塊は予定の終わりまで・後ろの塊は予定の始まりから数える（間は休憩＝数えない）。
+           組を割って実働0にしない（freee の打刻で検証 2026-11-25・仮置き）。間に別の塊がある時・16時間を超える組・夜勤の塊・
+           出勤が前の塊の始まりから30分より後か退勤が後ろの塊の終わりの30分より前の組（塊の途中の打刻＝漏れの疑い）は今までどおり割る（反証レビュー 2026-11-25） */
+        if (!fits && inFit && outFit && pp.out.at - pp.in.at <= WORKING_NO_SCHED_MS) {
+          var bi = null, bo = null;
+          for (jj = 0; jj < blocks.length; jj++) {
+            var bd = blocks[jj];
+            if (bd.night) continue;
+            if (pp.in.at >= bd.start - FIT_MS && pp.in.at <= bd.start + SPLIT_NEAR_MS && (!bi || Math.abs(pp.in.at - bd.start) < Math.abs(pp.in.at - bi.start))) bi = bd;
+            if (pp.out.at >= bd.end - SPLIT_NEAR_MS && pp.out.at <= bd.end + FIT_MS && (!bo || Math.abs(pp.out.at - bd.end) < Math.abs(pp.out.at - bo.end))) bo = bd;
+          }
+          var between = false;
+          if (bi && bo) for (jj = 0; jj < blocks.length; jj++) if (blocks[jj] !== bi && blocks[jj] !== bo && blocks[jj].start >= bi.end && blocks[jj].end <= bo.start) between = true;
+          if (bi && bo && bi !== bo && bi.work_date === bo.work_date && bi.end <= bo.start && !between) {
+            work.push({ in: pp.in, out: null, splitEnd: bi.end, to: bi });
+            work.push({ in: null, out: pp.out, splitStart: bo.start, to: bo });
+            continue;
+          }
+        }
         if (!fits && ((inFit && outFit) || (near && pp.out.at - pp.in.at > WORKING_NO_SCHED_MS))) { work.push({ in: pp.in, out: null }); work.push({ in: null, out: pp.out }); continue; }
       }
       work.push(pp);
@@ -414,6 +440,7 @@
     pairs = work;
     for (i = 0; i < pairs.length; i++) {
       var pr = pairs[i], best = null, bestScore = -Infinity;
+      if (pr.to) { pr.to.pairs.push(pr); delete pr.to; continue; }
       var a = pr.in ? pr.in.at : null, z = pr.out ? pr.out.at : null;
       for (var j = 0; j < blocks.length; j++) {
         var b = blocks[j], w0 = b.start - 3 * HOUR, w1 = b.end + 3 * HOUR, score;
@@ -436,9 +463,68 @@
     offline: '通信できない時の打刻（端末の時刻）', office: '事務所が足した打刻',
     late: '遅刻', early_leave: '早退', after_lock: '締めた後の打刻',
     working: '勤務中', not_in_yet: 'まだ出勤していません', checked: '確認済み', absent: '欠勤',
-    early_ng: '早出を認めなかった', ot_ng: '残業を認めなかった'   /* 0120: 認めないと決めた早出・残業（要確認ではない） */
+    early_ng: '早出を認めなかった', ot_ng: '残業を認めなかった',   /* 0120: 認めないと決めた早出・残業（要確認ではない） */
+    breakopen: '休憩から戻る打刻がありません'   /* v6: 休憩に入る打刻のあと、戻る打刻が無いまま退勤した（設定 breakPunch の時だけ出る） */
   };
-  var REVIEW = { early: 1, overtime: 1, missing_out: 1, missing_in: 1, no_punch: 1, no_schedule: 1, offline: 1, after_lock: 1 };
+  var REVIEW = { early: 1, overtime: 1, missing_out: 1, missing_in: 1, no_punch: 1, no_schedule: 1, offline: 1, after_lock: 1, breakopen: 1 };
+
+  /* ── v6（2026-11-24）: 休憩の打刻（設定 breakPunch が true の時だけ読む）──
+   * 打刻の種類 break_start（休憩に入る）・break_end（休憩から戻る）。出勤・退勤の組み（pairsOf）には入れない（今どおり読み飛ばす）。
+   * 休憩の組は、出勤と退勤のそろった組（打刻のまま）の中だけで作る（戻り忘れの休憩が翌日の戻りと結ばれて何時間もの休憩にならないように）。
+   *   入る → 入る（10分以内）は後の方（休憩を短く＝働いた人に有利な向き）。10分を超えたら前の入るは終わりの無い休憩（breakopen）。
+   *   始まりの無い戻るは読み飛ばす（仮置き）。組の中で終わりの無い入るがあれば open */
+  var BREAK_KINDS = { break_start: 1, break_end: 1 };
+  function breakPunchesOf(punches) {
+    var out = [];
+    for (var i = 0; i < (punches || []).length; i++) {
+      var p = punches[i];
+      if (!p || p.voided_at || !BREAK_KINDS[p.kind]) continue;
+      var at = toMs(p.at);
+      if (at == null) continue;
+      out.push({ id: p.id, kind: p.kind, at: Math.floor(at / MIN) * MIN, source: p.source || 'tablet' });
+    }
+    out.sort(function (a, b) { return a.at - b.at || (a.kind === b.kind ? 0 : a.kind === 'break_start' ? -1 : 1); });
+    return out;
+  }
+  /* 塊の休憩の打刻を数える。full＝そろった組 [出勤, 退勤]（打刻のまま）、segs＝数えた区間、list＝その人の休憩の打刻（breakPunchesOf）、
+   * work＝勤務中の開いた組の出勤（表示だけに使う・null 可）。
+   * 返す: { any（数えた区間に掛かる組が1つ以上・0分の組も数える）, open（終わりの無い入る）, min（数えた区間で切った休憩の分）,
+   *         night（そのうちの深夜の分）, hol（そのうちの法定休日の分・dow が null なら 0）, punches（表示に出す休憩の打刻） } */
+  function breaksOf(full, segs, list, work, dow, hov) {
+    var r = { any: false, open: false, min: 0, night: 0, hol: 0, punches: [] }, i, j;
+    for (i = 0; i < full.length; i++) {
+      var a = full[i][0], z = full[i][1], open = null;
+      for (j = 0; j < list.length; j++) {
+        var q = list[j];
+        if (q.at < a || q.at > z) continue;
+        r.punches.push(q);
+        /* 反証レビュー（2026-11-24・medium）: 出勤と同じ分（以下）の入る・退勤と同じ分（以上）の戻るは組に使わない
+           （退勤の後の戻るが秒を切って退勤の分に並び、休憩が勤務の残り全部になるのを防ぐ。戻るを使わないので入るは開いたまま＝breakopen） */
+        if (q.kind === 'break_start' ? q.at <= a : q.at >= z) continue;
+        if (q.kind === 'break_start') {
+          if (open && q.at - open.at <= DUP_MS) { open = q; continue; }
+          if (open) r.open = true;
+          open = q;
+        } else if (open) {
+          var bs = open.at, be = q.at;
+          open = null;
+          for (var k = 0; k < segs.length; k++) {
+            if (bs >= segs[k][1] || be <= segs[k][0]) continue;   /* 端を含まない（区間の外に接するだけの休憩は組なし・反証レビュー 2026-11-24） */
+            r.any = true;
+            var s0 = Math.max(bs, segs[k][0]), e0 = Math.min(be, segs[k][1]);
+            if (e0 > s0) {
+              r.min += (e0 - s0) / MIN; r.night += nightMinutes(s0, e0);
+              if (dow != null) r.hol += holidayMinutes(s0, e0, dow, hov);
+            }
+          }
+        }
+      }
+      if (open) r.open = true;
+    }
+    if (work != null) for (j = 0; j < list.length; j++) if (list[j].at >= work) r.punches.push(list[j]);
+    r.min = Math.round(r.min); r.hol = Math.round(r.hol);
+    return r;
+  }
 
 
   /* 塊1つを数える
@@ -465,8 +551,8 @@
     for (var i = 0; i < pairs.length; i++) {
       if (pairs[i].in) r.punches.push(pairs[i].in);
       if (pairs[i].out) r.punches.push(pairs[i].out);
-      if (!pairs[i].in) r.flags.push('missing_in');
-      if (!pairs[i].out && !(r.working && pairs[i] === lastPair)) r.flags.push('missing_out');
+      if (!pairs[i].in && pairs[i].splitStart == null) r.flags.push('missing_in');
+      if (!pairs[i].out && pairs[i].splitEnd == null && !(r.working && pairs[i] === lastPair)) r.flags.push('missing_out');
     }
     if (r.working) r.flags.push('working');
     for (i = 0; i < r.punches.length; i++) {
@@ -479,8 +565,15 @@
       return markDay(r, day);
     }
     var full = [];
-    for (i = 0; i < pairs.length; i++) if (pairs[i].in && pairs[i].out) full.push([pairs[i].in.at, pairs[i].out.at]);
-    if (!full.length) return markDay(r, day);
+    for (i = 0; i < pairs.length; i++) {
+      var pin = pairs[i].in ? pairs[i].in.at : pairs[i].splitStart, pout = pairs[i].out ? pairs[i].out.at : pairs[i].splitEnd;
+      if (pin != null && pout != null) full.push([pin, pout]);   /* 分割の予定を1組で通した日は、予定の境目までを1組として数える */
+    }
+    if (!full.length) {
+      /* v6: 勤務中（まだ退勤していない）の休憩の打刻は、表示にだけ出す（数えるのは退勤の後） */
+      if (cfg.breakPunch && b.breaks && b.breaks.length && r.working && lastPair.in) r.breakPunches = breaksOf([], [], b.breaks, lastPair.in.at, null, null).punches;
+      return markDay(r, day);
+    }
     var first = full[0], last = full[full.length - 1];
     var cs = first[0], ce = last[1];
     var earlyFrom = day ? toMs(day.early_from) : null, otUntil = day ? toMs(day.ot_until) : null;
@@ -562,9 +655,15 @@
       Object.defineProperty(r, 'outMin', { value: Math.round(outM), enumerable: false, writable: true, configurable: true });
     }
     var span = bound + gap + ofCut, br;   /* span＝最初の出勤から最後の退勤まで（打刻した昼休みを含む） */
+    /* v6: 休憩の打刻（設定 breakPunch の時だけ・b.breaks は computeMonth が付ける）。数えた区間に組が1つ以上あれば、休憩＝組の合計（数えた区間で切る）。
+       予定の休憩・6時間の線・打刻の間（gap）の引き算は使わない（gap は数えた区間の外なので二重にならない）。組が無い日・終わりの無い入るがある日は今の決まり。
+       事務所が休憩を直した日（day.break_min）は直した休憩の方を使う（仮置き） */
+    var bk = cfg.breakPunch && b.breaks && b.breaks.length ? breaksOf(full, segs, b.breaks, r.working && lastPair && lastPair.in ? lastPair.in.at : null, cfg.legal_holiday, hov) : null, useBk = false;
+    if (bk) { r.breakPunches = bk.punches; if (bk.open) r.flags.push('breakopen'); }
     /* 休憩は「6時間を超える時」だけ（労基法34条・ちょうど6時間は引かない・夜勤を途中で帰った日も同じ・指摘2・14）。
        昼休みを打刻した日は、打刻の間の時間がもう休憩なので、予定の休憩からその分を引く（二重に引かない・指摘1） */
     if (day && typeof day.break_min === 'number') br = Math.max(0, day.break_min - gap);
+    else if (bk && bk.any && !bk.open) { br = bk.min; useBk = true; }
     else if (r.sched) br = span > cfg.breakThresholdH * 60 ? Math.max(0, r.schedBreak - gap) : 0;
     else br = span > cfg.breakThresholdH * 60 ? Math.max(0, Math.round(cfg.breakH * 60) - gap) : 0;
     if (base0 && base0.countStart != null) br = base0.breakMin;   /* 丸める前の区間で決めた休憩 */
@@ -573,12 +672,14 @@
     r.countEnd = segs.length ? segs[segs.length - 1][1] : null;
     r.breakMin = br;
     r.workMin = Math.max(0, bound - br);
-    r.nightMin = b.night ? Math.max(0, night - br) : night;
+    /* 打刻した休憩の日は、休憩の時刻が分かるので深夜の分から休憩の深夜の分だけを引く（夜勤の塊でも日勤の塊でも同じ） */
+    r.nightMin = useBk ? Math.max(0, night - bk.night) : b.night ? Math.max(0, night - br) : night;
     r.overtimeMin = r.sched ? Math.max(0, r.workMin - r.schedWork) : r.workMin;
     /* 丸めで数えなかった分＝打刻の出勤〜退勤（組ごと）のうち数えた区間の外（休憩は数えた区間の内なので入れない・v2-5） */
     r.uncountedMin = Math.max(0, Math.round(raw) - bound);
     /* 法定休日は暦日（その曜日の 0:00〜24:00）。休憩は区間の長さの割合で按分（仮置き・v2-9） */
     r.holidayMin = bound > 0 ? Math.round(r.workMin * Math.round(hol) / bound) : 0;
+    if (useBk) r.holidayMin = Math.min(r.workMin, Math.max(0, Math.round(hol) - bk.hol));   /* 打刻した休憩の日は、休憩の時刻のうち法定休日の分を引く（按分しない） */
     if (base0 && (r.workMin < base0.workMin || r.nightMin < base0.nightMin || r.holidayMin < base0.holidayMin)) return base0;
     return markDay(r, day);
   }
@@ -860,7 +961,8 @@
     for (i = 0; i < staff.length; i++) known[staff[i].staff_id] = 1;
     /* 名簿に無いのに打刻・予定がある人も落とさない（名簿から外れた人の打刻を黙って消さない） */
     var extra = [];
-    for (var sid in punchBy) if (!known[sid]) { known[sid] = 1; extra.push({ staff_id: sid, name: sid, office: null, emp_code: null, active: false, missingStaff: true }); }
+    /* v6 反証レビュー（2026-11-24・low）: 足すのは出勤・退勤の打刻がある人だけ（休憩の打刻だけの人は足さない＝鍵が false の時に人が増えない） */
+    for (var sid in punchBy) if (!known[sid] && punchBy[sid].some(function (p) { return p && (p.kind === 'in' || p.kind === 'out'); })) { known[sid] = 1; extra.push({ staff_id: sid, name: sid, office: null, emp_code: null, active: false, missingStaff: true }); }
     for (sid in schedBy) if (!known[sid]) { known[sid] = 1; extra.push({ staff_id: sid, name: sid, office: null, emp_code: null, active: false, missingStaff: true }); }
     for (sid in leaveStaff) if (!known[sid]) { known[sid] = 1; extra.push({ staff_id: sid, name: sid, office: null, emp_code: null, active: false, missingStaff: true }); }
     for (sid in absStaff) if (!known[sid]) { known[sid] = 1; extra.push({ staff_id: sid, name: sid, office: null, emp_code: null, active: false, missingStaff: true }); }
@@ -876,6 +978,9 @@
         var f = free[j], at = (f.in || f.out).at;
         blocks.push({ staff_id: st.staff_id, work_date: jstDate(at), start: null, end: null, breakMin: 0, schedWork: 0, office: st.office || null, officeShare: {}, night: false, symbol: '', pairs: [f] });
       }
+      /* v6: 休憩の打刻（設定 breakPunch の時だけ・その人に休憩の打刻がある時だけ塊に付ける＝無い時は塊の形も今のまま） */
+      var brkList = cfg.breakPunch ? breakPunchesOf(punchBy[st.staff_id]) : null;
+      if (brkList && brkList.length) for (j = 0; j < blocks.length; j++) blocks[j].breaks = brkList;
       var byDate = {}, rawBy = {};
       for (j = 0; j < blocks.length; j++) {
         if (blocks[j].work_date < leadFirst || blocks[j].work_date > lastD) continue;
@@ -890,7 +995,7 @@
            ot_until は予定の終わりがその時刻に最も近い塊（同じ近さなら早い方） */
         var ord = rawBy[rd].slice().sort(function (x, y) { return startOf(x) - startOf(y); });
         var dnA = dayBy[st.staff_id + '|' + rd];
-        var cands = ord.filter(function (x) { return x.start != null && x.pairs.some(function (pp) { return pp.in && pp.out; }); });
+        var cands = ord.filter(function (x) { return x.start != null && x.pairs.some(fullPair); });
         var nearest = function (v, key) {
           var best = null, bd = Infinity;
           for (var ni = 0; ni < cands.length; ni++) { var dd0 = Math.abs(cands[ni][key] - v); if (dd0 < bd) { bd = dd0; best = cands[ni]; } }
@@ -903,11 +1008,10 @@
         if (!dn0 || typeof dn0.break_min !== 'number') continue;
         var cand = rawBy[rd].slice().sort(function (x, y) { return (x.start || ((x.pairs[0].in || x.pairs[0].out).at)) - (y.start || ((y.pairs[0].in || y.pairs[0].out).at)); });
         target[rd] = cand[0];
-        for (var ci = 0; ci < cand.length; ci++) if (cand[ci].pairs.some(function (pp) { return pp.in && pp.out; })) { target[rd] = cand[ci]; break; }
+        for (var ci = 0; ci < cand.length; ci++) if (cand[ci].pairs.some(fullPair)) { target[rd] = cand[ci]; break; }
       }
-      for (j = 0; j < blocks.length; j++) {
-        var b = blocks[j];
-        if (b.work_date < leadFirst || b.work_date > lastD) continue;
+      /* 塊に当てる日の行（休憩の直しは target の塊だけ・early_from／ot_until は firstOf／lastOf の塊だけ） */
+      var dnFor = function (b) {
         var dnB = dayBy[st.staff_id + '|' + b.work_date];
         if (dnB && typeof dnB.break_min === 'number' && target[b.work_date] !== b) dnB = { early_ok: dnB.early_ok, overtime_ok: dnB.overtime_ok, day_mark: dnB.day_mark, early_from: dnB.early_from, ot_until: dnB.ot_until, early_ng: dnB.early_ng, ot_ng: dnB.ot_ng };
         if (dnB && ((dnB.early_from != null && firstOf[b.work_date] !== b) || (dnB.ot_until != null && lastOf[b.work_date] !== b))) {
@@ -916,6 +1020,44 @@
           if (lastOf[b.work_date] !== b) cp.ot_until = null;
           dnB = cp;
         }
+        return dnB;
+      };
+      /* 法定休日の週の決まり（代表者の決定 2026-11-25）: 月曜〜日曜の週の7日すべてに数えた勤務がかかる時だけ、その週の最後の勤務日（＝日曜）を法定休日にする。
+         勤務がかかるかは暦の日ごと（夜勤は 0:00 で分ける・holidayMinutes と同じ軸）。まず法定休日なしで数え、働いた暦の日を集めてから法定休日の日を決めて数え直す。
+         期間の初めの週は前の期間の日も見る（DB は打刻と予定を期間の7日前から返すので、7日前に始まる夜勤の明けも拾う）。曜日で決める時・決めない時はこの道を通らない */
+      var weekWarn = null;
+      if (cfg.legal_holiday === LH_WEEK) {
+        var touched = {}, wFrom = addDays(first, -7);
+        for (j = 0; j < blocks.length; j++) {
+          var bw = blocks[j];
+          if (bw.work_date < wFrom || bw.work_date > lastD) continue;
+          var cw = countBlock(bw, dnFor(bw), cfg, nowMs, null);
+          if (!(cw.workMin > 0) || cw.countStart == null || cw.countEnd == null || cw.countEnd <= cw.countStart) continue;
+          for (var td = jstDate(cw.countStart), tl = jstDate(cw.countEnd - 1), tg = 0; tg < 4; tg++) { touched[td] = 1; if (td === tl) break; td = addDays(td, 1); }
+        }
+        /* 決める日曜は、期間の初日の前日から末日の翌日まで（反証レビュー 2026-11-26）。末日の翌日の日曜は、末日（土曜）の夜勤のうち日曜にかかる部分のため
+           （次の期間ではその塊は前の6日の日なので合計に入らない）。末日の翌日に始まる勤務はこの期間の打刻に無いが、その分は次の期間で数える */
+        var wov = {}, wEnd = addDays(lastD, 1);
+        for (var sd = addDays(first, -1); sd <= wEnd; sd = addDays(sd, 1)) {
+          if (new Date(jstMs(sd, 12 * 60)).getUTCDay() !== 0) continue;   /* 週の終わり（日曜） */
+          var allW = true;
+          for (var wd0 = 6; wd0 >= 0 && allW; wd0--) if (!touched[addDays(sd, -wd0)]) allW = false;
+          if (allW) wov[sd] = true;
+        }
+        holOv[st.staff_id] = wov;
+        /* 前の6日に入る日曜（初日の前日より前）は、その週の月曜が DB の返す7日前より前にあり、前の月分で法定休日にしたかを確かめられない。
+           変形なし（週40時間を前の6日から積む）の時だけ、確かめられる日に全部勤務がかかる日曜を知らせる（法定休日にせず週40時間に積む＝多く数える側・反証レビュー 2026-11-26） */
+        if (!cfg.variableMonth) for (var ls = leadFirst; ls < addDays(first, -1); ls = addDays(ls, 1)) {
+          if (new Date(jstMs(ls, 12 * 60)).getUTCDay() !== 0) continue;
+          var seen = true;
+          for (var lw = 6; lw >= 0 && seen; lw--) { var ld0 = addDays(ls, -lw); if (ld0 >= wFrom && !touched[ld0]) seen = false; }
+          if (seen) weekWarn = '法定休日（週の決まり）: 期間の前の日曜（' + mdOf(ls) + '）が前の月分で法定休日だったかを確かめられないため、週40時間の数えに入れています（法定外を多く数えている場合があります）';
+        }
+      }
+      for (j = 0; j < blocks.length; j++) {
+        var b = blocks[j];
+        if (b.work_date < leadFirst || b.work_date > lastD) continue;
+        var dnB = dnFor(b);
         var cb = countBlock(b, dnB, cfg, nowMs, holOv[st.staff_id]);
         /* 予定を使わず打刻どおりに数える人の、予定を無視した日の勤務: 予定の無い勤務の印を付けない・法定内残業に入れない（所定内に入る）・予定の無い勤務の実働に足さない */
         if (freeKeep && cfg.freeStaff[st.staff_id] === true && b.start == null && !freeKeep[st.staff_id + '|' + b.work_date]) {
@@ -929,8 +1071,10 @@
         }
         if (!b.start && cb.office === null) cb.office = st.office || null;
         if (!b.start && cb.office) { cb.officeShare = {}; cb.officeShare[cb.office] = 1; }
-        if (lockedMs != null) for (var q = 0; q < cb.punches.length; q++) {
-          var src = (punchBy[st.staff_id] || []).filter(function (p) { return p.id === cb.punches[q].id; })[0];
+        /* v6 反証レビュー（2026-11-24・low）: 締めた後の打刻の印には、その塊の休憩の打刻（breakPunches）も入れる */
+        var lkList = cb.breakPunches && cb.breakPunches.length ? cb.punches.concat(cb.breakPunches) : cb.punches;
+        if (lockedMs != null) for (var q = 0; q < lkList.length; q++) {
+          var src = (punchBy[st.staff_id] || []).filter(function (p) { return p.id === lkList[q].id; })[0];
           if (src && toMs(src.created_at) > lockedMs && cb.flags.indexOf('after_lock') < 0) cb.flags.push('after_lock');
         }
         (byDate[b.work_date] = byDate[b.work_date] || []).push(cb);
@@ -1214,6 +1358,7 @@
       sum.legalOverRawMin = legalRaw; sum.holidayRawMin = sum.holidayMin;
       if (sum.legalOverMin >= cfg.overtimeMonthWarnH * 60 && cfg.overtimeMonthWarnH > 0) sum.warnings.push('法定外の時間が月' + cfg.overtimeMonthWarnH + '時間以上です（36協定の確認）');
       if (st.missingStaff) sum.warnings.push('職員の名簿に無い番号の記録です（シフトから外れた職員）');
+      if (weekWarn) sum.warnings.push(weekWarn);
       /* 2026-11-23: freee の月の集計を取り込んだ人（DB の kintai_month_get が staff の行に month_import を付ける＝その月分の効いている取り込みだけ）は、
          合計を取り込みの値で作り直し、塊を要確認から外す（打刻は作らない・日の一覧はそのまま）。形の違う取り込みは使わない（要確認が残る＝締めない側） */
       var imp = importOf(st, ym, per);
@@ -1424,7 +1569,7 @@
   }
 
   var api = {
-    DEFAULTS: DEFAULTS, ROUND_UNITS: ROUND_UNITS, OT_FLOOR_UNITS: OT_FLOOR_UNITS, ABS_KINDS: ABS_KINDS, LEAVE_TYPES_DEFAULT: LEAVE_TYPES_DEFAULT, LEAVE_TYPES_MAX: LEAVE_TYPES_MAX, cleanLeaveTypes: cleanLeaveTypes, cleanStaffBreak: cleanStaffBreak, cleanOtFloorStaff: cleanOtFloorStaff, cleanFreeStaff: cleanFreeStaff, leaveTypesOf: leaveTypesOf, FLAG_LABEL: FLAG_LABEL, REVIEW: REVIEW, DIV_OFFICE: DIV_OFFICE, OFFICE_DIV: OFFICE_DIV,
+    BREAK_KINDS: BREAK_KINDS, DEFAULTS: DEFAULTS, ROUND_UNITS: ROUND_UNITS, OT_FLOOR_UNITS: OT_FLOOR_UNITS, ABS_KINDS: ABS_KINDS, LEAVE_TYPES_DEFAULT: LEAVE_TYPES_DEFAULT, LEAVE_TYPES_MAX: LEAVE_TYPES_MAX, cleanLeaveTypes: cleanLeaveTypes, cleanStaffBreak: cleanStaffBreak, cleanOtFloorStaff: cleanOtFloorStaff, cleanFreeStaff: cleanFreeStaff, leaveTypesOf: leaveTypesOf, FLAG_LABEL: FLAG_LABEL, REVIEW: REVIEW, DIV_OFFICE: DIV_OFFICE, OFFICE_DIV: OFFICE_DIV,
     SUMMARY_HEAD: SUMMARY_HEAD, DAILY_HEAD: DAILY_HEAD, SUMMARY_EXTRA_HEAD: SUMMARY_EXTRA_HEAD, DAILY_EXTRA_HEAD: DAILY_EXTRA_HEAD,
     NOT_IN_GRACE_MIN: NOT_IN_GRACE_MIN, checkLegalHoliday: checkLegalHoliday, reviewList: reviewList, needsReview: needsReview,
     fillConfig: fillConfig, isYm: isYm, daysIn: daysIn, nextYm: nextYm, prevYm: prevYm, jstMs: jstMs, jstDate: jstDate, jstHM: jstHM,
