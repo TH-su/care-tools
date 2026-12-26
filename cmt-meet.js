@@ -386,7 +386,7 @@
       if (txt($('cmeStatus').value) === 'held' && ED && ED.from !== 'held') {
         Array.prototype.forEach.call($('cmeAtt').querySelectorAll('input[type="checkbox"]'), function (c) { c.checked = false; });
         X.setState('cmeState', 'warn', '実際に出席した方にチェックを入れてください', '出席の予定は写していません。');
-      }
+      } else if (ED && ED.hinted) { ED.hinted = false; X.setState('cmeState', '', '', ''); }   /* 見本から開いた窓の案内は、種類を変えたら消す */
       syncGroups();
     });
     $('cmeAgendaBtn').addEventListener('click', onAgendaDraft);
@@ -438,6 +438,7 @@
     $('cmeDecide').placeholder = hint.decide ? '書き方の例（このままでは保存されません）\n' + hint.decide : '';
     $('cmeDel').hidden = !!isNew;
     X.setState('cmeState', hint.discuss ? 'warn' : '', hint.discuss ? '議題だけ見本から入れました' : '', hint.discuss ? '日付・出席した方・話し合った事・決まった事は、実際の内容を入れてください。' : '');
+    ED.hinted = !!hint.discuss;
     syncGroups();
     ED.snap = isNew ? '' : JSON.stringify(collect());
     var dlg = $('cmtMeetDlg');
@@ -462,6 +463,7 @@
     var cur = txt($('cmeAgenda').value).trim();
     if (cur && !(await X.confirm('今の議題を消して、議題の案に入れ直します。よろしいですか？'))) return;
     $('cmeAgenda').value = draftAgenda(viewOf(ED.rec.code), txt($('cmeDate').value));
+    if (ED.hinted) { ED.hinted = false; X.setState('cmeState', '', '', ''); }                       /* 議題が見本でなくなったら、見本の案内を消す */
   }
   async function closeEdit(force) {
     var dlg = $('cmtMeetDlg');
