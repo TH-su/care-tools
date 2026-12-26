@@ -932,6 +932,7 @@ const CENSUS = {
     [F, "marksBox.innerHTML = ''"],
     [N, "box.innerHTML = '<h3>指摘 ' + n + '<span class=\"sua-tag\"></span></h3>' + '<textarea maxlength=\"' + MAX_NOTE + '\" placeholder=\"例：ここの文字が切れる／この枠を右に揃えたい\" aria-label=\"この場所について一言\"></textarea>' + '<p class=\"sua-w\">氏名・居室番号・病名は書かないでください。</p>' + '<p class=\"sua-e\" hidden></p>' + '<div class=\"sua-row\">' + '<button class=\"sua-btn pri\" type=\"button\" data-a=\"ok\">決める</button>' + '<button class=\"sua-btn\" type=\"button\" data-a=\"up\">外側を選ぶ</button>' + '<button class=\"sua-btn\" type=\"button\" data-a=\"del\">' + (mark ? 'この指摘を消す' : '取り消す') + '</button>' + '</div>'"]
   ],
+  "su-appnav.js": [],   /* 一覧の名前は textContent・三本線は createElementNS（2026-12-26） */
   "su-auth.js": [],
   "su-cfg-hint.js": [],
   "su-data-gas.js": [],

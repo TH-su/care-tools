@@ -21,6 +21,7 @@
 <link rel="preload" as="script" href="accounts.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
+<link rel="preload" as="script" href="su-appnav.js?v=2026-12-26">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
@@ -303,5 +304,7 @@
 <script src="accounts.js?v=2026-12-12"></script>
 <script src="su-shell.js?v=2026-12-23"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
+<!-- 右上に浮かぶアプリ切替の丸。この画面は CSP が同じサイトの読み取りを止めているので、一覧は読まずに「メニュー」だけを出す（data-list="menu"） -->
+<script src="su-appnav.js?v=2026-12-26" data-list="menu"></script>
 </body>
 </html>
