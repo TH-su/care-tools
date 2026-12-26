@@ -146,6 +146,8 @@ main.sel .clock .time{font-size:28px;line-height:1.2}
 #k-kinds.sel .kd.on{font-size:36px}
 #k-brk.sel .kd{min-height:72px;font-size:24px}
 #k-brk.sel .kd.on{font-size:30px}
+/* iPhone の幅では「休憩から戻る」が2行に割れるため小さくする */
+@media screen and (max-width:480px){#k-brk:not(.sel) .kd{font-size:24px;padding:0 4px}#k-panel .acts.brk button{font-size:24px;padding:0 4px}}
 .hist{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
 .hist h2{font-size:20px;margin:0 0 8px}
 .hist .foot{justify-content:flex-start;margin-bottom:8px}
