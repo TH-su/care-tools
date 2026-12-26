@@ -204,7 +204,7 @@ console.log('G 部品の印');
     /fsAudNightNoteMark_\(fsAudNightMark_\(bfBpsdRows\(bf,true\)\)\)/.test(ov) && /<div class="cell" data-fs-aud-part="bedsore" style="flex:2;border-right:none"><span class="lab">褥瘡<\/span>/.test(ov) &&
     /fsAudMark_\(cell\('認知症の種類',r\.dementiaType\),'dementia'\)\+fsAudMark_\(cell\('HDS-R\/MMSE',r\.cogScore\),'dementia'\)/.test(ov) &&
     /fsAudMark_\(cell\('DNAR',r\.dnar\),'dnar'\)/.test(ov) && /cell\('認知症自立度',r\.dementia\)/.test(ov));
-  t('G11 安全上の注意の帯の入院中の札に印を付ける（ほかの札には付けない）', /hl\.push\('<span class="hlchip hl-warn" data-fs-aud-part="hosp">🏥 入院中<\/span>'\)/.test(grabFn(SRC, 'renderHlBand')) &&
+  t('G11 安全上の注意の帯の入院中の札に印を付ける（ほかの札には付けない）', /hl\.push\('<span class="hlchip hl-warn hosp-y" data-fs-aud-part="hosp">🏥 入院中<\/span>'\)/.test(grabFn(SRC, 'renderHlBand')) &&
     (grabFn(SRC, 'renderHlBand').match(/data-fs-aud-part="/g) || []).length === 1);
   t('G4 家族情報・緊急連絡先には印を付けない（ケアマネ用は伏せない・代表者の決定 2026-12-20）', !/data-fs-aud-part="(fam|emg)/.test(SRC) && !/data-fs-aud-off/.test(SRC));
   t('G5 印を付ける部品は頭の要素の名前に属性を足すだけ', /replace\(\/\^<\(tr\|div\)\\b\/,'<\$1 data-fs-aud-part="'\+part\+'"'\)/.test(grabFn(PRINT, 'fsAudMark_')));

@@ -570,7 +570,7 @@ function glanceHtml_(r){
   return '<div class="glance" aria-label="ひと目で確認">'+
     '<div class="glance-hd"><span class="gname">'+esc(r.name||'')+'</span>'+
       (r.room?'<span class="groom">居室 '+esc(r.room)+'</span>':'')+
-      (r.hospitalized?'<span class="ghosp">🏥 入院中</span>':'')+'</div>'+
+      (r.hospitalized?'<span class="ghosp hosp-y">🏥 入院中</span>':'')+'</div>'+
     '<div class="glance-g">'+
       glanceItem_('介護度・認定', glanceCert_(r))+
       glanceItem_('キーパーソン', glanceVal_(kpTx))+
@@ -656,7 +656,7 @@ function renderView(r){
   // 安全ハイライト帯（現場で即確認すべき項目）
   var hl=[];
   // 入院中は在不在そのものが変わるため先頭に出す（配薬・記録・食事の手配に直結）
-  if(r.hospitalized)hl.push('<span style="background:var(--warn-bg);color:var(--warn-tx);border-radius:999px;padding:3px 10px;font-weight:700">🏥 入院中</span>');
+  if(r.hospitalized)hl.push('<span class="hosp-y" style="background:var(--warn-bg);color:var(--warn-tx);border-radius:999px;padding:3px 10px;font-weight:700">🏥 入院中</span>');
   /* ★data-nop-of は「この値がどの欄から来たか」。その欄を『印刷しない』にした時、
      ここに再掲されたぶんも一緒に紙から外すために要る（伏せ漏れの防止・2026-08-17）。
      入院中だけは欄に属さない状態表示なので付けない＝伏せ指定では消えない。 */

@@ -69,5 +69,10 @@ for (const [nm, html, src] of [['入居者マスタ', read('resident-master.html
   t(nm + ': 人数の欄（aria-live）に入れるのは「n名」だけ・行の意味の一言は読み上げない別の要素', /<div id="rosterKeys" class="rr-keys" hidden><\/div>/.test(html) && !/cntEl\.(innerHTML|appendChild)|_\(cntEl/.test(src) && /var el=\$\('rosterKeys'\)/.test(src));
 }
 t('フェイスシート: 検索・タブ・絞り込みの段は「標準」でも 980px の中央寄せ（左右14pxの余白つき）', /\.scr\{display:none; padding:14px; max-width:980px;/.test(read('facesheet.html')) && /--rr-side:max\(0px,calc\(\(100% - 952px\) \/ 2\)\)/.test(read('facesheet.html')));
+{
+  const V = read('resident-master-view.js'), F = read('facesheet-detail.js'), y = /@media screen\{\.hosp-y\{background:var\(--hosp-bg\) !important; color:var\(--hosp-tx\) !important; border-color:var\(--hosp-line\) !important\}\}/;
+  t('詳細の画面の「入院中」の札（入居者マスタ2か所・フェイスシート1か所）も一覧と同じ黄色の変数を使う・画面だけ（紙の色は元の指定）',
+    (V.match(/hosp-y[^>]*>🏥 入院中</g) || []).length === 2 && (V.match(/>🏥 入院中</g) || []).length === 2 && (F.match(/hosp-y[^>]*>🏥 入院中</g) || []).length === 1 && y.test(read('resident-master.css')) && y.test(read('facesheet.html')));
+}
 console.log('\n合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗');
 process.exit(fail ? 1 : 0);

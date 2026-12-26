@@ -2025,6 +2025,8 @@ body.meal-on #sc-list{max-width:none}
    ★「入院中」は色だけに頼らず、必ず文字を出す。地 #FFE600 と字 #2B2100 の差は 12:1 以上 */
 :root{--hosp-bg:#FFE600; --hosp-tx:#2B2100; --hosp-line:#B89600}
 .tag.hosp{background:var(--hosp-bg); color:var(--hosp-tx); font-weight:700; border:1px solid var(--hosp-line)}
+/* 詳細の画面の「入院中」の札も同じ黄色（2026-12-26 本人指示）。画面だけ＝紙の色は前のまま。色のほか（大きさ・位置・絵文字）は元の指定のまま */
+@media screen{.hosp-y{background:var(--hosp-bg) !important; color:var(--hosp-tx) !important; border-color:var(--hosp-line) !important}}
 /* 箱の「入院中」は氏名と同じ行の右端。氏名が長い時は氏名の側を折り返し、札は右上に留める */
 .rcard .nmr{display:flex; align-items:flex-start; justify-content:space-between; gap:8px}
 .rcard .nmr>.nmk{flex:1 1 auto; min-width:0; overflow-wrap:anywhere}
