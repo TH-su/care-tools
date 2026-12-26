@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-LUkDN9zrXTAhTfg/H9kSCjH+ovi8Lks0Lq7R4jiC7U8=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-t+TtpJ7tJha690XBLSV6cUpcmDrzbhk++4yGnAv934g=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -53,7 +53,7 @@
 <link rel="preload" as="script" href="su-health-badge.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-six-calc.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-six.js?v=2026-12-25">
-<link rel="preload" as="script" href="su-tile-badge.js?v=2026-12-17">
+<link rel="preload" as="script" href="su-tile-badge.js?v=2026-12-26">
 <link rel="preload" as="script" href="patch-due-calc.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-patch-due-badge.js?v=2026-12-16">
 <link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
@@ -71,6 +71,8 @@
 <link rel="preload" as="script" href="su-fsemg-badge.js?v=2026-12-21">
 <link rel="preload" as="script" href="res-ins-calc.js?v=2026-12-20">
 <link rel="preload" as="script" href="su-ins-badge.js?v=2026-12-20">
+<link rel="preload" as="script" href="res-paper-calc.js?v=2026-12-26">
+<link rel="preload" as="script" href="su-paper-badge.js?v=2026-12-26">
 <link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
 <link rel="preload" as="script" href="su-event-badge.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-tile-alert.js?v=2026-12-25">
@@ -98,7 +100,7 @@
 <!-- タイルに数だけの札を1つ出す4つの札（貼り薬・連絡の順番・受診の薬・見守り）の共通の作り（2026-12-16）。読めない時は4つとも札を出さないだけ -->
 <script src="su-six-calc.js?v=2026-12-25"></script>
 <script src="su-six.js?v=2026-12-25"></script>
-<script src="su-tile-badge.js?v=2026-12-17"></script>
+<script src="su-tile-badge.js?v=2026-12-26"></script>
 <!-- 貼り薬カレンダーの予定日を過ぎても印の無い方の人数の札（2026-12-12 本人指示・統合 0205 の patch_due_count・人数と日付だけ・現場の端末にも出す） -->
 <script src="patch-due-calc.js?v=2026-12-12"></script>
 <script src="su-patch-due-badge.js?v=2026-12-16"></script>
@@ -122,6 +124,9 @@
 <!-- 証の期限（本人依頼 2026-12-20）: 入居者マスタのタイルに期限切れ・30日以内・60日以内の数の札（事務所・管理者だけ・数だけ・端末に残さない） -->
 <script src="res-ins-calc.js?v=2026-12-20"></script>
 <script src="su-ins-badge.js?v=2026-12-20"></script>
+<!-- 書類の台帳の札（2026-12-26 本人の依頼）: 札の文の純関数・入居者マスタのタイルの札 -->
+<script src="res-paper-calc.js?v=2026-12-26"></script>
+<script src="su-paper-badge.js?v=2026-12-26"></script>
 <script src="res-event-calc.js?v=2026-12-23.5"></script>
 <script src="su-event-badge.js?v=2026-12-23"></script>
 <!-- ボタンの中の注意の札を、赤い星の印と小窓にまとめる（2026-12-25 本人指示）。読めない時は今までどおり札の文がボタンの中に出る -->
@@ -270,6 +275,8 @@ main {
 .tile .evdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 証の期限の札（su-ins-badge.js・2026-12-20）。薬の見守りの札と同じ見た目・.due でない */
 .tile .insdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 書類の台帳の札（su-paper-badge.js・2026-12-26）。証の期限の札と同じ見た目・.due でない（今日やることの帯には drawToday が .paperdue を1行として読む） */
+.tile .paperdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 法定の期限切れの赤の札（2026-11-13 代表者の指示）。地を --due-tx・文字を白にして約 7.9:1。色だけに頼らず「法定の期限切れ」の語で書く */
 .tile .due.legal { color: #fff; background: var(--due-tx); border-radius: 4px; padding: 0 6px; justify-self: start; }
 /* 押すと絞り込んだ一覧を開く札（2026-12-08 本人指示）。下線で押せる所だと分かるようにする（画面だけ） */
@@ -427,6 +434,7 @@ main {
   .tile .fedue { font-size: 0.9375rem; }
   .tile .rcdue, .tile .wwdue { font-size: 0.9375rem; }
   .tile .insdue { font-size: 0.9375rem; }
+  .tile .paperdue { font-size: 0.9375rem; }
   .tile .evdue { font-size: 0.9375rem; }
   .sec .sup { font-size: 0.9375rem; }
   .foot, .foot a { font-size: 0.9375rem; }
@@ -485,6 +493,7 @@ main {
   .tile .fedue { color: var(--tc-danger); }
   .tile .rcdue, .tile .wwdue { color: var(--tc-danger); }
   .tile .insdue { color: var(--tc-danger); }
+  .tile .paperdue { color: var(--tc-danger); }
   .tile .evdue { color: var(--tc-danger); }
   .menu-broken { background: #33280F; color: #EBB765; }
   .role-band { --rb-bar: #586E7E; --rb-bg: var(--tc-surface); --rb-tx: var(--tc-ink2); }
@@ -1419,7 +1428,7 @@ main {
     if (it.legal) return 0;
     var t = String(it.txt || '');
     if (/期限切れ|超過|過ぎた/.test(t)) return 1;
-    if (/今日まで|7日以内/.test(t)) return 2;
+    if (/今日まで|7日以内|今週動く/.test(t)) return 2;
     if (/30日以内|要注意|次はあと|期限が近い/.test(t)) return 3;
     return 4;
   }
@@ -1464,6 +1473,9 @@ main {
         var go = (legal && a.getAttribute('data-legal-go')) || a.getAttribute('data-due-go') || a.getAttribute('href') || '';
         if (!/^[a-z0-9-]+\.html(\?[a-z0-9=&-]+)?$/.test(go)) continue;
         items.push({ k: k, nm: nm, txt: txt, legal: legal, go: go });
+        /* 書類の台帳の札（su-paper-badge.js・2026-12-26 本人の依頼）は、同じタイルのほかの札と別の1行にし、押すと台帳の窓を開く */
+        var pp = a.querySelector('.paperdue');
+        if (pp) items.push({ k: 'rm_paper_due', nm: '書類の台帳', txt: pp.textContent, legal: '', go: 'resident-master.html?open=paper' });
       }
       /* 札ごとの出た・押された回数（端末の中だけ・役割ごと・SUMenu が数える）と、管理者が選んだ「ほか」へのまとめ */
       var tdRole = (typeof role === 'string') ? role : null, M = (typeof window !== 'undefined' && window.SUMenu) || null, lowOn = false, rates = null;
@@ -1579,6 +1591,7 @@ main {
     try { if (window.SURcBadge) SURcBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUWwBadge) SUWwBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUInsBadge) SUInsBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
+    try { if (window.SUPaperBadge) SUPaperBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUEventBadge) SUEventBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
   try { if (window.SUFamOrderBadge) SUFamOrderBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* 受診の結果の薬の変更の候補のうち、渡してから3日以上確定されていない数の札（2026-12-14 本人指示・su-hvmed-badge.js）。決められる方（看護職・薬剤師・管理者）だけ・数は共通 DB が決める */
@@ -1593,6 +1606,8 @@ main {
   try { if (window.SUWwBadge) SUWwBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* 証の期限（期限切れ・30日以内・60日以内）の数の札（本人依頼 2026-12-20・su-ins-badge.js）。事務所・管理者だけ・数だけ */
   try { if (window.SUInsBadge) SUInsBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 書類の台帳（今週動く書類・届いていない提供票）の数の札（2026-12-26 本人の依頼・su-paper-badge.js）。事務所・管理者だけ・数だけ。届いたら今日やることの帯も組み直す */
+  try { if (window.SUPaperBadge) SUPaperBadge.start(main, drawToday); } catch (e) { /* 確かめられなくても動く */ }
   /* 出来事（入院・退院など）のまだ確定していない数の札（本人指示 2026-12-23・su-event-badge.js）。管理者だけ・数だけ */
   try { if (window.SUEventBadge) SUEventBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* ボタンの中の注意の札を、赤い星の印と小窓にまとめる（2026-12-25 本人指示・su-tile-alert.js）。札が付く・外れるたびに自分で合わせる */

@@ -20,6 +20,13 @@ paths:
   - "check/unit/rm_svc_test.js"
   - "check/unit/res_svc_calc_test.js"
   - "check/res_svc_e2e.mjs"
+  - "rm-paper.js"
+  - "res-paper-calc.js"
+  - "su-paper-badge.js"
+  - "check/unit/res_paper_calc_test.js"
+  - "check/unit/rm_paper_test.js"
+  - "check/unit/su_paper_badge_test.js"
+  - "check/res_paper_e2e.mjs"
   - "su-hvmed-badge.js"
   - "check/unit/rm_lazy_test.js"
   - "check/rm_lazy_e2e.mjs"
@@ -144,3 +151,15 @@ paths:
 - 899px 以下では一覧の1行を縦のカード（氏名・居室／札とあと何日／期限・証・確かめた日（1行に入らない幅では1つずつ折り返す）、7月の一覧は氏名・居室／前の割合→今回の割合／確かめた日／状態と［保存］）にし、氏名は姓と名の間でだけ折る。PC の表は変えない。
 - 試験は `check/unit/res_ins_calc_test.js`（純関数）・`check/unit/rm_ins_test.js`（窓）・`check/unit/su_ins_badge_test.js`（札）・`check/unit/su_doc_live_test.js` の X（写しの道）と care-backend の 0238・0239 の試験。
 - 幅900px以上の入居者の一覧は、1名を1行の高さに詰めて、幅を1560pxまで広げる（1280×800で16名・本人指示 2026-12-25・寸法は仮置き）。iPhone と印刷は変えない。
+
+## 書類の台帳（2026-12-26 本人の依頼「提案書の残り（未着手）から進めて」・文と区切りは仮置き）
+- 入居者マスタの「📁 書類の台帳」（rm-paper.js・決まりは res-paper-calc.js・入口は rm-lazy.js の RmPaper）は、入居者ごとにあるべき書類のうち、届いていない物・期限の近い物・そろっていない物だけを出す。持つのはケアプラン・モニタリング・提供票（月ごと）・契約書・重要事項説明書・同意書・福祉用具の書類の、届いた日・期限・状態だけ。書類の写し・中身は持たない。
+- 事務所PCで、事務所・管理者としてログインしている時だけ。現場の端末・現場のアカウントには出さず、口も呼ばない。ログインが替わった時・端末の用途が変わった時は中身を捨てる。
+- 保存先は共通 DB（統合 0268 の res_papers・res_paper_list・res_paper_put・res_paper_count）だけ。送るのは入居者の番号・書類の種類・月・日付・状態だけ（氏名・居宅の名前は送らない）。氏名・居宅は画面の中だけで、端末・URL・console に出さない。印刷しない。
+- 動く書類の決まり（何日前から出すか・モニタリングの6か月・提供票の月）は、共通 DB の private.rp_due の1か所だけに持つ。画面と札で数え直さない。直す時は care-backend の試験 pp-1・pp-2 を直す。
+  - ケアプラン＝目標の期間の終わり（空なら受領日の1年後）の30日前から。モニタリング＝届いた日の6か月後の30日前から。提供票＝初めて記録した月から、今月・10日までは先月・来月は1日の7日前から。契約書など＝そろうまで（予定日の30日前から・予定日が無ければずっと）。
+  - ケアプラン・モニタリング・提供票は、介護度が要介護・要支援の方だけ。1度も記録の無い書類は「まだ記録が無い書類」に人数だけを出し、札には数えない。
+- 認定・負担割合証・医療保険証の期限（証の期限）と個別機能訓練計画書の期限は、それぞれの口を読んで並べるだけで、台帳には写さない・台帳から直さない。札の数にも入れない（それぞれの札が別に出すため）。
+- 居宅へ聞く文は、画面の中で決まった文（res-paper-calc.js の askText）を組むだけ。送るのは人で、［写す］はクリップボードへ写すだけ（送り先の決まりは CLAUDE.md）。
+- メニューの札（su-paper-badge.js）は「今週動く書類n・提供票まだn」。「今日やること」の帯には「書類の台帳」の1行として出し、押すと resident-master.html?open=paper で窓が開く（印は開いた時に住所から外す）。
+- 試験は `check/unit/res_paper_calc_test.js`・`check/unit/rm_paper_test.js`・`check/unit/su_paper_badge_test.js`・`check/res_paper_e2e.mjs` と care-backend の `99_…_res_papers_test.sql`。

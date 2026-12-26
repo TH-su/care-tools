@@ -8,10 +8,10 @@
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
 <link rel="preload" as="script" href="supabase-js-2.112.4.js">
 <link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
-<link rel="preload" as="script" href="su-export.js?v=2026-12-13">
+<link rel="preload" as="script" href="su-export.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-export-crypt.js?v=2026-10-26.2">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
-<link rel="preload" as="script" href="accounts-export.js?v=2026-12-07">
+<link rel="preload" as="script" href="accounts-export.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
 <link rel="preload" as="script" href="accounts-noemail.js?v=2026-12-12">
 <link rel="preload" as="script" href="accounts-enroll.js?v=2026-12-12">
@@ -39,8 +39,10 @@
   ★削除ボタンは置かない。止める時は「停止」（履歴を残す・後で戻せる）。停止はその場で効く。
   ★最後の管理者は止められない（データベースで拒否する）。自分の行は画面でも操作させない。
   ★名前（メモ）はデータベースにだけあり、このファイルには含まれない。表示はすべて textContent。
-  ★「全データの書き出し」（2026-10-26 追加・accounts-export.js / su-export.js）: この事業者のデータベースの全部の表と、
-    この端末の接続設定で読める Google（GAS）の分を1つの ZIP にする。できるのは管理者＋2段階認証だけ（データベースの 0024 が判定）。
+  ★「全データの書き出し」（2026-10-26 追加・accounts-export.js / su-export.js）: この事業者のデータベースの表（入らないものを除く全部）と、
+    この端末の接続設定で読める Google（GAS）の分を1つの ZIP にする。
+    入らないものは、欄の「入らないもの」（#ex-not）・押した時の確かめの窓・ZIP の説明書き（su-export.js の NOT_IN_DB）・使い方に書く
+    （2026-12-26 代表者の決定・決まりは .claude/rules/accounts.md・試験は check/unit/export_zip_test.js の 7）。できるのは管理者＋2段階認証だけ（データベースの 0024 が判定）。
     GAS を読むため connect-src に script.google.com・script.googleusercontent.com を足した（GAS の応答はそこへ転送される）。
   ★書き出しの暗号化（2026-10-26 本人指示・代表者の決定・su-export-crypt.js）: 既定は「暗号化する」（パスフレーズ 8 文字以上を2回）。
     暗号化しない時は理由（5〜200文字）を求め、データベースの記録に残す（0025 の export_begin）。0024 の決定「ZIP に鍵はかけない」はこれで置き換わった。
@@ -221,7 +223,17 @@
 
     <section class="cd" id="sec-export" hidden>
       <h2>全データの書き出し</h2>
-      <p class="muted">この事業者のデータベースの全部の表と、この端末の接続設定で読める Google の分を、1つの ZIP（JSON・表計算用の CSV・表の説明書き）にして、この端末に保存します。書き出した日時・人・件数は記録に残ります。</p>
+      <p class="muted">この事業者のデータベースの表（下の「入らないもの」を除く全部）と、この端末の接続設定で読める Google の分を、1つの ZIP（JSON・表計算用の CSV・表の説明書き）にして、この端末に保存します。書き出した日時・人・件数は記録に残ります。</p>
+      <p class="muted"><b>入らないもの</b>（この書き出しだけでは、全部の控えになりません）</p>
+      <ul class="muted" id="ex-not">
+        <li>給与（月の給与・賞与・年末調整・口座）</li>
+        <li>厨房アプリの記録</li>
+        <li>「話して残す」の録音と下書き</li>
+        <li>添付したファイル（職員マスタ・入居申込・調整・採用管理の書類、証の写し、設備・修繕の記録の写真や書類）。入居者の顔写真と家族構成図の絵は入ります</li>
+        <li>ログインの仕組みの中身（パスワード・2段階認証の登録）と、合言葉・鍵の類（本人が決めた打刻のパスコードを含む）。使える人の一覧と、アプリの使える人・メニューの設定は入ります</li>
+        <li>端末の登録と取り消し・2段階認証を外した記録と、勤怠の「記録されていない打刻」の控え</li>
+      </ul>
+      <p class="muted">Google の分で入らないものを含めた一覧は、ZIP の中の説明書き（README.txt）の「入っていないもの」にあります。</p>
       <div class="fld" role="radiogroup" aria-labelledby="ex-mode-lb">
         <span id="ex-mode-lb"><b>書き出しの暗号化</b></span>
         <div class="acts">
@@ -279,10 +291,10 @@
 <script src="su-dialog.js?v=2026-12-17"></script>
 <script src="supabase-js-2.112.4.js"></script>
 <script src="su-auth.js?v=2026-11-21"></script>
-<script src="su-export.js?v=2026-12-13"></script>
+<script src="su-export.js?v=2026-12-26"></script>
 <script src="su-export-crypt.js?v=2026-10-26.2"></script>
 <script src="su-gas-auth.js?v=2026-11-17"></script>
-<script src="accounts-export.js?v=2026-12-07"></script>
+<script src="accounts-export.js?v=2026-12-26"></script>
 <script src="su-qr.js?v=2026-11-08"></script>
 <script src="accounts-noemail.js?v=2026-12-12"></script>
 <script src="accounts-enroll.js?v=2026-12-12"></script>

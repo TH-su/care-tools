@@ -12,6 +12,7 @@
  *   使い方: var b = SUTileBadge.make({ href, cls, due, roles, fieldOk, ready, rpc, text }); b.start(root) / b.apply(root)（付け直すだけ・通信しない）
  *     href: 札を付けるタイルの行き先 / cls: 札のクラス（古い札を外す時にも使う） / due: true なら .due も付ける（札の付け直しと今日やることの帯に拾われる）
  *     roles: 聞いてよい役割 / fieldOk: 現場の端末にも出す / ready(): 文を作る部品がそろっているか / rpc: 口の名前 / text(答え): 札の文（'' なら出さない）
+ *     after(): 答えが届いて札を付けた・外した後に1回呼ぶ（今日やることの帯の組み直しなど・2026-12-26）
  *     read(): 口の代わりにこの端末の控えを返す（渡した時は rpc を呼ばない・2026-12-17）
  */
 (function () {
@@ -77,6 +78,7 @@
           if (my !== gen) return;
           shown = typeof s === 'string' ? s : '';
           apply();
+          if (typeof o.after === 'function') { try { o.after(); } catch (e) { /* 付けた札はそのまま */ } }
         });
       } catch (e) { off(); }
     }

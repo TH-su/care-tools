@@ -28,20 +28,20 @@
 <link rel="preload" as="script" href="resident-photo.js?v=2026-12-12">
 <link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
 <link rel="preload" as="script" href="rec-complete-calc.js?v=2026-12-18">
-<link rel="preload" as="script" href="resident-master-core.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="resident-master-sheets.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="resident-master-meds.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="resident-master-medcand.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="resident-master-yakujo.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="resident-master-yjphoto.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="resident-master-detail.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="resident-master-yjreview.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="resident-master-view.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="resident-master-edit.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="resident-master-revenue.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="resident-master-a4.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="resident-master-boot.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="rm-lazy.js?v=2026-12-26.3">
+<link rel="preload" as="script" href="resident-master-core.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="resident-master-sheets.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="resident-master-meds.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="resident-master-medcand.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="resident-master-yakujo.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="resident-master-yjphoto.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="resident-master-detail.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="resident-master-yjreview.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="resident-master-view.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="resident-master-edit.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="resident-master-revenue.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="resident-master-a4.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="resident-master-boot.js?v=2026-12-26.4">
+<link rel="preload" as="script" href="rm-lazy.js?v=2026-12-26.4">
 <link rel="preload" as="script" href="med-watch-table.js?v=2026-12-16">
 <link rel="preload" as="script" href="med-watch-calc.js?v=2026-12-16">
 <link rel="preload" as="script" href="su-medwatch-sweep.js?v=2026-12-16.2">
@@ -58,7 +58,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>入居者マスタ</title>
 <!-- 画面の見た目は resident-master.css（2026-12-13 に下の位置の <style> から一字一句そのまま移した・並びの順は同じ） -->
-<link rel="stylesheet" href="resident-master.css?v=2026-12-26.2">
+<link rel="stylesheet" href="resident-master.css?v=2026-12-26.4">
 <!-- 印刷共通モジュール（用紙・余白・収め方の設定画面と、紙1枚に収める採寸の器）。
      ★link で読む＝JS が document.styleSheets からこのファイルの @media print も読めるようにする。
      ★?v= は必須（HTMLの no-store はサブリソースに効かないため、付けないと
@@ -103,6 +103,8 @@
     <button class="bulk-open" id="mwOpen" type="button" hidden>👀 薬の見守り</button>
     <!-- 証の期限（本人依頼 2026-12-20・rm-ins.js）。事務所・管理者でログインした事務所PCで、共通 DB の口がある時だけ出す（件数は rm-lazy.js）。印刷しない -->
     <button class="bulk-open" id="insOpen" type="button" hidden>🪪 証の期限</button>
+    <!-- 書類の台帳（2026-12-26 本人の依頼・rm-paper.js）。事務所・管理者でログインした事務所PCで、共通 DB の口がある時だけ出す（件数は rm-lazy.js）。印刷しない -->
+    <button class="bulk-open" id="paperOpen" type="button" hidden>📁 書類の台帳</button>
     <!-- 出来事を入れる（2026-12-23 本人指示・rm-event.js）。事務所・管理者でログインした事務所PCで、共通 DB の口がある時だけ出す（件数は rm-lazy.js）。印刷しない -->
     <button class="bulk-open" id="evOpen" type="button" hidden>📅 出来事を入れる</button>
     <!-- 自費サービス（2026-12-25 代表者の指示・rm-svc.js）。事務所・管理者でログインした事務所PCで、共通 DB の口がある時だけ出す（rm-lazy.js）。印刷しない -->
@@ -498,6 +500,17 @@
   </div>
 </div>
 
+<!-- 書類の台帳（2026-12-26 本人の依頼・rm-paper.js）。届いていない・期限の近い・そろっていない書類。氏名と居宅は画面の中だけ・画面だけ（印刷しない） -->
+<div class="modal" id="mPaper" role="dialog" aria-modal="true" aria-labelledby="mPaperH">
+  <div class="box">
+    <div class="mc-head">
+      <h2 id="mPaperH" tabindex="-1">📁 書類の台帳</h2>
+      <span><button class="btn btn-gray" id="paperReload" type="button">読み直す</button> <button class="btn btn-gray" id="paperClose" type="button">閉じる</button></span>
+    </div>
+    <div id="ppBody"></div>
+  </div>
+</div>
+
 <!-- 自費サービス（2026-12-25 代表者の指示・rm-svc.js）。3つのパック・自費支援・トロミ代の使用と月額。事務所・管理者だけ・氏名と額は画面の中だけ・画面だけ（印刷しない） -->
 <div class="modal" id="mSvc" role="dialog" aria-modal="true" aria-labelledby="mSvcH">
   <div class="box">
@@ -873,22 +886,22 @@ function mcBuild_(d){
 /* ==== 薬の変更候補の判定ここまで（MC-JUDGE-END） ==== */
 </script>
 <!-- 画面のスクリプトは13の部品に、分ける前の1本（resident-master.js）と同じ並び・同じ中身で分けた（並べる順を変えない・決まりは .claude/rules/resident-master.md） -->
-<script src="resident-master-core.js?v=2026-12-26.3"></script>
-<script src="resident-master-sheets.js?v=2026-12-26.3"></script>
-<script src="resident-master-meds.js?v=2026-12-26.3"></script>
-<script src="resident-master-medcand.js?v=2026-12-26.3"></script>
-<script src="resident-master-yakujo.js?v=2026-12-26.3"></script>
-<script src="resident-master-yjphoto.js?v=2026-12-26.3"></script>
-<script src="resident-master-detail.js?v=2026-12-26.3"></script>
-<script src="resident-master-yjreview.js?v=2026-12-26.3"></script>
-<script src="resident-master-view.js?v=2026-12-26.3"></script>
-<script src="resident-master-edit.js?v=2026-12-26.3"></script>
-<script src="resident-master-revenue.js?v=2026-12-26.3"></script>
-<script src="resident-master-a4.js?v=2026-12-26.3"></script>
-<script src="resident-master-boot.js?v=2026-12-26.3"></script>
+<script src="resident-master-core.js?v=2026-12-26.4"></script>
+<script src="resident-master-sheets.js?v=2026-12-26.4"></script>
+<script src="resident-master-meds.js?v=2026-12-26.4"></script>
+<script src="resident-master-medcand.js?v=2026-12-26.4"></script>
+<script src="resident-master-yakujo.js?v=2026-12-26.4"></script>
+<script src="resident-master-yjphoto.js?v=2026-12-26.4"></script>
+<script src="resident-master-detail.js?v=2026-12-26.4"></script>
+<script src="resident-master-yjreview.js?v=2026-12-26.4"></script>
+<script src="resident-master-view.js?v=2026-12-26.4"></script>
+<script src="resident-master-edit.js?v=2026-12-26.4"></script>
+<script src="resident-master-revenue.js?v=2026-12-26.4"></script>
+<script src="resident-master-a4.js?v=2026-12-26.4"></script>
+<script src="resident-master-boot.js?v=2026-12-26.4"></script>
 <!-- 受診の結果の薬（2026-12-05）と家族構成図からの直しの候補（2026-12-12）の入口のボタンと件数。窓の部品（hv-med-calc.js・hv-med-alert.js・rm-hvmed.js・
      geno-fam-calc.js・rm-genofam.js）は、ボタンを押した時にこの部品が読む（2026-12-13・開いた直後を軽くするため）。画面の部品（resident-master-core.js〜resident-master-boot.js）の後に読む -->
-<script src="rm-lazy.js?v=2026-12-26.3"></script>
+<script src="rm-lazy.js?v=2026-12-26.4"></script>
 <!-- 薬の見守り（2026-12-15 本人指示）: 見る点の表と純関数・見る点を付ける処理（受診連絡と同じ部品）・ボタンと窓。画面の部品の後に読む -->
 <script src="med-watch-table.js?v=2026-12-16"></script>
 <script src="med-watch-calc.js?v=2026-12-16"></script>

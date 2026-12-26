@@ -23,6 +23,7 @@ let pass = 0, fail = 0;
 function t(name, ok, info) {
   if (ok) { pass++; console.log('  ✓ ' + name); }
   else { fail++; console.log('  ✗ ' + name + '  → ' + JSON.stringify(info)); }
+  return !!ok;
 }
 
 function box(extra) {
@@ -359,6 +360,182 @@ console.log('\n— 5. GAS の読み方 —');
   t('現場の端末では書き出さない（su_device_role が field なら止める）', BEGIN > 0 && /role === 'field'/.test(SRC_A) && SRC_A.indexOf("role === 'field'") < BEGIN &&
     SRC_A.indexOf('if (isField())') > 0 && SRC_A.indexOf('if (isField())') < BEGIN, BEGIN);
   t('始める前に個人情報の注意で確かめる', BEGIN > 0 && SRC_A.indexOf('confirm(') < BEGIN, BEGIN);
+
+  console.log('\n— 7. 入らないものの説明（画面・確かめの窓・説明書き・使い方が、戻せるかの試験の一覧とそろっている・2026-12-26）—');
+  (function () {
+    /* 正本は、戻せるかの試験（check/import_e2e.mjs）の「書き出しに入らない表（OUT_TABLES）・箱（OUT_SCHEMAS）・Supabase が持つ箱（PLATFORM）」。
+       下の表は、その1つずつに「説明に書く語」か「書かない理由（skip）」を持つ。
+         ・一覧に足したのに下の表に無い物がある → 落ちる（説明に書くか、書かない理由を書くかを決める）
+         ・一覧に無い物を、説明が「入らない」と書いている → 落ちる（書き出しに入れた物を、説明から外し忘れた時）
+       readme … 説明書きの行の初めの文にある語／name … その行に書く表・箱の名前／screen … 画面の「入らないもの」の語／help … 使い方の行の語 */
+    const EXPLAIN = {
+      'table:^payroll_': { readme: '給与', name: 'payroll_', screen: '給与', help: '給与' },
+      'schema:kitchen': { readme: '厨房アプリ', name: 'kitchen', screen: '厨房アプリ', help: '厨房アプリ' },
+      'schema:kitchen_private': { readme: '厨房アプリ', name: 'kitchen_private', screen: '厨房アプリ', help: '厨房アプリ' },
+      'schema:voice': { readme: '話して残す', name: 'voice', screen: '話して残す', help: '話して残す' },
+      'schema:private': { readme: '仕組みの内部の領域', name: 'private', screen: '合言葉・鍵の類' },
+      'schema:mode_mark': { skip: '記録ではない（切り替えの印の写し。印の表から作り直せる）' },
+      'platform:auth': { readme: 'ログインの仕組み', name: 'auth', screen: 'ログインの仕組み' },
+      'platform:storage': { readme: '添付したファイル', name: 'Storage', screen: '添付したファイル', help: '添付したファイル' },
+      'platform:cron': { skip: '記録ではない（定時の仕事の予定と結果）' },
+      'platform:realtime': { skip: '記録ではない（知らせを配る仕組み）' },
+      'platform:vault': { skip: '鍵の金庫（合言葉・鍵の類として説明に書いてある）' },
+      'platform:extensions': { skip: '記録ではない（データベースの拡張）' }
+    };
+    const SRC_I = fs.readFileSync(path.join(ROOT, 'check', 'import_e2e.mjs'), 'utf8');
+    const cut = (re) => (SRC_I.match(re) || [''])[0];
+    let keys = [];
+    try {
+      const o = vm.runInNewContext(cut(/^const OUT_TABLES = \[[\s\S]*?\];$/m) + '\n' + cut(/^const OUT_SCHEMAS = \{[\s\S]*?^\};$/m) + '\n' +
+        cut(/^const PLATFORM = \[[\s\S]*?\];$/m) + '\n' +
+        '({ t: OUT_TABLES.map(function (x) { return x[0].source; }), s: Object.keys(OUT_SCHEMAS), p: PLATFORM.slice() })', { createHash: function () {} });
+      keys = o.t.map(x => 'table:' + x).concat(o.s.map(x => 'schema:' + x), o.p.map(x => 'platform:' + x));
+    } catch (e) { keys = []; }
+    const has = (pre, n) => keys.filter(k => k.indexOf(pre) === 0).length >= n;
+    if (!t('戻せるかの試験の「入らない表・箱」の一覧を読めた（表 1 つ以上・箱 3 つ以上・Supabase が持つ箱 2 つ以上）',
+      has('table:', 1) && has('schema:', 3) && has('platform:', 2), keys)) {
+      console.log('    （一覧の書き方が変わった時は、上の読み取り（cut の3つの型）を直す。下の表の行は消さない。残りの確かめは飛ばした）');
+      return;
+    }
+    const noRow = keys.filter(k => !EXPLAIN[k]);
+    t('一覧の表・箱は、どれも「説明に書く語」か「書かない理由」を持つ', noRow.length === 0, noRow);
+    const stale = Object.keys(EXPLAIN).filter(k => keys.indexOf(k) < 0);
+    t('一覧から外れた表・箱の行が、この試験に残っていない（書き出しに入れた物は、説明からも外す）', stale.length === 0, stale);
+    const told = keys.filter(k => EXPLAIN[k] && !EXPLAIN[k].skip);
+    const word = (txt, n) => new RegExp('(^|[^A-Za-z_])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Za-z_]|$)').test(txt);   // 名前は前後の区切りつきで探す（kitchen が kitchen_private に当たらない）
+    const first = (x) => x.split('。')[0];   // 「何が入らないか」は初めの文。入る物の断りはその後ろに書く
+
+    /* 説明書き: 画面と同じ組み立て（_buildFiles）で作った物の「■ 入っていないもの」から終わりまでだけを見る */
+    const bx = box();
+    const rd7 = String(bx.SUAccountsExport._buildFiles(B, DATA, GASR).filter(f => f.name === 'README.txt')[0].data);   // ZIP に入れる前の文字（頭に BOM）
+    const at = rd7.indexOf('■ 入っていないもの');
+    const sec = at >= 0 ? rd7.slice(at) : '';
+    const HD = '〔データベース（Supabase）の側で入らないもの〕', HG = '〔Google（GAS）の側で読んでいないもの〕';
+    const dbPart = sec.indexOf(HD) > 0 && sec.indexOf(HG) > sec.indexOf(HD) ? sec.slice(sec.indexOf(HD), sec.indexOf(HG)) : '';
+    const lines = dbPart.split('\r\n').filter(x => x.indexOf('・') === 0).map(x => x.slice(1));
+    const dbl = Array.from(bx.SUExport.NOT_IN_DB);   // { what 何が入らないか, note 断り, line 説明書きの1行 }
+    t('説明書きに「入っていないもの」の節があり、最後の節で、「全部の控えになりません」と書く',
+      at > 0 && rd7.lastIndexOf('■ ') === at && sec.indexOf('この書き出しだけでは、全部の控えになりません。') > 0, at);
+    t('説明書き: データベースの側と Google の側を分けて書き、Google の側には「切り替えた種類はデータベースの表に入っている」と書く',
+      !!dbPart && sec.slice(sec.indexOf(HG)).indexOf('新しい保存先（データベース）へ切り替えた種類と、データベースへ写している種類は、その分が上のデータベースの表に入っています（添付したファイルを除く）。') > 0 &&
+      sec.slice(sec.indexOf(HG)).indexOf('・申送ビューア') > 0 && dbPart.indexOf('申送ビューア') < 0, '');
+    t('説明書きの Google の側: 申し送りの正本を Google と言い切らない（写した分とケアログに書いた申し送りは、データベースの表に入っていると書く）',
+      sec.indexOf('正本は Google') < 0 &&
+      sec.slice(sec.indexOf(HG)).indexOf('・申送ビューアの、Google のスプレッドシートにある申し送り（入居者ごとに抜き出す読み口だけで、全部を読む口が無い）。データベースへ写した分と、ケアログに書いた申し送りは、上のデータベースの表に入っています') > 0, '');
+    t('データベースの側の行（NOT_IN_DB）は、説明書きのデータベースの側に1回ずつ出て、ほかの行は合言葉・鍵の類の列の1行だけ',
+      dbl.length >= 3 && dbl.every(x => x.what && lines.filter(y => y === x.line).length === 1) && lines.length === dbl.length + 1, [dbl.length, lines.length]);
+    /* 「何が入らないか」の文そのもの（同じ行に別の物を足す・減らすを見つけるため。文を変える時は、実物と突き合わせてからここも直す） */
+    const WHAT = [
+      'ログインの仕組みの中身（Supabase が管理する領域 auth の、パスワード・2段階認証の登録など）',
+      '添付したファイル（ファイル置き場 Storage にある、職員マスタ・入居申込・調整・採用管理の書類、証の写し、設備・修繕の記録の写真や書類）',
+      '仕組みの内部の領域（private）にある物（設定と合言葉の類・回数の控え、端末の登録と取り消し・2段階認証を外した記録、勤怠の「記録されていない打刻」の控え、体重の記録を取り消した・完全に消した時の印）',
+      '給与（月の給与・賞与・年末調整・口座など、名前が payroll_ で始まる表の全部）',
+      '厨房アプリの記録（別の領域 kitchen・kitchen_private）',
+      '「話して残す」の録音と下書き（別の領域 voice）'
+    ];
+    t('説明書きの「何が入らないか」の文は、決めた6つのまま（足す・減らす時は、実物と突き合わせてからここも直す）',
+      JSON.stringify(dbl.map(x => x.what)) === JSON.stringify(WHAT), dbl.map(x => x.what).filter(w => WHAT.indexOf(w) < 0).map(w => w.slice(0, 16)));
+    const hit = (x, k) => x.what.indexOf(EXPLAIN[k].readme) >= 0 && word(x.what, EXPLAIN[k].name);
+    const missR = told.filter(k => !dbl.some(x => hit(x, k)));
+    t('説明書き: 入らない表・箱のどれにも、「何が入らないか」に語と表・箱の名前のある行がある（名前で探せる）', told.length >= 3 && missR.length === 0, missR);
+    const extraR = dbl.filter(x => !told.some(k => hit(x, k)));
+    t('説明書き: 一覧に無い物を「入らない」と書いた行が無い', extraR.length === 0, extraR.map(x => x.what.slice(0, 20)));
+    const PAY = fs.readFileSync(path.join(ROOT, 'payroll.html'), 'utf8');
+    const payNote = (dbl.filter(x => x.what.indexOf('給与') === 0)[0] || { note: '' }).note;
+    t('説明書きの給与の行は、書き出せる所（給与の画面にあるタブ「振込と書き出し」）と、それでも全部の控えにならないことを書く',
+      payNote.indexOf('「振込と書き出し」') > 0 && payNote.indexOf('全部の控えにはなりません') > 0 &&
+      />振込と書き出し<\/button>/.test(PAY) && />賞与<\/button>/.test(PAY) && />年末調整<\/button>/.test(PAY), payNote.slice(0, 30));
+    /* 取り違えやすい「入る物」の断りと、箱 private の中の業務の記録は、文そのものを留める（箱の中の1つずつは、一覧からは分からない。
+       書き出しに入れる・外すを変えた時は、ここと説明の文を一緒に直す） */
+    const KIN = fs.readFileSync(path.join(ROOT, 'kintai.html'), 'utf8');
+    const privWhat = (dbl.filter(x => word(x.what, 'private'))[0] || { what: '' }).what;
+    t('説明書きの箱 private の行は、端末の登録と取り消し・2段階認証を外した記録・勤怠の「記録されていない打刻」の控えを書く（呼び名は勤怠の画面と同じ）',
+      ['端末の登録と取り消し', '2段階認証を外した記録', '勤怠の「記録されていない打刻」の控え'].every(w => privWhat.indexOf(w) > 0) &&
+      /aria-label="記録されていない打刻"/.test(KIN), privWhat.slice(0, 30));
+    const notes = dbl.map(x => x.note);
+    t('説明書きの「入る物」の断り（使える人の一覧とアプリの使える人・メニューの設定／顔写真と家族構成図の絵／確定した申し送り）は、そのままの文で書く',
+      notes.indexOf('使える人の一覧（メールアドレス・役割）と、アプリの使える人・メニューの設定は入っています') >= 0 &&
+      notes.indexOf('入居者の顔写真と家族構成図の絵は、表の中にあるので入っています') >= 0 &&
+      notes.indexOf('決めた日数で消えます。確定した申し送りは、ケアログの記録として入っています') >= 0, notes.filter(Boolean).length);
+    t('説明書き: 合言葉・鍵の類の列の行に、打刻のはじめのパスコードのもと（誕生日・今までの番号）は入っていて、本人が決めたパスコードは入っていないことを書く',
+      lines.some(x => x.indexOf('合言葉・鍵の類の列（名前に token') === 0 &&
+        /。勤怠の打刻のはじめのパスコードのもと（職員マスタの誕生日・今までの番号）は、この名前に当たらないので入っています。本人が決めた打刻のパスコードは入っていません$/.test(x)), '');
+
+    /* 画面: コメントを除いた書き出しの欄の中・隠れた入れ物の外・「全データを書き出す」のボタンより前（押す前に読める） */
+    const noCom = (h) => h.replace(/<!--[\s\S]*?-->/g, '');
+    const H7 = noCom(HTML);
+    const s0 = H7.indexOf('<section class="cd" id="sec-export"');
+    const SEC = s0 >= 0 ? H7.slice(s0, H7.indexOf('</section>', s0)) : '';
+    const mU = SEC.match(/<ul\b[^>]*\bid="ex-not"[^>]*>([\s\S]*?)<\/ul>/);
+    const items = mU ? (mU[1].match(/<li>[\s\S]*?<\/li>/g) || []).map(x => x.replace(/<[^>]+>/g, '')) : [];
+    const pre = mU ? SEC.slice(0, SEC.indexOf(mU[0])) : '';
+    t('画面: 書き出しの欄に「入らないもの」の一覧（ul#ex-not）がある', !!mU && items.length >= 3, items.length);
+    t('画面: 一覧のすぐ前の段落が「入らないもの（この書き出しだけでは、全部の控えになりません）」', /<b>入らないもの<\/b>（この書き出しだけでは、全部の控えになりません）<\/p>\s*$/.test(pre), pre.slice(-60));
+    /* 一覧を包んでいる入れ物（開いたままのタグ）を積み重ねで求め、隠す物（hidden・aria-hidden・template・dialog・details）が無いことを見る。
+       見える div で包むのは構わない。書き出しの欄そのもの（管理者にだけ出すための hidden）は数えない */
+    const VOID = /^(br|hr|img|input|meta|link|source|wbr|col|area|base|embed|track)$/;
+    const stack = [];
+    pre.replace(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, (m, close, name, attr) => {
+      name = name.toLowerCase();
+      if (VOID.test(name) || /\/\s*$/.test(attr)) return m;
+      if (close) { const k = stack.map(x => x.name).lastIndexOf(name); if (k >= 0) stack.length = k; }
+      else stack.push({ name, tag: m });
+      return m;
+    });
+    const hides = (tag) => /\shidden[\s>=]/.test(tag) || /\saria-hidden\s*=\s*["']?true/.test(tag) || /^<(template|dialog|details)\b/i.test(tag);
+    const wraps = stack.slice(1);   // 0 番目は書き出しの欄そのもの
+    const ulTag = mU ? mU[0].slice(0, mU[0].indexOf('>') + 1) : '';
+    t('画面: 一覧は、書き出しの欄の中で隠れていない（包んでいる入れ物にも一覧そのものにも、隠す印が無い）',
+      !!mU && stack.length >= 1 && /id="sec-export"/.test(stack[0].tag) && !wraps.some(x => hides(x.tag)) && !hides(ulTag),
+      { 包んでいる入れ物: wraps.map(x => x.name), 一覧: ulTag.slice(0, 40) });
+    t('画面: 一覧は「全データを書き出す」のボタンより前にある', !!mU && SEC.indexOf(mU[0]) < SEC.indexOf('id="b-export"') && SEC.indexOf('id="b-export"') > 0, '');
+    const scr = told.filter(k => EXPLAIN[k].screen);
+    const missS = scr.filter(k => !items.some(x => first(x).indexOf(EXPLAIN[k].screen) >= 0));
+    t('画面の「入らないもの」に、入らない表・箱の語が全部ある（初めの文に）', scr.length >= 3 && missS.length === 0, missS);
+    /* 箱 private にある業務の記録の項目だけは、語が別なので文そのもので許す（説明書きの private の行と同じ3つ） */
+    const PRIV_ITEM = '端末の登録と取り消し・2段階認証を外した記録と、勤怠の「記録されていない打刻」の控え';
+    const extraS = items.filter(x => !scr.some(k => first(x).indexOf(EXPLAIN[k].screen) >= 0) && !(keys.indexOf('schema:private') >= 0 && x === PRIV_ITEM));
+    t('画面の「入らないもの」に、一覧に無い物を書いた項目が無い', items.length > 0 && extraS.length === 0, extraS.map(x => x.slice(0, 16)));
+    t('画面の「入らないもの」に、箱 private にある業務の記録の項目がある（説明書きと同じ3つ）', items.indexOf(PRIV_ITEM) >= 0, '');
+    /* 項目の文そのもの（同じ項目に別の物を足す・減らすを見つけるため。文を変える時は、実物と突き合わせてからここも直す） */
+    const ITEMS = [
+      '給与（月の給与・賞与・年末調整・口座）',
+      '厨房アプリの記録',
+      '「話して残す」の録音と下書き',
+      '添付したファイル（職員マスタ・入居申込・調整・採用管理の書類、証の写し、設備・修繕の記録の写真や書類）。入居者の顔写真と家族構成図の絵は入ります',
+      'ログインの仕組みの中身（パスワード・2段階認証の登録）と、合言葉・鍵の類（本人が決めた打刻のパスコードを含む）。使える人の一覧と、アプリの使える人・メニューの設定は入ります',
+      PRIV_ITEM
+    ];
+    t('画面の「入らないもの」の項目は、決めた6つの文のまま（足す・減らす時は、実物と突き合わせてからここも直す）',
+      JSON.stringify(items) === JSON.stringify(ITEMS), items.filter(x => ITEMS.indexOf(x) < 0).map(x => x.slice(0, 16)));
+    t('画面の「入る物」の断り（顔写真と家族構成図の絵／使える人の一覧とアプリの使える人・メニューの設定）は、そのままの文で書く',
+      items.some(x => /^添付したファイル（[^。]*）。入居者の顔写真と家族構成図の絵は入ります$/.test(x)) &&
+      items.some(x => /^ログインの仕組みの中身（[^。]*）と、合言葉・鍵の類（本人が決めた打刻のパスコードを含む）。使える人の一覧と、アプリの使える人・メニューの設定は入ります$/.test(x)), '');
+    t('画面: くわしい一覧の場所（README.txt の「入っていないもの」）を、一覧のすぐ後に書く',
+      /<\/ul>\s*(?:<\/div>\s*)*<p class="muted">[^<]*README\.txt[^<]*「入っていないもの」[^<]*<\/p>/.test(SEC), '');
+    const ALL = /全部の表と|全部のデータ|すべてのデータ|すべての表|全部の控えになります/;
+    t('画面の説明は「全部の表」と言い切らない（入らないものを除く、と書く）',
+      !ALL.test(SEC.replace(/<[^>]+>/g, '')) && SEC.indexOf('（下の「入らないもの」を除く全部）') > 0 &&
+      SEC.indexOf('（下の「入らないもの」を除く全部）') < SEC.indexOf('id="ex-not"'), '');
+    t('押した時の確かめの窓も「全部のデータ」と言い切らない（暗号化する・しないの両方）',
+      !ALL.test(SRC_A) && SRC_A.split('この事業者のデータ（画面の「入らないもの」を除く）を、1つの ZIP にして').length === 3, '');
+
+    /* 使い方: コメントを除いた使える人の管理の節の中の、「全データの書き出しをします」の行の「…は入りません。」の文だけを見る */
+    const HELP = noCom(fs.readFileSync(path.join(ROOT, 'help.html'), 'utf8'));
+    const h0 = HELP.indexOf('<section class="cd hs" id="sec-accounts"');
+    const HS = h0 >= 0 ? HELP.slice(h0, HELP.indexOf('</section>', h0)) : '';
+    const li = (HS.match(/<li>全データの書き出しをします[^\n]*<\/li>/) || [''])[0].replace(/<[^>]+>/g, '');
+    const sent = li.split('。').filter(x => x.indexOf('入りません') >= 0);
+    const body = sent.length === 1 && /は入りません$/.test(sent[0]) ? sent[0].replace(/は入りません$/, '') : '';
+    const parts = body ? body.split('・') : [];
+    const hk = told.filter(k => EXPLAIN[k].help);
+    const missH = hk.filter(k => !parts.some(x => x.indexOf(EXPLAIN[k].help) >= 0));
+    const extraH = parts.filter(x => !hk.some(k => x.indexOf(EXPLAIN[k].help) >= 0));
+    t('使い方: 「…は入りません。」の1文に、入らないもの（給与・厨房アプリ・話して残す・添付したファイル）が全部あり、一覧に無い物を書いていない',
+      hk.length >= 3 && parts.length >= 3 && missH.length === 0 && extraH.length === 0, [missH, extraH]);
+    t('使い方: くわしい使い方に「全部の控えになりません」と、一覧の場所を書く',
+      /<li>全データの書き出しだけでは、全部の控えになりません。[^\n]*README\.txt[^\n]*<\/li>/.test(HS) && !ALL.test(HS.replace(/<[^>]+>/g, '')), '');
+  })();
 
   console.log('\n' + pass + ' 件合格 / ' + fail + ' 件不合格');
   process.exit(fail ? 1 : 0);
