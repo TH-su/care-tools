@@ -67,7 +67,7 @@ async function open(role, width, o) {
   const sent = [], vac = { cases: [], events: 0, rows: [], fail: false };
   /* 入院中に止まる額の登録（統合 0261）の偽物。o.stop: 初めの行・'none' は口が無い時 */
   const stopDb = { row: o.stop || { rev: 0, meal: null, utility: null, base: null }, gets: 0, puts: [], fail: false };
-  /* 生活保護の方の利用料（統合 0266）と自費サービス（統合 0260）の偽物。o.wel＝'none' は口が無い時・o.svc＝使用と単価。生活保護の印は o.welIds の方（架空） */
+  /* 生活保護の方の利用料（統合 0267）と自費サービス（統合 0260）の偽物。o.wel＝'none' は口が無い時・o.svc＝使用と単価。生活保護の印は o.welIds の方（架空） */
   const more = { wel: o.wel || { rev: 0, fee: null, meal: null, utility: null }, welGets: 0, welPuts: [], svc: o.svc || { rates: [], rows: [] }, svcGets: 0, svcFail: false };
   let roster = null;
   await ctx.route(fx.match, (route) => {
@@ -495,7 +495,7 @@ try {
     const n = await open('office', 390, { q: '?view=rev', welIds: ['R02'], svc: SVC, wel: 'none' });
     await n.p.waitForFunction(() => document.querySelector('#revMain .rev-tbl') && REV.svc.st === 'ok' && REV.welDb.st === 'none' && bkRows, null, { timeout: 30000 });
     await n.p.waitForTimeout(500);
-    t('17n. 口が無い時（統合 0266 の前）も今までどおり動き、準備がまだと知らせる・iPhone の幅ではみ出さない', await n.p.evaluate(() => /額を登録する準備がまだです/.test(document.querySelector('#revMain .rev-warn').textContent) && document.querySelector('[data-rev="welsave"]').disabled && document.documentElement.scrollWidth <= document.documentElement.clientWidth) && n.errs.length === 0, n.errs);
+    t('17n. 口が無い時（統合 0267 の前）も今までどおり動き、準備がまだと知らせる・iPhone の幅ではみ出さない', await n.p.evaluate(() => /額を登録する準備がまだです/.test(document.querySelector('#revMain .rev-warn').textContent) && document.querySelector('[data-rev="welsave"]').disabled && document.documentElement.scrollWidth <= document.documentElement.clientWidth) && n.errs.length === 0, n.errs);
     if (shots) await n.p.screenshot({ path: path.join(shots, 'svc-iphone.png'), fullPage: true });
     await n.ctx.close();
   }
