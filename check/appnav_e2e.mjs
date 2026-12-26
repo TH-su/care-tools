@@ -63,12 +63,19 @@ function supabase(route) {
   if (/\/rest\/v1\//.test(u.pathname)) return json([]);
   return json({ ok: true });
 }
+/* 押下の時刻の記録（ページのどの受け口より先に付けるので、部品が止めた押下も残る。読むだけで、出来事には触らない・読み込み直しの後も入る） */
+const record = (ctx) => ctx.addInitScript(() => {
+  window.__pd = []; window.__pu = [];
+  window.addEventListener('pointerdown', (e) => { window.__pd.push(e.timeStamp); }, { capture: true, passive: true });
+  window.addEventListener('pointerup', (e) => { window.__pu.push(e.timeStamp); }, { capture: true, passive: true });
+});
 const seed = (ctx, st) => ctx.addInitScript((o) => { try { for (const k of Object.keys(o)) if (localStorage.getItem(k) === null) localStorage.setItem(k, o[k]); } catch (e) { /* 入れられない時は空の端末 */ } }, st);
 
 /* file を開き、丸が出るのを待つ。st＝端末の控え・setup(ctx)＝横取りを足す */
 async function open(file, { vp = PC, st = {}, setup, mobile = false, wait = true, clock = false } = {}) {
   const ctx = await browser.newContext({ viewport: vp, isMobile: mobile, hasTouch: mobile, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
   await ctx.route((u) => !String(u).startsWith(srv.url + '/'), (r) => r.abort());
+  await record(ctx);
   if (setup) await setup(ctx);
   await seed(ctx, st);
   const page = await ctx.newPage(), errs = [];
@@ -87,6 +94,37 @@ async function openList(page) {
 }
 /* 窓を閉じた所を、別の押下として押せるまで待つ（閉じてから1秒は、同じ所の押下を通さない） */
 const calm = (page) => page.waitForTimeout(1100);
+/* 起きるまで待つ: read() を短い間をあけて読み直し、ok になった時か時間切れの時の値を返す（待つのは node の側＝ページの時計が偽物でも進む。時間切れの値は、呼んだ側の式でそのまま落ちる） */
+const poll = async (page, read, ok, ms = 3000) => { const t0 = Date.now(); for (;;) { const v = await read(); if (ok(v) || Date.now() - t0 >= ms) return v; await page.waitForTimeout(50); } };
+/* 窓が閉じ、close の出来事も届いて丸の印が戻るまで（dlg.open は close の出来事より先に false になる） */
+const shutDone = (page) => poll(page, () => page.evaluate(() => !document.getElementById('su-apn-panel').open && document.querySelector('#su-apn .su-apn-ball').getAttribute('aria-expanded') === 'false'), (v) => v);
+/* 時間の前提が崩れた回（機械が混んで、2回の押下の間が守りの時間を超えた）は数えず、元へ戻してやり直す。go は実際の間（ms）を返す。3回とも外れたら落とす */
+let redo = 0;
+async function within(name, limit, go, reset) {
+  const seen = [];
+  for (let i = 1; i <= 3; i++) {
+    if (i > 1) await reset();
+    const gap = await go();
+    if (gap < limit) return true;
+    seen.push(Math.round(gap)); redo++;
+    console.log('  やり直し ' + i + '/3: ' + name + '（2回の押下の間 ' + Math.round(gap) + 'ms・上限 ' + limit + 'ms）');
+  }
+  t(name + ': 2回の押下の間を守りの時間の内に収められなかった（負荷）', false, seen);
+  return false;
+}
+const IN_OPEN = 300, IN_SHUT = 900;   // 開いた直後の守り（350ms）・閉じた後の守り（1秒）より十分短い間
+/* 閉じた後の守り（1秒）の外の押下: 1つ前の押下から本当に1秒より後だったかを記録で確かめ、短ければやり直す */
+async function later(page, ms, tap, clear) {
+  let gap = 0;
+  for (let i = 1; i <= 3 && !(gap > 1000); i++) {
+    if (i > 1) { redo++; console.log('  やり直し: 守りの外の押下が早すぎた（' + Math.round(gap) + 'ms）'); await clear(); }
+    await page.waitForTimeout(ms); await tap();
+    gap = await page.evaluate(() => window.__pd[window.__pd.length - 1] - window.__pd[window.__pd.length - 2]);
+  }
+  return gap > 1000;
+}
+/* 開いた新しいタブを片付け、窓を閉じて、守りの時間を過ぎるまで待つ */
+const tidy = async (ctx, page) => { for (const p of ctx.pages()) if (p !== page) await p.close(); await page.bringToFront(); await page.keyboard.press('Escape'); await shutDone(page); await calm(page); };
 /* 管理者でログインした事務所PCとして、画面ごとの架空の材料（check/fixtures）で開く */
 const FX = { 'kintai-clock.html': 'kintai', 'support-overview.html': 'work-schedule' };
 async function openReal(file, vp, mobile, { clock = false, setup, wait = true } = {}) {
@@ -100,6 +138,7 @@ async function openReal(file, vp, mobile, { clock = false, setup, wait = true } 
   await ctx.route('**/su-backend.json*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(flags) }));
   if (fx && fx.match && fx.respond) await ctx.route(fx.match, (r) => { let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (e) { /* 本文なし */ } return r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(fx.respond(b)) }); });
   for (const x of (fx && fx.routes) || []) if (x && x.match && x.handle) await ctx.route(x.match, x.handle);
+  await record(ctx);
   if (setup) await setup(ctx);
   await seed(ctx, st);
   const page = await ctx.newPage(), errs = [], reqs = [];
@@ -185,11 +224,19 @@ const rows = (page) => page.$$eval(ROW, (a) => a.map((x) => x.getAttribute('data
 const isOpen = (page) => page.evaluate(() => document.getElementById('su-apn-panel').open);
 
 const mid = async (page, sel) => { const l = page.locator(sel).first(); await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
-/* 同じ場所を続けて2回（マウスは二度押し・指は ms 空けて2回タップ） */
+/* 同じ場所を続けて2回（マウスは二度押し・指は ms 空けて2回タップ）。実際の間（1回目を離してから2回目を離すまで・ms）を返す。
+   守りは click（離した時）で掛かり、2回目の押した瞬間はこの間より必ず早い。画面が移って記録を読めない時は、node の側で測った長さ（実際の間より必ず長い） */
 const twice = async (page, [x, y], ms, touch) => {
-  if (touch) { await page.touchscreen.tap(x, y); await page.waitForTimeout(ms); await page.touchscreen.tap(x, y); return; }
-  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(ms);
-  await page.mouse.down({ clickCount: 2 }); await page.mouse.up({ clickCount: 2 });
+  await page.evaluate(() => { window.__pd.length = 0; window.__pu.length = 0; });
+  const t0 = Date.now();
+  if (touch) { await page.touchscreen.tap(x, y); await page.waitForTimeout(ms); await page.touchscreen.tap(x, y); }
+  else {
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(ms);
+    await page.mouse.down({ clickCount: 2 }); await page.mouse.up({ clickCount: 2 });
+  }
+  const took = Date.now() - t0;
+  const u = await page.evaluate(() => window.__pu.slice()).catch(() => []);
+  return u.length === 2 ? u[1] - u[0] : took;
 };
 /* 窓の外で、画面まで届いた押下を数える */
 const spy = (page) => page.evaluate(() => { window.__hit = []; document.addEventListener('click', (e) => { if (!e.target.closest('#su-apn-panel')) { const b = e.target.closest('button,a,input,select') || e.target; window.__hit.push(b.id || b.className || b.tagName); } }, true); });
@@ -232,7 +279,7 @@ try {
     t('開いた後は窓が閉じる', !(await isOpen(page)));
     /* 閉じる道とキー */
     await page.evaluate(() => { window.__keys = []; document.addEventListener('keydown', (e) => window.__keys.push(e.key)); });
-    const closedAt = (cls) => page.evaluate((cls) => { const a = document.activeElement, b = document.querySelector('#su-apn .su-apn-ball'); return !document.getElementById('su-apn-panel').open && (cls ? a === b : a === document.body) && b.getAttribute('aria-expanded') === 'false' && getComputedStyle(b).visibility === 'visible'; }, cls);
+    const closedAt = (cls) => poll(page, () => page.evaluate((cls) => { const a = document.activeElement, b = document.querySelector('#su-apn .su-apn-ball'); return !document.getElementById('su-apn-panel').open && (cls ? a === b : a === document.body) && b.getAttribute('aria-expanded') === 'false' && getComputedStyle(b).visibility === 'visible'; }, cls), (v) => v);
     const closedOk = () => closedAt('ball'), closedBody = () => closedAt('');
     const keyOpen = async () => { await page.focus(BALL); await page.keyboard.press('Enter'); await page.waitForSelector('#su-apn-panel[open] .su-apn-grid'); await page.waitForTimeout(400); };
     /* 指・マウスで開いた時は、閉じても丸に焦点を残さない（次のキーは画面へ届く） */
@@ -285,18 +332,24 @@ try {
   if (want('basic')) {
     console.log('\n— 1-1b. 二度押し —');
     for (const [file, vp, mb, ms] of [['care-schedule.html', PC, false, 60], ['kintai.html', PC, false, 60], ['help.html', IPH, true, 150], ['care-schedule.html', IPH, true, 150]]) {
-      const { ctx, page, errs } = await openReal(file, vp, mb);
-      let pops = 0; ctx.on('page', () => { pops++; });
-      await settle(page); await openList(page); await spy(page);
-      const url = page.url(), at = await mid(page, '.su-apn-x');
-      await twice(page, at, ms, mb); await page.waitForTimeout(600);
+      let ctx, page, errs, pops, url, at;
+      const start = async () => {
+        if (ctx) await ctx.close();
+        ({ ctx, page, errs } = await openReal(file, vp, mb));
+        pops = 0; ctx.on('page', () => { pops++; });
+        await settle(page); await openList(page); await spy(page);
+        url = page.url(); at = await mid(page, '.su-apn-x');
+      };
+      await start();
+      /* 外れた回の2回目は裏の画面を動かすことがあるので、開き直してやり直す */
+      if (!await within(file + ' ' + vp.width + 'px: ×の二度押し', IN_SHUT, async () => { const gap = await twice(page, at, ms, mb); await page.waitForTimeout(600); return gap; }, start)) { await ctx.close(); continue; }
+      await shutDone(page);
       const got = await hits(page), under = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y), b = e && (e.closest('button,a') || e); return b ? b.id || b.className || b.tagName : ''; }, at);
       t(file + ' ' + vp.width + 'px: ×の二度押しの2回目が裏の画面（真下は ' + under + '）へ届かず、窓も開き直さない', got.length === 0 && !(await isOpen(page)) && page.url() === url && pops === 0, { got, url: page.url(), pops });
-      await calm(page);
       await page.evaluate(() => { document.addEventListener('click', (e) => { if (!e.target.closest('#su-apn-panel,#su-apn')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true); });   // 届いたことだけを見る（画面は動かさない）
-      if (mb) await page.touchscreen.tap(...at); else await page.mouse.click(...at);
+      const out = await later(page, 1100, () => (mb ? page.touchscreen.tap(...at) : page.mouse.click(...at)), () => page.evaluate(() => { window.__hit.length = 0; }));
       await page.waitForTimeout(200);
-      t(file + ' ' + vp.width + 'px: 閉じて1秒より後の、同じ所の押下は届く', (await hits(page)).length === 1 && errs.length === 0, [await hits(page), errs]);
+      t(file + ' ' + vp.width + 'px: 閉じて1秒より後の、同じ所の押下は届く', out && (await hits(page)).length === 1 && errs.length === 0, [await hits(page), errs]);
       await ctx.close();
     }
     {
@@ -308,53 +361,68 @@ try {
       await page.waitForTimeout(150); await page.focus(BALL); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
       t('閉じた直後でも、丸は Enter で開く', await isOpen(page));
       await page.waitForTimeout(400); await page.evaluate(() => { window.__hit.length = 0; });
-      await twice(page, [300, 600], 60, false); await page.waitForTimeout(200);
-      t('窓の外の二度押しは、閉じるだけで裏の画面へ届かない', !(await isOpen(page)) && (await hits(page)).length === 0, await hits(page));
+      const again = async () => { await tidy(ctx, page); await openList(page); await page.evaluate(() => { window.__hit.length = 0; }); };
+      if (await within('窓の外の二度押し', IN_SHUT, async () => { const gap = await twice(page, [300, 600], 60, false); await page.waitForTimeout(200); await shutDone(page); return gap; }, again)) t('窓の外の二度押しは、閉じるだけで裏の画面へ届かない', !(await isOpen(page)) && (await hits(page)).length === 0, await hits(page));
       await calm(page); await openList(page); await page.evaluate(() => { window.__hit.length = 0; });
       let pops = 0; ctx.on('page', () => { pops++; });
-      await twice(page, await mid(page, ROW + '[data-to="unsent.html"]'), 60, false); await page.waitForTimeout(800);
-      t('行の二度押しで開く新しいタブは1つ・裏の画面へ届かない', pops === 1 && !(await isOpen(page)) && (await hits(page)).length === 0, [pops, await hits(page)]);
+      const rowTwice = async () => { const gap = await twice(page, await mid(page, ROW + '[data-to="unsent.html"]'), 60, false); await page.waitForTimeout(800); await poll(page, () => pops, (v) => v > 0); await shutDone(page); return gap; };
+      if (await within('行の二度押し', IN_SHUT, rowTwice, async () => { await again(); pops = 0; })) t('行の二度押しで開く新しいタブは1つ・裏の画面へ届かない', pops === 1 && !(await isOpen(page)) && (await hits(page)).length === 0, [pops, await hits(page)]);
       await ctx.close();
     }
     /* 押した瞬間・離した瞬間に動く画面（ワークスケジュールの盤面など）: 閉じた所の真下に、押した瞬間に動く一時の部品を置いて確かめる。
        記録は document の bubble で取り、丸と窓（窓は丸の箱の隣にある）の中の分は数えない */
     for (const [mb, where] of [[false, '×'], [false, '窓の外'], [true, '×']]) {
-      const { ctx, page, errs } = await open('help.html', { vp: mb ? IPH : PC, mobile: mb });
-      await settle(page); await openList(page);
-      const at = where === '×' ? await mid(page, '.su-apn-x') : [300, 600], tag = (mb ? '指' : 'マウス') + '・' + where + ': ';
-      await page.evaluate(([x, y]) => {
-        window.__ev = [];
-        for (const k of ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'click']) document.addEventListener(k, (e) => { if (!e.target.closest('#su-apn,#su-apn-panel')) window.__ev.push(k + ' ' + (e.target.id || e.target.tagName)); });
-        const u = document.createElement('div'); u.id = 't-under';
-        u.style.cssText = 'position:fixed;width:40px;height:40px;z-index:2147483647;left:' + (x - 20) + 'px;top:' + (y - 20) + 'px';
-        u.addEventListener('pointerdown', () => u.setAttribute('data-hit', String(+(u.getAttribute('data-hit') || 0) + 1)));
-        document.body.appendChild(u);
-      }, at);
+      const tag = (mb ? '指' : 'マウス') + '・' + where + ': ';
+      let ctx, page, errs, at;
+      const start = async () => {
+        if (ctx) await ctx.close();
+        ({ ctx, page, errs } = await open('help.html', { vp: mb ? IPH : PC, mobile: mb }));
+        await settle(page); await openList(page);
+        at = where === '×' ? await mid(page, '.su-apn-x') : [300, 600];
+        await page.evaluate(([x, y]) => {
+          window.__ev = [];
+          for (const k of ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'click']) document.addEventListener(k, (e) => { if (!e.target.closest('#su-apn,#su-apn-panel')) window.__ev.push(k + ' ' + (e.target.id || e.target.tagName)); });
+          const u = document.createElement('div'); u.id = 't-under';
+          u.style.cssText = 'position:fixed;width:40px;height:40px;z-index:2147483647;left:' + (x - 20) + 'px;top:' + (y - 20) + 'px';
+          u.addEventListener('pointerdown', () => u.setAttribute('data-hit', String(+(u.getAttribute('data-hit') || 0) + 1)));
+          document.body.appendChild(u);
+        }, at);
+      };
+      await start();
       const look = () => page.evaluate(([x, y]) => ({ ev: window.__ev.slice(), hit: document.getElementById('t-under').getAttribute('data-hit'), top: document.elementFromPoint(x, y).id, open: document.getElementById('su-apn-panel').open }), at);
       const once = ([x, y]) => (mb ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
-      await twice(page, at, 60, mb); await page.waitForTimeout(300);
+      if (!await within(tag + '二度押し（押した瞬間）', IN_SHUT, async () => { const gap = await twice(page, at, 60, mb); await page.waitForTimeout(300); return gap; }, start)) { await ctx.close(); continue; }
+      await shutDone(page);
       const a = await look();
       t(tag + '二度押しで、押した瞬間・離した瞬間の出来事も裏へ1つも届かない', a.ev.length === 0 && a.hit === null && a.top === 't-under' && !a.open, a);
-      await page.waitForTimeout(1200); await once(at); await page.waitForTimeout(100);
+      const out = await later(page, 1200, () => once(at), () => page.evaluate(() => { window.__ev.length = 0; document.getElementById('t-under').removeAttribute('data-hit'); }));
+      await page.waitForTimeout(100);
       const b = await look();
-      t(tag + '閉じて1秒より後の、同じ所の押した瞬間は届く', b.hit === '1' && ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].concat(mb ? ['touchstart', 'touchend'] : []).every((k) => b.ev.includes(k + ' t-under')), b);
+      t(tag + '閉じて1秒より後の、同じ所の押した瞬間は届く', out && b.hit === '1' && ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].concat(mb ? ['touchstart', 'touchend'] : []).every((k) => b.ev.includes(k + ' t-under')), b);
       const under = (v) => page.evaluate((v) => { document.getElementById('t-under').style.display = v; window.__ev.length = 0; }, v);
-      await under('none'); await openList(page); await under('');   // 丸の上に重なるので、開く間だけ外す
-      await once(at); await once([30, (mb ? IPH : PC).height - 30]); await page.waitForTimeout(100);
+      const ready = async () => { await under('none'); await openList(page); await under(''); };   // 丸の上に重なるので、開く間だけ外す
+      await ready();
+      const near = async () => { await once(at); await once([30, (mb ? IPH : PC).height - 30]); await page.waitForTimeout(100); await shutDone(page); return page.evaluate(() => { const u = window.__pu; return u[u.length - 1] - u[u.length - 2]; }); };
+      if (!await within(tag + '閉じた直後の、離れた所の押下', IN_SHUT, near, async () => { await calm(page); await ready(); })) { await ctx.close(); continue; }
       const c = await look();
       t(tag + '閉じた直後でも、離れた所（左下）の押した瞬間は届く', !c.open && c.hit === '1' && ['pointerdown', 'pointerup'].concat(mb ? ['touchstart', 'touchend'] : ['mousedown', 'mouseup']).every((k) => c.ev.some((v) => v.startsWith(k + ' '))) && errs.length === 0, [c, errs]);
       await ctx.close();
     }
     {
       /* 閉じた直後に離れた所で押し始め、閉じた所まで動かして離す: 押した瞬間が届いたなら、離した瞬間も届く（裏の画面をつかんだままにしない） */
-      const { ctx, page, errs } = await open('help.html');
-      await settle(page); await openList(page);
-      const at = await mid(page, '.su-apn-x');
-      await page.evaluate(() => { window.__ev = []; for (const k of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) document.addEventListener(k, (e) => { if (!e.target.closest('#su-apn-panel')) window.__ev.push([k, Math.round(e.clientX), Math.round(e.timeStamp)]); }); document.addEventListener('click', (e) => { if (e.target.closest('.su-apn-x')) window.__shut = e.timeStamp; }, true); });
-      await page.mouse.click(...at);
-      await page.mouse.move(30, PC.height - 30); await page.mouse.down(); await page.mouse.move(...at, { steps: 3 }); await page.mouse.up(); await page.waitForTimeout(100);
-      const r = await page.evaluate(() => ({ ev: window.__ev, took: Math.round(performance.now() - window.__shut), open: document.getElementById('su-apn-panel').open }));
-      t('マウス・×: 閉じた直後に離れた所で押し始め、閉じた所で離した時は、押した瞬間も離した瞬間も届く', !r.open && r.took < 1000 && JSON.stringify(r.ev.map((x) => x[0])) === JSON.stringify(['pointerdown', 'mousedown', 'pointerup', 'mouseup']) && errs.length === 0, [r, errs]);
+      let ctx, page, errs, r;
+      const start = async () => { if (ctx) await ctx.close(); ({ ctx, page, errs } = await open('help.html')); await settle(page); };
+      await start();
+      const drag = async () => {
+        await openList(page);
+        const at = await mid(page, '.su-apn-x');
+        await page.evaluate(() => { window.__ev = []; for (const k of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) document.addEventListener(k, (e) => { if (!e.target.closest('#su-apn-panel')) window.__ev.push([k, Math.round(e.clientX), Math.round(e.timeStamp)]); }); document.addEventListener('click', (e) => { if (e.target.closest('.su-apn-x')) window.__shut = e.timeStamp; }, true); });
+        await page.mouse.click(...at);
+        await page.mouse.move(30, PC.height - 30); await page.mouse.down(); await page.mouse.move(...at, { steps: 3 }); await page.mouse.up(); await page.waitForTimeout(100);
+        r = await page.evaluate(() => ({ ev: window.__ev, took: Math.round(window.__pu[window.__pu.length - 1] - window.__shut), open: document.getElementById('su-apn-panel').open }));
+        return r.took;
+      };
+      if (await within('マウス・×: 閉じてから離すまで', IN_SHUT, drag, start)) t('マウス・×: 閉じた直後に離れた所で押し始め、閉じた所で離した時は、押した瞬間も離した瞬間も届く', !r.open && r.took < 1000 && JSON.stringify(r.ev.map((x) => x[0])) === JSON.stringify(['pointerdown', 'mousedown', 'pointerup', 'mouseup']) && errs.length === 0, [r, errs]);
       await ctx.close();
     }
     {
@@ -365,11 +433,11 @@ try {
         const { ctx, page } = await openReal('kintai-clock.html', PC, false, { clock: true, setup: (c) => c.route('**/rpc/kintai_clock_lookup*', (r) => r.request().method() === 'OPTIONS' ? r.fallback() : r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(LOOK) })) });
         await settle(page);
         await page.click('[data-k="bycode"]'); await page.waitForTimeout(600);
-        const at0 = await page.evaluate(() => document.getElementById('k-main').getAttribute('data-v'));
+        const at0 = await poll(page, () => page.evaluate(() => document.getElementById('k-main').getAttribute('data-v')), (v) => v === 'code');
         await page.keyboard.type('12');
         if (touchBall) { await openList(page); await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
         await page.keyboard.type('34'); await page.keyboard.press('Enter'); await page.waitForTimeout(800);
-        const r = await page.evaluate(() => ({ kinds: document.querySelectorAll('#k-panel [data-p]').length, v: document.getElementById('k-main').getAttribute('data-v'), p: document.getElementById('k-panel').textContent.replace(/\s+/g, ' ').slice(0, 80), open: document.getElementById('su-apn-panel').open }));
+        const r = await poll(page, () => page.evaluate(() => ({ kinds: document.querySelectorAll('#k-panel [data-p]').length, v: document.getElementById('k-main').getAttribute('data-v'), p: document.getElementById('k-panel').textContent.replace(/\s+/g, ' ').slice(0, 80), open: document.getElementById('su-apn-panel').open })), (v) => v.kinds === 2);
         await ctx.close();
         return Object.assign(r, { at0 });
       };
@@ -423,7 +491,8 @@ try {
       for (const to of ['index.html', over[0]]) {
         const q = await p.locator(ROW + '[data-to="' + to + '"]').boundingBox();
         const y = to === 'index.html' ? q.y + q.height / 2 : (Math.max(q.y, g.y) + Math.min(q.y + q.height, g.y + g.height)) / 2;
-        await twice(p, [x, y], ms, mb); await p.waitForTimeout(500);
+        const home2 = async () => { await p.goto(home, { waitUntil: 'load' }); await p.waitForSelector('#su-apn', { state: 'attached' }); await p.waitForTimeout(500); await openList(p); };
+        if (!await within(tag + ': 「' + to + '」の行の二度押し', IN_OPEN, async () => { const gap = await twice(p, [x, y], ms, mb); await p.waitForTimeout(500); return gap; }, home2)) { await home2(); continue; }
         const at = p.url(), ask = at === home && await p.locator('#su-apn-ask').count() === 1;
         const top = at === home ? await p.evaluate(([x, y]) => document.elementFromPoint(x, y).className, [x, y]) : '移った';
         t(tag + ': 「' + to + '」の行の二度押しで、確かめの面が出たまま移らない' + (to === 'index.html' ? '' : '（2回目の真下は［移る］）'), at === home && ask && o.ctx.pages().length === 1 && (to === 'index.html' || (over[1] > 4 && top === 'su-apn-go')), { at, ask, over, top });
@@ -470,10 +539,10 @@ try {
       const p2 = await ctx.newPage(); await p2.goto(srv.url + '/help.html');
       await p2.evaluate(([k, v]) => localStorage.setItem(k, v + ' '), [TOKEN, SESSION]); await page.waitForTimeout(500);
       t('別のタブでログインの期限が延びただけなら、窓を閉じない', await isOpen(page));
-      await p2.evaluate((k) => localStorage.removeItem(k), TOKEN); await page.waitForTimeout(500);
+      await p2.evaluate((k) => localStorage.removeItem(k), TOKEN); await page.waitForTimeout(500); await shutDone(page);
       t('別のタブでログアウトしたら閉じる', !(await isOpen(page)));
       await page.bringToFront(); await openList(page);
-      await p2.evaluate(([k, v]) => localStorage.setItem(k, v), [TOKEN, SESSION]); await page.waitForTimeout(500);
+      await p2.evaluate(([k, v]) => localStorage.setItem(k, v), [TOKEN, SESSION]); await page.waitForTimeout(500); await shutDone(page);
       t('別のタブでログインしたら閉じる', !(await isOpen(page)));
       await ctx.close();
     }
@@ -518,6 +587,7 @@ try {
       await page.click('.su-apn-sec >> nth=0');
       await page.clock.runFor(115000); const b = await isOpen(page);
       await page.clock.runFor(8000); const c = await isOpen(page);
+      if (!c) await shutDone(page);   // 印が戻るのは close の出来事が届いてから
       const f = await page.evaluate(() => [document.activeElement.className, document.querySelector('.su-apn-ball').getAttribute('aria-expanded'), document.getElementById('su-apn').hasAttribute('data-open')]);
       t('窓は2分触らないと閉じ、途中で触ると延びる', a && b && !c, { a, b, c });
       t('自分で閉じた時は焦点を丸へ戻さない・aria-expanded は false', f[0] !== 'su-apn-ball' && f[1] === 'false' && !f[2], f);
@@ -626,7 +696,7 @@ try {
       await page.click(BALL); await page.waitForTimeout(400);
       t('読み込み中の文と「メニュー」の行が出る', /読み込んでいます/.test(await page.textContent('.su-apn-msg')) && (await page.locator(ROW).count()) === 1);
       await shot(page, 'iphone-loading');
-      await page.click('.su-apn-x'); hold(); await page.waitForTimeout(300);
+      await poll(page, () => hold, (v) => v, 10000); await page.click('.su-apn-x'); hold(); await page.waitForTimeout(300);
       t('閉じた後に届いた答えで窓を開かない', !(await isOpen(page)));
       await calm(page);
       for (const m of ['500', 'broken']) {
@@ -716,9 +786,9 @@ try {
       if (await page.locator('.sui-x').count()) { await page.locator('.sui-x').first().click(); await page.mouse.move(100, 700); await page.reload({ waitUntil: 'load' }); await page.waitForSelector('#su-apn', { state: 'attached' }); await settle(page); }
       const a = await edge(page, find);
       await page.evaluate(() => window.scrollTo(0, 12)); await page.waitForTimeout(900);
-      const b = await edge(page, find);
+      const b = await poll(page, () => edge(page, find), (v) => v.ok);
       await toggle(page);
-      const c = await edge(page, find);
+      const c = await poll(page, () => edge(page, find), (v) => v.ok);
       t(file + ' ' + vp.width + 'px: 12px 送って窓を開け閉めしても、右上の部品の上に戻らない', a.ok && b.ok && c.ok && c.sy === 12, [a, b, c]);
       /* 読み込み直した時にブラウザが送りを戻す形（中身が後から入る画面では、送れる高さになった時にすぐ戻す） */
       await page.addInitScript(() => { const t = setInterval(() => { window.scrollTo(0, 12); if (scrollY === 12) clearInterval(t); }, 10); });
@@ -735,7 +805,8 @@ try {
       const had = await x.count();
       if (had) await x.click();
       await page.mouse.move(400, 700);
-      await page.waitForTimeout(3500);
+      /* 案内が消えて丸が置き直されるまで待ち（高さの変わらない画面では 15 秒で切り上げる）、落ち着いてから読む */
+      await poll(page, async () => (await probe(page)).y, (y) => y !== y0, 15000); await settle(page);
       const y1 = (await probe(page)).y;
       await page.reload({ waitUntil: 'load' }); await page.waitForSelector('#su-apn', { state: 'attached' }); await settle(page);
       const again = await x.count(), y2 = (await probe(page)).y;
@@ -750,7 +821,7 @@ try {
       await openList(page); await page.keyboard.press('Escape'); await calm(page);   // 一覧を読み終えた形（2回目は行がすぐ出る）
       const bad = [];
       for (const ms of gaps) {
-        await twice(page, await mid(page, BALL), ms, mb); await page.waitForTimeout(500);
+        if (!await within(file + ' ' + vp.width + 'px: 丸の二度押し（' + ms + 'ms）', IN_OPEN, async () => { const gap = await twice(page, await mid(page, BALL), ms, mb); await page.waitForTimeout(500); return gap; }, async () => { await tidy(ctx, page); pops = 0; })) { await tidy(ctx, page); pops = 0; continue; }
         if (!(await isOpen(page)) || pops) bad.push([ms, await isOpen(page), pops]);
         await page.keyboard.press('Escape'); await calm(page);
       }
@@ -771,7 +842,7 @@ try {
       const { ctx, page, errs } = await openReal(file, vp, mb);
       await settle(page);
       const p0 = await probe(page), row = { file, w: vp.width, y0: p0.y, hid: p0.hid, moved: [], press: [], under: [], reach: 0, inner: 0, errs };
-      const note = async (k) => { const p = await probe(page); if (p.press && !p.hid) row.press.push(k + ' ' + p.press); if (p.under && !p.hid) row.under.push(k + ' ' + p.under); return p; };
+      const note = async (k, y) => { const p = await poll(page, () => probe(page), (v) => v.hid || (!v.press && (y === undefined || v.y === y))); if (p.press && !p.hid) row.press.push(k + ' ' + p.press); if (p.under && !p.hid) row.under.push(k + ' ' + p.under); return p; };
       if (!p0.hid) {
         for (const n of [0, 12, 24]) {
           await page.evaluate((y) => window.scrollTo(0, y), n); await page.waitForTimeout(700);
@@ -782,11 +853,11 @@ try {
           if (y9 < y0) row.moved.push(['送り' + n + 'で開け閉めした後に上へ', y0, y9]);
         }
         await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(900);
-        const y1 = (await probe(page)).y;
+        const y1 = (await poll(page, () => probe(page), (v) => v.y === p0.y)).y;
         if (y1 !== p0.y) row.moved.push(['送り0へ戻した後', p0.y, y1]);
         for (let i = 1; i <= 4; i++) {
           await page.evaluate((y) => window.scrollTo(0, y), i * 150); await page.waitForTimeout(700);
-          const p = await note('送り' + i * 150); row.reach = await page.evaluate(() => scrollY);
+          const p = await note('送り' + i * 150, y1); row.reach = await page.evaluate(() => scrollY);
           if (p.y !== y1 || p.x !== p0.x || p.hid) row.moved.push(['送り' + i * 150, y1, p.y, p.hid]);
         }
         await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(900);
@@ -794,7 +865,7 @@ try {
         for (const d of [90, 400]) {
           row.inner = Math.max(row.inner, await page.evaluate((y) => [...document.querySelectorAll('body *')].filter((e) => e.clientHeight > 80 && e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.getClientRects().length && !e.closest('#su-apn-panel')).map((e) => { e.scrollTop = y; return e; }).length, d));
           await page.waitForTimeout(900);
-          const p = await note('中の枠' + d);
+          const p = await note('中の枠' + d, y1);
           if (p.y !== y1 || p.x !== p0.x || p.hid) row.moved.push(['中の枠' + d, y1, p.y, p.hid]);
         }
       }
@@ -852,9 +923,9 @@ try {
       const vis = () => page.evaluate(() => getComputedStyle(document.getElementById('su-apn')).visibility);
       const v0 = await vis();
       await page.evaluate(() => { window.SUDialog.alert('架空の知らせ'); }); await page.waitForTimeout(700);
-      const v1 = await vis();
+      const v1 = await poll(page, vis, (v) => v === 'hidden');
       await shot(page, 'pc-under-dialog');
-      await page.keyboard.press('Enter'); await page.waitForTimeout(900);
+      await page.keyboard.press('Enter'); await page.waitForTimeout(900); await poll(page, vis, (v) => v === 'visible');
       t('画面の窓が出ている間は丸が隠れ、閉じたら戻る', v0 === 'visible' && v1 === 'hidden' && (await vis()) === 'visible', [v0, v1, await vis()]);
       await ctx.close();
     }
@@ -864,9 +935,10 @@ try {
       await settle(page);
       const vis = () => page.evaluate(() => getComputedStyle(document.getElementById('su-apn')).visibility), v0 = await vis();
       await page.click('.sur-fab'); await page.click('#sur-pick'); await page.waitForSelector('.sua-board', { state: 'attached' }); await page.waitForTimeout(700);
-      const v1 = await vis();
+      const v1 = await poll(page, vis, (v) => v === 'hidden');
       await page.click('.sua-bar [data-a="quit"]'); await page.waitForSelector('.sua-board', { state: 'detached' });
       await page.keyboard.press('Escape'); await page.waitForTimeout(900);   // 報告の枠へ戻るので、それも閉じる
+      await poll(page, vis, (v) => v === 'visible');
       t('「画面の場所を指して報告」の板が出ている間は丸が隠れ、消えたら戻る', v0 === 'visible' && v1 === 'hidden' && (await vis()) === 'visible', [v0, v1, await vis()]);
       await ctx.close();
     }
@@ -902,5 +974,6 @@ try {
   await browser.close();
   await srv.close();
 }
+if (redo) console.log('\n時間の前提が崩れてやり直した回数: ' + redo);
 console.log('\n結果: 成功 ' + pass + ' / 失敗 ' + fail);
 process.exit(fail ? 1 : 0);
