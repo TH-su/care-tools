@@ -54,7 +54,7 @@ function facility(floors) {
 }
 
 /* 画面の本物の関数を入れる箱。偽物は小さな DOM と、カード（氏名だけの印）と体重の索引だけ */
-const FNS = ['fsFloorNos_', 'roomToFloor', 'floorLbl', 'roomNo', 'byRoom', 'secHtml', 'renderRoster', 'fsFloorOnFacility_', 'rrSecHtml_', 'stdHtml_', 'rrTop_', 'rrKey_'];
+const FNS = ['fsFloorNos_', 'roomToFloor', 'floorLbl', 'roomNo', 'byRoom', 'secHtml', 'renderRoster', 'fsFloorOnFacility_', 'rrSecHtml_', 'stdHtml_', 'rrTop_', 'rrKeys_'];
 function makeBox(fac, opts) {
   opts = opts || {};
   const els = {

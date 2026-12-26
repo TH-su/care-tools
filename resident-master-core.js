@@ -1633,10 +1633,11 @@ function rrTop_(){
   var h=typeof document!=='undefined'?document.querySelector('.hdr'):null, b=$('rosterBox');
   if(h&&b&&b.style) b.style.setProperty('--rr-top',h.offsetHeight+'px');
 }
-/* 人数の横に、行の色・印の意味を添える（決まった文だけ） */
-function rrKey_(el,text){
-  if(!el||!el.appendChild) return;
-  var s=document.createElement('span'); s.className='rr-key'; s.textContent=text; el.appendChild(s);
+/* 人数の横に、行の色・印の意味を添える（決まった文だけ）。人数の欄は読み上げの欄（aria-live）なので、別の要素に出す */
+function rrKeys_(texts){
+  var el=$('rosterKeys'); if(!el) return;
+  el.textContent=''; el.hidden=!texts.length;
+  texts.forEach(function(t){ var s=document.createElement('span'); s.textContent=t; el.appendChild(s); });
 }
 document.addEventListener('DOMContentLoaded',function(){
   window.addEventListener('resize',rrTop_);
@@ -1680,6 +1681,7 @@ function renderRoster(){
   var cntEl=$('rosterCount');
   if(cntEl) cntEl.textContent=list.length?(list.length+'名'):'';
   if(cntEl&&cntEl.classList) cntEl.classList.toggle('rr-on-std',curView==='std');   /* 「標準」の画面の幅と人数の字（0名の時も幅を変えない） */
+  rrKeys_([]);
   /* ★食形態一覧は【自前のデータ】（getMealList）で描く。共有名簿が空でも表は出せるので、
      下の「入居者がいません」より手前で片付ける。件数はビュー専用バーに出す。 */
   /* ★帳票ビューは母集団が roster（絞り込み前）なので、絞り込み後の件数を出すと
@@ -1779,8 +1781,7 @@ function renderRoster(){
   }else{
     html=stdHtml_(list);
     /* 黄色の行・欠けの意味を、人数の横に添える（その行がある時だけ） */
-    if(list.some(function(r){return r.hospitalized})) rrKey_(cntEl,'黄色の行＝入院中');
-    if(html.indexOf('rr-low')>=0) rrKey_(cntEl,'欠け＝決めた項目に空きがある方');
+    rrKeys_((list.some(function(r){return r.hospitalized})?['黄色の行＝入院中']:[]).concat(html.indexOf('rr-low')>=0?['欠け＝決めた項目に空きがある方']:[]));
     rrTop_();
   }
   box.innerHTML=html;

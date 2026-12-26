@@ -64,5 +64,10 @@ console.log('■ 見た目');
   t('黄色の地と、入院中・氏名・薄い字・欠けの赤 の差がどれも 4.5:1 以上（' + rs.join('・') + '）', rs.every((x) => x >= 4.5), rs);
   t('No.・記録は紙に出さない（箱の札と同じ）', /@media print\{\.rrow \.rr-no,\.rrow \.rr-rc/.test(a));
 }
+console.log('■ 人数の欄とタブの列');
+for (const [nm, html, src] of [['入居者マスタ', read('resident-master.html'), RM], ['フェイスシート', read('facesheet.html'), FS]]) {
+  t(nm + ': 人数の欄（aria-live）に入れるのは「n名」だけ・行の意味の一言は読み上げない別の要素', /<div id="rosterKeys" class="rr-keys" hidden><\/div>/.test(html) && !/cntEl\.(innerHTML|appendChild)|_\(cntEl/.test(src) && /var el=\$\('rosterKeys'\)/.test(src));
+}
+t('フェイスシート: 検索・タブ・絞り込みの段は「標準」でも 980px の中央寄せ（左右14pxの余白つき）', /\.scr\{display:none; padding:14px; max-width:980px;/.test(read('facesheet.html')) && /--rr-side:max\(0px,calc\(\(100% - 952px\) \/ 2\)\)/.test(read('facesheet.html')));
 console.log('\n合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗');
 process.exit(fail ? 1 : 0);

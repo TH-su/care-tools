@@ -2042,7 +2042,7 @@ body.meal-on #sc-list{max-width:none}
 .rr-head small{font-size:0.9375rem; font-weight:400; margin-left:8px}
 .rr-head .rr-fl{color:var(--g9)}
 @media screen{.rr-head{position:sticky; top:var(--rr-top,0px); z-index:5}}
-.rrow{width:100%; min-height:46px; margin:0; border:0; border-top:1px solid var(--g3); border-radius:0; background:#fff; color:var(--g9);
+.rrow{width:100%; min-height:46px; margin:0; padding-top:2px; padding-bottom:2px; border:0; border-top:1px solid var(--g3); border-radius:0; background:#fff; color:var(--g9);
   font-family:inherit; font-weight:400; letter-spacing:inherit; cursor:pointer; -webkit-appearance:none; appearance:none; break-inside:avoid}
 .rr-head+.rrow,.rr-head+.fsemg-cell>.rrow{border-top:0}
 .rrow:hover{background:var(--pri-l)}
@@ -2058,21 +2058,28 @@ body.meal-on #sc-list{max-width:none}
 .rrow .rr-hs{color:var(--hosp-tx)}
 .rrow .rr-out,.rrow .rr-low{color:var(--ng)}
 .rrow .rr-full{color:var(--g6)}
-.rrow .rr-bd,.rrow .rr-kg,.rrow .rr-ht{white-space:nowrap}
+/* 測った日は「（2025/12）」のひとまとまりで折り返す。長い体重・生年月日も列の中で折り返し、隣の列へ出さない */
+.rrow .rr-on{display:inline-block; white-space:nowrap}
 .rr-ic{width:15px; height:15px; margin-right:2px; vertical-align:-2px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round}
 .rr-none{margin:0; padding:12px 8px; font-size:0.9375rem; color:var(--g6)}
-.roster-count .rr-key{margin-left:16px}
+/* 行の色・印の意味の一言は、人数の欄（aria-live）の外に置く（検索の1打鍵ごとに読み上げが長くならないように） */
+.rr-keys{font-size:0.9375rem; color:var(--g7)}
+.rr-keys>span{margin-left:16px}
 .roster-count.rr-on-std{font-size:0.9375rem}
+@media screen{.roster-count.rr-on-std,.roster-count.rr-on-std+.rr-keys:not([hidden]){display:inline}
+  .roster-count.rr-on-std~#rosterBox{margin-top:8px}}
 @media screen and (min-width:900px){
-  #sc-list.on:has(>.rr-on-std){max-width:1560px; display:grid; grid-template-columns:auto minmax(0,1fr); align-content:start; align-items:center}
-  #sc-list.on:has(>.rr-on-std)>*{grid-column:1 / -1; min-width:0}
-  #sc-list.on:has(>.rr-on-std)>.filter-row{grid-column:1; margin:0 12px 6px 0}
-  #sc-list.on:has(>.rr-on-std)>.roster-count{grid-column:2; margin:0 0 6px}
+  #sc-list.on:has(>.rr-on-std){max-width:1560px; display:grid; grid-template-columns:var(--rr-side,0px) auto auto minmax(0,1fr) var(--rr-side,0px); align-content:start; align-items:center}
+  #sc-list.on:has(>.rr-on-std)>*{grid-column:2 / -2; min-width:0}
+  #sc-list.on:has(>.rr-on-std)>#rosterBox{grid-column:1 / -1; margin-top:0}
+  #sc-list.on:has(>.rr-on-std)>.filter-row{grid-column:2; margin:0 12px 6px 0}
+  #sc-list.on:has(>.rr-on-std)>.roster-count{grid-column:3; margin:0 0 6px}
+  #sc-list.on:has(>.rr-on-std)>.rr-keys{grid-column:4; margin:0 0 6px}
 }
 @media (max-width:640px){
   .rr-wrap{gap:0}
   .rr-head,.rr-sec.rr-zero{display:none}
-  .rrow{grid-template-columns:2.25rem minmax(0,1fr) auto auto; gap:1px 8px; align-items:baseline; align-content:center; min-height:52px; padding:5px 8px}
+  .rrow{grid-template-columns:2.25rem minmax(0,1fr) fit-content(7.75rem) fit-content(5.5rem); gap:1px 8px; align-items:baseline; align-content:center; min-height:52px; padding:5px 8px}
   .rr-head+.rrow,.rr-head+.fsemg-cell>.rrow{border-top:1px solid var(--g3)}
   .rrow .rr-nk,.rrow .rr-care,.rrow .rr-body,.rrow .rr-rec{display:contents}
   .rrow .rr-room{grid-area:1 / 1; font-size:0.9375rem}
@@ -2093,7 +2100,7 @@ body.meal-on #sc-list{max-width:none}
   .rrow .nm{flex:1 1 60%}
   .rrow .kn{flex:1 1 100%}
 }
-@media print{.rrow .rr-no,.rrow .rr-rc,.rr-head .rr-hrec,.roster-count .rr-key{display:none !important}}
+@media print{.rrow .rr-no,.rrow .rr-rc,.rr-head .rr-hrec,.rr-keys{display:none !important}}
 /* RROW-END */
 /* 階ごとの表を左右に並べる幅（記録・No. の列がある分、フェイスシートより広い） */
 @media screen and (min-width:1200px){.rr-wrap{grid-template-columns:repeat(2,minmax(0,1fr))}}
