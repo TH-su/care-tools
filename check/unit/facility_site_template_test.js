@@ -46,6 +46,14 @@ for (const n of ['本番の施設情報を置く（Secret FACILITY_PROFILE_JSON�
   const a = runOf(tpl, n), b = runOf(main, n);
   t('「' + n + '」が一字一句同じ', !!a && a === b, a === null ? '型に無い' : b === null ? 'pages.yml に無い' : '違う');
 }
+{
+  /* この施設だけの送迎なし（2026-12-26 代表者の決定）。置く段の後・そろえる段の前にあり、足した後にもう一度判定を通す。型には入れない */
+  const own = 'この施設の送迎なしを施設情報に足す（Secret に書いてあればそのまま）', r = runOf(main, own) || '';
+  const at = (s) => main.indexOf('- name: ' + s);
+  t('送迎なしを足す段は、置く段の後・そろえる段の前', at('本番の施設情報を置く') > 0 && at('本番の施設情報を置く') < at(own) && at(own) < at('配る中身をそろえる'));
+  t('Secret に daycareTransport があればそのまま・足した後に判定を通す', /if has\("daycareTransport"\) then \. else/.test(r) && /facility-secret-check\.mjs --github facility-profile\.json$/.test(r));
+  t('施設ごとの型には、この施設だけの送迎なしを入れない', !/daycareTransport/.test(tpl));
+}
 t('施設情報の判定は facility-secret-check.mjs --github', /node check\/facility-secret-check\.mjs --github facility-profile\.json/.test(tpl));
 
 console.log('\n— C. 取ってくる版と施設ごとの値 —');
