@@ -410,7 +410,9 @@
   /* 月分を変えた時（見込みの窓は表示中の月分に付いてくる） */
   function onYm() { if (S.mode === 'forecast' || S.mode === 'zuiji') { S.gen++; S.data = null; S.loading = null; S.ov = {}; } }
 
-  var api = { VERSION: VERSION, html: html, onClick: onClick, onChange: onChange, onYm: onYm, reset: reset, dirty: dirty };
+  /* 「確定後の手続き」の算定基礎届の札から開く時は、前に見ていた見込み・随時改定でなく定時決定にし、年も表示中の月分に合わせる（2026-12-26） */
+  function teiji() { if (S.mode !== 'teiji' || S.year) { S.gen++; S.mode = 'teiji'; S.year = null; S.data = null; S.loading = null; S.applied = null; S.ov = {}; } }
+  var api = { VERSION: VERSION, html: html, onClick: onClick, onChange: onChange, onYm: onYm, teiji: teiji, reset: reset, dirty: dirty };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PayrollSanteiUI = api;
 })(typeof window !== 'undefined' ? window : this);
