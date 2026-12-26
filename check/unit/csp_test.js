@@ -45,7 +45,7 @@ function t(label, ok, detail) {
     t(p + ': 印の値は表にある物か、印が無い', !mk || Object.prototype.hasOwnProperty.call(C.LOCAL_CONNECT, mk[1]), mk && mk[1]);
     t(p + ': 既定は自サイト・object は無し・base は無し', dir('default-src') === "default-src 'self'" && dir('object-src') === "object-src 'none'" && dir('base-uri') === "base-uri 'none'");
   }
-  t('対象は業務画面26（すでに自分の CSP を持つ画面と配信で作る画面は別。採用管理 2026-10-26・設備・修繕の記録 2026-11-03・勤怠の2画面 2026-11-18・給与 2026-11-19・受診連絡 2026-11-27・事故報告書 2026-11-28・話して残す 2026-12-23）', C.PAGES.length === 26 && C.PAGES.includes('voice-note.html') && C.PAGES.includes('accident-report.html') && C.PAGES.includes('hospital-visit.html') && C.PAGES.includes('equip-log.html') && C.PAGES.includes('kintai.html') && C.PAGES.includes('kintai-clock.html') && C.PAGES.includes('payroll.html'), C.PAGES.length);
+  t('対象は業務画面27（すでに自分の CSP を持つ画面と配信で作る画面は別。採用管理 2026-10-26・設備・修繕の記録 2026-11-03・勤怠の2画面 2026-11-18・給与 2026-11-19・受診連絡 2026-11-27・事故報告書 2026-11-28・話して残す 2026-12-23・委員会・研修・訓練 2026-12-26）', C.PAGES.length === 27 && C.PAGES.includes('voice-note.html') && C.PAGES.includes('accident-report.html') && C.PAGES.includes('hospital-visit.html') && C.PAGES.includes('equip-log.html') && C.PAGES.includes('kintai.html') && C.PAGES.includes('kintai-clock.html') && C.PAGES.includes('payroll.html'), C.PAGES.length);
 
   console.log('\n— 3. インラインのイベント属性・javascript: の URL を書かない —');
   for (const p of C.PAGES.concat(['shift-app.html'])) {

@@ -794,3 +794,15 @@ mailer/.DS_Store
 !/su-rc-badge.js
 !/weight-watch-calc.js
 !/su-ww-badge.js
+# 委員会・研修・訓練（2026-12-26 新設・本人指示）。年間計画と、開いた記録・受けた記録。コードのみ公開。記録・職員の出欠は共通ログインのデータベースの関数でだけ読み書きし、端末には表示の選びしか残さない。
+!/annual-plan.html
+!/anp.js
+!/anp-win.js
+!/anp-tabs.js
+!/anp-calc.js
+!/anp.css
+!/su-anp-badge.js
+# 業務の型の色・字・余白の名前（design-craft の tokens.css の写し・2026-12-26・編集しない）
+!/ds-tokens.css
+!/check/annual_plan_e2e.mjs
+!/.claude/rules/annual-plan.md

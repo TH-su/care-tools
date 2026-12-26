@@ -29,6 +29,8 @@
     { key: 'training-plan', href: 'training-plan.html', ic: '🏃', nm: '個別機能訓練計画書', def: { office: true, field: false } },
     { key: 'connection-settings', href: 'connection-settings.html', ic: '🔌', nm: '接続設定', def: { office: true, field: false } },
     { key: 'equip-log', href: 'equip-log.html', ic: '🔧', nm: '設備・修繕の記録', def: { office: true, field: false } },
+    /* 委員会・研修・訓練（2026-12-26 本人指示）。年間計画と開いた記録・受けた記録。職員の氏名と出欠を扱うので事務所・管理者だけ（現場の端末も止める＝二重） */
+    { key: 'annual-plan', href: 'annual-plan.html', ic: '📚', nm: '委員会・研修・訓練', def: { office: true, field: false } },
     /* 受診連絡（2026-11-27 本人指示）。病院あての手紙と受診の結果。処方・病状を扱うので事務所・管理者だけ（現場の端末も止める＝二重） */
     { key: 'hospital-visit', href: 'hospital-visit.html', ic: '🏥', nm: '受診連絡', def: { office: true, field: false } },
     /* 事故報告書（2026-11-28 本人指示）。行政へ出す事故報告書。2026-12-18 の本人指示「事務所と同じに全部」で現場も既定で開ける

@@ -1,0 +1,667 @@
+/* anp-calc.js — 「委員会・研修・訓練」（annual-plan.html）の純関数（2026-12-26 新設・本人指示）
+ * ・ひな形: 事業所の種類（住宅型有料老人ホーム・訪問介護・通所介護）ごとに、要る委員会・研修・訓練と回数を、一次資料（運営基準・解釈通知・
+ *   有料老人ホームの指導指針・所在地の市の資料）から起こした表。資料の住所と確かめた日を持つ。原文に回数がある物（fixed）と、
+ *   「定期的に」としか書いていない物（当社の既定の回数・仮置き）を分けて持つ。
+ * ・回数は決め打ちしない: ひな形 → 施設情報（annualPlan）→ 画面の設定（共通 DB）の順に上書きする。委員会の周期だけは、職員マスタの
+ *   「会議と議事録」と同じ設定（cmt-meet-calc.js の周期）を使う＝同じ委員会の期限が画面によって食い違わないようにする。
+ * ・年度の予定の月・期限・対象者・後から受けた記録・新しく入った方の一覧・見張りの数・紙（A4）を組む。
+ * ・通信・保存・画面の部品には触れない。氏名は引数で受け取った物を紙に出すだけで、ここには持たない。外部の AI へは送らない。
+ * ・「開催した」の記録は人が書いた物だけ。ここが作るのは議題・資料の骨組み・案内の文までで、話し合った事・決めた事は作らない。
+ * ・試験: check/unit/anp_calc_test.js */
+(function (root) {
+  'use strict';
+  var VERSION = '2026-12-26';
+  var CHECKED = '2026-12-26';                       /* 一次資料を確かめた日 */
+  var SITES = ['facility', 'visit', 'day'];
+  var SITE_KIND = { facility: '住宅型有料老人ホーム', visit: '訪問介護', day: '通所介護' };
+  var TYPE_LABEL = { c: '委員会', t: '研修', d: '訓練' };
+  var N_OK = [0, 1, 2, 3, 4, 6, 12];                /* 年の回数に選べる値（12 を割り切れる数だけ） */
+  var LATE_DAYS = 30, HIRE_DAYS = 30, ONCE_DAYS = 365;   /* 欠席した方が後から受ける期限・入職時の研修の期限・1回きりの研修の期限（仮置き） */
+  var EXTRA_MAX = 20, QUIZ_N = 3;
+
+  function txt(v) { return (v === null || v === undefined) ? '' : String(v); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function esc(v) { return txt(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+  function nl(v) { return esc(v).replace(/\r?\n/g, '<br>'); }
+  function isDate(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(txt(v));
+    if (!m) return false;
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+  }
+  function isYm(v) { var m = /^(\d{4})-(\d{2})$/.exec(txt(v)); return !!m && +m[2] >= 1 && +m[2] <= 12; }
+  function addMonthsYm(ym, n) {
+    var t = (+ym.slice(0, 4)) * 12 + (+ym.slice(5, 7) - 1) + n;
+    return Math.floor(t / 12) + '-' + pad(t % 12 + 1);
+  }
+  function addDays(d, n) {
+    var x = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) + n * 86400000);
+    return x.getUTCFullYear() + '-' + pad(x.getUTCMonth() + 1) + '-' + pad(x.getUTCDate());
+  }
+  function monthEnd(ym) { return addDays(addMonthsYm(ym, 1) + '-01', -1); }
+  var WD = ['日', '月', '火', '水', '木', '金', '土'];
+  function jp(d) { return isDate(d) ? (+d.slice(0, 4)) + '年' + (+d.slice(5, 7)) + '月' + (+d.slice(8, 10)) + '日' : ''; }
+  function jpw(d) { return isDate(d) ? jp(d) + '（' + WD[new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay()] + '）' : ''; }
+  function md(d) { return isDate(d) ? (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)) : ''; }
+  function jpYm(ym) { return isYm(ym) ? (+ym.slice(0, 4)) + '年' + (+ym.slice(5, 7)) + '月' : ''; }
+  function uniq(a) { var s = {}, o = []; (a || []).forEach(function (x) { x = txt(x); if (x && !s[x]) { s[x] = 1; o.push(x); } }); return o; }
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+  /* ── 年度 ── start: 年度の始まりの月（既定4） */
+  function fyOf(date, start) { var s = start || 4; return (+date.slice(0, 4)) - ((+date.slice(5, 7)) < s ? 1 : 0); }
+  function fyRange(fy, start) {
+    var s = start || 4, from = fy + '-' + pad(s), months = [];
+    for (var i = 0; i < 12; i++) months.push(addMonthsYm(from, i));
+    return { fy: fy, from: from + '-01', to: monthEnd(months[11]), months: months, label: fy + '年度', when: jpYm(months[0]) + '〜' + jpYm(months[11]) };
+  }
+
+  /* ── 一次資料 ── loc: 所在地の市の資料（ほかの市の施設では、その市の資料を確かめる） */
+  var SRC = {
+    s37: { t: '指定居宅サービス等の事業の人員、設備及び運営に関する基準（平成11年厚生省令第37号）', u: 'https://laws.e-gov.go.jp/law/411M50000100037' },
+    k25: { t: '同基準の解釈通知（平成11年老企第25号）令和3年度改定の新旧対照表', u: 'https://www.mhlw.go.jp/content/12404000/000772386.pdf' },
+    k25b: { t: '同基準の解釈通知（平成11年老企第25号）令和6年度改定の新旧対照表', u: 'https://www.mhlw.go.jp/content/12300000/001227935.pdf' },
+    s34: { t: '指定地域密着型サービスの事業の人員、設備及び運営に関する基準（平成18年厚生労働省令第34号）', u: 'https://laws.e-gov.go.jp/law/418M60000100034' },
+    fire: { t: '消防法施行規則（昭和36年自治省令第6号）', u: 'https://laws.e-gov.go.jp/law/336M50000008006' },
+    flood: { t: '水防法（昭和24年法律第193号）', u: 'https://laws.e-gov.go.jp/law/324AC0000000193' },
+    yuryo: { t: '有料老人ホームの設置運営標準指導指針（厚生労働省・最終改正 令和6年12月6日）', u: 'https://www.mhlw.go.jp/content/12300000/001751265.pdf' },
+    city: { t: '熊本市有料老人ホーム設置運営指導指針', u: 'https://www.city.kumamoto.jp/kiji0032329/3_2329_up_ng2zok0z.pdf', loc: '熊本市' },
+    cityG: { t: '熊本市 有料老人ホーム集団指導資料（令和8年4月）', u: 'https://www.city.kumamoto.jp/kiji00343142/3_43142_up_7vuzagao.pdf', loc: '熊本市' }
+  };
+  /* 資料の一覧。muni（施設情報の所在地の市）が書いてあって市の資料の市と違う時は、その行に other を付ける（画面が「所在地の市の資料を確かめてください」と出す） */
+  function sources(muni) {
+    return Object.keys(SRC).map(function (k) {
+      var s = SRC[k];
+      return { key: k, title: s.t, url: s.u, checked: CHECKED, loc: txt(s.loc), other: !!(s.loc && txt(muni) && txt(muni) !== s.loc) };
+    });
+  }
+
+  /* ── ひな形 ──
+     by[事業所の種類] = [年の回数, 原文に回数があるか(1/0), 原文の言い方, 資料の鍵（複数は , で区切る）, 条・項]
+     回数が 0 の物は、条件に当たる事業所だけが画面の設定で足す（cond に条件を書く）。
+     hire: [入職からの日数, 必ず(1)／望ましい(0)]。once: 1人1回きり。mon: 1回目の予定の月の既定。
+     委員会（type c）で cmt のある物は、職員マスタの委員会の記号。回数は cmt-meet-calc.js の周期から出すので、ここの回数は周期が読めない時の控え。 */
+  var TEMPLATE = [
+    { code: 'c_restraint', type: 'c', cmt: 'restraint', label: '身体的拘束等の適正化のための対策を検討する委員会', mon: 6,
+      by: { facility: [4, 1, '三月に一回以上', 'yuryo,city', '国の指針 9(7)イ・市の指針 10(7)イ'] } },
+    { code: 'c_abuse', type: 'c', cmt: 'abuse', label: '虐待の防止のための対策を検討する委員会', mon: 9,
+      by: { facility: [2, 0, '定期的に', 'yuryo,city', '国の指針 9(4)・市の指針 10(4)'], visit: [2, 0, '定期的に', 's37,k25', '基準 第37条の2第1号・通知 第3の一の3(31)①'], day: [2, 0, '定期的に', 's37', '基準 第105条（第37条の2の準用）'] } },
+    { code: 'c_infection', type: 'c', cmt: 'infection', label: '感染症の予防及びまん延の防止のための対策を検討する委員会', mon: 9,
+      by: { facility: [2, 1, 'おおむね六月に一回以上', 'yuryo,city', '国の指針 8(7)イ・市の指針 9(7)イ'], visit: [2, 1, 'おおむね六月に一回以上', 's37,k25', '基準 第31条第3項第1号・通知 第3の一の3(23)②イ'], day: [2, 1, 'おおむね六月に一回以上', 's37', '基準 第104条第2項第1号'] } },
+    { code: 'c_accident', type: 'c', cmt: 'accident', label: '事故発生の防止のための委員会', mon: 6,
+      by: { facility: [4, 0, '定期的に', 'yuryo,city', '国の指針 12(8)・市の指針 13(8)'] } },
+    { code: 'c_kondan', type: 'c', cmt: 'kondan', label: '運営懇談会', mon: 9,
+      by: { facility: [2, 0, '回数の定めなし（定期的に開く）', 'yuryo,city,cityG', '国の指針 8(11)・市の指針 9(11)'] } },
+    { code: 'c_suishin', type: 'c', label: '運営推進会議', mon: 9, local: 1,
+      by: { day: [2, 1, 'おおむね六月に一回以上', 's34', '地域密着型の基準 第34条'] }, cond: '地域密着型通所介護の事業所だけ',
+      agenda: ['活動の状況の報告（利用の人数・行事・事故とヒヤリハット）', '出席した方からの評価・要望・助言', '前回の要望への対応の報告'] },
+
+    { code: 't_abuse', type: 't', label: '虐待防止の研修', mon: 6, hire: [HIRE_DAYS, 1],
+      by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 9(4)・市の指針 10(4)'], visit: [1, 1, '年1回以上・新規採用時には必ず', 's37,k25', '基準 第37条の2第3号・通知 第3の一の3(31)③'], day: [1, 1, '年1回以上・新規採用時には必ず', 's37,k25', '基準 第105条（第37条の2の準用）'] },
+      mat: ['虐待の5つの種類（身体的・心理的・性的・経済的・介護の放棄）と、不適切なケアとの境目', '当事業所の虐待防止の指針の読み合わせ', '気づいた時の相談・通報の窓口と流れ', '職員のセルフチェックと、疲れ・いら立ちへの気づき', '架空の場面を使った話し合い'],
+      quiz: [['利用者のためを思ってした強い口調の注意は、虐待に当たることはない。', 0], ['虐待かもしれないと気づいた時は、確かでなくても、決められた窓口へ相談・通報する。', 1], ['必要な介護をしない・放っておくこと（介護の放棄）も、虐待の1つである。', 1]] },
+    { code: 't_restraint', type: 't', label: '身体的拘束等の適正化の研修', mon: 7, hire: [HIRE_DAYS, 0],
+      by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 9(7)ハ・市の指針 10(7)ハ'] }, note: '介護保険施設・特定施設では年2回以上と新規採用時とされている',
+      mat: ['身体拘束に当たる行為の例（柵で囲む・ベルト・つなぎ服・言葉で動きを止める・薬で抑える）', 'やむを得ない時の3つの要件（切迫性・非代替性・一時性）と手続き', '行った時の記録（様子・時間・心身の状況・理由）とご家族への説明', '当事業所の指針の読み合わせ', '拘束をしないための工夫の出し合い'],
+      quiz: [['ベッドを柵で囲んで、自分で降りられないようにすることは、身体拘束に当たる。', 1], ['やむを得ず身体拘束を行えるのは、切迫性・非代替性・一時性の3つをすべて満たす時だけである。', 1], ['身体拘束を行った時、ご家族の同意があれば記録は要らない。', 0]] },
+    { code: 't_infection', type: 't', label: '感染症の予防及びまん延の防止のための研修', mon: 10, hire: [HIRE_DAYS, 0],
+      by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 8(7)ハ・市の指針 9(7)ハ'], visit: [1, 1, '年1回以上', 's37,k25', '基準 第31条第3項第3号・通知 第3の一の3(23)②ハ'], day: [1, 1, '年1回以上', 's37', '基準 第104条第2項第3号'] },
+      mat: ['標準予防策（手洗い・手指消毒・手袋・マスク・エプロンの着け外し）', '嘔吐物・排泄物の片づけ方と消毒', '感染症が疑われる時の連絡の流れと、広げないための動き', '当事業所の指針の読み合わせ', '流行する時期の前の備え（物品の数・置き場所）'],
+      quiz: [['手袋を外した後は、手洗いや手指消毒は要らない。', 0], ['嘔吐物を片づける時は、使い捨ての手袋・マスク・エプロンを着ける。', 1], ['感染症が疑われる時は、決められた連絡先へすぐに知らせる。', 1]] },
+    { code: 't_bcp', type: 't', label: '業務継続計画（BCP）の研修', mon: 11, hire: [HIRE_DAYS, 0],
+      by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 8(5)ロ・市の指針 9(5)ロ'], visit: [1, 1, '定期的に（年1回以上）', 's37,k25', '基準 第30条の2第2項・通知 第3の一の3(22)③'], day: [1, 1, '定期的に（年1回以上）', 's37', '基準 第105条（第30条の2の準用）'] },
+      mat: ['業務継続計画の読み合わせ（災害・感染症）', '連絡の方法と、集まる基準', '優先して続ける仕事と、止める仕事', '備蓄の置き場所と数', '自分の役割の確かめ'],
+      quiz: [['業務継続計画は、災害や感染症の時にも大事な仕事を続けるための計画である。', 1], ['災害の時の連絡の方法と集まる基準は、計画を読まなくても、その時に決めればよい。', 0], ['備蓄の置き場所と数は、職員が知っておく必要がある。', 1]] },
+    { code: 't_accident', type: 't', label: '事故発生の防止のための研修', mon: 2,
+      by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 12(8)・市の指針 13(8)'] },
+      mat: ['この1年の事故とヒヤリハットの振り返り（種類・時間帯・場所）', '報告の書き方と、報告する理由（責めるためではなく、次を防ぐため）', '事故が起きた時の動きと連絡の流れ', '起きやすい場面と、防ぐ工夫', '当事業所の指針の読み合わせ'],
+      quiz: [['けがが無かったヒヤリハットは、報告しなくてよい。', 0], ['事故が起きた時は、まず利用者の安全を確かめ、決められた手順で連絡する。', 1], ['事故の報告は、起こした人を責めるためのものである。', 0]] },
+    { code: 't_harassment', type: 't', label: 'ハラスメント防止の研修', mon: 1,
+      by: { facility: [1, 0, '方針の明確化と周知・啓発（研修の回数の定めなし）', 'yuryo', '国の指針 7(3)二'], visit: [1, 0, '方針の明確化と周知・啓発（研修の回数の定めなし）', 's37', '基準 第30条第4項'], day: [1, 0, '方針の明確化と周知・啓発（研修の回数の定めなし）', 's37', '基準 第101条第4項'] },
+      mat: ['当事業所のハラスメント防止の方針', '職場のハラスメントに当たる言動の例', '利用者・ご家族からのひどい言動への対応', '相談の窓口と、相談した人を守る決まり'],
+      quiz: [['利用者やご家族からのひどい言動も、相談してよい。', 1], ['ハラスメントを受けた・見た時の相談の窓口が決められている。', 1], ['相談した人が不利益な扱いを受けても仕方がない。', 0]] },
+    { code: 't_dementia', type: 't', label: '認知症介護基礎研修', once: 1, hire: [ONCE_DAYS, 1],
+      by: { facility: [0, 1, '資格の無い方に受けさせる', 'yuryo', '国の指針 7(2)二'], day: [0, 1, '採用後1年を経過するまでに', 's37', '基準 第101条第3項'] },
+      note: '医療・福祉の資格の無い、介護に直接たずさわる方が対象。修了証の写しを添付に残す' },
+
+    { code: 'd_infection', type: 'd', label: '感染症の訓練（発生した時の動きの確かめ）', mon: 10,
+      by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 8(7)ハ・市の指針 9(7)ハ'], visit: [1, 1, '年1回以上', 's37,k25', '基準 第31条第3項第3号・通知 第3の一の3(23)②ハ'], day: [1, 1, '年1回以上', 's37', '基準 第104条第2項第3号'] },
+      note: '業務継続計画（感染症）の訓練と一体で行ってよい',
+      mat: ['想定（例: 利用者1名に発熱と嘔吐）', '連絡の流れの確かめ', '防護具の着け外しの実技', '区域を分ける動き・ケアの順番', '終わった後の気づきの出し合い'] },
+    { code: 'd_bcp', type: 'd', label: '業務継続計画（BCP）の訓練', mon: 11,
+      by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 8(5)ロ・市の指針 9(5)ロ'], visit: [1, 1, '定期的に（年1回以上）', 's37,k25', '基準 第30条の2第2項・通知 第3の一の3(22)④'], day: [1, 1, '定期的に（年1回以上）', 's37', '基準 第105条（第30条の2の準用）'] },
+      note: '感染症の訓練・非常災害の訓練と一体で行ってよい',
+      mat: ['想定（例: 夜間の地震で停電）', '連絡網を実際に回す', '役割ごとの動きの確かめ', '備蓄と持ち出す物の確かめ', '計画の直す所の出し合い'] },
+    { code: 'd_fire', type: 'd', label: '消火・避難の訓練（消防計画）', mon: 5,
+      by: { facility: [2, 1, '年二回以上', 'fire,cityG', '消防法施行規則 第3条第10項'], day: [2, 1, '年二回以上', 'fire', '消防法施行規則 第3条第10項'] },
+      cond: '防火管理者を置く事業所（通所は収容人員30人以上）。当たらない事業所は回数を0にする', note: '市の立入検査では、うち1回は夜間を想定しているかを見られる',
+      mat: ['想定（出火の場所・時刻。うち1回は夜間）', '通報・初期消火・避難誘導の役割', '避難の経路と集まる場所', '消火器・火災報知設備の使い方', '終わった後の気づき（かかった時間・困った所）'] },
+    { code: 'd_disaster', type: 'd', label: '非常災害の訓練（地震・風水害）', mon: 9,
+      by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 8(6)・市の指針 9(6)'], day: [1, 0, '定期的に', 's37', '基準 第103条'] },
+      note: '消火・避難の訓練と一体で行ってよい',
+      mat: ['想定（地震・大雨・台風）', '非常災害の計画と連絡の体制の確かめ', '避難する場所・経路・持ち出す物', '地域・関係機関との連携'] },
+    { code: 'd_emergency', type: 'd', label: '緊急時の対応の訓練（急変・事故）', mon: 12,
+      by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 8(8)・市の指針 9(8)'] },
+      mat: ['想定（例: 夜間に入居者が倒れている）', '観察と救急要請の判断', '連絡の順番（医療機関・ご家族・管理者）', '救急隊へ渡す紙の出し方', '終わった後の気づき'] },
+    { code: 'd_flood', type: 'd', label: '洪水・土砂災害の避難の訓練（避難確保計画）', mon: 6,
+      by: { facility: [0, 1, '計画に基づき行う', 'flood', '水防法 第15条の3'], day: [0, 1, '計画に基づき行う', 'flood', '水防法 第15条の3'] },
+      cond: '市の地域防災計画に名前が載った施設だけ。当たる事業所は回数を1にする',
+      mat: ['想定（川の水位・避難の情報）', '避難を始める基準と避難先', '移動の手段と人の割り当て', '市への訓練の報告'] }
+  ];
+  function tplOf(code) { for (var i = 0; i < TEMPLATE.length; i++) if (TEMPLATE[i].code === code) return TEMPLATE[i]; return null; }
+
+  /* ── 施設情報の節 annualPlan の読み方 ──
+     { items: { '<記号>': { facility: 回数, visit: 回数, day: 回数 } }, lateDays: 1〜180, hireDays: 1〜365 }
+     崩れた欄は捨てて bad に場所を返す（画面は残りで動く・貼る前の確かめは bad が空であること） */
+  function sectionOf(sec) {
+    var out = { items: {}, lateDays: 0, hireDays: 0, bad: [] };
+    if (sec === null || sec === undefined) return out;
+    if (typeof sec !== 'object' || Array.isArray(sec)) { out.bad.push('annualPlan'); return out; }
+    Object.keys(sec).forEach(function (k) {
+      if (k.charAt(0) === '_') return;
+      if (k === 'lateDays' || k === 'hireDays') {
+        var v = sec[k], max = k === 'lateDays' ? 180 : 365;
+        if (typeof v === 'number' && Math.floor(v) === v && v >= 1 && v <= max) out[k] = v; else out.bad.push('annualPlan.' + k);
+      } else if (k === 'items') {
+        if (!sec.items || typeof sec.items !== 'object' || Array.isArray(sec.items)) { out.bad.push('annualPlan.items'); return; }
+        Object.keys(sec.items).forEach(function (code) {
+          var t = tplOf(code), it = sec.items[code];
+          if (!t || t.cmt || !it || typeof it !== 'object' || Array.isArray(it)) { out.bad.push('annualPlan.items.' + code); return; }
+          var o = {}, ok = true;
+          Object.keys(it).forEach(function (s) {
+            if (SITES.indexOf(s) < 0 || N_OK.indexOf(it[s]) < 0) { ok = false; out.bad.push('annualPlan.items.' + code + '.' + s); } else o[s] = it[s];
+          });
+          if (ok && Object.keys(o).length) out.items[code] = o;
+        });
+      } else out.bad.push('annualPlan.' + k);
+    });
+    return out;
+  }
+  function checkSection(sec) { return sectionOf(sec).bad; }
+
+  /* ── 画面の設定（共通 DB の cfg の記録の body）の読み方 ──
+     { start: 年度の始まりの月, watchFrom: 見張りを始める日, n: { 記号: { 事業所: 回数 } }, mon: { 記号: 月 }, lateDays, hireDays,
+       exempt: { 記号: [職員id] }, extra: [{ code:'u_…', type:'t'|'d', label, n:{…}, mon, hire:0|1 }] } */
+  function normCfg(b) {
+    var out = { start: 4, watchFrom: '', n: {}, mon: {}, lateDays: 0, hireDays: 0, exempt: {}, extra: [] };
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return out;
+    if (typeof b.start === 'number' && b.start >= 1 && b.start <= 12 && Math.floor(b.start) === b.start) out.start = b.start;
+    if (isDate(b.watchFrom)) out.watchFrom = b.watchFrom;
+    if (typeof b.lateDays === 'number' && b.lateDays >= 1 && b.lateDays <= 180) out.lateDays = Math.floor(b.lateDays);
+    if (typeof b.hireDays === 'number' && b.hireDays >= 1 && b.hireDays <= 365) out.hireDays = Math.floor(b.hireDays);
+    var codeOk = function (c) { return /^[A-Za-z0-9_]{1,32}$/.test(c); };
+    if (Array.isArray(b.extra)) b.extra.slice(0, EXTRA_MAX).forEach(function (x) {
+      if (!x || typeof x !== 'object' || !/^u_[a-z0-9]{4,12}$/.test(txt(x.code)) || (x.type !== 't' && x.type !== 'd')) return;
+      var label = txt(x.label).replace(/[\r\n\t]/g, ' ').trim().slice(0, 40);
+      if (!label || out.extra.some(function (y) { return y.code === x.code; })) return;
+      out.extra.push({ code: x.code, type: x.type, label: label, hire: x.hire === 1 ? 1 : 0 });
+    });
+    var known = function (c) { return !!tplOf(c) || out.extra.some(function (y) { return y.code === c; }); };
+    if (b.n && typeof b.n === 'object' && !Array.isArray(b.n)) Object.keys(b.n).forEach(function (c) {
+      var it = b.n[c], o = {};
+      if (!codeOk(c) || !known(c) || !it || typeof it !== 'object') return;
+      SITES.forEach(function (s) { if (N_OK.indexOf(it[s]) >= 0) o[s] = it[s]; });
+      if (Object.keys(o).length) out.n[c] = o;
+    });
+    if (b.mon && typeof b.mon === 'object' && !Array.isArray(b.mon)) Object.keys(b.mon).forEach(function (c) {
+      var m = b.mon[c];
+      if (codeOk(c) && known(c) && typeof m === 'number' && m >= 1 && m <= 12 && Math.floor(m) === m) out.mon[c] = m;
+    });
+    if (b.exempt && typeof b.exempt === 'object' && !Array.isArray(b.exempt)) Object.keys(b.exempt).forEach(function (c) {
+      if (!codeOk(c) || !Array.isArray(b.exempt[c])) return;
+      var ids = uniq(b.exempt[c]).filter(function (x) { return x.length <= 64; }).slice(0, 500);
+      if (ids.length) out.exempt[c] = ids;
+    });
+    return out;
+  }
+
+  /* ── 事業所ごとの項目の一覧 ──
+     ctx: { sec（sectionOf の答え）, cfg（normCfg の答え）, cmtDefs: [{code,label,alias,kind,sites,inactive}]（職員マスタの委員会）,
+            cmtMonths: fn(記号)→周期の月数, dayLocal: 通所が地域密着型か, all: 回数0の物も返す（設定の表） }
+     答え: [{ code, type, label, alias, cmt, n, fixed, words, src:[鍵], clause, note, cond, from: 'tpl'|'fac'|'cfg'|'cmt', base（ひな形の回数）, mon, hire, once, extra }] */
+  function nOf(code, site, base, ctx) {
+    var cfg = ctx && ctx.cfg, sec = ctx && ctx.sec;
+    if (sec && !Array.isArray(sec.bad)) sec = sectionOf(sec);       /* 施設情報をそのまま渡された時も、形を確かめた値だけを使う */
+    if (cfg && cfg.n[code] && has(cfg.n[code], site)) return { n: cfg.n[code][site], from: 'cfg' };
+    if (sec && sec.items[code] && has(sec.items[code], site)) return { n: sec.items[code][site], from: 'fac' };
+    return { n: base, from: 'tpl' };
+  }
+  function itemsFor(site, ctx) {
+    ctx = ctx || {};
+    var out = [], defs = Array.isArray(ctx.cmtDefs) ? ctx.cmtDefs : [], seenCmt = {};
+    var defOf = function (c) { for (var i = 0; i < defs.length; i++) if (defs[i] && defs[i].code === c) return defs[i]; return null; };
+    var monOf = function (t) { return (ctx.cfg && ctx.cfg.mon[t.code]) || t.mon || 0; };
+    TEMPLATE.forEach(function (t) {
+      var by = t.by[site];
+      if (t.local && !ctx.dayLocal && !ctx.all) return;
+      if (t.cmt) {
+        var d = defOf(t.cmt);
+        seenCmt[t.cmt] = 1;
+        var inSite = d ? (Array.isArray(d.sites) && d.sites.indexOf(site) >= 0) : !!by;
+        if (!inSite && !by) return;
+        var months = typeof ctx.cmtMonths === 'function' ? Number(ctx.cmtMonths(t.cmt)) || 0 : (by && by[0] ? 12 / by[0] : 0);
+        if (d && d.inactive) months = 0;
+        if (!inSite) months = 0;
+        if (!months && !ctx.all) return;
+        out.push({ code: t.code, type: 'c', cmt: t.cmt, label: txt(d && d.label) || t.label, alias: txt(d && d.alias), months: months, n: months ? 12 / months : 0,
+          fixed: !!(by && by[1]), words: by ? by[2] : '', src: by ? by[3].split(',') : [], clause: by ? by[4] : '', note: txt(t.note), cond: txt(t.cond), from: 'cmt', base: by ? by[0] : 0, mon: monOf(t) });
+        return;
+      }
+      if (!by) return;
+      var r = nOf(t.code, site, by[0], ctx);
+      if (t.local && !ctx.dayLocal) r = { n: 0, from: 'tpl' };
+      if (!r.n && !t.once && !ctx.all) return;
+      out.push({ code: t.code, type: t.type, cmt: '', label: t.label, alias: '', months: r.n ? 12 / r.n : 0, n: r.n, fixed: !!by[1], words: by[2], src: by[3].split(','), clause: by[4],
+        note: txt(t.note), cond: txt(t.cond), from: r.from, base: by[0], mon: monOf(t), hire: t.hire || null, once: !!t.once });
+    });
+    /* 職員マスタにあって、ひな形に無い委員会（事業所が足した委員会・認知症ケアの会議など）。対象の事業所に入っている物だけ */
+    defs.forEach(function (d) {
+      if (!d || seenCmt[d.code] || d.kind !== 'committee' || d.inactive || !(Array.isArray(d.sites) && d.sites.indexOf(site) >= 0)) return;
+      var months = typeof ctx.cmtMonths === 'function' ? Number(ctx.cmtMonths(d.code)) || 0 : 0;
+      if (!months && !ctx.all) return;
+      out.push({ code: 'c_' + d.code, type: 'c', cmt: d.code, label: txt(d.label) || d.code, alias: txt(d.alias), months: months, n: months ? 12 / months : 0,
+        fixed: false, words: txt(d.freq), src: [], clause: '', note: '', cond: '', from: 'cmt', base: 0, mon: 0 });
+    });
+    /* 事業所が足した研修・訓練 */
+    ((ctx.cfg && ctx.cfg.extra) || []).forEach(function (x) {
+      var r = nOf(x.code, site, 0, ctx);
+      if (!r.n && !ctx.all) return;
+      out.push({ code: x.code, type: x.type, cmt: '', label: x.label, alias: '', months: r.n ? 12 / r.n : 0, n: r.n, fixed: false, words: '当事業所で決めた', src: [], clause: '',
+        note: '', cond: '', from: 'cfg', base: 0, mon: (ctx.cfg.mon[x.code]) || 0, hire: x.hire ? [HIRE_DAYS, 0] : null, once: false, extra: true });
+    });
+    var ord = { c: 0, t: 1, d: 2 };
+    return out.map(function (x, i) { x._i = i; return x; }).sort(function (a, b) { return ord[a.type] - ord[b.type] || a._i - b._i; });
+  }
+  /* 「要る回数」の文。原文に回数がある物はそのまま、無い物は「定期的に（当事業所は年n回）」 */
+  function freqText(it) {
+    if (it.once) return '1人1回（' + it.words + '）';
+    var mine = it.n === 12 ? '毎月' : (it.n ? (it.type === 'c' && it.months ? (it.months === 12 ? '年1回' : it.months + 'か月に1回') : '年' + it.n + '回') : '行わない');
+    if (!it.words) return mine;
+    if (it.fixed && it.n === it.base) return it.words;
+    return it.words + '（当事業所は' + mine + '）';
+  }
+
+  /* ── 記録の読み方 ──
+     rec: { id, kind: 'plan'|'held'|'past', item, date, body, rev }（共通 DB の anp_list の1行）
+     body: { sites:[事業所], time, place, lead, content, mat, quiz:[[問い,答え0/1]×3], tg:[対象の職員id], att:[出席の職員id], others, discuss, decide,
+             late:[{id,on,ok}], solo:1（1人ずつ受けた記録）, how, writer, note } */
+  var TEXT_MAX = { time: 20, place: 60, lead: 60, content: 4000, mat: 8000, others: 400, discuss: 8000, decide: 4000, how: 40, writer: 40, note: 1000 };
+  function normIds(a, max) { return uniq(Array.isArray(a) ? a : []).filter(function (x) { return x.length <= 64; }).slice(0, max || 300); }
+  function normQuiz(q) {
+    if (!Array.isArray(q)) return [];
+    return q.slice(0, QUIZ_N).map(function (x) {
+      var t = Array.isArray(x) ? txt(x[0]) : '', a = Array.isArray(x) ? x[1] : null;
+      return [t.replace(/[\r\n\t]/g, ' ').trim().slice(0, 200), a === 1 || a === true ? 1 : 0];
+    }).filter(function (x) { return !!x[0]; });
+  }
+  function normBody(b) {
+    var out = {};
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return out;
+    Object.keys(TEXT_MAX).forEach(function (k) { var v = txt(b[k]).slice(0, TEXT_MAX[k]); if (v.trim()) out[k] = v; });
+    var sites = uniq(Array.isArray(b.sites) ? b.sites : []).filter(function (s) { return SITES.indexOf(s) >= 0; });
+    if (sites.length) out.sites = sites;
+    if (Array.isArray(b.tg)) out.tg = normIds(b.tg);
+    if (Array.isArray(b.att)) out.att = normIds(b.att);
+    var quiz = normQuiz(b.quiz);
+    if (quiz.length) out.quiz = quiz;
+    if (Array.isArray(b.late)) {
+      var seen = {};
+      out.late = b.late.filter(function (x) {
+        if (!x || typeof x !== 'object' || !txt(x.id) || txt(x.id).length > 64 || !isDate(x.on) || seen[x.id]) return false;
+        seen[x.id] = 1; return true;
+      }).slice(0, 300).map(function (x) { return { id: txt(x.id), on: x.on, ok: x.ok === 0 ? 0 : 1 }; });
+      if (!out.late.length) delete out.late;
+    }
+    if (b.solo === 1 || b.solo === true) out.solo = 1;
+    return out;
+  }
+  function isHeld(r) { return !!r && (r.kind === 'held' || r.kind === 'past') && isDate(r.date); }
+  /* 開いた回（その事業所の分）。1人ずつ受けた記録（solo）は回に数えない */
+  function coversSite(r, site) { var s = r && r.body && r.body.sites; return !Array.isArray(s) || !s.length || s.indexOf(site) >= 0; }
+
+  /* ── 年度の回（スロット） ──
+     研修・訓練: 年度を 12/回数 か月ずつに区切り、区切りごとに1回。予定の月は mon（1回目の月の既定）から決め、期限はその月の末日。
+       予定の記録（plan）がその区切りにあれば、その日付の月が予定の月になる。
+     委員会: cmt-meet-calc.js の periods（始める月から周期ごと）の区切りをそのまま使い、期限は区切りの終わりの日。
+     答え: [{ from, to, ym（表に置く月）, due（期限の日）, state: 'held'|'skip'|'plan'|'over'|'now'|'wait'|'off', held:[rec], plan: rec|null, skip: rec|null }]
+       off = 見張りを始める日より前で記録が無い（数えない） */
+  function classify(s, today, watchFrom) {
+    if (s.held.length) { s.state = 'held'; s.ym = s.held[0].date.slice(0, 7); return s; }
+    if (s.skip) { s.state = 'skip'; return s; }
+    if (s.due < today) { s.state = (watchFrom && s.due < watchFrom) ? 'off' : 'over'; return s; }
+    s.state = s.plan ? 'plan' : (s.ym <= today.slice(0, 7) ? 'now' : 'wait');
+    if (s.plan && s.ym === today.slice(0, 7)) s.now = true;
+    return s;
+  }
+  function slotsOf(it, fyr, recs, today, site, watchFrom) {
+    var out = [];
+    if (!it || !it.n || it.once) return out;
+    var len = 12 / it.n, first = fyr.months[0];
+    var off = it.mon ? ((it.mon - (+first.slice(5, 7)) + 12) % 12) % len : len - 1;
+    for (var k = 0; k < it.n; k++) {
+      var fromYm = addMonthsYm(first, k * len), from = fromYm + '-01', to = monthEnd(addMonthsYm(fromYm, len - 1));
+      var s = { from: from, to: to, ym: addMonthsYm(fromYm, off), due: '', held: [], plan: null, skip: null, state: '' };
+      (recs || []).forEach(function (r) {
+        if (!r || r.item !== it.code || !isDate(r.date) || r.date < from || r.date > to || !coversSite(r, site) || (r.body && r.body.solo)) return;
+        if (isHeld(r)) s.held.push(r);
+        else if (r.kind === 'plan' && (!s.plan || r.date < s.plan.date)) s.plan = r;
+      });
+      s.held.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+      if (s.plan) s.ym = s.plan.date.slice(0, 7);
+      s.due = monthEnd(s.ym);
+      out.push(classify(s, today, watchFrom));
+    }
+    return out;
+  }
+  /* 委員会の回。periods: CmtMeetCalc.periods(始める月, 周期, 年度の終わりの日, 会議の記録) の答え。meets: その委員会の会議の記録 */
+  function cmtSlots(periods, meets, fyr, today, watchFrom) {
+    var out = [];
+    (periods || []).forEach(function (p) {
+      if (!p || p.to < fyr.from || p.to > fyr.to) return;
+      var s = { from: p.from, to: p.to, ym: p.to.slice(0, 7), due: p.to, held: (p.held || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }), plan: null, skip: p.skip || null, state: '' };
+      (meets || []).forEach(function (m) { if (m && m.status === 'plan' && isDate(m.date) && m.date >= p.from && m.date <= p.to && (!s.plan || m.date < s.plan.date)) s.plan = m; });
+      if (s.plan) s.ym = s.plan.date.slice(0, 7);
+      classify(s, today, watchFrom);
+      /* 区切りは終わりの日で年度に当てるので、開いた日・予定の日が前の年度に入ることがある。その時は年度の最初の月のますに置く（日付は年も出す） */
+      if (s.ym < fyr.months[0]) { s.ym = fyr.months[0]; s.early = true; }
+      out.push(s);
+    });
+    return out;
+  }
+  /* 年間の表の1行のまとめ */
+  function rowSum(slots) {
+    var all = 0, done = 0, over = 0;
+    (slots || []).forEach(function (s) { if (s.state === 'off') return; all++; if (s.state === 'held' || s.state === 'skip') { if (s.state === 'held') done++; } if (s.state === 'over') over++; });
+    return { all: all, done: done, over: over };
+  }
+
+  /* ── 職員 ── row: { id, name, kana, hireDate, retireDate, onLeave, siteFacility, siteVisit, siteDay, qualsJson（資格の名前の一覧） } */
+  function onAt(row, date) {
+    if (!row || !txt(row.id)) return false;
+    if (isDate(row.hireDate) && row.hireDate > date) return false;
+    if (isDate(row.retireDate) && row.retireDate < date) return false;
+    return true;
+  }
+  function sitesOfStaff(row) {
+    var o = [];
+    if (row && row.siteFacility === true) o.push('facility');
+    if (row && row.siteVisit === true) o.push('visit');
+    if (row && row.siteDay === true) o.push('day');
+    return o;
+  }
+  /* 対象者（その日に在籍していて、回の事業所のどれかに所属している方）。exempt: 対象外にした職員id */
+  function targets(rows, sites, date, exempt) {
+    var ex = {}; (exempt || []).forEach(function (x) { ex[x] = 1; });
+    return (rows || []).filter(function (r) {
+      if (!onAt(r, date) || ex[r.id]) return false;
+      var mine = sitesOfStaff(r);
+      return (sites || []).some(function (s) { return mine.indexOf(s) >= 0; });
+    }).map(function (r) { return txt(r.id); });
+  }
+  /* 認知症介護基礎研修が要らない資格（名前に含まれる語で見る）。当たらない方は「対象かもしれない方」として並べ、人が対象外にできる */
+  var QUAL_SKIP = /医師|看護師|介護福祉士|介護支援専門員|実務者研修|初任者研修|生活援助従事者|基礎研修|ヘルパー|社会福祉士|精神保健福祉士|理学療法士|作業療法士|言語聴覚士|栄養士|薬剤師|歯科衛生士|柔道整復師|マッサージ|はり師|きゅう師/;
+  /* 職員マスタの資格の記号（staff-master-calc.js の QUAL_MAP）のうち、要らない資格に当たる物 */
+  var QUAL_CODE_SKIP = { cw: 1, jitsumu: 1, shonin: 1, helper1: 1, helper2: 1, kiso: 1, cm: 1, nurse: 1, anurse: 1, pt: 1, ot: 1, sw: 1, pharm: 1, dietitian: 1 };
+  function hasCareQual(row) {
+    var q = row && row.quals;
+    return Array.isArray(q) && q.some(function (x) {
+      if (x && typeof x === 'object') return !!QUAL_CODE_SKIP[txt(x.code)] || QUAL_SKIP.test(txt(x.name) + ' ' + txt(x.label));
+      return QUAL_SKIP.test(txt(x));
+    });
+  }
+
+  /* 1つの回の出欠。答え: { tg, att, late:[{id,on}], absent:[id], n, got } */
+  function attendance(rec, rows, exempt) {
+    var b = (rec && rec.body) || {}, att = normIds(b.att), lt = (b.late || []).filter(function (x) { return x.ok !== 0; });
+    /* 対象者を保存してある回はその時の対象者。「開催した」の回で対象者が空（名簿を読めない時に保存した回）は、後から在籍者の全員を欠席にしない */
+    var tg = Array.isArray(b.tg) && (b.tg.length || (rec && rec.kind === 'held')) ? normIds(b.tg) : (isDate(rec && rec.date) ? targets(rows, b.sites || SITES, rec.date, exempt) : []);
+    var gotMap = {};
+    att.forEach(function (x) { gotMap[x] = 1; }); lt.forEach(function (x) { gotMap[x.id] = 1; });
+    var ex = {}, inAtt = {};
+    (exempt || []).forEach(function (x) { ex[txt(x)] = 1; }); att.forEach(function (x) { inAtt[x] = 1; });
+    var all = uniq(tg.concat(att)).filter(function (x) { return !ex[x] || inAtt[x] || gotMap[x]; });
+    return { tg: all, att: att, late: lt, absent: all.filter(function (x) { return !gotMap[x]; }), n: all.length, got: all.filter(function (x) { return gotMap[x]; }).length };
+  }
+  /* その職員がその項目を受けた日（期間の中でいちばん新しい日）。無ければ '' */
+  function receivedOn(recs, item, id, from, to) {
+    var best = '';
+    (recs || []).forEach(function (r) {
+      if (!r || r.item !== item || r.kind !== 'held' || !isDate(r.date)) return;
+      var b = r.body || {}, d = '';
+      if ((b.att || []).indexOf(id) >= 0) d = r.date;
+      else (b.late || []).forEach(function (x) { if (x.id === id && x.ok !== 0 && isDate(x.on)) d = x.on; });
+      if (d && (!from || r.date >= from) && (!to || r.date <= to) && d > best) best = d;   /* 期間は回の日付で見る（年度をまたいで後から受けた分を、次の年度の分に数えない） */
+    });
+    return best;
+  }
+  /* 確かめの問いの採点。answers: [0/1 ×3]。答え: { ok, wrong:[番号0始まり] } */
+  function gradeQuiz(quiz, answers) {
+    var q = normQuiz(quiz), wrong = [];
+    q.forEach(function (x, i) {
+      var a = answers ? answers[i] : null, v = (a === 1 || a === true) ? 1 : ((a === 0 || a === false) ? 0 : -1);
+      if (v !== x[1]) wrong.push(i);
+    });
+    return { ok: q.length === QUIZ_N && wrong.length === 0, wrong: wrong, n: q.length };   /* 3問そろっていない時は合格にしない */
+  }
+  /* 後から受けた記録を足した body（元は変えない）。同じ方の前の行は置き換える */
+  function withLate(body, id, on) {
+    var b = normBody(body), late = (b.late || []).filter(function (x) { return x.id !== id; });
+    late.push({ id: txt(id), on: on, ok: 1 });
+    b.late = late;
+    return b;
+  }
+
+  /* 欠席して、まだ後から受けていない方の一覧（今も在籍している方だけ）。期限 = 開いた日 + lateDays
+     opt: { lateDays, exemptOf(記号)→[職員id], typeOf(記号)→'t'|'d'|'c'（研修だけを数える） }
+     答え: [{ rec, id, due, over }] */
+  function followups(recs, rows, today, opt) {
+    opt = opt || {};
+    var lateDays = opt.lateDays, exemptOf = opt.exemptOf;
+    var typeOf = typeof opt.typeOf === 'function' ? opt.typeOf : function (c) { var t = tplOf(c); return t ? t.type : ''; };   /* 知らない記号は数えない */
+    var out = [], by = {};
+    (rows || []).forEach(function (r) { by[txt(r.id)] = r; });
+    (recs || []).forEach(function (r) {
+      if (!r || r.kind !== 'held' || !isDate(r.date) || (r.body && r.body.solo) || typeOf(r.item) !== 't') return;
+      var a = attendance(r, rows, typeof exemptOf === 'function' ? exemptOf(r.item) : null), due = addDays(r.date, lateDays || LATE_DAYS);
+      a.absent.forEach(function (id) {
+        if (!by[id] || !onAt(by[id], today)) return;
+        if (receivedOn(recs, r.item, id, r.date, '')) return;              /* 後の回で受けた方は外す */
+        out.push({ rec: r, id: id, due: due, over: due < today });
+      });
+    });
+    return out.sort(function (a, b) { return a.due < b.due ? -1 : (a.due > b.due ? 1 : 0); });
+  }
+  /* 新しく入った方に要る研修。items: 全事業所の項目（itemsFor の答えを合わせた物・hire のある物だけ使う）。since: この日より後に入った方を並べる。
+     from: 見張りを始める日（この日より後に入った方だけを数える＝watch:true。より前に入った方は並べるだけ）
+     答え: [{ id, hire, list: [{ item, label, must, due, done（受けた日）, state: 'done'|'over'|'todo' }] }]（入職日の新しい順） */
+  function newcomers(rows, itemsBySite, recs, today, opt) {
+    opt = opt || {};
+    var out = [];
+    (rows || []).forEach(function (r) {
+      if (!isDate(r.hireDate) || r.hireDate > today || !onAt(r, today)) return;
+      var recent = !opt.since || r.hireDate >= opt.since, watched = !opt.from || r.hireDate >= opt.from;
+      if (!recent && !watched) return;
+      var seen = {}, list = [];
+      sitesOfStaff(r).forEach(function (s) {
+        (itemsBySite[s] || []).forEach(function (it) {
+          if (!it.hire || seen[it.code]) return;
+          if ((opt.exemptOf ? opt.exemptOf(it.code) : []).indexOf(r.id) >= 0) return;
+          if (it.once && hasCareQual(r)) return;
+          seen[it.code] = 1;
+          var days = it.once ? it.hire[0] : (opt.hireDays || it.hire[0]);
+          var due = addDays(r.hireDate, days), done = receivedOn(recs, it.code, r.id, it.once ? '' : r.hireDate, '');
+          list.push({ item: it.code, label: it.label, must: !!it.hire[1], once: !!it.once, due: due, done: done, state: done ? 'done' : (due < today ? 'over' : 'todo') });
+        });
+      });
+      /* since より前に入った方は、見張りの対象（from より後に入った方）で、まだ受けていない物がある時だけ残す（期限を過ぎたまま一覧と数から消えないように） */
+      var open = list.some(function (x) { return x.state !== 'done'; });
+      if (list.length && (recent || open)) out.push({ id: txt(r.id), hire: r.hireDate, list: list, watch: watched });
+    });
+    return out.sort(function (a, b) { return a.hire > b.hire ? -1 : (a.hire < b.hire ? 1 : 0); });
+  }
+
+  /* ── 見張り（管理者の札の材料）──
+     o: { rowsBySite: { 事業所: [{ it, slots }] }, followups, newcomers, today }
+     答え: { over（期限を過ぎて開いていない回）, staff（期限を過ぎて受けていない職員の人数）, snap: { asOf, ses:[期限の日], stf:{期限の日: 人数} } }
+     snap は氏名も職員の番号も持たない（日付と数だけ）。共通 DB に置き、メニューの札が今日より前の数を数える */
+  function watch(o) {
+    var ses = {}, stfBy = {}, overStaff = {}, today = o.today;
+    Object.keys(o.rowsBySite || {}).forEach(function (site) {
+      (o.rowsBySite[site] || []).forEach(function (row) {
+        (row.slots || []).forEach(function (s) {
+          if (s.state === 'over' || s.state === 'now' || s.state === 'wait' || s.state === 'plan') ses[row.it.code + '|' + s.due] = s.due;
+        });
+      });
+    });
+    var perStaff = {};
+    (o.followups || []).forEach(function (f) { if (!perStaff[f.id] || f.due < perStaff[f.id]) perStaff[f.id] = f.due; if (f.over) overStaff[f.id] = 1; });
+    (o.newcomers || []).forEach(function (n) {
+      n.list.forEach(function (x) { if (x.state === 'done') return; if (!perStaff[n.id] || x.due < perStaff[n.id]) perStaff[n.id] = x.due; if (x.state === 'over') overStaff[n.id] = 1; });
+    });
+    Object.keys(perStaff).forEach(function (id) { var d = perStaff[id]; stfBy[d] = (stfBy[d] || 0) + 1; });
+    var sesList = Object.keys(ses).map(function (k) { return ses[k]; }).sort();
+    return { over: sesList.filter(function (d) { return d < today; }).length, staff: Object.keys(overStaff).length,
+      snap: { asOf: today, ses: sesList.slice(0, 400), stf: stfBy } };
+  }
+  /* メニューの札の文。d: anp_badge の答え { ok, over, staff }。0 と崩れた答えは '' */
+  function badgeText(d) {
+    if (!d || d.ok !== true) return '';
+    var a = Number(d.over), b = Number(d.staff), out = [];
+    if (a > 0 && a <= 100000 && Math.floor(a) === a) out.push('未開催' + a);
+    if (b > 0 && b <= 100000 && Math.floor(b) === b) out.push('未受講' + b);
+    return out.join('・');
+  }
+
+  /* ── 下書き（文を組むだけ。話し合った事・決めた事は作らない） ── */
+  /* 開催の案内の文。o: { type, label, date, time, place, lead, content, targetText, late（後から受ける案内を付けるか） } */
+  function notice(o) {
+    var kind = TYPE_LABEL[o.type] || '会議', L = ['【' + kind + 'のお知らせ】' + txt(o.label)];
+    L.push('日時：' + (jpw(o.date) || '（日付を決めてください）') + (txt(o.time) ? '　' + txt(o.time) : ''));
+    if (txt(o.place)) L.push('場所：' + txt(o.place));
+    if (txt(o.targetText)) L.push((o.type === 'c' ? '出席する方：' : '対象：') + txt(o.targetText));
+    if (txt(o.lead)) L.push((o.type === 'c' ? '進行：' : '講師・進行：') + txt(o.lead));
+    if (txt(o.content)) L.push((o.type === 'c' ? '議題：' : '内容：') + '\n' + txt(o.content));
+    L.push(o.type === 'c' ? '出席できない方は、前の日までにお知らせください。' : '出席できない方は、前の日までにお知らせください。' + (o.type === 't' ? '後日、資料と確かめの問いで受けていただきます。' : ''));
+    return L.join('\n');
+  }
+  /* 研修・訓練の内容の骨組み（ひな形の表から）。事業所が足した項目は空 */
+  function contentDraft(code) {
+    var t = tplOf(code), a = t && (t.mat || t.agenda);
+    return a ? a.map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n') : '';
+  }
+  function quizDraft(code) { var t = tplOf(code); return t && t.quiz ? t.quiz.map(function (x) { return [x[0], x[1]]; }) : []; }
+  /* 事故防止の委員会の資料: 事故報告書の集計（accident-report-calc.js の periodStats の答え）から、数だけの行を組む。氏名・本文は入らない */
+  function accidentLines(ps) {
+    if (!ps || !ps.total) return '';
+    var ym = function (v) { return jpYm(v); }, L = [];
+    var num = function (v) { return typeof v === 'number' ? v + '件' : '—'; };
+    L.push('■ 事故とヒヤリハットの件数（' + ym(ps.from) + '〜' + ym(ps.to) + '・前の期間は ' + ym(ps.prevFrom) + '〜' + ym(ps.prevTo) + '）');
+    L.push('・事故 ' + num(ps.total.acc.cur) + '（前の期間 ' + num(ps.total.acc.prev) + '）');
+    if (ps.total.hy) L.push('・ヒヤリハット ' + num(ps.total.hy.cur) + '（前の期間 ' + num(ps.total.hy.prev) + '）');
+    (ps.groups || []).forEach(function (g) {
+      var rows = (g.rows || []).filter(function (r) { return r.acc && typeof r.acc.cur === 'number' && r.acc.cur > 0; }).sort(function (a, b) { return b.acc.cur - a.acc.cur; });
+      if (rows.length) L.push('・' + g.label + '：' + rows.map(function (r) { return r.label + ' ' + r.acc.cur + '件'; }).join('、'));
+    });
+    var m = ps.measures && ps.measures.cur;
+    if (m && typeof m.due === 'number') L.push('・再発防止策：期限が来た ' + m.due + '件のうち、実施 ' + m.done + '件' + (m.due > m.done ? '（残り ' + (m.due - m.done) + '件）' : ''));
+    var c = ps.city && ps.city.cur;
+    if (c && typeof c.n === 'number' && c.n > 0) L.push('・市へ報告した事故：' + c.n + '件');
+    return L.join('\n');
+  }
+  /* 前回の記録から引く行（決まった事・持ち越し）。prev: { date, decide, carry } */
+  function prevLines(prev) {
+    if (!prev || !isDate(prev.date)) return '';
+    var L = ['■ 前回（' + jp(prev.date) + '）の記録から'];
+    if (txt(prev.decide).trim()) L.push('決まった事：\n' + txt(prev.decide).trim());
+    if (txt(prev.carry).trim()) L.push('持ち越し：\n' + txt(prev.carry).trim());
+    return L.length > 1 ? L.join('\n') : '';
+  }
+  /* 研修・訓練の記録の確かめ。答え: 直す所の文（無ければ ''） */
+  function checkRec(o) {
+    var b = o.body || {};
+    if (!isDate(o.date)) return '日付を入れてください';
+    if (o.kind === 'past') return o.date > o.today ? '過去の記録は、今日までの日付で入れてください' : '';
+    if (o.kind === 'held') {
+      if (o.date > o.today) return '開催した記録は、今日までの日付で入れてください';
+      if (!(b.att && b.att.length) && !txt(b.others).trim()) return '出席した方を選ぶか、そのほかの出席者を入れてください';
+      if (!txt(b.content).trim() && !txt(b.discuss).trim()) return '行った内容を入れてください';
+    }
+    return '';
+  }
+  function newId() {
+    var s = '', a = 'abcdefghijklmnopqrstuvwxyz0123456789', i;
+    try { var u = new Uint8Array(14); (root.crypto || require('crypto').webcrypto).getRandomValues(u); for (i = 0; i < 14; i++) s += a.charAt(u[i] % 36); }
+    catch (e) { s = ''; for (i = 0; i < 14; i++) s += a.charAt(Math.floor(Math.random() * 36)); }
+    return s;
+  }
+
+  /* ── 紙 ── 中身は全部ここでエスケープして組む。氏名は nameOf(id) で受け取る */
+  function topLine(o) { return '<p class="anps-top">' + esc([txt(o.facility), txt(o.printedOn) ? '印刷日 ' + jp(o.printedOn) : ''].filter(Boolean).join('　')) + '</p>'; }
+  var MARK = { held: '●', skip: '—', plan: '○', now: '○', wait: '○', over: '×', off: '' };
+  /* 年度の一覧（A4 横）。o: { fyr, blocks: [{ title, rows: [{ it, slots, extra }] }], facility, printedOn } */
+  function yearSheet(o) {
+    var fyr = o.fyr, html = '<section class="anps anps-year">' + topLine(o) + '<h1>委員会・研修・訓練の年間計画と実施の記録（' + esc(fyr.label) + '）</h1>';
+    (o.blocks || []).forEach(function (bl) {
+      html += '<h2>' + esc(bl.title) + '</h2><table><thead><tr><th class="k">種別</th><th class="n">名前と、要る回数</th>' +
+        fyr.months.map(function (ym) { return '<th>' + (+ym.slice(5, 7)) + '月</th>'; }).join('') + '<th class="r">根拠</th></tr></thead><tbody>';
+      var last = '';
+      (bl.rows || []).forEach(function (row) {
+        var it = row.it, cells = {};
+        (row.slots || []).forEach(function (s) {
+          var dOf = function (d) { return d.slice(0, 7) < fyr.months[0] ? (+d.slice(0, 4)) + '/' + md(d) : md(d); };   /* 前の年度の日付は年も書く */
+          var put = function (ym, t) { if (ym < fyr.months[0]) ym = fyr.months[0]; cells[ym] = (cells[ym] ? cells[ym] + ' ' : '') + t; };
+          if (s.state === 'held') s.held.forEach(function (h) { put(h.date.slice(0, 7), MARK.held + dOf(h.date)); });
+          else put(s.ym, s.state === 'plan' && s.plan ? MARK.plan + dOf(s.plan.date) : MARK[s.state] || '');
+        });
+        html += '<tr><td class="k">' + (it.type !== last ? esc(TYPE_LABEL[it.type]) : '') + '</td><td class="n"><b>' + esc(it.label) + '</b><span>' + esc(freqText(it)) + '</span></td>' +
+          fyr.months.map(function (ym) { return '<td>' + esc(cells[ym] || '') + '</td>'; }).join('') + '<td class="r">' + esc(it.clause) + '</td></tr>';
+        last = it.type;
+      });
+      html += '</tbody></table>';
+    });
+    return html + '<p class="anps-leg">●開いた（日付）　○予定　×期限を過ぎて開いていない　—開催していない期間の記録あり</p></section>';
+  }
+  /* 研修・訓練の回の記録（A4 縦）。o: { it, rec, att（attendance の答え）, nameOf, files:[名前], facility, printedOn, siteText } */
+  function recSheet(o) {
+    var r = o.rec, b = r.body || {}, it = o.it || {}, nm = function (ids) { return ids.map(o.nameOf).filter(Boolean).join('・'); };
+    var row = function (th, td, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + esc(th) + '</th><td>' + td + '</td></tr>'; };
+    var a = o.att || { tg: [], att: [], late: [], absent: [] }, kind = TYPE_LABEL[it.type] || '';
+    var ttl = r.kind === 'plan' ? kind + 'の予定' : (r.kind === 'past' ? kind + 'の記録（紙で保管）' : kind + 'の記録');
+    var h = '<section class="anps anps-rec">' + topLine(o) + '<h1>' + esc(ttl) + '</h1><table>' +
+      row('名前', esc(it.label)) + row('事業所', esc(o.siteText)) + row(r.kind === 'plan' ? '予定日' : '行った日', esc(jpw(r.date) + (txt(b.time) ? '　' + txt(b.time) : ''))) +
+      row('場所', esc(b.place)) + row(it.type === 'c' ? '進行' : '講師・進行', esc(b.lead));
+    if (r.kind === 'past') return h + row('記録の形', '紙・ファイルで保管（添付：' + esc((o.files || []).join('、') || 'なし') + '）') + row('メモ', nl(b.note), 'mid') + '</table></section>';
+    h += row('内容', nl(b.content), 'mid');
+    if (r.kind === 'held') {
+      h += row('対象の人数', esc(a.tg.length ? a.tg.length + '名（出席 ' + a.att.length + '名・後日受講 ' + a.late.length + '名・未受講 ' + a.absent.length + '名）' : '')) +
+        row('出席者', esc(nm(a.att) + (txt(b.others) ? (a.att.length ? '／' : '') + 'そのほか：' + txt(b.others) : ''))) +
+        (it.type === 't' ? row('後日受講', esc(a.late.map(function (x) { return o.nameOf(x.id) + '（' + md(x.on) + '）'; }).join('・'))) + row('未受講', esc(nm(a.absent))) : row('欠席者', esc(nm(a.absent)))) +
+        row(it.type === 'd' ? '行った事・気づき' : '行った事・出た意見', nl(b.discuss), 'tall') + row('決めた事・次に生かす事', nl(b.decide), 'mid');
+      if (it.type === 't' && b.quiz && b.quiz.length) h += row('確かめの問い', b.quiz.map(function (q, i) { return esc((i + 1) + '. ' + q[0] + '（答え：' + (q[1] ? '○' : '×') + '）'); }).join('<br>'));
+    } else h += row('対象', esc(a.tg.length ? a.tg.length + '名' : ''));
+    h += row('資料', esc((o.files || []).join('、')) + (txt(b.mat) ? (o.files && o.files.length ? '<br>' : '') + nl(b.mat) : ''), 'mid') + row('記録した人', esc(b.writer));
+    return h + '</table></section>';
+  }
+  /* 受講の一覧（A4 横）。o: { fyr, items:[{code,label}], rows:[{ name, cells:{ 記号: 文 } }], facility, printedOn, title } */
+  function staffSheet(o) {
+    var h = '<section class="anps anps-staff">' + topLine(o) + '<h1>研修の受講の一覧（' + esc(o.fyr.label) + (txt(o.title) ? '・' + esc(o.title) : '') + '）</h1><table><thead><tr><th class="n">氏名</th>' +
+      (o.items || []).map(function (it) { return '<th>' + esc(it.label) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    (o.rows || []).forEach(function (r) {
+      h += '<tr><td class="n">' + esc(r.name) + '</td>' + (o.items || []).map(function (it) { return '<td>' + esc(r.cells[it.code] || '') + '</td>'; }).join('') + '</tr>';
+    });
+    return h + '</tbody></table><p class="anps-leg">日付＝受けた日（「後」は後日受講）　未＝まだ受けていない　—＝対象外</p></section>';
+  }
+
+  var api = {
+    VERSION: VERSION, CHECKED: CHECKED, SITES: SITES, SITE_KIND: SITE_KIND, TYPE_LABEL: TYPE_LABEL, N_OK: N_OK, LATE_DAYS: LATE_DAYS, HIRE_DAYS: HIRE_DAYS, ONCE_DAYS: ONCE_DAYS,
+    EXTRA_MAX: EXTRA_MAX, QUIZ_N: QUIZ_N, TEMPLATE: TEMPLATE, SRC: SRC, TEXT_MAX: TEXT_MAX,
+    esc: esc, isDate: isDate, isYm: isYm, addMonthsYm: addMonthsYm, addDays: addDays, monthEnd: monthEnd, jp: jp, jpw: jpw, md: md, jpYm: jpYm,
+    fyOf: fyOf, fyRange: fyRange, sources: sources, tplOf: tplOf, sectionOf: sectionOf, checkSection: checkSection, normCfg: normCfg,
+    itemsFor: itemsFor, freqText: freqText, normBody: normBody, normQuiz: normQuiz, isHeld: isHeld, coversSite: coversSite,
+    slotsOf: slotsOf, cmtSlots: cmtSlots, rowSum: rowSum, onAt: onAt, sitesOfStaff: sitesOfStaff, targets: targets, hasCareQual: hasCareQual,
+    attendance: attendance, receivedOn: receivedOn, gradeQuiz: gradeQuiz, withLate: withLate, followups: followups, newcomers: newcomers,
+    watch: watch, badgeText: badgeText, notice: notice, contentDraft: contentDraft, quizDraft: quizDraft, accidentLines: accidentLines, prevLines: prevLines,
+    checkRec: checkRec, newId: newId, yearSheet: yearSheet, recSheet: recSheet, staffSheet: staffSheet
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.AnpCalc = api;
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

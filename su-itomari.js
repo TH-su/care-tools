@@ -72,7 +72,8 @@
     'ats.html': 4,
     'kintai-clock.html': 4,   // 勤怠（2026-11-18）
     'kintai.html': 4,
-    'payroll.html': 4   // 給与（2026-11-19）
+    'payroll.html': 4,  // 給与（2026-11-19）
+    'annual-plan.html': 4   // 委員会・研修・訓練（2026-12-26）
   };
   var SLOTS = 32;
   var R = 48, CX = 50, CY = 50;   // viewBox 0 0 100 100

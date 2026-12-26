@@ -65,6 +65,7 @@
     recordComplete: function (p) { return p.recordComplete; },
     weightWatch: function (p) { return p.weightWatch; },                                               /* 体重管理の見張りの目安（loss1・loss3・loss6・bmi・mealDays・読み方は weight-watch-calc.js の thresholdsOf・2026-12-18 本人指示） */                                         /* 入居者マスタの記録の完成度で数える項目（items・extra・読み方は rec-complete-calc.js の itemsOf・2026-12-17 本人指示） */
     voiceNote: function (p) { return p.voiceNote; },                                                   /* 「話して残す」の録音と下書きの保管の日数（audioDays・draftDays・読み方は su-voice-calc.js の policyOf・2026-12-23 本人指示） */
+    annualPlan: function (p) { return p.annualPlan; },                                                 /* 「委員会・研修・訓練」の研修・訓練の回数と期限の日数（items・lateDays・hireDays・読み方は anp-calc.js の sectionOf・2026-12-26） */
     daycareDays: function (p) {                                                                        /* デイ利用表の曜日の列（通所の事業所の営業曜日 days・2026-11-14 第6段 K5） */
       for (var i = 0; i < p.offices.length; i++) if (p.offices[i] && p.offices[i].kind === '通所') return p.offices[i].days;
       return null;
