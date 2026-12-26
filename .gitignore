@@ -144,6 +144,8 @@
 !/check/kintai_shaho_e2e.mjs
 !/check/kintai_lockpay_e2e.mjs
 !/check/kintai_clock_e2e.mjs
+!/check/kintai_daitai_e2e.mjs
+!/check/kintai_leave_kinds_e2e.mjs
 # 給与の画面の通し試験と撮影（2026-11-19・偽のデータベースと偽の部品・架空の職員10人）
 !/check/payroll_e2e.mjs
 !/check/payroll_santei_e2e.mjs
@@ -423,6 +425,8 @@
 !/kintai-cert.js
 !/check/kintai_cert_e2e.mjs
 !/check/kintai_staffing_e2e.mjs
+!/kintai-daitai.js
+!/kintai-leave-kinds.js
 !/kintai-ledger.js
 # シフトの予定から勤怠の予定を作る純関数（2026-12-04・ROOT-v8）。画面の取り込みの写しで、care-backend の受け口 kintai-shift-sync が写して使う
 !/kintai-shift-plan.js

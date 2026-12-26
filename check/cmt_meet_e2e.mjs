@@ -110,6 +110,23 @@ const oneLab = await page.evaluate(() => { const b = document.querySelector('#cm
 const pO = await paper(() => page.click('#cmtSampleOneBtn'), 'sample_one');
 const pOx = await page.evaluate(() => (document.querySelector('#cmtMeet') || document.body).textContent.length);
 t('この委員会の見本: 会議の箱のボタンから・全部の題に星・職員の実名が出ない', pO.n >= 1 && (pO.text.match(/★/g) || []).length === pO.n && names.filter((n) => pO.text.includes(n)).length === 0 && pOx > 0, [pO.n, oneLab]);
+/* 4-3. 見本を元に、開催した会議を記録する: 議題だけ入る・話し合った事と決まった事は空（例は薄い字だけ）・出席者は誰も付かない・出席者なしでは保存できない */
+await page.click('#cmtFromSampleBtn');
+const fs1 = await page.evaluate(() => ({ st: document.getElementById('cmeStatus').value, ag: document.getElementById('cmeAgenda').value, di: document.getElementById('cmeDiscuss').value, de: document.getElementById('cmeDecide').value,
+  ph: document.getElementById('cmeDiscuss').placeholder, chk: document.querySelectorAll('#cmeAtt input:checked').length, msg: document.getElementById('cmeState').textContent }));
+await page.locator('#cmtMeetDlg').screenshot({ path: path.join(OUT, '5_from_sample.png') });
+t('見本から書き起こす窓: 種類は開催・議題だけ入る・話し合った事と決まった事は空・例は薄い字・出席者は0人', fs1.st === 'held' && /^1\. /.test(fs1.ag) && fs1.di === '' && fs1.de === '' && /書き方の例/.test(fs1.ph) && fs1.chk === 0 && /議題だけ見本から入れました/.test(fs1.msg), fs1);
+await page.selectOption('#cmeStatus', 'plan');
+t('見本から書き起こす窓: 種類を変えたら見本の案内が消える', !/議題だけ見本から/.test(await page.evaluate(() => document.getElementById('cmeState').textContent)));
+await page.selectOption('#cmeStatus', 'held');
+const dbN1 = DB.size; await page.click('#cmeSave'); await page.waitForTimeout(300);
+const fs2 = await page.evaluate(() => ({ open: document.getElementById('cmtMeetDlg').open, msg: document.getElementById('cmeState').textContent }));
+t('見本から書き起こす窓: 出席した方を入れないと保存できない（記録が増えない）', fs2.open === true && DB.size === dbN1 && /出席/.test(fs2.msg), fs2);
+const closeDlg = async () => { await page.click('#cmeClose'); await page.waitForTimeout(400); await page.getByRole('button', { name: 'OK', exact: true }).click({ timeout: 1500 }).catch(() => {}); await page.waitForFunction(() => !document.getElementById('cmtMeetDlg').open); };
+await closeDlg();
+await page.click('#cmtmHeldBtn');
+t('ふつうの「開催した会議を記録する」には書き方の例が残らない', await page.evaluate(() => document.getElementById('cmeDiscuss').placeholder === '' && document.getElementById('cmeDecide').placeholder === ''));
+await closeDlg();
 t('見本と別紙は保存しない（記録の件数が増えない）・ふつうの議事録の紙には星が無い', DB.size === dbN0 && !/★/.test(p1.text), [dbN0, DB.size]);
 
 /* 5. 開催していない期間の記録をまとめて作る（開催した事にはしない） */
