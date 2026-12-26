@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-YwMGR/N2inLCctQ6p2I8xMZcjeNM9Sg9G6n0MuIJCJk=' 'sha256-EvvBRoGzxFuBm9VX+Yj0TajHNmcsaFIn2GbbRwP0kHw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+a6M7AUchzQy68UCJfqAQyAw8RagRoLRqMJUjx7EXXo=' 'sha256-/xee9X631qv8LnKgWrL6XIRbivsrrpIDuVEQ1jILCCQ=' 'sha256-NMPLQvty22hI0suBjr1PPpgWhVQ/fqU6ycEmAloe1ig=' 'sha256-EvvBRoGzxFuBm9VX+Yj0TajHNmcsaFIn2GbbRwP0kHw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -115,7 +115,7 @@ body{font-family:'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic UI','Mei
 
 /* fixed top region (header + tabs) — wrap so they scroll together and
    stay pinned to the top of the viewport */
-.topbar{position:sticky;top:0;z-index:100;background:#fff;box-shadow:0 3px 12px rgba(0,0,0,.12)}
+.topbar{position:sticky;top:0;z-index:100;background:#fff;box-shadow:0 1px 0 var(--g3)}
 
 /* header */
 .hdr{background:linear-gradient(135deg,#0842a0,#0b57d0);color:#fff;padding:14px 18px;
@@ -197,7 +197,7 @@ body.wr-view-only :is(#inSave,#inEditDelete,[data-iex-del],#bulkSave,.bk-save,#m
 /* 右下の「不具合を報告」ボタンが一覧・表の最後の行を隠さないよう、画面の下に余白を取る */
 .scr{padding-bottom:88px}
 /* 入力画面の保存ボタンは画面の下に貼り付けて、スクロールせずに押せるようにする */
-#inSave{position:sticky;bottom:12px;z-index:6;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+#inSave{position:sticky;bottom:12px;z-index:6;box-shadow:0 0 0 1px #fff}
 /* 個別：縦軸の範囲の指定は畳んでおく（普段は自動で足りる） */
 .iv-yrange-d{margin:6px 0 12px}
 .iv-yrange-d>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:0.9375rem;color:var(--g7);font-weight:700;list-style:none}
@@ -403,7 +403,6 @@ textarea{resize:vertical;min-height:60px}
 .iv-chart-wrap:first-of-type{border-top:none;padding-top:0;margin-top:0}
 .iv-chart-wrap.off{display:none}
 .iv-chart-ttl{font-size:0.9375rem;font-weight:700;color:var(--g7);margin-bottom:6px;display:flex;align-items:center;gap:6px}
-.iv-chart-ttl::before{content:'';width:10px;height:10px;border-radius:2px;background:var(--pri)}
 /* グラフの丸・表の色が何を意味するかの説明。丸の色と大きさだけに意味を持たせない
    （ツールチップはタップしないと出ないので、一覧視の職員には届かないため）。 */
 .iv-note{font-size:0.9375rem;line-height:1.6;color:var(--g7);margin-top:8px;
@@ -418,10 +417,10 @@ textarea{resize:vertical;min-height:60px}
 .iv-note .dot{background:var(--g3)}
 .iv-note .sw{display:inline-block;width:14px;height:14px;border-radius:3px;
   border:1px solid var(--g5);background:#fff8e1;flex:none}
-.st-g{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:14px}
+.st-g{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:14px;padding:6px 0;border-top:1px solid var(--g2);border-bottom:1px solid var(--g2)}
 @media(max-width:720px){.st-g{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:480px){.st-g{grid-template-columns:repeat(2,1fr)}}
-.st-i{background:#fff;border-radius:10px;padding:10px 8px;box-shadow:var(--sh);text-align:center}
+.st-i{padding:4px 8px;border-left:1px solid var(--g2);text-align:center}
 .st-l{font-size:0.9375rem;color:var(--g6);font-weight:700;margin-bottom:3px}
 .st-v{font-size: 1.125rem;font-weight:700;color:var(--g9);font-variant-numeric:tabular-nums}
 .st-v.pos{color:var(--up)}.st-v.neg{color:var(--dn)}
@@ -726,7 +725,7 @@ body.wr-sync-busy :is(#inSave,#inEditDelete,[data-iex-del],#bulkSave,.bk-save,#m
 .api-sy{background:rgba(255,255,255,.22);color:#fff}
 .api-of{display:none!important}
 @keyframes spin{to{transform:rotate(360deg)}}
-.spin{display:inline-block;animation:spin .8s linear infinite;line-height:1}
+.spin{display:inline-block;animation:spin .8s linear infinite;line-height:1;vertical-align:-2px}
 /* 接続診断パネル：🩺 ボタンの結果 / 接続失敗時の詳細情報 */
 .api-diag{margin-top:10px;padding:10px 12px;background:#0d2031;color:#e1f1ff;border:1px solid #1e3a52;
   border-radius:8px;font-size:0.9375rem;max-height:280px;overflow:auto;line-height:1.55}
@@ -805,7 +804,6 @@ body.wr-sync-busy :is(#inSave,#inEditDelete,[data-iex-del],#bulkSave,.bk-save,#m
 /* 退去者表示 */
 .md-discharge-banner{margin:8px 12px 0;padding:8px 12px;background:var(--up-l);border:1px solid #ffb74d;
   border-radius:8px;color:#e65100;font-size:0.9375rem;font-weight:700;display:flex;align-items:center;gap:8px}
-.md-discharge-banner .dc-ic{font-size: 1rem}
 .md-discharge-banner .dc-msg{flex:1}
 /* mdDischarge ボタンは bn bo (orange) を継承 */
 #mdDischarge.is-restore{background:#fff;color:var(--ok);border-color:var(--ok)}
@@ -960,7 +958,7 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
   .hdr-sub{display:none}
   .hdr-btn{min-height:44px}
   .tnav{position:fixed;left:0;right:0;bottom:0;z-index:150;border-bottom:none;border-top:1px solid var(--g2);
-    box-shadow:0 -3px 12px rgba(0,0,0,.12);padding-bottom:env(safe-area-inset-bottom,0px);overflow:hidden}
+    box-shadow:0 -1px 0 var(--g3);padding-bottom:env(safe-area-inset-bottom,0px);overflow:hidden}
   .tnav button{flex:1 1 0;min-width:0;flex-direction:column;gap:2px;padding:6px 0 7px;min-height:58px;
     border-bottom:none;border-top:3px solid transparent;font-size:0.9375rem;letter-spacing:-0.02em}
   .tnav button.on{border-top-color:var(--pri)}
@@ -1012,7 +1010,7 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
     <!-- アプリ間ジャンプ（daycare-roster.html と同形式・相対パス＝同一オリジン）。
          .hdr は justify-content:space-between のため、右グループの【先頭に足す】と
          APIバッジ・日付の位置が動かない＝現場の操作記憶を壊さない。 -->
-    <button class="hdr-btn" id="btnMaster" aria-label="入居者マスタを新しいタブで開く" title="入居者マスタを開く（入居者情報の源泉）">👤 入居者マスタ</button>
+    <button class="hdr-btn" id="btnMaster" aria-label="入居者マスタを新しいタブで開く" title="入居者マスタを開く（入居者情報の源泉）">入居者マスタ</button>
     <div class="api-bd api-of" id="apiBd">●</div>
     <div class="hdr-r" id="hdrDate"></div>
   </div>
@@ -1068,7 +1066,7 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
     <div class="cd-t">
       <span>入居者一覧</span>
       <span class="cd-t-r" style="display:flex;align-items:center;gap:8px">
-        <button id="btnPrintSheet" class="bn bp bsm" title="入居者全員の前月体重と今月の記入欄を A4 で印刷">🖨️ 用紙作成</button>
+        <button id="btnPrintSheet" class="bn bp bsm" title="入居者全員の前月体重と今月の記入欄を A4 で印刷">用紙作成</button>
         <span id="listCount">—</span>
       </span>
     </div>
@@ -1467,15 +1465,15 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
       <div class="sd-row"><span class="sd-l">バックアップ：</span><span class="sd-v" id="sdBackup">—</span></div>
       <div class="sd-row"><span class="sd-l">使用容量：</span><span class="sd-v" id="sdUsage">—</span></div>
       <div class="sd-actions">
-        <button class="bn bs bsm" id="sdRefresh">🔄 状態を更新</button>
-        <button class="bn bo bsm" id="sdRecover">🩹 バックアップから復元</button>
+        <button class="bn bs bsm" id="sdRefresh">状態を更新</button>
+        <button class="bn bo bsm" id="sdRecover">バックアップから復元</button>
       </div>
     </div>
   </div>
 
   <!-- Google Sheets (GAS Web App) 連携 -->
   <div class="cd">
-    <div class="cd-t"><span>🌐 複数端末で共有（Google Sheets 連携）</span></div>
+    <div class="cd-t"><span>複数端末で共有（Google Sheets 連携）</span></div>
     <div style="font-size:0.9375rem;color:var(--g7);line-height:1.6;margin-bottom:12px">
       Google の受け口の URL を登録すると、入居者・体重記録・検知ルールが<br>
       クラウド（Google Sheets）経由で他の端末と自動同期されます。
@@ -1491,13 +1489,13 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
       <div id="apiAuthNote" style="margin-top:6px;font-size:0.9375rem;color:var(--g6);line-height:1.55"></div>
     </div>
     <div class="ex-r">
-      <button class="bn bp bsm" id="btnApiSave">💾 URLを保存・接続</button>
-      <button class="bn bo bsm" id="btnApiDiagnose">🩺 接続診断</button>
-      <button class="bn bs bsm" id="btnApiSync">🔄 手動同期</button>
-      <button class="bn br bsm" id="btnApiClear">🔌 連携解除</button>
+      <button class="bn bp bsm" id="btnApiSave">URLを保存・接続</button>
+      <button class="bn bo bsm" id="btnApiDiagnose">接続診断</button>
+      <button class="bn bs bsm" id="btnApiSync">手動同期</button>
+      <button class="bn br bsm" id="btnApiClear">連携解除</button>
     </div>
     <div id="apiStatus" style="margin-top:10px;font-size:0.9375rem;color:var(--g6);line-height:1.55">
-      この端末には、体重を複数の端末で共有するための接続先がありません。管理者から受け取った Google の受け口の URL（https://script.google.com/ で始まるもの）を上の欄に入れて「💾 URLを保存・接続」を押すか、下の「接続設定」の画面の「体重管理」の欄に入れてください（接続設定で入れた時は、この画面を読み込み直してください）。
+      この端末には、体重を複数の端末で共有するための接続先がありません。管理者から受け取った Google の受け口の URL（https://script.google.com/ で始まるもの）を上の欄に入れて「URLを保存・接続」を押すか、下の「接続設定」の画面の「体重管理」の欄に入れてください（接続設定で入れた時は、この画面を読み込み直してください）。
     </div>
     <div id="apiCsLink" style="margin-top:6px;font-size:0.9375rem;line-height:1.55"><a href="connection-settings.html">接続設定の画面を開く</a>（「体重管理」の欄に URL と合言葉を入れられます）</div>
     <!-- 診断結果パネル：🩺 ボタンや接続失敗時に表示される -->
@@ -1508,7 +1506,7 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
         <li><b>URL は <code>/exec</code> で終わっているか</b></li>
         <li><b>体重管理用の Google の受け口の URL か</b><br>
             別のアプリの受け口の URL だと、答えの形が違って読み取れません。体重管理用に作った受け口の URL を貼ってください</li>
-        <li>うまくいかない時は「🩺 接続診断」を押して具体的な原因を表示</li>
+        <li>うまくいかない時は「接続診断」を押して具体的な原因を表示</li>
       </ol>
       <!-- 受け口の側（Apps Script・デプロイの管理・/dev の説明・初回承認）の確かめは管理者の作業なので畳む（2026-11-13 第6段 WR-01・文はそのまま・仮置き）。URL が /exec で終わるかは職員がその場で直せるので外に出す（PR #566 の反証） -->
       <details class="api-diag-more" id="apiHelpAdmin">
@@ -1642,7 +1640,6 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
     </div>
     <!-- 退去者の場合に表示するバナー（編集時のみ） -->
     <div id="mdDischargeBanner" class="md-discharge-banner" style="display:none">
-      <span class="dc-ic">🏠</span>
       <span class="dc-msg" id="mdDischargeMsg"></span>
     </div>
     <div class="mk-f">
@@ -1927,7 +1924,7 @@ function save(){
   catch(e){
     console.error('save: serialize failed:', e);
     _lastSaveOk = false;
-    if(typeof toast === 'function') toast('⚠️ データを保存できませんでした（保存する形に直せませんでした）','err');
+    if(typeof toast === 'function') toast('⚠ データを保存できませんでした（保存する形に直せませんでした）','err');
     return false;
   }
   // 念のため、生成した JSON 自体が再パース可能か検証
@@ -1935,7 +1932,7 @@ function save(){
   catch(e){
     console.error('save: JSON re-parse failed:', e);
     _lastSaveOk = false;
-    if(typeof toast === 'function') toast('⚠️ データを保存できませんでした（保存する形を確かめられませんでした）','err');
+    if(typeof toast === 'function') toast('⚠ データを保存できませんでした（保存する形を確かめられませんでした）','err');
     return false;
   }
   // ローテーション：書込み前に「現在の良好なスナップショット」を一世代目に残す（二世代目は書かない・下の説明）
@@ -1971,7 +1968,7 @@ function save(){
     if(verify !== json){
       console.error('save: verification mismatch (truncation or quota?)');
       _lastSaveOk = false;
-      if(typeof toast === 'function') toast('⚠️ 保存した内容を確かめられませんでした（端末の保存容量が足りない可能性があります）','err');
+      if(typeof toast === 'function') toast('⚠ 保存した内容を確かめられませんでした（端末の保存容量が足りない可能性があります）','err');
       return false;
     }
   }catch(e){
@@ -1980,8 +1977,8 @@ function save(){
     _lastSaveOk = false;
     if(typeof toast === 'function'){
       const msg = (e && e.name === 'QuotaExceededError')
-        ? '⚠️ 端末の保存容量が足りません。古いデータの整理をお勧めします'
-        : '⚠️ この端末にデータを保存できませんでした。画面を読み込み直して、もう一度お試しください';
+        ? '⚠ 端末の保存容量が足りません。古いデータの整理をお勧めします'
+        : '⚠ この端末にデータを保存できませんでした。画面を読み込み直して、もう一度お試しください';
       wrNote_('端末への保存', e);   /* 元の例外は記録に残す（画面には職員向けの文だけを出す） */
       toast(msg, 'err');
     }
@@ -2020,12 +2017,12 @@ setTimeout(()=>{
     if(recoveredFrom){
       sessionStorage.removeItem('wtmgr_recovered_from');
       if(typeof toast === 'function')
-        toast(`⚠️ 主データが破損していたためバックアップ（${recoveredFrom==='wtmgr_v1_bak'?'1世代前':'2世代前'}）から復旧しました`, 'err');
+        toast(`⚠ 主データが破損していたためバックアップ（${recoveredFrom==='wtmgr_v1_bak'?'1世代前':'2世代前'}）から復旧しました`, 'err');
     }
     if(loadError){
       sessionStorage.removeItem('wtmgr_load_error');
       if(typeof toast === 'function')
-        toast('⚠️ 保存データが読めず空の状態で起動しました。複数の端末で共有している時は「手動同期」をお試しください', 'err');
+        toast('⚠ 保存データが読めず空の状態で起動しました。複数の端末で共有している時は「手動同期」をお試しください', 'err');
     }
   }catch(e){}
 }, 800);
@@ -2237,9 +2234,9 @@ function apiSetStatus(st, msg, staff){
   const b = document.getElementById('apiBd');
   if(b){
     b.className = 'api-bd';
-    if(st==='ok')      { b.classList.add('api-ok'); b.innerHTML = '✅ 同期中'; }
-    else if(st==='er') { b.classList.add('api-er'); b.innerHTML = '⚠️ 接続エラー'; }
-    else if(st==='sy') { b.classList.add('api-sy'); b.innerHTML = '<span class="spin">🔄</span> 同期中'; }
+    if(st==='ok')      { b.classList.add('api-ok'); b.innerHTML = '✓ 同期中'; }
+    else if(st==='er') { b.classList.add('api-er'); b.innerHTML = '⚠ 接続エラー'; }
+    else if(st==='sy') { b.classList.add('api-sy'); b.innerHTML = '<svg class="spin" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 3v5h-5"/></svg> 同期中'; }
     else               { b.classList.add('api-of'); }
   }
   const si = document.getElementById('apiStatus');
@@ -2484,12 +2481,12 @@ function apiFriendlyError_(raw){
        ★案内先は【実在するものだけ】を書く。以前ここに「共通の接続設定には合言葉欄はありません」と
          書いていたが、同じ改修で欄を追加したため誤案内になっていた（2026-08-13 レビュー指摘・高1）。
          この文言が出るのは現場が止まっている瞬間なので、使える復旧経路を否定しない。 */
-    return 'このサーバーは合言葉が必要ですが、この端末には保存されていません。体重管理アプリの「設定」→「🌐 複数端末で共有」の合言葉欄に入れて「💾 URLを保存・接続」を押してください（入力しただけでは保存されません）。共通の「接続設定」からも入れられますが、その時はこの画面を再読み込みしてください（合言葉は起動時にしか読み込みません）';
+    return 'このサーバーは合言葉が必要ですが、この端末には保存されていません。体重管理アプリの「設定」→「複数端末で共有」の合言葉欄に入れて「URLを保存・接続」を押してください（入力しただけでは保存されません）。共通の「接続設定」からも入れられますが、その時はこの画面を再読み込みしてください（合言葉は起動時にしか読み込みません）';
   }
   if(!apiCaps.seen){
     return 'サーバーの状態を確認できないまま送信し、合言葉が通りませんでした。通信を確かめて画面を再読み込みしてください';
   }
-  return '合言葉が一致しません。この端末の合言葉（「設定」→「🌐 複数端末で共有」）が、管理者が Google の受け口に決めた合言葉と同じか確認してください（前後の空白・全角に注意）';
+  return '合言葉が一致しません。この端末の合言葉（「設定」→「複数端末で共有」）が、管理者が Google の受け口に決めた合言葉と同じか確認してください（前後の空白・全角に注意）';
 }
 async function apiGet(){
   if(!wrSyncOn_()) return null;
@@ -2587,20 +2584,20 @@ async function apiDiagnose(url){
   const u = (url || '').trim();
   // 1) URL 形式
   if(!u){
-    lines.push('❌ URL が入力されていません');
+    lines.push('× URL が入力されていません');
     return { ok:false, lines };
   }
   if(!u.startsWith('https://script.google.com/')){
-    lines.push('❌ URL の先頭が https://script.google.com/ ではありません');
+    lines.push('× URL の先頭が https://script.google.com/ ではありません');
     lines.push('  → Google の受け口の本番URL（…/exec で終わる）を貼り付けてください');
     return { ok:false, lines };
   }
   if(/\/dev(\?|$)/.test(u)){
-    lines.push('⚠️ /dev で終わる開発用URLは作成者本人しか使えません');
+    lines.push('⚠ /dev で終わる開発用URLは作成者本人しか使えません');
     lines.push('  → デプロイの管理から /exec で終わる本番URLを取得し直してください');
   }
   if(!/\/exec(\?|$)/.test(u)){
-    lines.push('⚠️ URL の末尾が /exec ではありません');
+    lines.push('⚠ URL の末尾が /exec ではありません');
     lines.push('  → 「ウェブアプリ」のURLか確認してください');
   }
   lines.push(`✓ URL 形式: ${u.slice(0,72)}${u.length>72?'…':''}`);
@@ -2617,7 +2614,7 @@ async function apiDiagnose(url){
   /* 入力欄の未保存値で試した時はその旨を明示する。出さないと、診断の成功が
      「保存済み合言葉の正しさの証拠」に見えて、同期失敗の切り分けを誤らせる（2026-08-14 実障害）。 */
   if(diagTok && diagTok !== apiToken){
-    lines.push('  ※ 入力欄の合言葉（未保存）で試します。同期に使うには「💾 URLを保存・接続」で保存してください');
+    lines.push('  ※ 入力欄の合言葉（未保存）で試します。同期に使うには「URLを保存・接続」で保存してください');
   }
   try{
     if(diagTok){
@@ -2635,7 +2632,7 @@ async function apiDiagnose(url){
     errMsg = e.message;
   }
   if(errMsg){
-    lines.push(`❌ 通信エラー: ${errMsg}`);
+    lines.push(`× 通信エラー: ${errMsg}`);
     if(/タイムアウト|時間内に終わりませんでした/.test(errMsg)){
       lines.push('  → Google の受け口の起動に時間がかかっている可能性。数秒後に再試行してください');
       lines.push('  → 続けて失敗する時は、次の順で切り分けてください：');
@@ -2673,22 +2670,22 @@ async function apiDiagnose(url){
   // 3) 分類
   const classified = _classifyApiError(status, text);
   if(classified){
-    lines.push(`❌ ${classified}`);
+    lines.push(`× ${classified}`);
     return { ok:false, lines };
   }
   let json;
   try{ json = JSON.parse(_stripBom(text)); }
   catch(e){
-    lines.push('❌ 答えを読み取れませんでした（体重管理の答えの形ではありません）');
+    lines.push('× 答えを読み取れませんでした（体重管理の答えの形ではありません）');
     lines.push('  → 体重管理用の Google の受け口の URL か確かめてください');
     return { ok:false, lines };
   }
   if(json && json.error){
-    lines.push(`❌ Google の受け口のエラー: ${json.error}`);
+    lines.push(`× Google の受け口のエラー: ${json.error}`);
     return { ok:false, lines };
   }
   if(!json || (!Array.isArray(json.residents) && !Array.isArray(json.records))){
-    lines.push('⚠️ レスポンスに residents / records 配列がありません');
+    lines.push('⚠ レスポンスに residents / records 配列がありません');
     lines.push('  → 初回起動でシートが空なら正常。書き込み後に再診断してください');
   }
   lines.push(`✓ 応答取得 OK（residents:${(json.residents||[]).length}件 / records:${(json.records||[]).length}件）`);
@@ -2885,7 +2882,7 @@ async function _syncFromAPIImpl(showLoader){
   }catch(e){
     apiSetStatus('er', '接続エラー: '+ e.message, !!(e && e.wrStaff) || wrStaffText_(e && e.message));   /* 合言葉の案内・部品の断り（時間切れ等）など職員向けの文は畳まない */
     /* 職員向けの文だけを出す。元の文は設定の接続状態欄（上）に残す（圏外の端末で開くたびに不具合報告の種を増やさないため、記録には流さない） */
-    toast((e && e.wrStaff) ? '⚠️ 同期できませんでした：' + e.message : '⚠️ 同期できませんでした。この端末の記録は残っています。しばらくしてから、もう一度お試しください', 'err');
+    toast((e && e.wrStaff) ? '⚠ 同期できませんでした：' + e.message : '⚠ 同期できませんでした。この端末の記録は残っています。しばらくしてから、もう一度お試しください', 'err');
     /* サーバーと合わせられない時も、新しく入居した人は記録できるようにする（2026-09-28）。
        番号はマスタの番号から決まるので、あとで同期してもサーバーで二重にならない */
     /* ただし一度も同期に成功していない端末（控えが無い）では作らない。サーバーに居る人を別の番号で作ってしまうため */
@@ -3054,8 +3051,8 @@ function flushPendingQueue(){
     if(_lastSaveOk) wrPqBodySaved_();   /* 送り直しの間に本体が書けていたら、戻した分の印も外す */
     _pqFlushing = false;
     /* 取り消された記録の直しは保存されない。「同期しました」とは出さず、保存できなかったことを知らせる（2026-12-17） */
-    if(nCx) toast('⚠️ 取り消された記録の直し ' + nCx + ' 件は保存できませんでした（戻す時は管理者に頼んでください）', 'err');
-    else if(remain.length === 0 && extra.length === 0 && q.length > 0) toast('✅ 未送信データを同期しました');
+    if(nCx) toast('⚠ 取り消された記録の直し ' + nCx + ' 件は保存できませんでした（戻す時は管理者に頼んでください）', 'err');
+    else if(remain.length === 0 && extra.length === 0 && q.length > 0) toast('未送信データを同期しました');
   };
   const next = ()=>{
     if(i >= q.length){ finish(); return; }
@@ -3092,7 +3089,7 @@ function _writeDrain(){
         dropStalePending(item);   // 同じ行の古い未送信を掃除（stale replay の根絶）
         if(item._nl && (item.action === 'saveRecord' || item.action === 'saveResident') && !_writeQ.length){   /* 車椅子の重さも変わる保存は、入居者の分が後に続く */
           const left = loadPendingQueue().length;   /* 前に送れなかった分が残っている間は「保存しました」と言い切らない */
-          if(left) wrToastLong_(`⚠️ 今の分はサーバーに保存しました。まだ ${left}件 保存できていません。画面を閉じずにお待ちください`);
+          if(left) wrToastLong_(`⚠ 今の分はサーバーに保存しました。まだ ${left}件 保存できていません。画面を閉じずにお待ちください`);
           else toast('サーバーに保存しました（この端末の空きは足りないままです）', 'ok');
         }
       }else if(r && r.code === 'canceled'){
@@ -3100,14 +3097,14 @@ function _writeDrain(){
            手元の記録は、次の同期でサーバーが返す取り消した番号の一覧（canceled）で外れる */
         apiSetStatus('ok', '最終同期: '+ new Date().toLocaleTimeString('ja-JP'));
         dropStalePending(item);
-        toast('⚠️ ' + (r.error || 'この記録は取り消されているため、保存できませんでした'), 'err');
+        toast('⚠ ' + (r.error || 'この記録は取り消されているため、保存できませんでした'), 'err');
       }else{
         /* 理由が分かる時は必ず出す。「書き込み失敗」だけだと、合言葉の不一致でも
            回線障害でも同じ表示になり、現場が何を直せばよいか判断できない。 */
         const why = apiFriendlyError_(r && r.error);
         apiSetStatus('er', why || '書き込みエラー', !!why && (why !== String(r && r.error) || wrStaffText_(why)));   /* 合言葉の案内に言い換えた時・職員向けの文の時は畳まない */
         const kept = item._drained || enqueuePending(item.action, item.data);
-        if(kept) toast('⚠️ サーバー書き込み失敗（後で再送します）' + (why ? '：' + why : ''),'err'); else wrToastLong_(WR_UNSAVED_MSG + (why ? '：' + why : ''));
+        if(kept) toast('⚠ サーバー書き込み失敗（後で再送します）' + (why ? '：' + why : ''),'err'); else wrToastLong_(WR_UNSAVED_MSG + (why ? '：' + why : ''));
       }
     })
     .catch(e=>{
@@ -3115,7 +3112,7 @@ function _writeDrain(){
       // 離脱時排水（_drained）済みなら既に永続キューにある＝二重登録しない。
       // 二重登録を許すと pending が [save, del, save] になり、再送で削除済みが復活し得る
       const kept = item._drained || enqueuePending(item.action, item.data);
-      if(kept) toast('⚠️ サーバー書き込み失敗（後で再送します）','err'); else wrToastLong_(WR_UNSAVED_MSG);
+      if(kept) toast('⚠ サーバー書き込み失敗（後で再送します）','err'); else wrToastLong_(WR_UNSAVED_MSG);
     })
     .finally(()=>{
       _writeSending = false;
@@ -3123,13 +3120,13 @@ function _writeDrain(){
       _writeDrain(); // 次の書き込み（無ければ未送信キューの再送）へ
     });
 }
-const WR_UNSAVED_MSG = '⚠️ まだ保存できていません（この端末の空きが足りません）。この画面を閉じずに、電波の届く所でお待ちください';
+const WR_UNSAVED_MSG = '⚠ まだ保存できていません（この端末の空きが足りません）。この画面を閉じずに、電波の届く所でお待ちください';
 /* 記録の保存の知らせ。端末に書けた時だけ「保存しました」と出す。書けなかった時は、サーバーへ送り終わるまで閉じないよう知らせる（2026-12-23） */
 /* 読み終わる前に消えないよう、長い知らせは8秒出す */
 function wrToastLong_(m){ toast(m, 'err'); clearTimeout(toast._t); toast._t = setTimeout(()=>{ $('#toast').classList.remove('on'); }, 8000); }
 function wrSavedToast_(ok, msg){
   if(ok){ toast(msg, 'ok'); return; }
-  if(wrSyncOn_()) wrToastLong_('⚠️ この端末の空きが足りず、端末に残せませんでした。サーバーへ送っています。終わるまで画面を閉じないでください', 'err');
+  if(wrSyncOn_()) wrToastLong_('⚠ この端末の空きが足りず、端末に残せませんでした。サーバーへ送っています。終わるまで画面を閉じないでください', 'err');
 }
 function apiPush(action, data){
   if(!wrSyncOn_()) return;
@@ -4571,9 +4568,9 @@ function openPrintSheet(){
   // 用紙本体の HTML
   const sheetHtml = `
   <div class="ps-toolbar">
-    <span class="ps-info">📄 ${ymFmt(targetYm)} 体重測定用紙 — 「印刷」で A4 縦１枚に出力されます</span>
-    <button type="button" id="psPrintBtn">🖨️ 印刷</button>
-    <button type="button" id="psCloseBtn">✖ 閉じる</button>
+    <span class="ps-info">${ymFmt(targetYm)} 体重測定用紙 — 「印刷」で A4 縦１枚に出力されます</span>
+    <button type="button" id="psPrintBtn">印刷</button>
+    <button type="button" id="psCloseBtn">閉じる</button>
   </div>
   <div class="ps-page">
     <div class="ps-hd">
@@ -8248,7 +8245,7 @@ function renderStorageDiag(){
     if(lastIso){
       const dt = new Date(lastIso);
       const ok = !isNaN(dt.getTime());
-      lastEl.textContent = ok ? `${dt.toLocaleString('ja-JP')} ${_lastSaveOk ? '✅' : '⚠️ 直近保存に失敗'}` : '不明';
+      lastEl.textContent = ok ? `${dt.toLocaleString('ja-JP')} ${_lastSaveOk ? '保存済み' : '⚠ 直近保存に失敗'}` : '不明';
       lastEl.className = 'sd-v ' + (_lastSaveOk ? 'ok' : 'warn');
     } else {
       lastEl.textContent = '未保存';
@@ -8314,7 +8311,7 @@ $('#sdRecover')?.addEventListener('click', async ()=>{
   populateResidentSelect($('#inResident'), {preferId: UI.inRes});
   populateResidentSelect($('#ivResident'), {preferId: UI.ivRes, fallbackFirst:true, includeDischarged:true});
   if(typeof updateAlertBadge === 'function') updateAlertBadge();
-  toast(ok ? `✅ ${which}のバックアップから復元しました` : '⚠️ 復元に失敗しました', ok?'ok':'err');
+  toast(ok ? `${which}のバックアップから復元しました` : '⚠ 復元に失敗しました', ok?'ok':'err');
 });
 window.addEventListener('wtmgr-saved', ()=>{ if(document.querySelector('.scr[data-sc="cfg"].on')) renderStorageDiag(); });
 
@@ -9489,17 +9486,17 @@ $('#cxMk')?.addEventListener('click', e=>{
     if(rb){
       if(!(await SUDialog.confirm(`${h.name} ${h.day} の記録を戻します。よろしいですか？`))) return;
       const r = await SUWeightLive.restore(id);
-      if(!r || !r.ok){ toast('⚠️ ' + ((r && r.error) || '戻せませんでした'), 'err'); return; }
+      if(!r || !r.ok){ toast('⚠ ' + ((r && r.error) || '戻せませんでした'), 'err'); return; }
       toast('記録を戻しました', 'ok');
       try{ syncFromAPI(false); }catch(e2){}
     }else{
       if(!(await SUDialog.confirm(`${h.name} ${h.day} の記録を完全に消します。\n完全に消すと、もう戻せません。よろしいですか？`))) return;
       const r = await SUWeightLive.purge(id);
-      if(!r || !r.ok){ toast('⚠️ ' + ((r && r.error) || '消せませんでした'), 'err'); return; }
+      if(!r || !r.ok){ toast('⚠ ' + ((r && r.error) || '消せませんでした'), 'err'); return; }
       toast('記録を完全に消しました', 'ok');
     }
     if($('#cxMk').classList.contains('on')) cxLoad_();
-  })().catch(()=>{ try{ toast('⚠️ 操作できませんでした', 'err'); }catch(_){} });
+  })().catch(()=>{ try{ toast('⚠ 操作できませんでした', 'err'); }catch(_){} });
 });
 
 /* sample data */
@@ -9637,7 +9634,7 @@ function wrHasLocalCopy_(){
   cfgTok?.addEventListener('input', ()=>{ _tokDirty = true; });
   refreshUrlPersistBadge();
   if(apiUrl){
-    apiSetStatus('ok', '✅ 接続URL（保存済み）: …' + apiUrl.slice(-40));
+    apiSetStatus('ok', '接続URL（保存済み）: …' + apiUrl.slice(-40));
     /* 版の観測を先に行う。後回しにすると次の2つが壊れる:
        ・合言葉を使うサーバーでは、取得が「合言葉を載せないGET」に落ちて必ず拒まれる
          （合言葉つきの取得はPOST。POSTを使ってよいかは観測しないと分からない）
@@ -9669,7 +9666,7 @@ function wrHasLocalCopy_(){
       }
       wrLiveOk_ = true;
       try{ if(window.SUCfgHint) SUCfgHint.quiet(); }catch(e){ /* 帯の失敗は同期を止めない */ }
-      apiSetStatus('ok', '✅ ログインしているため、接続先を入れなくても体重を共有できます');
+      apiSetStatus('ok', 'ログインしているため、接続先を入れなくても体重を共有できます');
       try{ applyWeightDeviceGuard(); }catch(e){ wrNote_('端末の守り', e); }
       syncFromAPI(!wrHasLocalCopy_()).catch(e=>wrNote_('起動の同期', e));
     }, e=>wrNote_('起動の確かめ', e));
@@ -9690,7 +9687,7 @@ function wrHasLocalCopy_(){
     if(!asDiag){ panel.appendChild(pre); return; }
     const lead = document.createElement('p');
     lead.className = 'api-diag-lead';
-    lead.textContent = ok ? '✅ つながりました。' : 'うまくつながりませんでした。管理者に伝えてください。';
+    lead.textContent = ok ? 'つながりました。' : 'うまくつながりませんでした。管理者に伝えてください。';
     const more = document.createElement('details');
     more.className = 'api-diag-more';
     const sum = document.createElement('summary');
@@ -9719,7 +9716,7 @@ function wrHasLocalCopy_(){
     const sv = saveApiUrl(url);
     refreshUrlPersistBadge();
     if(!sv.ok){
-      toast('⚠️ URLの保存に失敗しました（プライベートブラウズ等）。設定を確認してください','err');
+      toast('⚠ URLの保存に失敗しました（プライベートブラウズ等）。設定を確認してください','err');
       apiSetStatus('er', 'URLの保存に失敗（LS×・DB×・UI×）');
       return;
     }
@@ -9728,7 +9725,7 @@ function wrHasLocalCopy_(){
     if(!sv.dbOk) failed.push('DB');
     if(!sv.uiOk) failed.push('UI');
     if(failed.length){
-      toast(`⚠️ 一部の保存層が失敗（${failed.join(',')}）。他層から復元できます`,'err');
+      toast(`⚠ 一部の保存層が失敗（${failed.join(',')}）。他層から復元できます`,'err');
     }
     /* 合言葉は URL と別に保存する（資格情報を DB へ載せないため）。
        サーバーが未設定なら空のままでよい＝この段階では素通しされる。
@@ -9740,7 +9737,7 @@ function wrHasLocalCopy_(){
     const _tokVal = _tokIn ? _tokIn.value.trim() : '';
     const _tokSaved = loadApiToken_();
     if(_tokVal){
-      if(!saveApiToken_(_tokVal)) toast('⚠️ 合言葉を保存できませんでした（プライベートブラウズ等）','err');
+      if(!saveApiToken_(_tokVal)) toast('⚠ 合言葉を保存できませんでした（プライベートブラウズ等）','err');
     }else if(_tokSaved){
       /* ★空欄は「変更しない」。接続設定（共通画面）と同じ意味に揃える（レビュー指摘・中2）。
          2つの画面が同じ `wtmgr_api_token` を書くのに、片方が「空欄＝削除」だと、
@@ -9755,8 +9752,8 @@ function wrHasLocalCopy_(){
     updateAuthNote_();
     const ok = await syncFromAPI(true);
     if(ok){
-      toast('✅ URL を保存し同期しました（…' + url.slice(-30) + '）','ok');
-      apiSetStatus('ok', '✅ 接続URL（保存済み）: …' + url.slice(-40));
+      toast('URL を保存し同期しました（…' + url.slice(-30) + '）','ok');
+      apiSetStatus('ok', '接続URL（保存済み）: …' + url.slice(-40));
     } else {
       // 失敗時は自動で診断を実行して具体的な原因を表示
       toast('接続失敗。診断を実行します…','err');
@@ -9768,10 +9765,10 @@ function wrHasLocalCopy_(){
   $('#btnApiDiagnose')?.addEventListener('click', async ()=>{
     const url = ($('#cfgApi').value || apiUrl || '').trim();
     if(!url){ toast('URLを入力してください','err'); return; }
-    showDiagPanel(['🔍 診断中…'], true);
+    showDiagPanel(['診断中…'], true);
     const diag = await apiDiagnose(url);
     showDiagPanel(diag.lines, diag.ok, true);
-    if(diag.ok) toast('✅ 接続OK','ok');
+    if(diag.ok) toast('接続OK','ok');
   });
   $('#btnApiSync')?.addEventListener('click', async ()=>{
     if(!apiUrl){ toast('先にURLを保存してください','err'); return; }
@@ -9782,17 +9779,17 @@ function wrHasLocalCopy_(){
        「両方通った」ように見える——案内は消えないパネル側にも出す（レビュー指摘・中）。 */
     const _pendTok = $('#cfgApiToken') ? $('#cfgApiToken').value.trim() : '';
     if(_tokDirty && _pendTok && _pendTok !== apiToken){
-      toast('入力欄の合言葉が未保存です。「💾 URLを保存・接続」を押して保存してから同期してください','err');
+      toast('入力欄の合言葉が未保存です。「URLを保存・接続」を押して保存してから同期してください','err');
       showDiagPanel([
-        '⚠️ 入力欄の合言葉が、この端末にまだ保存されていません',
+        '⚠ 入力欄の合言葉が、この端末にまだ保存されていません',
         '  → 同期は保存済みの合言葉で行うため、いまの入力欄の値は使われません',
-        '  → 「💾 URLを保存・接続」を押して保存してから、もう一度「🔄 手動同期」を押してください'
+        '  → 「URLを保存・接続」を押して保存してから、もう一度「手動同期」を押してください'
       ], false);
       return;
     }
     hideDiagPanel();
     const ok = await syncFromAPI(true);
-    if(ok) toast('✅ 同期完了','ok');
+    if(ok) toast('同期完了','ok');
     else {
       const diag = await apiDiagnose(apiUrl);
       showDiagPanel(diag.lines, diag.ok, true);
@@ -9813,7 +9810,7 @@ function wrHasLocalCopy_(){
     if($('#cfgApiToken')) $('#cfgApiToken').value = '';
     if($('#cfgApi')) $('#cfgApi').value = '';
     apiSetStatus('of');
-    $('#apiStatus').textContent = 'この端末には、体重を複数の端末で共有するための接続先がありません。管理者から受け取った Google の受け口の URL（https://script.google.com/ で始まるもの）を上の欄に入れて「💾 URLを保存・接続」を押すか、下の「接続設定」の画面の「体重管理」の欄に入れてください（接続設定で入れた時は、この画面を読み込み直してください）。';
+    $('#apiStatus').textContent = 'この端末には、体重を複数の端末で共有するための接続先がありません。管理者から受け取った Google の受け口の URL（https://script.google.com/ で始まるもの）を上の欄に入れて「URLを保存・接続」を押すか、下の「接続設定」の画面の「体重管理」の欄に入れてください（接続設定で入れた時は、この画面を読み込み直してください）。';
     hideDiagPanel();
     refreshUrlPersistBadge();
     toast('連携を解除しました');
@@ -9879,7 +9876,7 @@ function wrReadMasterIdParam(){
   let p=null; try{ p=new URLSearchParams(location.search); }catch(e){ return null; }
   if(!p||!p.get('masterId')) return null;
   const id=String(p.get('masterId')).trim();
-  if(!/^[0-9A-Za-z_-]{1,32}$/.test(id)){ toast('⚠️ 指定された入居者を開けませんでした','err'); return null; }
+  if(!/^[0-9A-Za-z_-]{1,32}$/.test(id)){ toast('⚠ 指定された入居者を開けませんでした','err'); return null; }
   return id;
 }
 function wrClearMasterIdParam(){

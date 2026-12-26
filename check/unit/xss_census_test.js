@@ -1026,9 +1026,9 @@ const CENSUS = {
   "visit-overview.js": [],
   "visit-overview-go.js": [],
   "weight-record.html": [
-    [F, "b.innerHTML = '✅ 同期中'"],
-    [F, "b.innerHTML = '⚠️ 接続エラー'"],
-    [F, "b.innerHTML = '<span class=\"spin\">🔄</span> 同期中'"],
+    [F, "b.innerHTML = '✓ 同期中'"],
+    [F, "b.innerHTML = '⚠ 接続エラー'"],
+    [F, "b.innerHTML = '<svg class=\"spin\" viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 12a8 8 0 1 1-2.3-5.7M20 3v5h-5\"/></svg> 同期中'"],
     [E, "sel.innerHTML = '<option value=\"\">選択してください</option>' + list.map(r=>{ const tag = isDischarged(r) ? '[退去] ' : ''; const cls = isDischarged(r) ? ' class=\"is-discharged\"' : ''; return `<option value=\"${escapeHtml(r.id)}\"${cls}>${tag}${r.room?`[${escapeHtml(r.room)}] `:''}${escapeHtml(r.name||'')}</option>`; }).join('')"],
     [E, "ov.innerHTML = sheetHtml"],
     [F, "body.innerHTML = ''"],

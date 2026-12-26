@@ -160,7 +160,7 @@ async function main() {
     const flush = cut('flushPendingQueue');
     t('5b 未送信の送り直しでも canceled は残さない', /if\(r && r\.code === 'canceled'\) nCx\+\+; else if\(!\(r && r\.ok !== false\)\) remain\.push\(item\)/.test(flush));
     t('5e 送り直しで canceled があった時は「同期しました」と出さず、保存できなかったと知らせる',
-      /if\(nCx\) toast\('⚠️ 取り消された記録の直し ' \+ nCx[\s\S]{0,120}\n\s*else if\(remain\.length === 0 && extra\.length === 0 && q\.length > 0\) toast\('✅ 未送信データを同期しました'\)/.test(flush));
+      /if\(nCx\) toast\('⚠ 取り消された記録の直し ' \+ nCx[\s\S]{0,120}\n\s*else if\(remain\.length === 0 && extra\.length === 0 && q\.length > 0\) toast\('未送信データを同期しました'\)/.test(flush));
     t('5g 送り直しの最中に同期で外した記録の直しも「保存できなかった」と数える（黙って捨てない）',
       /if\(fr\.skip\)\{[\s\S]{0,200}_wrCxIds\.has\(String\(_pqItemId\(item\)\)\)\) nCx\+\+;/.test(flush)
       && /cxIds\.forEach\(id => _wrCxIds\.add\(id\)\)/.test(src) && !/localStorage[^;\n]*_wrCxIds/.test(src));

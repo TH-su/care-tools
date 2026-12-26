@@ -27,7 +27,7 @@ function cut(name) {
   return null;
 }
 
-const GUIDE = 'この端末には、体重を複数の端末で共有するための接続先がありません。管理者から受け取った Google の受け口の URL（https://script.google.com/ で始まるもの）を上の欄に入れて「💾 URLを保存・接続」を押すか、下の「接続設定」の画面の「体重管理」の欄に入れてください（接続設定で入れた時は、この画面を読み込み直してください）。';
+const GUIDE = 'この端末には、体重を複数の端末で共有するための接続先がありません。管理者から受け取った Google の受け口の URL（https://script.google.com/ で始まるもの）を上の欄に入れて「URLを保存・接続」を押すか、下の「接続設定」の画面の「体重管理」の欄に入れてください（接続設定で入れた時は、この画面を読み込み直してください）。';
 
 console.log('— 1. 設定の文（重複の点検・入出力・共有の連携） —');
 t('1-1 重複の点検の説明に「JSON で保存」が無い', !has('まとめる前に、今のデータを JSON で保存します'));
@@ -58,7 +58,7 @@ t('3-2 「シリアライズ」を出さない', !has('（シリアライズ）'
 t('3-3 保存の失敗に英語の例外文をつながない', !has("(e.message || e.name || 'unknown')"));
 const saveFn = cut('save') || '';
 t('3-4 保存の失敗は職員向けの一文にし、元の例外は記録に残す', /この端末にデータを保存できませんでした。画面を読み込み直して、もう一度お試しください/.test(saveFn) && /wrNote_\('端末への保存', e\)/.test(saveFn));
-t('3-5 「ストレージ」の語を出さない', !/toast\([^)]*ストレージ/.test(saveFn) && !/'⚠️ ストレージ容量不足/.test(saveFn));
+t('3-5 「ストレージ」の語を出さない', !/toast\([^)]*ストレージ/.test(saveFn) && !/'⚠\uFE0F? ストレージ容量不足/.test(saveFn));
 t('3-6 起動時の知らせに「GAS連携」が無い', !has('GAS連携があれば') && has('複数の端末で共有している時は「手動同期」をお試しください'));
 
 console.log('— 4. 控えのファイル・接続先の文（確かめの窓・知らせ） —');
@@ -75,7 +75,7 @@ console.log('— 5. 合言葉が一致しない時の文（実物の関数を動
   let msg = '';
   try { vm.runInContext(fnSrc, ctx); msg = ctx.apiFriendlyError_('Error: unauthorized'); } catch (e) { msg = 'ERR ' + e.message; }
   t('5-1 スクリプトプロパティ・API・WEIGHT_TOKEN の語が無い', !/スクリプトプロパティ|API|WEIGHT_TOKEN/.test(msg), msg);
-  t('5-2 どこの合言葉を確かめるかを書く', /一致しません/.test(msg) && /「設定」→「🌐 複数端末で共有」/.test(msg) && /Google の受け口/.test(msg) && /空白/.test(msg), msg);
+  t('5-2 どこの合言葉を確かめるかを書く', /一致しません/.test(msg) && /「設定」→「複数端末で共有」/.test(msg) && /Google の受け口/.test(msg) && /空白/.test(msg), msg);
 }
 
 console.log('— 6. 同期の失敗の知らせ（実物の関数を動かす） —');
@@ -163,16 +163,16 @@ console.log('— 8. 接続の診断の結果は職員向けの1文＋「管理�
     sb.showDiagPanel(lines, ok, asDiag);
     return panel;
   }
-  const DIAG = ['❌ Google の受け口のエラー: 架空のエラー', '  → 体重管理用の Google の受け口の URL か確かめてください'];
+  const DIAG = ['× Google の受け口のエラー: 架空のエラー', '  → 体重管理用の Google の受け口の URL か確かめてください'];
   let P = run(DIAG, false, true);
   const lead = P.children[0], more = P.children[1];
   t('8-4 失敗: 先頭は職員向けの1文', P.style.display === '' && lead && lead.tag === 'p' && lead.textContent === 'うまくつながりませんでした。管理者に伝えてください。', lead && lead.textContent);
   t('8-5 失敗: 診断の行は「管理者向けの詳しい内容」の中に、文を変えずに畳む', more && more.tag === 'details' && more.children[0].tag === 'summary' && more.children[0].textContent === '管理者向けの詳しい内容'
     && more.children[1].tag === 'pre' && more.children[1].textContent === DIAG.join('\n') && P.classList.has('is-err'), more && more.textContent);
   P = run(['✓ 応答取得 OK（residents:0件 / records:0件）'], true, true);
-  t('8-6 成功: 先頭は「✅ つながりました。」・行は畳む', (P.children[0] || {}).textContent === '✅ つながりました。' && (P.children[1] || {}).tag === 'details' && P.classList.has('is-ok'), P.textContent);
-  P = run(['🔍 診断中…'], true);
-  t('8-7 診断の結果でない知らせ（診断中・未保存の合言葉）は今までどおり行をそのまま出す', P.children.length === 1 && (P.children[0] || {}).tag === 'pre' && (P.children[0] || {}).textContent === '🔍 診断中…', P.textContent);
+  t('8-6 成功: 先頭は「つながりました。」・行は畳む', (P.children[0] || {}).textContent === 'つながりました。' && (P.children[1] || {}).tag === 'details' && P.classList.has('is-ok'), P.textContent);
+  P = run(['診断中…'], true);
+  t('8-7 診断の結果でない知らせ（診断中・未保存の合言葉）は今までどおり行をそのまま出す', P.children.length === 1 && (P.children[0] || {}).tag === 'pre' && (P.children[0] || {}).textContent === '診断中…', P.textContent);
 }
 
 console.log('— 9. 設定の接続状態欄も、失敗の時は職員向けの1文＋「管理者向けの詳しい内容」に畳む（2026-11-13 第6段 反証レビュー・実物の apiSetStatus を動かす） —');
@@ -197,7 +197,7 @@ console.log('— 9. 設定の接続状態欄も、失敗の時は職員向けの
   t('9-3 失敗: 元の文は「管理者向けの詳しい内容」の中に文を変えずに畳む', more.tag === 'details' && (more.children[0] || {}).textContent === '管理者向けの詳しい内容' && (more.children[1] || {}).textContent === RAW, more.textContent);
   /* 職員がその場で直せる理由は畳まずにそのまま先頭に出す（2026-11-13 2回目の反証レビュー） */
   for (const [nm, m] of [
-    ['合言葉が要る', '接続エラー: このサーバーは合言葉が必要ですが、この端末には保存されていません。体重管理アプリの「設定」→「🌐 複数端末で共有」の合言葉欄に入れて「💾 URLを保存・接続」を押してください'],
+    ['合言葉が要る', '接続エラー: このサーバーは合言葉が必要ですが、この端末には保存されていません。体重管理アプリの「設定」→「複数端末で共有」の合言葉欄に入れて「URLを保存・接続」を押してください'],
     ['ログインしていない', 'ログインしていないため、体重をサーバーへ送れません（記録はこの端末に残っています）。ログインの画面でログインしてから、体重管理を開き直してください'],
     ['現場端末は事務所に連絡', '合言葉が通らず、サーバーと同期できません。この端末（現場用）では直せないので、事務所に連絡してください（事務所PCとして開き直し、合言葉を入れ直します）。記録はこの端末に残っています']
   ]) {
@@ -229,7 +229,7 @@ console.log('— 10. うまく繋がらない時のチェック項目（受け�
   const inner = iAdm >= 0 ? help.slice(iAdm) : '';
   t('10-1 チェック項目の中に「管理者向けの詳しい内容」の畳んだ欄がある（初めは閉じている）', iAdm > 0 && /<details class="api-diag-more" id="apiHelpAdmin">\s*<summary>管理者向けの詳しい内容<\/summary>/.test(inner) && !/id="apiHelpAdmin"[^>]*\bopen\b/.test(help), iAdm);
   t('10-2 畳む前の項目に Apps Script・デプロイの管理・/dev・初回承認が無い', !!mH && !/Apps Script|デプロイ|\/dev|初回承認/.test(outer), outer);
-  t('10-3 職員が自分で確かめられる2項目（受け口の URL か・接続診断）は畳まずに出す', outer.indexOf('<li><b>体重管理用の Google の受け口の URL か</b>') >= 0 && outer.indexOf('<li>うまくいかない時は「🩺 接続診断」を押して具体的な原因を表示</li>') >= 0, outer);
+  t('10-3 職員が自分で確かめられる2項目（受け口の URL か・接続診断）は畳まずに出す', outer.indexOf('<li><b>体重管理用の Google の受け口の URL か</b>') >= 0 && outer.indexOf('<li>うまくいかない時は「接続診断」を押して具体的な原因を表示</li>') >= 0, outer);
   t('10-4 畳んだ欄に元の3項目が文を変えずに入る', inner.indexOf('Apps Script → デプロイの管理 → 編集（鉛筆）→ 「アクセスできるユーザー = 全員」 → 更新</li>') >= 0
     && inner.indexOf('<code>/dev</code>（テスト用）はオーナー本人しか叩けません</li>') >= 0
     && inner.indexOf('「詳細」→「（プロジェクト名）に移動」→「許可」までやり切ったか確認</li>') >= 0, inner);
