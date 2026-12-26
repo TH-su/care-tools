@@ -81,6 +81,18 @@ say('— 消耗品の請求の遅れ —');
   t('渡した記録がその月に1件も無い時は、全員を「渡していない」と言わない', n.notHandedKnown === false && n.rows.every((r) => !/渡した記録/.test(r.notes.join())));
 }
 
+say('— 反証レビューで見つかった場面（2026-12-26）—');
+{
+  const L = [res('月末退去', { leave: '2026-12-31' }), res('短期', { admit: '2026-12-05', leave: '2026-12-10' }), res('古い退去日', { leave: '2026-08-01', active: true }), res('トロミ'), res('自費だけ', { careLevel: '' }), res('先月退去', { leave: '2026-10-20', active: false })];
+  const rows = [svcRow('トロミ', '2000-01', { to: true, ty: 0 }), svcRow('自費だけ', '2000-01', { ex: true }), svcRow('自費だけ', '2026-11', {}), svcRow('先月退去', '2000-01', { ex: true }), svcRow('日なし退去', '2000-01', { me: true })];
+  const b = run({ residents: L, svc: { rates: RATES, rows }, noLeave: [{ key: '日なし退去', name: '架空 日なし' }, { key: '昔の方', name: '架空 昔' }] });
+  t('月末の退去で「0円を返す」と言わない・同じ月の入居と退去は日割りと言う', !/返す分/.test(JSON.stringify(row(b, '月末退去'))) && /居た日数の日割り/.test(row(b, '短期').notes.join()) && !/一緒に/.test(row(b, '短期').notes.join()));
+  t('在籍のまま退去日が過ぎた方・トロミ代の月額の無い方・退去日の無い方を黙って落とさない', /在籍のまま退去日（2026\/8\/1）/.test(row(b, '古い退去日').notes.join()) && /トロミ代の月額/.test(row(b, 'トロミ').notes.join()) && /退去日が入っていません/.test(row(b, '日なし退去').notes.join()) && !row(b, '昔の方'));
+  t('請求が全部無くなった方も「消えた項目」に数え、退去で止まった分は数えない', row(b, '自費だけ').status === 'gone' && row(b, '自費だけ').gone.length === 1 && b.gone === 1 && b.gonePeople === 1 && !row(b, '先月退去').check, b.rows.map((r) => [r.key, r.gone]));
+  const x = B.tsv(run({ residents: [res('A')], svc: null, sup: null })).split('\n');
+  t('読めなかった物は 0 と写さず「未読」・合計の見出しにも書く', /除く/.test(x[0]) && x[1].split('\t').slice(3, 5).join() === '未読,未読', x);
+}
+
 say('— 写す形 —');
 {
   const x = B.tsv(run({ residents: [res('A', { name: '=架空\t名' }), res('B', { absences: [{ from: '2026-11-11', to: '2026-11-21' }] })] })).split('\n');

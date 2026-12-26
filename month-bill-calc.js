@@ -73,6 +73,7 @@
 
   /* 本体
      o: { ym, today, residents:[{key,name,careLevel,admit,leave,absences,welfare,planned}], names:{番号:氏名}, fees, stop,
+          noLeave: 退去の印だけで退去日の無い方 [{key,name}]（日割りが分からないので計算には入れず、使った記録がある時だけ知らせる）,
           svc: {rates:[…], rows:[{rid,…}]} か null, sup: {items, prices, closed:[…], moves:[…]} か null, pay: SupPayCalc.normList の答え か null }
      d: { R: RevenueCalc, V: ResSvcCalc, P: SuppliesCalc, Y: SupPayCalc } */
   function build(o, d) {
@@ -92,6 +93,7 @@
     people.forEach(function (x) { seen[x.key] = 1; });
     /* 収支の対象に居ない方（退去から長くたった方など）に消耗品の記録がある時も、落とさずに出す */
     [supC, supP].forEach(function (s) { if (s) Object.keys(s.by).forEach(function (k) { if (!seen[k]) { seen[k] = 1; people.push({ key: k, name: own(o.names || {}, k) ? o.names[k] : '', stray: true }); } }); });
+    if (svc) (o.noLeave || []).forEach(function (x) { if (!seen[x.key] && d.V.using(d.V.at(svc.rows[x.key], m.use))) { seen[x.key] = 1; people.push({ key: x.key, name: x.name, noLeave: true }); } });
     /* 入金の記録（確かめた日・予定日）を1件も使っていない施設で、全員を「入金がまだ」と言わない */
     var payUsed = !!o.pay && o.pay.invoices.some(function (v) { return v.pay && (v.pay.paid || v.pay.due); });
     if (payUsed) Object.keys(inv).forEach(function (k) {   /* 退去した方の未入金も落とさない */
@@ -110,14 +112,17 @@
       else if (here && !(o.fees && o.fees[lv] != null)) { out.noFee++; notes.push('利用料の表に' + lv + 'の額が無いため、施設の利用料が入っていません'); }
       if (here && x.welfare) notes.push('生活保護の方です。利用料が別の額の時は、施設の利用料を直してください');
       if (here && !x.admit) notes.push('入居日が入っていません（月の途中の入居なら日割りになっていません）');
-      if (c && c.admitHere) notes.push(md(x.admit) + ' 入居。' + mon(o.ym) + '分と' + mon(m.next) + '分を一緒に入れています');
+      if (x.noLeave) notes.push('退去日が入っていません。自費サービスと入院の差し引きは、下書きに入っていません');
+      if (x.active !== false && x.leave && x.leave < o.ym + '-01') notes.push('在籍のまま退去日（' + x.leave.slice(0, 4) + '/' + md(x.leave) + '）が過ぎています。在籍中なら、利用料が入っていません');
+      if (c && c.admitHere) notes.push(md(x.admit) + ' 入居' + (c.leaveHere ? '・' + md(x.leave) + ' 退去。居た日数の日割りです' : '。' + mon(o.ym) + '分と' + mon(m.next) + '分を一緒に入れています'));
       if (c && c.leaveHere && !c.admitHere && lv && o.fees && o.fees[lv] != null) {
         var back = o.fees[lv] - (c.facilityAccrual + (n ? n.facilityLostAbsent : 0));
-        notes.push(md(x.leave) + ' 退去。' + mon(o.ym) + '分を1か月分受け取っている時は、' + R.yen(back) + '円を返す分があります（合計には入れていません）');
+        if (back > 0) notes.push(md(x.leave) + ' 退去。' + mon(o.ym) + '分を1か月分受け取っている時は、' + R.yen(back) + '円を返す分があります（合計には入れていません）');
       }
       if (n && n.leaveHere) notes.push(md(x.leave) + ' 退去の予定。' + mon(m.next) + '分は退去日までの日割りです');
       if (u && u.absent && cur.some(function (l) { return l.group === 'svc'; })) notes.push(mon(m.use) + 'に入院が' + u.absent + '日あります。自費サービスは1か月分のままです');
       if (u && u.admitHere && u.stay < u.md && cur.some(function (l) { return l.group === 'svc'; })) notes.push(mon(m.use) + 'は途中からの入居です。自費サービスは1か月分のままです');
+      if (svc && u && u.stay) { var sv = d.V.at(svc.rows[x.key], m.use); if (sv && sv.to === true && !(sv.ty > 0)) notes.push('トロミ代の月額が入っていません'); }
       if (x.stray) notes.push(x.name ? '今の対象の方ではありませんが、消耗品の記録があります' : '名簿に無い番号の消耗品の記録です');
       var bad = supC && own(supC.by, x.key) ? Object.keys(supC.by[x.key]).reduce(function (s, k) { return s + supC.by[x.key][k].bad; }, 0) : 0;
       if (bad) notes.push('消耗品に金額の分からない記録が' + bad + '回あります');
@@ -132,11 +137,13 @@
       var pv = sum(prev, 'sup');
       if (out.notHandedKnown && pv > 0 && !(own(inv, x.key) && inv[x.key][m.prevUse])) notes.push(mon(m.prevUse) + '分の消耗品 ' + R.yen(pv) + '円の請求書を渡した記録がありません' + (sum(cur, 'sup') ? '（' + mon(m.use) + '分と重なります）' : ''));
       if (!cur.length && !prev.length && !notes.length) return;
-      var df = diffOf(cur, prev), gone = prev.length && cur.length ? df.filter(function (z) { return z.kind === 'gone' && z.group !== 'off'; }) : [];
+      var df = diffOf(cur, prev), left = x.leave || '';
+      /* 退去で止まった分は「消えた項目」に数えない（利用料は翌月の前・使った物は使った月の前に退去していれば当たり前に無くなる） */
+      var gone = df.filter(function (z) { return z.kind === 'gone' && z.group !== 'off' && !(left && left < (z.group === 'fac' ? m.next : m.use) + '-01'); });
       var row = { key: x.key, name: x.name || '', planned: !!x.planned, lines: cur, prevLines: prev, total: sum(cur), prevTotal: sum(prev), fac: sum(cur, 'fac'), off: sum(cur, 'off'), svc: sum(cur, 'svc'), sup: sum(cur, 'sup'),
         diffs: df, gone: gone, fresh: prev.length && cur.length ? df.filter(function (z) { return z.kind === 'new' && z.group !== 'off'; }) : [],
-        status: !prev.length && cur.length ? 'new' : prev.length && !cur.length ? 'gone' : 'both', notes: notes };
-      row.check = !!(notes.length || gone.length || row.status === 'gone');
+        left: !!left, status: !prev.length && cur.length ? 'new' : prev.length && !cur.length ? 'gone' : 'both', notes: notes };
+      row.check = !!(notes.length || gone.length || (row.status === 'gone' && !left));
       out.rows.push(row);
       out.total += row.total; out.prevTotal += row.prevTotal;
       ['fac', 'off', 'svc', 'sup'].forEach(function (g) { out.sums[g] += row[g]; });
@@ -150,13 +157,14 @@
   /* 表計算に貼れる形（タブ区切り）。先頭の = + - @ は式と読まれないように引用符を付ける */
   function tsv(b) {
     function c(v) { var s = String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); return typeof v !== 'number' && /^[=+\-@]/.test(s) ? "'" + s : s; }
-    var h = ['氏名', '施設の利用料', '入院の差し引き', '自費サービス', '消耗品', '合計', '前の月の合計', '差', '確かめる所'];
-    return [h].concat(b.rows.map(function (r) { return [r.name || r.key, r.fac, r.off, r.svc, r.sup, r.total, r.prevTotal, r.total - r.prevTotal, words(r).join('／')]; })).map(function (r) { return r.map(c).join('\t'); }).join('\n');
+    var no = b.missing, noSvc = no.length && no[0] !== '消耗品', noSup = no.indexOf('消耗品') >= 0;   /* 読めなかった物は 0 と写さない */
+    var h = ['氏名', '施設の利用料', '入院の差し引き', '自費サービス', '消耗品', '合計' + (no.length ? '（' + no.join('・') + 'を除く）' : ''), '前の月の合計', '差', '確かめる所'];
+    return [h].concat(b.rows.map(function (r) { return [r.name || r.key, r.fac, r.off, noSvc ? '未読' : r.svc, noSup ? '未読' : r.sup, r.total, r.prevTotal, r.total - r.prevTotal, words(r).join('／')]; })).map(function (r) { return r.map(c).join('\t'); }).join('\n');
   }
   /* 確かめる所の文（消えた項目が先） */
   function words(r) {
     var w = [];
-    if (r.status === 'gone') w.push('前の月は請求があり、この月は請求がありません');
+    if (r.status === 'gone' && !r.left) w.push('前の月は請求があり、この月は請求がありません');
     if (r.gone.length) w.push('消えた項目：' + r.gone.map(function (z) { return z.label; }).join('、'));
     return w.concat(r.notes);
   }

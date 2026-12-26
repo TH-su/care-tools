@@ -7,7 +7,7 @@
  * ★氏名と金額は、この画面のメモリの中だけに持つ。端末・住所・記録（console・su-errors）に残さない。外部の AI へ送らない。revPurge_ が捨てる。
  *   ［表を写す］は、押した時にクリップボードへ写すだけ。
  *
- * 入居者マスタの画面の部品の名前（REV・revOk_・revToday_・revFees_・revStop_・revScope_・revLoadStates_・bkOf・bulkTruthy・roster・devGen・
+ * 入居者マスタの画面の部品の名前（REV・revOk_・revToday_・revFees_・revStop_・bkErr・revLoadStates_・bkOf・bulkTruthy・roster・devGen・
  * msAuthLoad_・esc・$・_ymd・curView・toast・RmLazy・RmVacancy）を使う。
  */
 (function () {
@@ -74,7 +74,7 @@
   function readPay() {
     var R = window.RevenueCalc, m = window.MonthBillCalc.monthsOf(ym(), R), key = m.use, g = gen, dg = devGen;
     S.payKey = key; S.pay = null; S.paySt = 'wait';
-    rpc('sup_payment_list', { p_from: R.addMonths(m.use, -5), p_to: m.prevUse }).then(function (d) {
+    rpc('sup_payment_list', { p_from: R.addMonths(m.prevUse, -35), p_to: m.prevUse }).then(function (d) {
       if (!live(g, dg) || S.payKey !== key) return;
       var l = window.SupPayCalc.normList(d); if (!l) throw bad('shape');
       S.pay = l; S.paySt = 'ok'; paint();
@@ -91,9 +91,14 @@
   /* ── 数える ── */
   /* 入居者と入退居・入院。空室と案件の節が読めていれば、まだ確定していない出来事と、入居決定の案件も重ねる（本体の「予定を足す」の仮の予定は入れない） */
   function residents() {
-    var today = revToday_(), tomorrow = window.RevenueCalc.addDays(today, 1), wf = {}, f = null;
-    var list = revScope_().map(function (r) {
+    var today = revToday_(), tomorrow = window.RevenueCalc.addDays(today, 1), wf = {}, f = null, from = window.MonthBillCalc.monthsOf(ym(), window.RevenueCalc).prevUse + '-01';
+    function out(r) { var b = bkOf(r); return _ymd(b.dischargeDate) || _ymd(r.dischargeDate); }
+    /* 対象: 在籍の方と、前の月の請求に関わる月から後に退去した方（収支の見通しの「表示の始まり」では変えない） */
+    S.noLeave = (roster || []).filter(function (r) { return r && r.active === false && !out(r); }).map(function (r) { return { key: String(r.id), name: r.name || '' }; });
+    S.noState = 0;
+    var list = (roster || []).filter(function (r) { return r && (r.active !== false || out(r) >= from); }).map(function (r) {
       var b = bkOf(r), id = String(r.id), s = REV.st && REV.st[id];
+      if (!s) S.noState++;
       wf[id] = bulkTruthy(b.welfare);
       return { key: id, name: r.name || '', careLevel: r.careLevel || b.careLevel || '', admit: _ymd(b.admissionDate), leave: _ymd(b.dischargeDate) || (r.active === false ? _ymd(r.dischargeDate) : ''),
         active: r.active !== false, hz: !!(s ? s.hz : r.hospitalized), absences: s ? s.ab.map(function (a) { return { from: a.from, to: a.to, open: !a.to }; }) : [] };
@@ -110,7 +115,7 @@
   function calc() {
     var names = {};
     (roster || []).forEach(function (r) { if (r) names[String(r.id)] = r.name || ''; });
-    return window.MonthBillCalc.build({ ym: ym(), today: revToday_(), residents: residents(), names: names, fees: revFees_().fees, stop: revStop_().stop, svc: S.svc, sup: S.sup, pay: S.pay },
+    return window.MonthBillCalc.build({ ym: ym(), today: revToday_(), residents: residents(), noLeave: S.noLeave, names: names, fees: revFees_().fees, stop: revStop_().stop, svc: S.svc, sup: S.sup, pay: S.pay },
       { R: window.RevenueCalc, V: window.ResSvcCalc, P: window.SuppliesCalc, Y: window.SupPayCalc });
   }
 
@@ -145,7 +150,7 @@
     var R = window.RevenueCalc, C = window.MonthBillCalc, b = calc(), w = [], m, h = '', st = revStop_(), vs = window.RmVacancy ? window.RmVacancy.state() : 'err';
     if (!b) return '<p class="rev-note">請求の月を読めませんでした。</p>';
     S.last = b; m = b.months;
-    var wait = [S.svcSt === 'wait' ? '自費サービス' : '', S.supSt === 'wait' ? '消耗品' : '', S.paySt === 'wait' ? '入金の記録' : '', REV.stLoading ? '入院の記録' : '', vs === 'wait' ? '退去・入院の出来事' : ''].filter(Boolean);
+    var wait = [S.svcSt === 'wait' ? '自費サービス' : '', S.supSt === 'wait' ? '消耗品' : '', S.paySt === 'wait' ? '入金の記録' : '', REV.stLoading ? '入院の記録' : '', REV.stopDb.st === 'wait' ? '入院中に止まる額' : '', vs === 'wait' ? '退去・入院の出来事' : ''].filter(Boolean);
 
     h += '<div class="rev-ctl"><label class="rev-lb">請求する月 <select id="billYm" data-bill="ym">' + [-1, 0, 1].map(function (k) { var y = R.addMonths(revToday_().slice(0, 7), k); return '<option value="' + k + '"' + (k === S.off ? ' selected' : '') + '>' + esc(R.ymLabel(y) + (k ? '' : '（今月）')) + '</option>'; }).join('') + '</select></label>'
       + '<span class="rev-note">利用料は' + esc(mon(m.next)) + '分、自費サービスと消耗品は' + esc(mon(m.use)) + 'に使った分です。</span></div>';
@@ -160,8 +165,9 @@
     if (S.paySt === 'ok' && !b.payUsed) w.push('消耗品の入金の記録が使われていないため、入金の遅れは確かめられません');
     if (!bkRows) w.push('入居日・退去日を読めなかったため、日割りになっていません');
     if (vs === 'err') w.push('退去・入院の出来事か入居調整の案件を読めなかったため、名簿に入っている分だけで数えています');
-    if (REV.stBad && !REV.stLoading) w.push('入院の記録を読めなかった方が' + REV.stBad + '名います（食費・光熱費の差し引きが抜けていることがあります）');
-    if (!st.stop || st.stop.missing.length) w.push('入院中に止まる食費・光熱費の額が入っていないため、入院の差し引きが足りません');
+    if (S.noState && !REV.stLoading) w.push('入院の記録を読めなかった方が' + S.noState + '名います（食費・光熱費の差し引きが抜けていることがあります）');
+    if (REV.stopDb.st === 'err') w.push('入院中に止まる食費・光熱費の登録した額を読めませんでした。入院の差し引きが違うことがあります');
+    else if (REV.stopDb.st !== 'wait' && (!st.stop || st.stop.missing.length)) w.push('入院中に止まる食費・光熱費の額が入っていないため、入院の差し引きが足りません');
     if (st.base != null && revFees_().fees['要介護1'] != null && revFees_().fees['要介護1'] !== st.base) w.push('施設の利用料の表と、入院中に止まる額の元の料金表が違います。税の扱いか改定を確かめてください');
     h += msgs(w);
 

@@ -463,7 +463,7 @@ try {
       t('20c. 前の月にあって消えた項目を、氏名つきで出す', /消えた項目：食事サポートパック/.test(T) && /消えた項目：架空パッド/.test(T) && /前の月から消えた項目 2件/.test(T), T.slice(0, 1500));
       t('20d. 9月分の消耗品が未入金で、10月分と重なると知らせる', /9月分 700円 の消耗品の入金をまだ確かめていません（10月分と重なります）。予定日を過ぎています/.test(T));
       t('20e. 締めていない月・共用の分を知らせ、確定も送付もしないと明記する', /10月の消耗品はまだ締めていません/.test(T) && /共用の）消耗品 1回分/.test(T) && /確定も送付もしません/.test(T));
-      t('20f. 読んだのは要る2か月分だけで、書く要求は0本', JSON.stringify(bill.calls.filter((x) => x !== 'sup_mode_get').sort()) === JSON.stringify(['res_svc_list', 'sup:list', 'sup:listMoves:2026-09-01:2026-10-31', 'sup_payment_list:2026-05:2026-09'].sort()), bill.calls);
+      t('20f. 読んだのは要る2か月分だけで、書く要求は0本', JSON.stringify(bill.calls.filter((x) => x !== 'sup_mode_get').sort()) === JSON.stringify(['res_svc_list', 'sup:list', 'sup:listMoves:2026-09-01:2026-10-31', 'sup_payment_list:2023-10:2026-09'].sort()), bill.calls);
     }
     const idx = await v.evaluate(() => [...document.querySelectorAll('#revBill .bill-nm')].findIndex((e) => e.textContent === roster.find((r) => r.id === 'R04').name));
     await v.click('#billN' + idx);
