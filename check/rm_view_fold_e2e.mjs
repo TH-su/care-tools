@@ -10,6 +10,7 @@
  *   D. 管理者だけの「収支の見通し」は、管理者の時だけ畳んだ中に出る
  *   E. 保存していない変更の確かめの窓で「いいえ」にすると、ボタンの字は前の表示のまま・焦点はボタンへ戻る
  *   F. 幅 188〜640px・字の拡大 200%・暗い設定で、横はみ出し・字の切れ・44px 未満が無い
+ *   I. 詳細を開いている裏で一覧が描き直されても、戻った時に「？」が出て、行の色と印の意味は畳まれたまま
  *   G. 641px 以上ではボタンを出さず、2段のタブと矢印の鍵は今までどおり
  */
 import fs from 'node:fs';
@@ -26,6 +27,8 @@ const srv = await startServer(process.cwd(), 0);
 const browser = await chromium.launch();
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
 
+/* 名簿の先頭の1名を入院中にする（「黄色の行＝入院中」の一言が出る） */
+const hosp = (r) => { const x = JSON.parse(JSON.stringify(r)); if (x.roster && x.roster[0]) x.roster[0].hospitalized = true; return x; };
 async function open(w, h, o = {}) {
   const phone = w <= 640;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: phone && !o.mouse, hasTouch: phone && !o.mouse, colorScheme: o.dark ? 'dark' : 'light', locale: 'ja-JP', timezoneId: 'Asia/Tokyo', serviceWorkers: 'block' });
@@ -35,7 +38,7 @@ async function open(w, h, o = {}) {
     if (u.startsWith(srv.url) || /^(data|blob):/.test(u)) return route.continue();
     if (u.startsWith('https://script.google.com/macros/s/CHECK-FIXTURE-DUMMY/')) {
       let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) { /* 本文の無い要求 */ }
-      return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(fx.respond(b)) });
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(o.hosp ? hosp(fx.respond(b)) : fx.respond(b)) });
     }
     if (u.includes('.supabase.co/')) {
       if (route.request().method() !== 'OPTIONS' && /my_account|app_access_mine|allowed_accounts/.test(u)) {
@@ -202,6 +205,21 @@ try {
     await press(R); await p.focus('#rosterBox .rrow'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
     t('H9. ' + nm + ': キーボードで外の行へ移って Enter は、今までどおり開く', !(await onList()) && !errs.length, errs);
     await ctx.close();
+  }
+  {
+    console.log('■ I 詳細を開いている裏で一覧が描き直された時（320px）');
+    const { ctx, p, errs } = await open(320, 568, { hosp: 1 });
+    const q = () => p.evaluate(() => { const v = (e) => e.getClientRects().length > 0, k = document.querySelector('#rosterKeys'), b = document.querySelector('#vfQ'); return { btn: v(b), keys: v(k), exp: b.getAttribute('aria-expanded'), text: k.textContent }; });
+    const list = () => p.evaluate(() => document.querySelector('#sc-list').classList.contains('on'));
+    const back = async () => { await p.click('#backBtn'); await p.waitForTimeout(300); };
+    const q0 = await q();
+    t('I1. はじめは「？」が出て、行の色と印の意味は畳まれている', q0.btn && !q0.keys && q0.exp === 'false' && /黄色の行＝入院中/.test(q0.text), q0);
+    await p.click('#rosterBox .rrow >> nth=0'); await p.waitForTimeout(400); const hid = !(await list());
+    await p.evaluate(() => renderRoster()); await p.waitForTimeout(100); await back(); const q1 = await q();
+    t('I2. 詳細を開いている裏で描き直されても、戻ると「？」が出て畳まれたまま', hid && await list() && q1.btn && !q1.keys && q1.exp === 'false', [hid, q1]);
+    await p.click('#vfQ'); await p.click('#rosterBox .rrow >> nth=0'); await p.waitForTimeout(400); await p.evaluate(() => renderRoster()); await p.waitForTimeout(100); await back(); const q2 = await q();
+    t('I3. 「？」で開いておいた時は、戻っても開いたまま（「？」は残り、押すと畳める）', q2.btn && q2.keys && q2.exp === 'true' && await p.click('#vfQ').then(q).then((x) => !x.keys), q2);
+    t('画面のエラー・CSP の違反 0（I）', !errs.length, errs); await ctx.close();
   }
   {
     console.log('■ D 管理者');

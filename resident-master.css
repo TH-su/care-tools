@@ -2102,6 +2102,22 @@ body.meal-on #sc-list{max-width:none}
   .rrow .nm{flex:1 1 60%}
   .rrow .kn{flex:1 1 100%}
 }
+/* 幅340px 以下のスマホ（画面だけ）: 一覧を画面の左右の端まで広げ、375px と同じ2段の並びにする（2026-12-27 代表者の決定 案A・絵で選んだ形なので、見た目を変える時は先に聞く）。
+   1段目＝居室・氏名・札・介護度、2段目＝ふりがな・生年月日・体重。文言と項目は変えない。入院中と記録の欠けが両方ある方は、欠けを3段目に送る。
+   入り切らない時（長い氏名・長いふりがな・字を大きくした時）は、重ねずに次の段へ折り返す。--rr-out は画面の左右の余白で、広い方の画面だけ印の外で決める。紙は上の指定のまま */
+@media screen and (max-width:340px){
+  .rr-wrap{margin-left:calc(-1 * var(--rr-out,12px)); margin-right:calc(-1 * var(--rr-out,12px))}
+  .rrow{gap:0 5px; padding-left:6px; padding-right:6px}
+  .rrow::after{content:""; order:5; flex:0 0 100%; height:0}
+  .rrow .rr-room{order:1}
+  .rrow .nm{order:2; flex:1 1 4.2em}
+  .rrow .rr-st,.rrow .rr-rc{order:3; white-space:nowrap}
+  .rrow .rr-lv{order:4; white-space:nowrap}
+  .rrow .kn{order:6; flex:1 1 auto}
+  .rrow .rr-bd{order:7; margin-left:auto; white-space:nowrap}
+  .rrow .rr-kg{order:8; min-width:3.3em; white-space:nowrap}
+  .rrow.st2 .rr-rc{order:9}
+}
 @media print{.rrow .rr-no,.rrow .rr-rc,.rr-head .rr-hrec,.rr-keys{display:none !important}}
 /* RROW-END */
 /* 階ごとの表を左右に並べる幅（記録・No. の列がある分、フェイスシートより広い） */
