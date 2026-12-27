@@ -721,12 +721,30 @@ button.geno-box{width:100%; margin:0; padding:0; font:inherit; color:inherit; li
   .rrow .nm{flex:1 1 60%}
   .rrow .kn{flex:1 1 100%}
 }
+/* 幅340px 以下のスマホ（画面だけ）: 一覧を画面の左右の端まで広げ、375px と同じ2段の並びにする（2026-12-27 代表者の決定 案A・絵で選んだ形なので、見た目を変える時は先に聞く）。
+   1段目＝居室・氏名・札・介護度、2段目＝ふりがな・生年月日・体重。文言と項目は変えない。入院中と記録の欠けが両方ある方は、欠けを3段目に送る。
+   入り切らない時（長い氏名・長いふりがな・字を大きくした時）は、重ねずに次の段へ折り返す。--rr-out は画面の左右の余白で、広い方の画面だけ印の外で決める。紙は上の指定のまま */
+@media screen and (max-width:340px){
+  .rr-wrap{margin-left:calc(-1 * var(--rr-out,12px)); margin-right:calc(-1 * var(--rr-out,12px))}
+  .rrow{gap:0 5px; padding-left:6px; padding-right:6px}
+  .rrow::after{content:""; order:5; flex:0 0 100%; height:0}
+  .rrow .rr-room{order:1}
+  .rrow .nm{order:2; flex:1 1 4.2em}
+  .rrow .rr-st,.rrow .rr-rc{order:3; white-space:nowrap}
+  .rrow .rr-lv{order:4; white-space:nowrap}
+  .rrow .kn{order:6; flex:1 1 auto}
+  .rrow .rr-bd{order:7; margin-left:auto; white-space:nowrap}
+  .rrow .rr-kg{order:8; min-width:3.3em; white-space:nowrap}
+  .rrow.st2 .rr-rc{order:9}
+}
 @media print{.rrow .rr-no,.rrow .rr-rc,.rr-head .rr-hrec,.rr-keys{display:none !important}}
 /* RROW-END */
 /* 階ごとの表を左右に並べる幅（記録・No. の列が無いので、入居者マスタより狭い幅から） */
 @media screen and (min-width:1000px){.rr-wrap{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* 広げるのは「標準」の表だけ。検索・タブ・絞り込みの段は、ほかのタブと同じ 980px の中央寄せ（左右 14px の余白を除いて 952px）に留める。
    タブを押した時にタブの列が横へ動くと、続けて押した時に別のタブに当たるため */
+/* 画面の左右の余白（.scr の 14px）。幅340px 以下で、行の一覧をこの分だけ外へ広げる */
+.rr-wrap{--rr-out:14px}
 #sc-list{--rr-side:max(0px,calc((100% - 952px) / 2))}
 /* 現場の端末: 行の右に「病院・救急隊用」のボタン（fs-emg.css）が並ぶ幅では、見出しの行もその分をあける */
 @media screen and (min-width:641px){.rr-sec:has(.fsemg-btn)>.rr-head{padding-right:calc(10.5rem + 24px)}}

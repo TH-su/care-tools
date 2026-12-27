@@ -62,6 +62,16 @@ console.log('■ 見た目');
   const th = read('su-theme.css'), g = (n) => new RegExp('--' + n + ': (#[0-9A-Fa-f]{6})').exec(th)[1];
   const rs = [v('hosp-tx'), g('g9'), g('g6'), g('ng')].map((x) => +R(v('hosp-bg'), x).toFixed(1));
   t('黄色の地と、入院中・氏名・薄い字・欠けの赤 の差がどれも 4.5:1 以上（' + rs.join('・') + '）', rs.every((x) => x >= 4.5), rs);
+  /* 幅340px 以下（代表者の決定 2026-12-27 案A）: 画面だけの1つの区画に閉じ、広い幅と紙に漏れない */
+  const css = a.replace(/\/\*[\s\S]*?\*\//g, ''), head = '@media screen and (max-width:340px){', i0 = css.indexOf(head);
+  let d = 0, i1 = i0; for (let i = i0; i >= 0 && i < css.length; i++) { if (css[i] === '{') d++; else if (css[i] === '}' && --d === 0) { i1 = i + 1; break; } }
+  const nar = css.slice(i0, i1), rest = css.slice(0, i0) + css.slice(i1);
+  t('340px 以下: 画面だけの区画が1つあり、一覧を左右の端まで広げる', i0 > 0 && css.split(head).length === 2 && /\.rr-wrap\{margin-left:calc\(-1 \* var\(--rr-out,12px\)\)/.test(nar), nar);
+  t('340px 以下: 並びは 居室・氏名・札・介護度／ふりがな・生年月日・体重。入院中の方の欠けは最後', ['rr-room{order:1', 'nm{order:2', 'rr-rc{order:3', 'rr-lv{order:4', 'kn{order:6', 'rr-bd{order:7', 'rr-kg{order:8', 'st2 .rr-rc{order:9'].every((x) => nar.includes(x)) && /::after\{content:""; order:5; flex:0 0 100%/.test(nar), nar);
+  t('340px 以下: 項目を隠さず、字の大きさを変えない', !/display:none|font-size|visibility|content:"[^"]/.test(nar), nar);
+  t('340px 以下の並べ替えと広げる指定は、341px 以上と紙に漏れていない', !/[;{ ]order:\d|--rr-out|\.rrow::after/.test(rest));
+  const pad = (s) => /\.scr\{display:none; padding:(\d+)px;/.exec(s)[1], fsH = read('facesheet.html');
+  t('広げる幅は、それぞれの画面の左右の余白と同じ', pad(read('resident-master.css')) === '12' && new RegExp('\\.rr-wrap\\{--rr-out:' + pad(fsH) + 'px\\}').test(fsH));
   t('No.・記録は紙に出さない（箱の札と同じ）', /@media print\{\.rrow \.rr-no,\.rrow \.rr-rc/.test(a));
 }
 console.log('■ 人数の欄とタブの列');

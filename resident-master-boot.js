@@ -1181,6 +1181,7 @@ function vfInit_(){
   });
   new MutationObserver(paint).observe(vt,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-selected','hidden','aria-label']});
   new MutationObserver(legend).observe(keys,{attributes:true,attributeFilter:['hidden'],childList:true});
+  new MutationObserver(legend).observe(sc,{attributes:true,attributeFilter:['class']});   /* 詳細などから一覧へ戻った時に測り直す（一覧が隠れている間に描き直されると、幅が0で測れず、「？」が消えて一言が開いたままになる） */
   if(document.fonts&&document.fonts.ready) document.fonts.ready.then(legend);
   paint(); legend();
 }
