@@ -348,8 +348,11 @@ try {
   {
     const o2 = await open('office', 390);
     await o2.p.waitForFunction(() => window.roster && roster.length > 0, null, { timeout: 20000 });
+    /* スマホではタブが「表示」のボタンに畳まれている（2026-12-27 案B）ので、開いてから選ぶ */
+    await o2.p.waitForFunction((q) => !document.querySelector(q).hidden, T_REV, { timeout: 20000 });
+    await o2.p.click('#vfSeeBtn');
     await o2.p.waitForSelector(T_REV, { state: 'visible', timeout: 20000 });
-    await o2.p.evaluate(() => setView('rev'));
+    await o2.p.click(T_REV);
     await o2.p.waitForSelector('#revMain .rev-tbl tbody tr', { timeout: 20000 });
     await o2.p.waitForTimeout(800);
     const ov2 = await o2.p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

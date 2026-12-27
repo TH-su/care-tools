@@ -172,6 +172,7 @@
 !/check/facesheet_aud_e2e.mjs
 !/check/facesheet_emg_e2e.mjs
 !/check/rm_lazy_e2e.mjs
+!/check/rm_view_fold_e2e.mjs
 !/check/res_event_e2e.mjs
 !/check/res_svc_e2e.mjs
 !/check/res_paper_e2e.mjs
