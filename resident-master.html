@@ -28,19 +28,19 @@
 <link rel="preload" as="script" href="resident-photo.js?v=2026-12-12">
 <link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
 <link rel="preload" as="script" href="rec-complete-calc.js?v=2026-12-18">
-<link rel="preload" as="script" href="resident-master-core.js?v=2026-12-26.6">
-<link rel="preload" as="script" href="resident-master-sheets.js?v=2026-12-26.6">
-<link rel="preload" as="script" href="resident-master-meds.js?v=2026-12-26.6">
-<link rel="preload" as="script" href="resident-master-medcand.js?v=2026-12-26.6">
-<link rel="preload" as="script" href="resident-master-yakujo.js?v=2026-12-26.6">
-<link rel="preload" as="script" href="resident-master-yjphoto.js?v=2026-12-26.6">
-<link rel="preload" as="script" href="resident-master-detail.js?v=2026-12-26.6">
-<link rel="preload" as="script" href="resident-master-yjreview.js?v=2026-12-26.6">
-<link rel="preload" as="script" href="resident-master-view.js?v=2026-12-26.6">
-<link rel="preload" as="script" href="resident-master-edit.js?v=2026-12-26.6">
-<link rel="preload" as="script" href="resident-master-revenue.js?v=2026-12-26.6">
-<link rel="preload" as="script" href="resident-master-a4.js?v=2026-12-26.6">
-<link rel="preload" as="script" href="resident-master-boot.js?v=2026-12-26.6">
+<link rel="preload" as="script" href="resident-master-core.js?v=2026-12-27">
+<link rel="preload" as="script" href="resident-master-sheets.js?v=2026-12-27">
+<link rel="preload" as="script" href="resident-master-meds.js?v=2026-12-27">
+<link rel="preload" as="script" href="resident-master-medcand.js?v=2026-12-27">
+<link rel="preload" as="script" href="resident-master-yakujo.js?v=2026-12-27">
+<link rel="preload" as="script" href="resident-master-yjphoto.js?v=2026-12-27">
+<link rel="preload" as="script" href="resident-master-detail.js?v=2026-12-27">
+<link rel="preload" as="script" href="resident-master-yjreview.js?v=2026-12-27">
+<link rel="preload" as="script" href="resident-master-view.js?v=2026-12-27">
+<link rel="preload" as="script" href="resident-master-edit.js?v=2026-12-27">
+<link rel="preload" as="script" href="resident-master-revenue.js?v=2026-12-27">
+<link rel="preload" as="script" href="resident-master-a4.js?v=2026-12-27">
+<link rel="preload" as="script" href="resident-master-boot.js?v=2026-12-27">
 <link rel="preload" as="script" href="rm-lazy.js?v=2026-12-26.4">
 <link rel="preload" as="script" href="med-watch-table.js?v=2026-12-16">
 <link rel="preload" as="script" href="med-watch-calc.js?v=2026-12-16">
@@ -58,7 +58,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>入居者マスタ</title>
 <!-- 画面の見た目は resident-master.css（2026-12-13 に下の位置の <style> から一字一句そのまま移した・並びの順は同じ） -->
-<link rel="stylesheet" href="resident-master.css?v=2026-12-26.6">
+<link rel="stylesheet" href="resident-master.css?v=2026-12-27">
 <!-- 印刷共通モジュール（用紙・余白・収め方の設定画面と、紙1枚に収める採寸の器）。
      ★link で読む＝JS が document.styleSheets からこのファイルの @media print も読めるようにする。
      ★?v= は必須（HTMLの no-store はサブリソースに効かないため、付けないと
@@ -112,8 +112,14 @@
   </div>
   <!-- 2026-10-16 第2弾: 「見る」（並べ方）と「帳票」（印刷する表）の2段に分けた。押せば1回で開くのは従来どおり。
        ★段と見出しは見た目のまとまりだけ（role="presentation"）。←→の移動は2段をまたいで14個を順に回る -->
+  <!-- スマホ（640px 以下）だけに出す「表示」「帳票」の2つのボタン。下の2段のタブを畳み、押すと一覧の上に重ねて開く（vfInit_・2026-12-27 代表者の決定 案B）。
+       中のタブは畳んでも同じ物＝641px 以上と紙は変えない。押せる動きは resident-master-boot.js、見た目は resident-master.css の VFOLD -->
+  <div class="vf-bar" id="vfBar">
+    <button type="button" class="vf-btn" id="vfSeeBtn" aria-expanded="false" aria-controls="vfSee" data-on="1"><span class="vf-nm">表示：標準</span><span class="vf-ar" aria-hidden="true">▾</span></button>
+    <button type="button" class="vf-btn" id="vfRepBtn" aria-expanded="false" aria-controls="vfRep" data-on="0"><span class="vf-nm">帳票</span><span class="vf-ar" aria-hidden="true">▾</span></button>
+  </div>
   <div class="view-tabs" id="viewTabs" role="tablist" aria-label="表示パターン">
-   <div class="vt-row" role="presentation"><span class="vt-lbl" aria-hidden="true">見る</span>
+   <div class="vt-row" id="vfSee" role="presentation"><span class="vt-lbl" aria-hidden="true">見る</span>
     <button class="vtab on" data-v="std"   role="tab" aria-selected="true">標準</button>
     <button class="vtab"    data-v="fl2"   role="tab" aria-selected="false">階別（左右）</button>
     <button class="vtab"    data-v="fl4"   role="tab" aria-selected="false">階別（4列）</button>
@@ -126,7 +132,7 @@
          管理者（2段階認証まで済ませたログイン）だけに出す。初めは隠し、revGate_ が確かめてから出す（代表者の決定 2026-12-25） -->
     <button class="vtab"    data-v="rev"   role="tab" aria-selected="false" hidden>💴 収支の見通し（管理者機能）</button>
    </div>
-   <div class="vt-row" role="presentation"><span class="vt-lbl" aria-hidden="true">帳票</span>
+   <div class="vt-row" id="vfRep" role="presentation"><span class="vt-lbl" aria-hidden="true">帳票</span>
     <button class="vtab"    data-v="meal"  role="tab" aria-selected="false">🍚 食形態</button>
     <button class="vtab"    data-v="cm"    role="tab" aria-selected="false">📋 ケアマネ一覧</button>
     <button class="vtab"    data-v="lvl"   role="tab" aria-selected="false">📊 介護度別</button>
@@ -263,6 +269,7 @@
        137名分の氏名・居室が読み上げられ、スクリーンリーダーで検索が使えなくなる -->
   <div id="rosterCount" class="roster-count" role="status" aria-live="polite"></div>
   <div id="rosterKeys" class="rr-keys" hidden></div>
+  <button type="button" class="vf-q" id="vfQ" aria-label="？ 一覧の色と印の意味" aria-expanded="false" aria-controls="rosterKeys" hidden>？</button>
   <div id="rosterBox" role="tabpanel"><div class="loading">読み込み中…</div></div>
 </section>
 
@@ -887,19 +894,19 @@ function mcBuild_(d){
 /* ==== 薬の変更候補の判定ここまで（MC-JUDGE-END） ==== */
 </script>
 <!-- 画面のスクリプトは13の部品に、分ける前の1本（resident-master.js）と同じ並び・同じ中身で分けた（並べる順を変えない・決まりは .claude/rules/resident-master.md） -->
-<script src="resident-master-core.js?v=2026-12-26.6"></script>
-<script src="resident-master-sheets.js?v=2026-12-26.6"></script>
-<script src="resident-master-meds.js?v=2026-12-26.6"></script>
-<script src="resident-master-medcand.js?v=2026-12-26.6"></script>
-<script src="resident-master-yakujo.js?v=2026-12-26.6"></script>
-<script src="resident-master-yjphoto.js?v=2026-12-26.6"></script>
-<script src="resident-master-detail.js?v=2026-12-26.6"></script>
-<script src="resident-master-yjreview.js?v=2026-12-26.6"></script>
-<script src="resident-master-view.js?v=2026-12-26.6"></script>
-<script src="resident-master-edit.js?v=2026-12-26.6"></script>
-<script src="resident-master-revenue.js?v=2026-12-26.6"></script>
-<script src="resident-master-a4.js?v=2026-12-26.6"></script>
-<script src="resident-master-boot.js?v=2026-12-26.6"></script>
+<script src="resident-master-core.js?v=2026-12-27"></script>
+<script src="resident-master-sheets.js?v=2026-12-27"></script>
+<script src="resident-master-meds.js?v=2026-12-27"></script>
+<script src="resident-master-medcand.js?v=2026-12-27"></script>
+<script src="resident-master-yakujo.js?v=2026-12-27"></script>
+<script src="resident-master-yjphoto.js?v=2026-12-27"></script>
+<script src="resident-master-detail.js?v=2026-12-27"></script>
+<script src="resident-master-yjreview.js?v=2026-12-27"></script>
+<script src="resident-master-view.js?v=2026-12-27"></script>
+<script src="resident-master-edit.js?v=2026-12-27"></script>
+<script src="resident-master-revenue.js?v=2026-12-27"></script>
+<script src="resident-master-a4.js?v=2026-12-27"></script>
+<script src="resident-master-boot.js?v=2026-12-27"></script>
 <!-- 受診の結果の薬（2026-12-05）と家族構成図からの直しの候補（2026-12-12）の入口のボタンと件数。窓の部品（hv-med-calc.js・hv-med-alert.js・rm-hvmed.js・
      geno-fam-calc.js・rm-genofam.js）は、ボタンを押した時にこの部品が読む（2026-12-13・開いた直後を軽くするため）。画面の部品（resident-master-core.js〜resident-master-boot.js）の後に読む -->
 <script src="rm-lazy.js?v=2026-12-26.4"></script>

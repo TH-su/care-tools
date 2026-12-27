@@ -2106,3 +2106,41 @@ body.meal-on #sc-list{max-width:none}
 /* RROW-END */
 /* 階ごとの表を左右に並べる幅（記録・No. の列がある分、フェイスシートより広い） */
 @media screen and (min-width:1200px){.rr-wrap{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* VFOLD-BEGIN スマホ（640px 以下）だけ、「見る」「帳票」のタブの2段を「表示：〇〇」「帳票」の2つのボタン1行に畳む（2026-12-27 代表者の決定 案B）。
+   ★641px 以上と紙は変えない（下の @media の外に書くのは、広い幅と紙で出さないための1行だけ）。
+   ★選択肢は一覧の上に重ねる（開いても一覧の位置は動かない）。タブの名前・並び順・押した後の動きは今のまま */
+.vf-bar,.vf-q{display:none}
+@media screen and (max-width:640px){
+  #sc-list .search-bar{margin-bottom:8px}
+  #sc-list .vf-bar{display:flex; flex-wrap:wrap; gap:8px; align-items:stretch; margin-bottom:8px}
+  /* 名前の長い表示（収支の見通し）はボタンの中で折り返す。字を大きくした端末では、ボタンの方を2段に折り返す */
+  #sc-list .vf-btn{min-height:44px; min-width:0; max-width:min(100%,max(9rem,calc(100% - 5rem))); padding:4px 12px; border:1px solid var(--g5); border-radius:9px; background:#fff;
+    color:var(--g9); font-size:0.875rem; font-weight:700; text-align:left; display:inline-flex; align-items:center; gap:6px}
+  #sc-list #vfSeeBtn{max-width:min(100%,max(9rem,calc(100% - 6.6rem)))}
+  #sc-list .vf-btn[data-on="1"]{border-color:var(--pri); background:var(--pri-l); color:var(--pri)}
+  #sc-list .vf-btn:focus-visible,#sc-list .vf-q:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+  #sc-list .vf-nm{min-width:0; overflow-wrap:anywhere}
+  #sc-list .vf-btn .vt-badge{margin-left:0; flex:0 0 auto}
+  /* 畳んだタブ: 段の置き場所だけ残し（高さ0）、開いた段を重ねて出す */
+  #sc-list .view-tabs{position:relative; margin:0; border:0; height:0}
+  #sc-list .vt-row{display:none}
+  #sc-list .vt-row.vf-open{display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,max(8rem,50%)),1fr)); gap:0; position:absolute; left:0; right:0; top:-4px; z-index:20;
+    padding:4px; margin:0; background:#fff; border:1px solid var(--pri); border-radius:9px}
+  #sc-list .vt-row .vt-lbl{display:none}
+  #sc-list .vt-row .vtab{margin:0; padding:8px 10px; text-align:left; min-width:0; overflow-wrap:anywhere}
+  #sc-list .vt-row .vtab[data-v="rev"]{grid-column:1 / -1}
+  /* 在籍・退去・すべて と 人数 と「？」を1行に。印の意味の一言は、入り切る幅では1行で出し、入り切らない幅では「？」で開く */
+  #sc-list.on{display:grid; grid-template-columns:auto minmax(3em,1fr) auto; grid-auto-flow:row dense; align-items:center; align-content:start}
+  #sc-list.on>*{grid-column:1 / -1; min-width:0}
+  #sc-list.on>.filter-row{grid-column:1; margin:0 12px 8px 0}
+  #sc-list.on>.roster-count{grid-column:2; margin:0 0 8px; font-size:0.9375rem; white-space:nowrap}
+  #sc-list.on>.vf-q{grid-column:3; margin:0 0 8px}
+  #sc-list.on>#rosterBox{margin-top:0}
+  #sc-list .rr-keys{margin:0 0 8px}
+  #sc-list .rr-keys>span:first-child{margin-left:0}
+  #sc-list .rr-keys.vf-two>span{display:block; margin-left:0}
+  #sc-list .rr-keys.vf-shut{display:none !important}
+  #sc-list .vf-q:not([hidden]){display:inline-flex; align-items:center; justify-content:center; width:44px; min-height:44px; padding:0;
+    border:1px solid var(--g3); border-radius:9px; background:#fff; color:var(--g7); font-size:0.9375rem; font-weight:700}
+}
+/* VFOLD-END */
