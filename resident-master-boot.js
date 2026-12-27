@@ -1157,6 +1157,18 @@ function vfInit_(){
     var t=e.target; if(vt.contains(t)){ if(e.type==='focusin') last=t; return; }
     last=null; if(openNow()&&!bar.contains(t)) show(null);
   }
+  /* 開いている時に外を押した1回は「閉じるだけ」にする（下の行やボタンまで一緒に動かさない）。
+     mousedown も止める（検索欄に焦点が入って文字の盤が出る・選ぶ欄が開くのを防ぐ）。送り始めた時は pointercancel で忘れ、次の押しは普通に効く。
+     鍵で押した時（detail＝0）は止めない */
+  var eat=false;
+  document.addEventListener('pointerdown',function(e){ eat=!!(mq.matches&&openNow()&&!vt.contains(e.target)&&!bar.contains(e.target)); },true);
+  document.addEventListener('pointercancel',function(){ eat=false; },true);
+  document.addEventListener('mousedown',function(e){ if(eat) e.preventDefault(); },true);
+  document.addEventListener('click',function(e){
+    if(!eat) return;
+    eat=false; if(e.detail===0) return;
+    e.preventDefault(); e.stopPropagation();
+  },true);
   ['pointerdown','click','focusin'].forEach(function(n){ document.addEventListener(n,away); });
   /* 幅が変わった時（端末を横にする・境目をまたぐ）だけ閉じる。高さだけの変化（スマホの上下の帯の出入り）では閉じない */
   window.addEventListener('resize',function(){

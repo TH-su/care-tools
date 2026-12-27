@@ -40,6 +40,7 @@ t('境目は見た目と同じ 640px', /matchMedia\('\(max-width:640px\)'\)/.tes
 t('ボタンの字は、タブの点灯・隠す・名前が変わるたびに写し直す', /new MutationObserver\(paint\)\.observe\(vt,\{subtree:true,childList:true,attributes:true,attributeFilter:\['aria-selected','hidden','aria-label'\]\}\)/.test(f));
 t('表示の切り替え（setView）を自分で呼ばない・端末に何も残さない', !/setView\(|curView|localStorage|sessionStorage/.test(f));
 t('Esc・別の所を押す・焦点が外へ移る・幅が変わる、で閉じる受け口がある', /'Escape'/.test(f) && /\['pointerdown','click','focusin'\]/.test(f) && /window\.innerWidth!==wide/.test(f));
+t('外を押した1回は閉じるだけ（押した先を動かさない）・スマホ幅だけ・送った時は忘れる・鍵の操作は止めない', /eat=!!\(mq\.matches&&openNow\(\)/.test(f) && /'pointercancel',function\(\)\{ eat=false; \}/.test(f) && /if\(e\.detail===0\) return;\s*e\.preventDefault\(\); e\.stopPropagation\(\);/.test(f));
 t('画面に文字を入れるのは textContent だけ', !/innerHTML/.test(f));
 
 console.log('\n合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗');

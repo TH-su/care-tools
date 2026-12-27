@@ -4,6 +4,7 @@
  *
  * 確かめること（通信は全部横取りし、外へは出ない。入居者は check/fixtures/resident-master.mjs の架空の16名）:
  *   A. 開け閉め: 押す・選ぶ・別の所を押す・Esc・Tab で外へ出る。aria-expanded・焦点の戻り先・同時に開くのは1つ
+ *   H. 開いたまま外を押した1回は閉じるだけ（行・ほかのボタン・検索欄・リンクは動かない）。送った後の1回目の押しは普通に効く（指とマウスの両方）
  *   B. ボタンの字と赤い丸が、選んだ表示・検索・退去／すべて・一括編集から戻った後・読み込み直しの後も、今の状態と合う
  *   C. 幅をまたぐ・端末を横にする: 開いたままの選択肢が残らない。高さだけの変化では閉じない
  *   D. 管理者だけの「収支の見通し」は、管理者の時だけ畳んだ中に出る
@@ -154,6 +155,53 @@ try {
     await p.evaluate(() => { mdDirty = false; });
     t('D1. 事務所のログインでは、畳んだ中に収支の見通しが出ない', await p.click(S).then(() => p.isHidden('.vtab[data-v="rev"]')));
     t('画面のエラー・CSP の違反 0（375px）', !errs.length, errs); await ctx.close();
+  }
+  for (const mouse of [0, 1]) {
+    const nm = mouse ? 'マウス' : '指'; console.log('■ H 外を押した1回は閉じるだけ（' + nm + '・375×667）');
+    const { ctx, p, errs } = await open(375, 667, { mouse });
+    const at = (x, y) => (mouse ? p.mouse.click(x, y) : p.touchscreen.tap(x, y)).then(() => p.waitForTimeout(350));
+    const mid = (q) => p.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }, q);
+    const press = async (q) => at(...await mid(q));
+    /* 開いた選択肢と下の帯に隠れていない行 */
+    const row = () => p.evaluate(() => { for (const r of document.querySelectorAll('#rosterBox .rrow')) { const b = r.getBoundingClientRect(), x = b.left + 60, y = b.top + b.height / 2; if (y < innerHeight && r.contains(document.elementFromPoint(x, y))) return [x, y]; } });
+    const onList = () => p.evaluate(() => document.querySelector('#sc-list').classList.contains('on'));
+    await press(R); const xy = await row(); await at(...xy); let s = await st(p);
+    t('H1. ' + nm + ': 開いたまま行を押すと、閉じるだけで詳細は開かない', closed(s) && await onList(), s);
+    await at(...xy); t('H2. ' + nm + ': もう1回押すと詳細が開く', !(await onList()));
+    await p.click('.bnav [data-sc="list"]'); await p.waitForTimeout(400);
+    await press(S); await press(R); s = await st(p); t('H3. ' + nm + ': 開いたままもう一方のボタンを押すと、今までどおり切り替わる', s.repOpen && !s.seeOpen, s);
+    await press('#q'); s = await st(p); t('H4. ' + nm + ': 検索欄は1回目は閉じるだけ（文字を打つ所に入らない）', closed(s) && s.focus !== 'q', s);
+    await press('#q'); t('H4b. ' + nm + ': 2回目で検索欄に入る', (await st(p)).focus === 'q');
+    await press('#bulkOpen'); await p.waitForTimeout(300); t('H5. ' + nm + ': 閉じている時の1回目は普通に効く（一括編集）', await p.evaluate(() => document.querySelector('#mBulk').classList.contains('on')));
+    await p.waitForFunction(() => !document.querySelector('#bulkClose').disabled); await p.click('#bulkClose'); await p.waitForTimeout(300);
+    /* 選択肢に隠れない所のボタンとリンク。「？」と在籍などは選択肢の下に隠れるので、選択肢の無い所へ動かして確かめる */
+    await p.evaluate(() => { rrKeys_(['黄色の行＝入院中', '欠け＝決めた項目に空きがある方']); }); await p.waitForTimeout(150);
+    const bad = [];
+    for (const q of ['#vfQ', '#filterRow [data-f="out"]', '#bulkOpen', '.bnav [data-sc="new"]', '.su-help-link']) {
+      await press(R);
+      if (/vfQ|filterRow/.test(q)) await p.addStyleTag({ content: '.vt-row.vf-open{top:60px !important}' }).then((h) => h.evaluate((e) => { e.id = 'tmpTop'; }));
+      const u = p.url(), look = () => p.evaluate(() => [document.querySelector('#vfQ').getAttribute('aria-expanded'), document.querySelector('#filterRow .on').dataset.f, document.querySelector('#mBulk').classList.contains('on'), document.querySelector('.scr.on').id].join());
+      const hit = await p.evaluate(([q, x, y]) => document.querySelector(q).contains(document.elementFromPoint(x, y)), [q, ...await mid(q)]), b4 = await look();
+      await press(q); s = await st(p); if (!hit || !closed(s) || await look() !== b4 || p.url() !== u) bad.push([q, hit, closed(s), b4, await look(), p.url()]);
+      await p.evaluate(() => { const e = document.querySelector('#tmpTop'); if (e) e.remove(); });
+    }
+    t('H6. ' + nm + ': 「？」・在籍などのボタン・一括編集・下の帯・リンクも、1回目は閉じるだけ', !bad.length, bad);
+    await press('#vfQ'); t('H6b. ' + nm + ': 2回目は普通に効く（「？」が開く）', await p.getAttribute('#vfQ', 'aria-expanded') === 'true'); await press('#vfQ');
+    await press(R);
+    if (mouse) { await p.mouse.move(180, 560); await p.mouse.wheel(0, 200); } else {
+      const c = await ctx.newCDPSession(p), pt = (y) => [{ x: 180, y }];
+      await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(560) });
+      for (let y = 540; y >= 340; y -= 20) await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(y) });
+      await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
+    await p.waitForTimeout(700); s = await st(p); const y = await p.evaluate(() => scrollY);
+    if (mouse) t('H7. マウス: 送っても選択肢は開いたまま', y > 50 && s.repOpen, [y, s]); else t('H7. 指: 送り始めると閉じる', y > 50 && closed(s), [y, s]);
+    if (mouse) { await p.keyboard.press('Escape'); await p.waitForTimeout(200); }
+    await at(...await row()); t('H8. ' + nm + ': 送って閉じた後の1回目の押しは普通に効く（詳細が開く）', !(await onList()));
+    await p.click('.bnav [data-sc="list"]'); await p.waitForTimeout(400); await p.evaluate(() => scrollTo(0, 0));
+    await press(R); await p.focus('#rosterBox .rrow'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+    t('H9. ' + nm + ': キーボードで外の行へ移って Enter は、今までどおり開く', !(await onList()) && !errs.length, errs);
+    await ctx.close();
   }
   {
     console.log('■ D 管理者');
