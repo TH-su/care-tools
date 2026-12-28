@@ -47,7 +47,7 @@
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-menu.js?v=2026-12-13">
-<link rel="preload" as="script" href="su-itomari.js?v=2026-12-26">
+<link rel="preload" as="script" href="su-itomari.js?v=2026-12-28">
 <link rel="preload" as="script" href="su-sync-stale.js?v=2026-10-26">
 <link rel="preload" as="script" href="su-health-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-health-badge.js?v=2026-11-14">
@@ -91,7 +91,7 @@
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-menu.js?v=2026-12-13"></script>
 <!-- メニューの毬（藤の手毬・菊かがり・麻の葉）を描く部品（2026-10-26 代表者の決定・藤の手毬は 2026-11-10 本人指示）。読めなくてもメニューは動く（毬のボタンを出さないだけ） -->
-<script src="su-itomari.js?v=2026-12-26"></script>
+<script src="su-itomari.js?v=2026-12-28"></script>
 <!-- 写しが止まっている時の札（2026-10-26 本人指示）。現場端末では何も読まない・読めなくてもメニューは動く -->
 <script src="su-sync-stale.js?v=2026-10-26"></script>
 <!-- 本番の健康の札（2026-11-14 代表者の依頼・統合 0088）。管理者（2段階認証）の事務所の端末でだけ save_health（種類・数・時刻だけ）を読み、
@@ -693,6 +693,14 @@ main {
      "note": "入居者情報の管理",
      "due": "rm_yjrev_due",
      "_why": "due: 薬情のまとめて反映・完全入れ替えの後の見直し待ちの数の札（2026-11-11 代表者の決定）。管理者のログインの時だけ出す（入居者マスタが管理者のログインで数えて端末に残すのは件数と日付だけ）"
+    },
+    {
+     "href": "resident-list.html",
+     "ic": "📑",
+     "nm": "入居者一覧表",
+     "note": "歯科の記入表・チェック表の印刷",
+     "officeOnly": true,
+     "_why": "入居者一覧表（2026-12-28 本人指示・位置と説明は仮置き）。入居者マスタの右隣に置く。officeOnly: 全員の氏名と居室が1枚に並ぶため現場端末では出さない（アプリ側も su_device_role==='field' で止める＝二重）"
     },
     {
      "href": "patch-calendar.html",

@@ -58,6 +58,7 @@
     'resident-master.html': 2,
     'facesheet.html': 2,
     'genogram.html': 2,
+    'resident-list.html': 2,  // 入居者一覧表（2026-12-28）
     'resident-master.html?view=bday': 2,
     'admission-flow.html': 2,
     'care-schedule.html': 3,

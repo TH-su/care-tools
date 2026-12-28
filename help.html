@@ -10,7 +10,7 @@
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-26">
-<link rel="preload" as="script" href="help-sec.js?v=2026-12-26">
+<link rel="preload" as="script" href="help-sec.js?v=2026-12-28">
 <link rel="preload" as="script" href="help-find-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-vocab.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-alias.js?v=2026-12-08">
@@ -518,6 +518,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
         <p class="toc-h">入居者</p>
         <ul class="toc">
           <li><a href="#h-resident-master">入居者マスタ</a></li>
+          <li><a href="#h-resident-list">入居者一覧表</a></li>
           <li><a href="#h-facesheet">フェイスシート</a></li>
           <li><a href="#h-genogram">家族構成図（ジェノグラム）</a></li>
           <li><a href="#h-weight-record">体重管理</a></li>
@@ -821,6 +822,47 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
       </div>
       <figure class="hs-fig">
         <a href="help-img/resident-master.webp" target="_blank" rel="noopener" aria-label="入居者マスタの画面の例を大きく開く（新しいタブ）"><img src="help-img/resident-master.webp" width="800" height="500" loading="lazy" decoding="async" alt="入居者マスタの画面の例（架空のデータ）"></a>
+        <figcaption>画面の例（架空のデータ）</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="cd hs" id="sec-resident-list" aria-labelledby="h-resident-list">
+    <div class="hs-top"><h2 id="h-resident-list" tabindex="-1">入居者一覧表</h2><a class="hs-back" href="#h-screens">目次へ</a></div>
+    <div class="hs-grid">
+      <div class="hs-txt">
+      <p class="hs-lead">事務所PCで、歯科の記入表とチェック表を、1階からの部屋順で A4 に印刷する画面です。</p>
+      <p class="hs-h">できること</p>
+      <ul class="hs-can">
+        <li>上の切り替えで、歯科の一覧表2つと <span class="key">入居者チェック一覧表</span> を選べます。居室と氏名は入居者マスタから自動で入ります。</li>
+        <li><span class="key">入居者チェック一覧表</span> は、左上の題・記入する列の数（1〜8）・列の見出しを、その都度決められます。</li>
+        <li><span class="key">印刷する（A4 縦）</span> を押すと、右に見えている紙がそのまま印刷されます。</li>
+      </ul>
+      <p class="hs-h">よくある困りごと</p>
+      <dl class="hs-faq">
+        <dt>「入居者マスタの名簿を読めませんでした。」と出た</dt>
+        <dd>電波・Wi-Fi と、事務所のアカウントでログインしているかを確かめて、<span class="key">もう一度読み込む</span> を押してください。</dd>
+        <dt>歯科を受ける方が増えた・減った</dt>
+        <dd>受ける方だけの歯科の表を選び、左の「受ける方」の印を付け外しして <span class="key">登録する</span> を押します。ほかの事務所の端末でも同じ内容になります。</dd>
+        <dt>氏名や居室が違う・退居した方が残っている</dt>
+        <dd>この画面では直せません。入居者マスタで直してから、この画面を開き直してください。</dd>
+      </dl>
+      <details class="hs-more">
+        <summary>くわしい使い方・ほかの困りごと</summary>
+        <ul>
+          <li>歯科の名前は、左の「歯科の名前（紙の左上）」で直せます。<span class="key">登録する</span> を押さなくても、その時の紙には入ります。</li>
+          <li>受ける方だけの表は、1人に2行・日付の欄つきで、1枚に4回分です。人数が増えると、1枚に入る回数が減ります。</li>
+          <li>「日付に入れておく年（令和）」を空にすると、年も手書きの欄になります。</li>
+          <li><span class="key">空いている居室も行を入れる</span> を外すと、入居している方だけの表になります。</li>
+          <li>チェック表の題と列の見出しは、画面を閉じると消えます。空のまま刷って、手書きで使うこともできます。</li>
+          <li>印刷の画面の「余白」は「デフォルト」、「倍率」は「デフォルト（100）」のままにしてください。</li>
+          <li>事務所PCで、事務所・管理者のアカウントで使う画面です。</li>
+        </ul>
+      </details>
+
+      </div>
+      <figure class="hs-fig">
+        <a href="help-img/resident-list.webp" target="_blank" rel="noopener" aria-label="入居者一覧表の画面の例を大きく開く（新しいタブ）"><img src="help-img/resident-list.webp" width="800" height="500" loading="lazy" decoding="async" alt="入居者一覧表の画面の例（架空のデータ）"></a>
         <figcaption>画面の例（架空のデータ）</figcaption>
       </figure>
     </div>
@@ -2431,7 +2473,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
 
 <!-- この端末の番号（端末の印の頭の8文字だけ・2026-11-08 代表者の決定 段3 案A）。この画面では送らない・印を作らない -->
 <!-- 住所の ?sec=<画面> から画面ごとの節へ飛ぶ（対応表 SEC にある値だけ・2026-11-13） -->
-<script src="help-sec.js?v=2026-12-26"></script>
+<script src="help-sec.js?v=2026-12-28"></script>
 <!-- 困っていることから探す（2026-12-06 本人指示）。言葉のまとまりと当てる規則は help-find-calc.js -->
 <script src="help-find-calc.js?v=2026-12-08"></script>
 <!-- 見つからなかった言葉を数える決まった語の一覧と、節の言い換え（2026-12-08 本人の決定 1・言い換えは毎週の定期タスクが足す） -->

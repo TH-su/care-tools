@@ -25,6 +25,7 @@ paths:
   - "accounts-export.js"
   - "patch-calendar.html"
   - "patch-marks.js"
+  - "resident-list*"
 ---
 # 入居者マスタの読み取り・名簿だけを読む画面・予定の読み取り・版数の見張り の決まり（CLAUDE.md から移した・文は一字一句そのまま・2026-12-11）
 

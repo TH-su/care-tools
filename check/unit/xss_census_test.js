@@ -206,6 +206,9 @@ const CENSUS = {
   "rm-event.js": [],         // 入居者マスタの出来事の窓（2026-12-23）: 代入なし（createElement・Option・textContent だけ）
   "su-ins-badge.js": [],   // メニューの証の期限の札（2026-12-20）: 代入なし（su-tile-badge.js が textContent で出す）
   "su-anp-badge.js": [],   // メニューの委員会・研修・訓練の札（2026-12-26）: 代入なし（su-tile-badge.js が textContent で出す）
+  "resident-list.html": [],     // 入居者一覧表（2026-12-28）: 画面は骨組みだけ
+  "resident-list.js": [],       // 同じ画面の描き方: 代入なし（createElement と文字の部品だけ）
+  "resident-list-calc.js": [],  // 紙の表の形の純関数: 画面に触らない
   "annual-plan.html": [],  // 委員会・研修・訓練（2026-12-26）: 画面は骨組みだけ
   "anp-calc.js": [],       // 紙の HTML を文字として組むだけ（全部 esc を通す・試験 anp_calc_test の 7）。画面への代入はしない
   "anp-win.js": [],        // 部品（createElement・textContent）だけで組む

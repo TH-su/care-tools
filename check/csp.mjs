@@ -24,7 +24,7 @@ export const SUPABASE = 'https://jhbernqawjrzqwrmqrih.supabase.co';
 export const PAGES = [
   'admission-flow.html', 'annual-plan.html', 'ats.html', 'care-meeting.html', 'care-schedule.html', 'connection-settings.html', 'daycare-roster.html', 'equip-log.html', 'hospital-visit.html', 'accident-report.html', 'facesheet.html',
   'genogram.html', 'index.html', 'kintai-clock.html', 'kintai.html', 'moushiokuri-viewer.html', 'overview-compare.html', 'patch-calendar.html', 'payroll.html',
-  'resident-master.html', 'staff-master.html', 'supplies.html', 'support-overview.html', 'training-plan.html',
+  'resident-list.html', 'resident-master.html', 'staff-master.html', 'supplies.html', 'support-overview.html', 'training-plan.html',
   'visit-overview.html', 'voice-note.html', 'weight-record.html',
 ];
 export const DEPLOY_BUILT = ['work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];

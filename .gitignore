@@ -810,3 +810,10 @@ mailer/.DS_Store
 !/ds-tokens.css
 !/check/annual_plan_e2e.mjs
 !/.claude/rules/annual-plan.md
+# 入居者一覧表（2026-12-28 新設・本人指示）。歯科の記入表2つとチェック表を部屋順で刷る。コードのみ公開。歯科の名前・受ける方の番号は共通ログインのデータベースの関数でだけ読み書きし、氏名は画面と紙の中だけ。
+!/resident-list.html
+!/resident-list.js
+!/resident-list-calc.js
+!/resident-list.css
+!/check/resident_list_e2e.mjs
+!/.claude/rules/resident-list.md
