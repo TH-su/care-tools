@@ -18,9 +18,9 @@
 <link rel="preload" as="script" href="meds-effect-dict.js?v=2026-09-24">
 <link rel="preload" as="script" href="res-photo-calc.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="fs-aud-calc.js?v=2026-12-20">
-<link rel="preload" as="script" href="facesheet-list.js?v=2026-12-26">
-<link rel="preload" as="script" href="facesheet-detail.js?v=2026-12-26">
-<link rel="preload" as="script" href="facesheet-print.js?v=2026-12-26">
+<link rel="preload" as="script" href="facesheet-list.js?v=2026-12-28">
+<link rel="preload" as="script" href="facesheet-detail.js?v=2026-12-28">
+<link rel="preload" as="script" href="facesheet-print.js?v=2026-12-28">
 <link rel="preload" as="script" href="fs-emg-calc.js?v=2026-12-26">
 <link rel="preload" as="script" href="fs-emg.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
@@ -748,6 +748,41 @@ button.geno-box{width:100%; margin:0; padding:0; font:inherit; color:inherit; li
 #sc-list{--rr-side:max(0px,calc((100% - 952px) / 2))}
 /* 現場の端末: 行の右に「病院・救急隊用」のボタン（fs-emg.css）が並ぶ幅では、見出しの行もその分をあける */
 @media screen and (min-width:641px){.rr-sec:has(.fsemg-btn)>.rr-head{padding-right:calc(10.5rem + 24px)}}
+/* VFOLD-BEGIN スマホ（640px 以下）だけ、タブの段を「表示：〇〇」のボタン1つに畳む（2026-12-28 代表者の決定・絵で選んだ形なので、見た目を変える時は先に聞く。入居者マスタの VFOLD と同じ形）。
+   ★641px 以上と紙は変えない（下の @media の外に書くのは、広い幅と紙で出さない・並びを変えないための2行だけ） */
+.vf-bar,.vf-q{display:none}
+.vt-row{display:contents}
+@media screen and (max-width:640px){
+  #sc-list .search-bar{margin-bottom:8px}
+  #sc-list .vf-bar{display:flex; margin-bottom:8px}
+  #sc-list .vf-btn{min-height:44px; min-width:0; max-width:100%; padding:4px 12px; border:1px solid var(--g5); border-radius:9px; background:#fff;
+    color:var(--g9); font-size:0.875rem; font-weight:700; text-align:left; display:inline-flex; align-items:center; gap:6px}
+  #sc-list .vf-btn[data-on="1"]{border-color:var(--pri); background:var(--pri-l); color:var(--pri)}
+  #sc-list .vf-btn:focus-visible,#sc-list .vf-q:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+  #sc-list .vf-nm{min-width:0; overflow-wrap:anywhere}
+  /* 畳んだタブ: 段の置き場所だけ残し（高さ0）、開いた段を重ねて出す */
+  #sc-list .view-tabs{position:relative; display:block; margin:0; border:0; height:0}
+  #sc-list .vt-row{display:none}
+  #sc-list .vt-row.vf-open{display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,max(8rem,50%)),1fr)); gap:0; position:absolute; left:0; right:0; top:-4px; z-index:20;
+    padding:4px; margin:0; background:#fff; border:1px solid var(--pri); border-radius:9px}
+  #sc-list .vt-row .vtab{margin:0; padding:8px 10px; text-align:left; min-width:0; overflow-wrap:anywhere}
+  #sc-list .pho-link-row{margin:0 0 8px}
+  /* 在籍・退去・すべて と 人数 と、行の意味の一言（入り切らない幅では「？」）を1行に。「？」で開いた一言は次の行に出す */
+  #sc-list.on{display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; grid-auto-flow:row dense; align-items:center; align-content:start}
+  #sc-list.on>*{grid-column:1 / -1; min-width:0}
+  #sc-list.on>.filter-row{grid-column:1; margin:0 12px 8px 0; gap:6px}
+  #sc-list .filter-row .chip{padding:0 11px}   /* 入居者マスタの札と同じ幅。320px でも3つと人数・「？」が1行に収まる */
+  #sc-list.on>.roster-count{grid-column:2; margin:0 0 8px; font-size:0.9375rem; white-space:nowrap}
+  #sc-list.on>.rr-keys{grid-column:3 / -1; margin:0 0 8px}
+  #sc-list.on>.rr-keys.vf-two{grid-column:1 / -1}
+  #sc-list.on>.vf-q{grid-column:4; margin:0 0 8px}
+  #sc-list.on>#rosterBox{margin-top:0}
+  #sc-list .rr-keys.vf-two>span{display:block; margin-left:0}
+  #sc-list .rr-keys.vf-shut{display:none !important}
+  #sc-list .vf-q:not([hidden]){display:inline-flex; align-items:center; justify-content:center; width:44px; min-height:44px; padding:0;
+    border:1px solid var(--g3); border-radius:9px; background:#fff; color:var(--g7); font-size:0.9375rem; font-weight:700}
+}
+/* VFOLD-END */
 </style>
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-26">
@@ -779,14 +814,21 @@ button.geno-box{width:100%; margin:0; padding:0; font:inherit; color:inherit; li
     <label for="q" class="visually-hidden">入居者を検索</label>
     <input type="search" id="q" placeholder="氏名・ふりがな・居室で検索" autocomplete="off" aria-label="氏名・ふりがな・居室で検索">
   </div>
+  <!-- スマホ（640px 以下）だけに出す「表示：〇〇」のボタン。下のタブを畳み、押すと一覧の上に重ねて開く（一覧の部品の vfInit_・2026-12-28 代表者の決定）。
+       中のタブは畳んでも同じ物＝641px 以上と紙は変えない -->
+  <div class="vf-bar" id="vfBar">
+    <button type="button" class="vf-btn" id="vfSeeBtn" aria-expanded="false" aria-controls="vfSee" data-on="1"><span class="vf-nm">表示：標準</span><span class="vf-ar" aria-hidden="true">▾</span></button>
+  </div>
   <!-- 表示パターン（入居者マスタと同じ5種）。並べ方だけを変え、検索と在籍フィルタは全タブで効く -->
   <div class="view-tabs" id="viewTabs" role="tablist" aria-label="表示の切替">
+   <div class="vt-row" id="vfSee" role="presentation">
     <button class="vtab on" role="tab" aria-selected="true" data-v="std">標準</button>
     <button class="vtab" role="tab" aria-selected="false" data-v="fl2">階別</button>
     <button class="vtab" role="tab" aria-selected="false" data-v="fl4">階別4列</button>
     <button class="vtab" role="tab" aria-selected="false" data-v="kana">五十音</button>
     <button class="vtab" role="tab" aria-selected="false" data-v="bday">🎂 誕生日</button>
     <button class="vtab" role="tab" aria-selected="false" data-v="meal">🍚 食形態一覧</button>
+   </div>
   </div>
   <!-- 写真・年齢・介護度・お薬・病歴を1人1枚で見る・刷るのは入居者マスタの「写真つき一覧」に一本化する（2026-12-05・二重の一覧を作らない）。
        事務所の端末だけ出す（既定は隠し・applyRoleBadge が出す）。写真は事務所・管理者のログインの時だけ入居者マスタが出す -->
@@ -814,6 +856,7 @@ button.geno-box{width:100%; margin:0; padding:0; font:inherit; color:inherit; li
   </div>
   <div id="rosterCount" class="roster-count" role="status" aria-live="polite"></div>
   <div id="rosterKeys" class="rr-keys" hidden></div>
+  <button type="button" class="vf-q" id="vfQ" aria-label="？ 一覧の色と印の意味" aria-expanded="false" aria-controls="rosterKeys" hidden>？</button>
   <div id="rosterBox" role="tabpanel"><div class="loading">読み込み中…</div></div>
 </section>
 
@@ -948,9 +991,9 @@ if(!window.SUDialog) window.SUDialog = {
 <!-- 渡す相手の版で紙から外す欄の表と、渡した控えの答えの確かめ（純関数・2026-12-20）。読めない時は渡す相手の選びを出さない -->
 <script src="fs-aud-calc.js?v=2026-12-20"></script>
 <!-- 画面のスクリプトは3つの部品（一覧・詳細・印刷）に分けた。並びと中身は分ける前の1本と同じ（2026-12-12 本人指示・試験は check/facesheet-page.cjs で1本に戻して読む） -->
-<script src="facesheet-list.js?v=2026-12-26"></script>
-<script src="facesheet-detail.js?v=2026-12-26"></script>
-<script src="facesheet-print.js?v=2026-12-26"></script>
+<script src="facesheet-list.js?v=2026-12-28"></script>
+<script src="facesheet-detail.js?v=2026-12-28"></script>
+<script src="facesheet-print.js?v=2026-12-28"></script>
 <!-- 病院・救急隊用（2026-12-21 本人指示）: 純関数と画面の部品。3つの部品の後に読む・読めなくても今までの画面は動く。読んだ中身は紙とメモリだけ（端末・URL に残さない） -->
 <script src="fs-emg-calc.js?v=2026-12-26"></script>
 <script src="fs-emg.js?v=2026-12-26"></script>
