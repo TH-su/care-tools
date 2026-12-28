@@ -2160,3 +2160,24 @@ body.meal-on #sc-list{max-width:none}
     border:1px solid var(--g3); border-radius:9px; background:#fff; color:var(--g7); font-size:0.9375rem; font-weight:700}
 }
 /* VFOLD-END */
+/* DFIT-BEGIN 詳細・編集の画面が、幅の狭いスマホで横にはみ出さない・欄の中身が枠の右で切れないようにする（2026-12-28 本人指示「入居者マスタの詳細画面の横はみ出しも直して」）。
+   ★どの行も、はみ出している時だけ効く形（折り返す・縮む事を許す）で書く。641px 以上と紙は変えない。文言・項目・並び順も変えない */
+@media screen and (max-width:640px){
+  #viewBox .bfadl+div .bfck,#viewBox .rlink{white-space:normal}   /* 情報提供の同意の1文と、画面へのリンク（長い名前）が枠の外で切れていた */
+  #sc-edit .fam-row>.fld{min-width:0}                              /* 日付の欄が段の幅より縮まず、介護度の変更履歴が画面の外へ出ていた */
+  /* 介護度の変更履歴: 2列のままでは日付の年が隠れる幅（1列 8.9rem 未満＝360px より狭いスマホ・字を大きくした端末）だけ1列に折り返す。段の指定は画面の部品が直に書くので !important で上書きする */
+  #careHistList .fam-row{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(8.9rem,calc(50% - 6px))),1fr)) !important}
+  /* 字を大きくした端末・表示200%の幅: 写真の同意を記録する欄とサービスの欄も、画面より狭くしかとれない時だけ縮める */
+  #viewBox .rph-cf,#viewBox .rph-cf label{min-width:0}
+  #viewBox .rph-cf select,#viewBox .rph-cf input{max-width:100%; min-width:0}
+  #viewBox .rph-cf-act{flex-wrap:wrap}
+  #sc-edit .bfe-svc{grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr))}
+}
+/* 写真の右の「ひと目カード」: 1列の最小 220px が残りの幅より広く、カードの枠と画面の外へ出ていた（370px 以上は枠の中に収まるので変えない） */
+@media screen and (max-width:369px){#viewBox .glance-g{grid-template-columns:minmax(0,1fr)}}
+/* ADL の表: 右の欄のチェックの名前が折り返せず、表が枠の外で切れていた（388px 以上は収まるので変えない）。左の5列は今の幅（最小）のまま、右の欄だけ縮める */
+@media screen and (max-width:387px){
+  #viewBox .bfadl th.bfrow,#viewBox .bfadl td.bfc{width:1px}
+  #viewBox .bfadl .bfck{white-space:normal}
+}
+/* DFIT-END */
