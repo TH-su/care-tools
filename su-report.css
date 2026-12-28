@@ -56,7 +56,9 @@
 
 /* 狭い幅（640px 以下）で、ボタンを右上の丸の窓の行へ移している間（body.sur-in-nav・付け外しは su-report.js の navLook・代表者の決定 2026-12-28 案C）は、
    上の2つの空きを付けない（ボタンが浮いていないため）。画面が自分で取っている空きは、その画面の CSS で body.sur-in-nav を使って詰める。
-   ボタンは su-report.js が visibility で隠す（場所は残る）。移せない画面・部品が読めない時は印が付かず、今までどおり浮かべる */
+   ボタンは su-report.js が visibility で隠す（場所は残る）。移せない画面・部品が読めない時は印が付かず、今までどおり浮かべる。
+   sur-nav-gap は、字を大きくした端末で、最後の行が下の固定の帯に隠れる分だけの空き（su-report.js の fitGap・ふつうの字では付かない） */
+@media screen{body.sur-nav-gap{margin-bottom:var(--sur-gap,0px)}}
 
 /* ── 画面の指摘（su-annot.js・管理者が「画面の場所を指して報告」を押した時だけ出る部品）── */
 .sua-root{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:15px/1.5 system-ui,sans-serif}
