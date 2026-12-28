@@ -35,6 +35,18 @@ const RULES = [
   { office: 'day', label: '看護職員', from: '09:00', to: '16:00', need: 1, who: 'nurse' },
 ];
 
+/* 見るための絵を撮る（合否には使わない）。開いた直後は画面の描き直しが続き、撮る間に要素が差し替わると
+   「not attached」で試験ごと落ちる（GitHub で1回）。差し替わった時だけ撮り直す（ほかの失敗はそのまま落とす） */
+async function shotOf(page, sel, name) {
+  for (let i = 0; ; i++) {
+    const e = await page.$(sel);
+    if (!e) return;
+    try { await e.screenshot({ path: path.join(OUT, name) }); return; } catch (err) {
+      if (i >= 20 || !/not attached/.test(String(err && err.message))) throw err;
+      await page.waitForTimeout(200);
+    }
+  }
+}
 async function open(browser, st, tabName, opt) {
   const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 900 } }, opt || {}));
   await ctx.addInitScript((s) => { try { if (sessionStorage.getItem('__e2e_init')) return; sessionStorage.setItem('__e2e_init', '1'); for (const k in s) localStorage.setItem(k, s[k]); } catch (e) { /* 控えが使えない時は既定 */ } }, Object.assign({}, FX.storage, { kintai_tab: tabName, kintai_ym: YM }));
@@ -108,8 +120,7 @@ try {
     t('見出しの札は足りない数（2）・足りている行は札にしない', /足りない 2/.test(await page.textContent('.sfb .tdb-hd')) && (await page.$$('.sfb .sfl .tag')).length === 2);
     t('シフトの職員は1回だけ読む（描き直しで読み直さない）', stfPulls(st).length === 1, stfPulls(st).length);
     await page.screenshot({ path: path.join(OUT, 'home_pc.png'), fullPage: true });
-    const sec = await page.$('.tdw');
-    if (sec) await sec.screenshot({ path: path.join(OUT, 'home_pc_today.png') });
+    await shotOf(page, '.tdw', 'home_pc_today.png');
     await page.click('[data-act="tdof"][data-o="day"]');
     await page.waitForFunction(() => document.querySelectorAll('.sfb .sfl .sfr').length === 1, null, { timeout: 10000 });
     t('事業所の絞り込み（今日の出勤状況と同じ札）で通所の行だけ', /看護職員/.test((await rowsOf(page))[0]));
@@ -198,7 +209,7 @@ try {
       const small = await page.$$eval(sel, (els) => els.filter((e) => e.offsetParent && e.type !== 'checkbox' && e.getBoundingClientRect().height < 44).map((e) => e.id || e.className));
       const lim = tabName === 'home' ? 0 : base;
       t((tabName === 'home' ? 'ホーム: 横にはみ出さない（' + ov + 'px）' : '設定: 足した欄ではみ出しが増えない（' + ov + 'px・足す前 ' + base + 'px）') + '・押す所は 44px 以上', ov <= lim && small.length === 0, { ov, base, small });
-      if (tabName === 'home') { const s = await page.$('.sfb'); if (s) await s.screenshot({ path: path.join(OUT, 'home_iphone_dark.png') }); }
+      if (tabName === 'home') await shotOf(page, '.sfb', 'home_iphone_dark.png');
       if (tabName === 'home') {
         /* 読めない時の「読み直す」も 44px 以上 */
         st.shiftNg = true;

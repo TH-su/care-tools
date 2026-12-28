@@ -1271,7 +1271,7 @@ function bfEditHtml(r){
         : fld('dementia','認知症自立度（元の記載のまま）',r.dementia))+          /* 選択肢に無い記載は触らない */
       fld('bedriddenRank','障害高齢者の日常生活自立度',r.bedriddenRank,'select',['','J1','J2','A1','A2','B1','B2','C1','C2'])+
     '</div>'+
-    '<div class="fgrid">'+
+    '<div class="fgrid fg-rest fg-nin">'+
       '<div class="fld"><label>認知症状</label>'+bfEditSel('dementiaExists',v.dementiaExists,BF_YESNO)+'</div>'+
       '<div class="fld"><label>短期記憶</label>'+bfEditSel('shortMemory',v.shortMemory,BF_SHORT_MEMORY)+'</div>'+
       '<div class="fld"><label>意思決定</label>'+bfEditSel('decisionAbility',v.decisionAbility,BF_DECISION)+'</div>'+
