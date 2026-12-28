@@ -1,7 +1,7 @@
 /* ログイン（login.js）と使える人の管理（accounts.js）の純関数の試験（2026-10-10 新設・監査10月版 第2版 14）
    実行: node check/unit/login_accounts_test.js
    守ること:
-     ①ログイン後の戻り先は、このサイトの「英小文字・数字・ハイフン.html」と、決め打ちの一覧（care-log）だけ
+     ①ログイン後の戻り先は、このサイトの「英小文字・数字・ハイフン.html」と、決め打ちの一覧（care-log・polaris）だけ
        （よそのサイト・別の階層・スクリプトへ飛ばす罠リンクに使わせない）
      ②ログインの方法の表示（Google・ID とパスワード・2段階認証）
      ③メールアドレスの形の判定（追加の前に断る）
@@ -56,7 +56,8 @@ console.log('\n— 1. ログイン後の戻り先 —');
   const bad = { getItem() { throw new Error('denied'); } };
   const b2 = loginBox({}); b2.sessionStorage = bad;
   t('sessionStorage が使えない端末でも例外を出さず、戻り先なし', b2.nextPage() === '' && b2.returnTarget() === '', '');
-  t('別アプリの戻り先は一覧（care-log）だけ', loginBox({ su_auth_return: 'care-log' }).returnTarget() === '../care-log/', loginBox({ su_auth_return: 'care-log' }).returnTarget());
+  t('別アプリの戻り先は一覧にある物だけ（care-log）', loginBox({ su_auth_return: 'care-log' }).returnTarget() === '../care-log/', loginBox({ su_auth_return: 'care-log' }).returnTarget());
+  t('Polaris へも戻せる（同じ住所の下の ../polaris/ だけ）', loginBox({ su_auth_return: 'polaris' }).returnTarget() === '../polaris/' && loginBox({ su_auth_return: '../polaris/' }).returnTarget() === '', loginBox({ su_auth_return: 'polaris' }).returnTarget());
   t('一覧に無い名前・継承された名前（toString・__proto__）は戻り先にしない',
     ['evil', 'toString', '__proto__', 'constructor', '../care-log/', ''].every(r => loginBox({ su_auth_return: r }).returnTarget() === ''), '');
 }

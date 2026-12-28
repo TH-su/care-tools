@@ -16,12 +16,13 @@
       if (n && /^[a-z0-9][a-z0-9-]*\.html$/.test(n)) sessionStorage.setItem(NEXT_KEY, n);
     } catch (e) { /* sessionStorage が使えない端末では戻り先を覚えない */ }
   })();
-  // 別アプリへの戻り先（?return=care-log）。決め打ちの一覧にあるものだけ受け付ける。
+  // 別アプリへの戻り先（?return=care-log・?return=polaris）。決め打ちの一覧にあるものだけ受け付ける。
   // care-log は supabase.ts が凍結で Google から戻る受け口を持てないため、ここでログインしてから戻す
   // （同じ持ち主の住所（https://持ち主.github.io）の兄弟のアプリなので、ログイン状態はそのまま care-log にも効く。
   //   戻り先は相対の住所で書き、施設ごとの GitHub の組織から配っても同じ組織の care-log へ戻す）
   var RETURN_KEY = 'su_auth_return';
-  var RETURNS = { 'care-log': '../care-log/' };
+  // polaris は1人用の行動管理アプリ（2026-12-28。中身の口は管理者だけ＝統合 0272）。こちらもログインの受け口を持たない
+  var RETURNS = { 'care-log': '../care-log/', 'polaris': '../polaris/' };
   (function () {
     var r = new URLSearchParams(location.search).get('return');
     try {
@@ -175,7 +176,7 @@
     if (back) {
       // 使える状態になったら、そのまま元のアプリへ戻る（現場で1タップ減らす）
       try { sessionStorage.removeItem(RETURN_KEY); } catch (e) { /* 何もしない */ }
-      msg('ログインしました。記録アプリへ戻ります…', 'ok');
+      msg('ログインしました。' + (back === RETURNS.polaris ? ' Polaris ' : '記録アプリ') + 'へ戻ります…', 'ok');
       location.replace(back);
       return;
     }
