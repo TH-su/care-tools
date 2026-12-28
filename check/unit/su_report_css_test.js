@@ -43,5 +43,13 @@ const R = code(REP);
 t('ボタンに position:fixed と右下を直接付ける', /fab\.style\.position = 'fixed'; fab\.style\.right = '14px'; fab\.style\.bottom = '14px'; fab\.style\.zIndex = '30';/.test(R));
 t('beforeprint で隠し afterprint で戻す', /addEventListener\('beforeprint', function \(\) \{ fab\.style\.display = 'none'; dlg\.style\.display = 'none'; \}\)/.test(R) && /addEventListener\('afterprint', function \(\) \{ fab\.style\.display = ''; dlg\.style\.display = ''; \}\)/.test(R));
 
+console.log('— F 狭い幅は右上の丸の窓の行へ（2026-12-28 案C・動きは check/report_nav_e2e.mjs） —');
+const APN = read('su-appnav.js'), ACSS = read('su-appnav.css');
+t('移すのは 640px 以下だけ', /NAV_MAX = '\(max-width: 640px\)'/.test(R) && /if \(!window\.matchMedia\(NAV_MAX\)\.matches\) \{ N\.report\(null\); return navSet\(false\); \}/.test(R));
+t('su-appnav.js に report が無い（古い版・読めない）時は浮いたボタンのまま', /if \(!can\) return navSet\(false\);/.test(R));
+t('行を置く・外すを頼むのは navLook の中だけ（決める所は1か所）', (R.match(/\bN\.report\(/g) || []).length === 4 && !/SUAppNav\.report\(/.test(R));
+t('行の名前は浮いたボタンと同じ字', /fab\.textContent = '不具合を報告'/.test(R) && /'su-apn-rep', '不具合を報告'/.test(APN));
+t('行は 44px 以上・見た目は画面だけ（@media screen の中）', /\.su-apn-rep \{[^}]*min-height: 44px/.test(ACSS) && ACSS.indexOf('.su-apn-rep') > ACSS.indexOf('@media screen {'));
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

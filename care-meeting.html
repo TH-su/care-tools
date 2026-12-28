@@ -22,8 +22,8 @@
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
-<link rel="preload" as="script" href="su-appnav.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-appnav.js?v=2026-12-28">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-28">
 <!-- /su-preload -->
 <!-- 拡大縮小を禁止しない（弱視の職員が読めなくなるため。HIG/WCAG準拠） -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -328,6 +328,7 @@ h3{font-size:1.0625rem; margin:14px 0 6px}
 .ed-btns{display:flex; flex-wrap:wrap; gap:8px}
 /* 右下の「不具合を報告」ボタン（su-report.js・固定の位置）とボタンが重ならないよう、記録の欄が画面の右端まで来る幅では最後の行の右に空きを取る */
 @media (max-width:1179px){ .ed-btns::after{content:''; flex:0 0 136px; height:44px} }
+@media screen{ body.sur-in-nav .ed-btns::after{content:none} }   /* 狭い幅でボタンが右上の丸の窓へ移っている間（su-report.js）は要らない */
 .ed-msg{margin:0 0 8px; padding:6px 10px; border-radius:8px}
 .ed-msg.ng{background:var(--ng-l); color:var(--ng); border:1px solid var(--ng); font-weight:700}
 .ed-msg.ok{background:var(--ok-l); color:var(--ok); border:1px solid var(--ok); font-weight:600}
@@ -4458,7 +4459,7 @@ boot();
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
-<script src="su-appnav.js?v=2026-12-26.3"></script>
-<script src="su-report.js?v=2026-12-06.2" data-tool="担当者会議の記録"></script>
+<script src="su-appnav.js?v=2026-12-28"></script>
+<script src="su-report.js?v=2026-12-28" data-tool="担当者会議の記録"></script>
 </body>
 </html>

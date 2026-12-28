@@ -22,8 +22,8 @@
 <link rel="preload" as="script" href="su-res-event.js?v=2026-12-23.4">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
-<link rel="preload" as="script" href="su-appnav.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-appnav.js?v=2026-12-28">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-28">
 <!-- /su-preload -->
 <!-- 機微情報を含むためキャッシュ無効 -->
 <meta http-equiv="Cache-Control" content="no-store">
@@ -967,6 +967,7 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
   .tnav svg{width:20px;height:20px}
   .tnav .badge{position:absolute;top:4px;left:calc(50% + 6px);margin-left:0}
   .scr{padding-bottom:150px}
+  @media screen{ body.sur-in-nav .scr{padding-bottom:78px} }   /* 狭い幅で「不具合を報告」が右上の丸の窓へ移っている間（su-report.js）は、下のタブの分だけ空ける */
   /* 下に固定したタブ（58px）の上に保存ボタンを出す（タブに隠れて押せない・レビュー指摘） */
   #inSave{bottom:calc(70px + env(safe-area-inset-bottom, 0px))}
 }
@@ -9986,7 +9987,7 @@ $('#mdResident').addEventListener('click', e=>{
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
-<script src="su-appnav.js?v=2026-12-26.3"></script>
-<script src="su-report.js?v=2026-12-06.2" data-tool="体重管理システム"></script>
+<script src="su-appnav.js?v=2026-12-28"></script>
+<script src="su-report.js?v=2026-12-28" data-tool="体重管理システム"></script>
 </body>
 </html>

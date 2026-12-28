@@ -249,7 +249,7 @@
 
   // ── 画面の指摘（管理者だけ）──
   var annot = null;   // { marks: [{ n, note, sel, desc, el }], layout }
-  var ANNOT_SRC = 'su-annot.js?v=2026-12-04';
+  var ANNOT_SRC = 'su-annot.js?v=2026-12-28';
   // 管理者かどうかを聞くための部品。各画面が読む時と同じ版を書く（su-auth.js を直して ?v= を上げたら、ここも上げる）
   var AUTH_SRC = ['supabase-js-2.112.4.js', 'su-auth.js?v=2026-11-21'];
   var loading = {};
@@ -387,7 +387,7 @@
      以前は <style> を差し込んでいたが、CSP で直書きの style を禁じる画面（メニューの設定）では止まり、
      ボタンがページの途中に素のボタンで出ていた。<link> の外部 CSS は style-src 'self' で効く。中身は差し込んでいた文字列と同じ。
      ボタンは CSS が届いてから置く（届く前に置くと一瞬ページの途中に出る）。届かない・遅い時も CSS_WAIT_MS で置く＝素のボタンでも報告はできる */
-  var CSS_HREF = 'su-report.css?v=2026-12-04';
+  var CSS_HREF = 'su-report.css?v=2026-12-28';
   var CSS_WAIT_MS = 3000;
   var cssReady = false, cssWaiters = [];
   function cssDone() {
@@ -458,7 +458,9 @@
   function refresh() {
     dlg.querySelector('#sur-prev').textContent = compose(dlg.querySelector('#sur-sym').value.trim());
   }
-  fab.addEventListener('click', function () {
+  var navBack = null;   // 右上の丸の窓から開いた時、閉じた後に焦点を丸へ戻す物（su-appnav.js から受け取る）
+  function openReport(back) {
+    navBack = typeof back === 'function' ? back : null;
     refresh();
     dlg.querySelector('#sur-msg').hidden = true;
     var has = canSend();
@@ -467,7 +469,9 @@
     openDlg();
     dlg.querySelector('#sur-sym').focus();
     isAdmin().then(function (ok) { if (ok) dlg.querySelector('#sur-ann').hidden = false; }, function () { /* 出さない */ });
-  });
+  }
+  function endReport() { var b = navBack; navBack = null; closeDlg(); if (b) { try { b(); } catch (e) { /* 戻せなくても閉じる */ } } }
+  fab.addEventListener('click', function () { openReport(null); });
   function renderAnnot() {
     var box = dlg.querySelector('#sur-ann-box'), list = dlg.querySelector('#sur-ann-list');
     var has = !!(annot && annot.marks.length);
@@ -546,9 +550,58 @@
   function overlaps(a, b, gap) {
     return !(a.right + gap <= b.left || b.right + gap <= a.left || a.bottom + gap <= b.top || b.bottom + gap <= a.top);
   }
+  /* 狭い幅（640px 以下）では、浮いたボタンの代わりに、右上の丸の窓の一番下の行から報告する（代表者の決定 2026-12-28 案C）。
+     一覧の行の字を隠さないため。報告の道が無くなる画面を作らない:
+     ・行へ移すのは、su-appnav.js の SUAppNav.report が「行へ行ける」（'on'）と答えた時だけ。丸の無い画面（メニュー・自分の勤怠）・
+       部品が読めない時・古い su-appnav.js の時は、今までどおりボタンを浮かべる
+     ・丸が一時的に隠れている時（'hide'）は、ボタンの場所も窓や覆いの下なら移したまま。上に何も無ければボタンを浮かべる
+     ・隠すのは visibility だけ（大きさと場所は残す）。接続先の案内の帯（su-cfg-hint）がこのボタンの上へ出る測り方を変えないため。
+       要素に直接付けるので、古い su-report.css が残っていても両方は出ない
+     ・body の印 sur-in-nav は、ボタンのために取っていた空きを画面ごとに詰めるため（su-report.css の説明） */
+  var NAV_MAX = '(max-width: 640px)', NAV_WAIT_MS = 1000, inNav = false, navWait = 0;
+  function navSet(on) {
+    if (inNav !== on) {
+      inNav = on;
+      fab.style.visibility = on ? 'hidden' : '';
+      fitPad(); fitInnerSoon();
+    }
+    if (document.body.classList.contains('sur-in-nav') !== on) document.body.classList.toggle('sur-in-nav', on);
+  }
+  /* ボタンの場所の一番上が、窓（モーダル）や、ボタンより上に重なる固定の覆いか */
+  function fabCovered() {
+    var r = fab.getBoundingClientRect(), e = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    for (; e && e.nodeType === 1; e = e.parentElement) {
+      if (e.tagName === 'DIALOG') return true;
+      var cs = window.getComputedStyle(e);
+      if (cs.position === 'fixed' && (parseInt(cs.zIndex, 10) || 0) > 30) return true;
+    }
+    return !!document.querySelector('dialog[open]:modal');
+  }
+  function navLook() {
+    var N = window.SUAppNav, can = !!N && typeof N.report === 'function';
+    try {
+      if (!can) return navSet(false);
+      if (!window.matchMedia(NAV_MAX).matches) { N.report(null); return navSet(false); }
+      /* 画面の止めの覆い（su-app-gate など）が本文の部品を全部消している間は、決めない（丸もボタンも出ない・今までと同じ） */
+      if (window.getComputedStyle(fab).display === 'none') return;
+      var st = N.report(openReport), covered = false;
+      if (st === 'hide') { try { covered = fabCovered(); } catch (e) { covered = false; } }
+      if (st === 'on' || (st === 'hide' && covered)) { navWait = -1; return navSet(true); }
+      /* 丸は見た目（su-appnav.css）が届いてから出る。読み込みの途中にボタンが一瞬だけ出て消えないよう、初めの1秒だけ待つ */
+      if (navWait === 0) { navWait = Date.now(); setTimeout(place, NAV_WAIT_MS + 20); }
+      if (navWait > 0 && Date.now() - navWait < NAV_WAIT_MS) return navSet(true);
+      navWait = -1;
+      N.report(null);
+      navSet(false);
+    } catch (e) {
+      try { if (can) N.report(null); } catch (e2) { /* 行を外せなくても、ボタンは出す */ }
+      navSet(false);
+    }
+  }
   function place() {
     try {
       if (!fab.isConnected || document.hidden) return;
+      navLook();
       var H = window.innerHeight, W = window.innerWidth;
       var rects = fixedRects(), lift = 0, i;
       for (i = 0; i < rects.length; i++) {
@@ -587,6 +640,11 @@
     try {
       var b = document.body, de = document.documentElement;
       if (!b || !fab.isConnected) return;
+      if (inNav) {   // ボタンを浮かべていない＝下の空きは要らない
+        if (b.classList.contains(PAD_CLS)) b.classList.remove(PAD_CLS);
+        padAdded = 0; padUseless = false;
+        return;
+      }
       var ih = window.innerHeight;
       if (!b.classList.contains(PAD_CLS)) {
         var sh0 = de.scrollHeight;
@@ -702,6 +760,7 @@
       /* body の印の見直しが待っていれば先に済ませる（「ページ全体が送られるか」の覚え padUseless を最新にしてから読む。
          古い覚えのまま読むと、高さの決まった画面で印を一度外して次の回に付け直していた＝家族構成図で resize の時に1回往復した） */
       if (padTimer) { clearTimeout(padTimer); padTimer = 0; fitPad(); }
+      if (inNav) { for (var q = inMarks.length - 1; q >= 0; q--) inUnmark(q); return; }   // 中の枠の空きも要らない
       var i, b = document.body, de = document.documentElement;
       for (i = inMarks.length - 1; i >= 0; i--) if (!inMarks[i].el.isConnected) inMarks.splice(i, 1);
       /* 画面の大きさが変わった時: 付けている枠の元の余白を読み直す。外す→読む→付け直すを同じ処理の中で行い（描かれない）、
@@ -776,8 +835,8 @@
     whenCss(function () {   // 見た目（su-report.css）が届いてから置く
       document.body.appendChild(fab);
       document.body.appendChild(dlg);
+      place();   // 先に、浮かべるか右上の丸の窓へ移すかを決める
       fitPad();
-      place();
       fitInnerSoon();
     });
     setTimeout(place, 1000);
@@ -790,13 +849,13 @@
       new MutationObserver(function () {
         if (pend) return;
         pend = setTimeout(function () { pend = 0; place(); }, 120);
-      }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+      }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'data-hide'] });   // data-hide＝右上の丸が隠れた・戻った
     } catch (e) { /* 監視できなければ 2秒ごとの置き直しだけ */ }
     /* 報告の枠の中のキー操作（Esc など）を、裏の画面に伝えない（裏のモーダルまで閉じて入力が消えないように） */
     dlg.addEventListener('keydown', function (e) { e.stopPropagation(); });
-    dlg.addEventListener('cancel', function (e) { e.preventDefault(); closeDlg(); });
+    dlg.addEventListener('cancel', function (e) { e.preventDefault(); endReport(); });
     dlg.querySelector('#sur-sym').addEventListener('input', refresh);
-    dlg.querySelector('#sur-close').addEventListener('click', closeDlg);
+    dlg.querySelector('#sur-close').addEventListener('click', endReport);
     dlg.querySelector('#sur-pick').addEventListener('click', startPick);
     dlg.querySelector('#sur-repick').addEventListener('click', startPick);
     dlg.querySelector('#sur-unpick').addEventListener('click', function () { annot = null; renderAnnot(); refresh(); });

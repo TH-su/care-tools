@@ -55,6 +55,12 @@
   .su-apn-panel .su-apn-msg { margin: 0; padding: 10px 14px; font-size: 16px; color: #fff; }
   .su-apn-panel .su-apn-note { font-size: 15px; color: #e8eaed; border-bottom: 1px solid rgba(255,255,255,.18); }
   .su-apn-panel .su-apn-retry { margin: 0 14px 8px; min-height: 44px; padding: 8px 16px; border: 1px solid rgba(255,255,255,.6); border-radius: 10px; background: none; color: #fff; font: inherit; font-size: 16px; cursor: pointer; }
+  /* 窓の一番下の「不具合を報告」の行（狭い幅だけ su-report.js が頼む）。一覧を送っても動かない。
+     代表者が絵で選んだ形（2026-12-28 案C）。見た目を変える時は先に聞く */
+  .su-apn-panel .su-apn-rep { display: block; flex: 0 0 auto; min-height: 44px; margin: 0; padding: 8px 14px; border: 0; border-top: 1px solid rgba(255,255,255,.3); border-radius: 0; background: none; color: #fff; font: inherit; font-size: 16px; font-weight: 700; text-align: left; cursor: pointer; }
+  @media (hover: hover) { .su-apn-panel .su-apn-rep:hover { background: rgba(255,255,255,.14); } }
+  .su-apn-panel .su-apn-rep:active { background: rgba(255,255,255,.24); }
+  .su-apn-panel .su-apn-rep:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
   /* 移る前の確かめ（新しいタブの無い表示だけ） */
   .su-apn-panel .su-apn-acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 14px 10px; }
   .su-apn-panel .su-apn-acts .su-apn-retry { margin: 0; }

@@ -134,6 +134,7 @@
     :root[data-su-theme] details.it > summary .num:not([data-l="差引"]) { min-width: 0; flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 3px; font-size: 15px; color: var(--sub); white-space: nowrap; }
     /* 右下の「不具合を報告」が末尾の中身に被らないよう、本文の下を空ける（2026-11-26） */
     :root[data-su-theme] #g-main, :root[data-su-theme] #p-main { padding-bottom: 96px; }
+    :root[data-su-theme] body.sur-in-nav #g-main, :root[data-su-theme] body.sur-in-nav #p-main { padding-bottom: 24px; }   /* 狭い幅で右上の丸の窓へ移っている間（su-report.js）は空けない */
     /* iPhone 幅: 「◀ 月分 ▶」を1行に収める（「月分」の字は欄の読み上げ名 aria-label に任せて見せない・欄の字は 16px） */
     :root[data-su-theme] .su-mnav { width: 100%; }
     :root[data-su-theme] .su-mnav .btn { white-space: nowrap; padding: 0 10px; }
