@@ -4,6 +4,7 @@
  *   A. 280〜640px: 新しく見切れる欄0（入れた字・薄い例文・選ぶ物の一番長い字）・前に見切れていた欄が収まる・前より高くなる段は「基本情報」の1段だけ・はみ出し0・重なり0・44px／16px・見た目の順番＝打つ順・対象でない欄は同じ
  *   B. 320px 未満・字200%・字の幅が5% 広い書体: はみ出し0・重なり0
  *   C. 保存で送る中身・副食の形態のボタンの結果・Tab の順が、前の並びと1字も違わない
+ *   E. 用法を手で書く欄: 例文が 320〜640px と PC で切れない・手で書いた用法が優先される
  *   D. 641px 以上と紙は、前の並びと全部の欄の位置・大きさが同じ */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -101,6 +102,16 @@ try {
     for (const k of ['欄の数と順番が前と同じ', '新しく見切れる欄・前より見切れる欄0', '390px 以上: 対象の段の見切れ0', '320〜377px: 対象の段の見切れ0', '見切れが前より少ない', '対象でない欄は同じ大きさ', '押す物・打つ欄は44px 以上、打つ字は16px 以上', 'はみ出し0・重なり0・見た目の順番＝打つ順', '前より高くなる段は、基本情報の1段（378〜438px）と、連絡の順番・方法を1つずつにする家族（358px 未満）だけ']) t(ws.length + '通りの幅: ' + k, !sum[k], sum[k] && [sum[k].length, ...sum[k].slice(0, 6), sum[k].at(-1)]);
     t('画面のエラー・CSP の違反 0', !O.errs.length && !N.errs.length, N.errs); await O.ctx.close(); await N.ctx.close();
   }
+  console.log('■ E 用法を手で書く欄の例文と見出し（2026-12-28 本人指示）');
+  { const { ctx, p } = await open(390), bad = [], ws = [...(SWEEP ? Array.from({ length: 321 }, (_, i) => 320 + i) : [320, 360, 375, 390, 414, 480, 640]), 641, 768, 1280]; let tx;
+    for (const w of ws) { await p.setViewportSize({ width: w, height: 844 });
+      const m = await p.evaluate(() => { const e = document.querySelector('#mpkFree'), l = document.querySelector('label[for=mpkFree]'), s = getComputedStyle(e), cx = document.createElement('canvas').getContext('2d'), b = l.closest('.mpk-f').getBoundingClientRect(), g = document.createRange(), r = e.getBoundingClientRect(); cx.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily; g.selectNodeContents(l);
+        return { l: l.textContent, ph: e.placeholder, left: r.width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 2 - cx.measureText(e.placeholder).width, out: [...g.getClientRects()].some((x) => x.right > b.right + .5 || x.bottom > r.top + 1), h: r.height }; });
+      tx = m; if (m.left < 0 || m.out || m.h < 44) bad.push([w, Math.round(m.left), m.out, m.h]); }
+    t(ws.length + '通りの幅（320〜640px と PC）: 例文が切れない・見出しがはみ出さず欄に重ならない', !bad.length, bad.slice(0, 5));
+    t('例文は短く、「入れた時はこちらを使います」は見出しにある', tx.ph === '例 1錠 週1回 起床時' && tx.l === '用法を手で書く（週1回・隔日・食間など。入れた時はこちらを使います）', tx);
+    await p.fill('#mpkName', '架空錠5mg'); await p.click('[data-mpk-dose="1"]'); await p.click('[data-mpk-slot="朝"]'); await p.fill('#mpkFree', '1錠 週1回 起床時'); const v = await p.locator('#mpkPreview').textContent();
+    t('手で書いた用法を入れると、選んだ1回量と時間帯より優先される（見出しの文のとおり）', v.includes('架空錠5mg 1錠 週1回 起床時') && !/分1|朝食/.test(v), v); await ctx.close(); }
   console.log('■ B 320px 未満・字200%・字の幅が広い書体');
   for (const [w, zoom, wide] of [[240, 0, 0], [280, 0, 0], [300, 0, 0], [320, 1, 0], [375, 1, 0], [384, 1, 0], [390, 1, 0], [414, 1, 0], [600, 1, 0], [320, 0, 1], [360, 0, 1], [390, 0, 1], [640, 0, 1], [320, 1, 1]]) {
     const { ctx, p } = await open(w, { zoom }); if (wide) await p.addStyleTag({ content: '#editBox *{letter-spacing:.05em !important}' });

@@ -1096,8 +1096,8 @@ function mpkPanelHtml_(){
       '<div class="mpk-err" id="mpkErrWhen" role="alert"></div>'+
     '</div>'+
     '<div class="mpk-f">'+
-      '<label class="mpk-lb" for="mpkFree">用法を手で書く（週1回・隔日・食間など）</label>'+
-      '<input type="text" id="mpkFree" autocomplete="off" spellcheck="false" aria-describedby="mpkErrWhen" placeholder="入れた時はこちらを使います（例 1錠 週1回 起床時）">'+
+      '<label class="mpk-lb" for="mpkFree">用法を手で書く（週1回・隔日・食間など。入れた時はこちらを使います）</label>'+
+      '<input type="text" id="mpkFree" autocomplete="off" spellcheck="false" aria-describedby="mpkErrWhen" placeholder="例 1錠 週1回 起床時">'+
     '</div>'+
     '<div class="mpk-f">'+
       '<span class="mpk-lb" id="mpkPvLb">できあがる1行</span>'+
