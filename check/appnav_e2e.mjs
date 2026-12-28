@@ -735,12 +735,20 @@ try {
   if (want('overlap')) {
     console.log('\n— 4. 右上の部品に重ならない（' + PAGES.length + '画面×4つの幅） —');
     t('載せる画面は31と、使える人の管理と、別の正本から配る3（＋委員会・研修・訓練 2026-12-26・入居者一覧表 2026-12-28）', PAGES.length === 35 && ['accounts.html', 'work-schedule.html', 'shift-app.html', 'shift-analyzer.html'].every((f) => PAGES.includes(f)), PAGES.length);
-    const table = [], lateRows = [], lateMiss = [];
+    const table = [], lateRows = [], lateMiss = [], early = [];
+    /* 接続先の案内の帯（su-cfg-hint.js）を、「帯の前」を測り終えるまで出さない。中身は同じまま、開いて4秒後の合図だけを、測り終えた印の後に通す。
+       測り終えるのがちょうど4秒ごろで、帯が出てから丸がよけるまでの約0.2秒に当たると、よける前の丸を測って落ちていた（2026-12-28 に2回・申送ビューア 195px） */
+    const hintJs = fs.readFileSync(path.join(ROOT, 'su-cfg-hint.js'), 'utf8');
+    const holdHint = (c) => c.route('**/su-cfg-hint.js*', (q) => q.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8',
+      body: '(function (setTimeout) {\n' + hintJs + '\n})(function (f, ms) { return window.setTimeout(function () { if (window.__hintGo) f(); else window.__hintFn = f; }, ms); });' }));
+    const letHint = (page) => page.evaluate(() => { window.__hintGo = true; const f = window.__hintFn; window.__hintFn = null; if (f) f(); });
     async function one(file, vp, mobile) {
-      const { ctx, page, errs, reqs } = await openReal(file, vp, mobile);
+      const { ctx, page, errs, reqs } = await openReal(file, vp, mobile, { setup: holdHint });
       await settle(page);
       const r = await probe(page);
       if (!r.hid) Object.assign(r, await gapOf(page, !!r.soft));
+      if (await page.evaluate(() => !!document.getElementById('su-cfg-hint'))) early.push(file + ' ' + vp.width + 'px');
+      await letHint(page);
       /* 後から出る帯（接続先が空の時の案内・su-cfg-hint.js は開いて4秒より後に出す）で丸が動く画面は、出た後の落ち着いた所も測る。
          出る前だけを測ると、測る早さ（機械の混み具合）で結果が変わる（2026-12-26 に夜だけの通し試験が1回落ちた） */
       if (await page.evaluate(() => !!(window.SUCfgHint && window.SUCfgHint._empty && window.SUCfgHint._empty()))) {
@@ -794,6 +802,7 @@ try {
     for (const r of lateTight.filter((x) => x.room !== false)) console.log('  帯の後・間が狭い: ' + r.file + ' ' + r.w + 'px 間' + r.gap + 'px（' + r.near + '）・ずらした量 ' + r.shift + 'px・' + r.room + 'px なら空いている');
     t('接続先の案内の帯が出た後も、丸は押せる部品に重ならず見えている範囲の中（' + lateRows.length + '通り）', lateRows.length > 0 && lateBad.length === 0, lateBad.map((r) => [r.file, r.w, r.press, r.cover, r.x]));
     t('帯が出るはずの画面（接続先が空）では、帯が出てから測れている（待ち切れ 0）', lateMiss.length === 0, lateMiss);
+    t('帯の前の分は、帯が出る前に測り終えている', early.length === 0, early);
     t('接続先の案内の帯が出た後も、押せる部品との間は 8px 以上（空く所が上限の中に無い画面を除く）', lateG.every((r) => r.gap >= 8 || r.room === false), lateTight.map((r) => [r.file, r.w, r.gap, r.near, r.room]));
     console.log('  帯の後: 8px あけられた ' + (lateG.length - lateTight.length) + ' ／ 空く所が無い ' + lateTight.length + ': ' + (lateTight.map((r) => r.file + ' ' + r.w + 'px（間 ' + r.gap + 'px・' + r.near + '）').join('、') || 'なし'));
     const seenN = table.filter((r) => !r.hid).length;
