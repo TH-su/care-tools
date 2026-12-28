@@ -670,8 +670,8 @@ function renderView(r){
   // この方を各アプリで開く（入居者単位リンク・別タブなので今の画面を失わない）
   h+=perResidentLinksHtml(r);
   h+=rmEditedHtml_(r);   // 最後に直した人（画面だけ・紙には出さない）
-  // 利用者基本情報
-  h+='<div class="sec"><div class="sec-lbl">基本情報</div><div class="sec-body">'+
+  // 利用者基本情報（sec-kihon＝狭いスマホで6段に折り返す所の目印。CSS は resident-master.css の DFIT）
+  h+='<div class="sec sec-kihon"><div class="sec-lbl">基本情報</div><div class="sec-body">'+
     '<div class="row-cells">'+
       cell('氏名',r.name,true,'w-name')+cell('性別',r.gender,false,'w-sm')+birthCell('生年月日',r.birthDate)+
       cell('年齢',calcAge(r.birthDate)?calcAge(r.birthDate)+'歳':'',false,'w-sm')+cell('介護度',r.careLevel)+

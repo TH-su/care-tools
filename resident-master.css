@@ -2185,4 +2185,38 @@ body.meal-on #sc-list{max-width:none}
    641px 以上は、線を越えない長さなら今までどおり1行にするため、欄の右の余白と線（.cell の 7px＋1px）まで使う。A4 の紙は入り切っているので変えない */
 @media screen{.bd-w{white-space:normal}}
 @media screen and (min-width:641px){.bd-w{margin-right:-8px}}
+/* 詳細の「基本情報」: スマホの幅では1段に8〜11項目が並び、1欄が1〜2字の幅で字が縦に並んでいた。表の姿・項目・順番のまま6段に折り返す（2026-12-28 代表者の決定 案A・絵で選んだ形なので、見た目を変える時は先に聞く）。
+     1段目 氏名・性別・生年月日／2段目 年齢・介護度・認定期間／3段目 負担割合・生保・居室・入居日／4段目 在籍状態・退去日・ご逝去日／5段目 入居期間・BMI・身長・体重／6段目 生活自立度・認知症自立度
+   ★境目の 490px は仮置き: これより広い幅は、前からの並びの方が段が低い（空の項目が多い方で 492px から）。目印の .sec-kihon は resident-master-view.js が付ける（:has() は古い iPad の Safari で効かないため使わない）。
+   ★--w＝その欄に要る幅（字の大きさに比例）。各段の1つ（--r で残りの幅を取る欄）が余りを取る。字を大きくした端末では --w が入り切らず、自然に次の段へ送られる。
+   ★縦の線は左側に引き、段の頭の線は見出しの線の下に隠す（どこで折り返しても線が欠けない・二重にならない）。いちばん下の線は1px 下へ出して隠す（次の段の線と二重にならない） */
+@media screen and (max-width:490px){
+  #viewBox .sec-kihon:not(.folded){overflow:hidden}
+  #viewBox .sec-kihon:not(.folded)>.sec-lbl{position:relative; z-index:1}
+  #viewBox .sec-kihon:not(.folded)>.sec-body{display:flex; flex-wrap:wrap; align-content:flex-start; margin:0 0 -1px -1px}
+  #viewBox .sec-kihon .row-cells{display:contents}
+  #viewBox .sec-kihon .nop-tag{flex:0 0 100%; box-sizing:border-box}
+  #viewBox .sec-kihon .cell{--w:4.375rem; flex:1 1 var(--w); box-sizing:border-box; padding-left:5px; padding-right:1px; border-right:none; border-left:1px solid var(--g3)}
+  #viewBox .sec-kihon .w-cert .val{font-size:0.9375rem}
+  #viewBox .sec-kihon .wt-on{display:inline-block}   /* 体重の測定日だけを次の行へ送れるようにする（「51.4」と「kg」の間で折らない） */
+  #viewBox .sec-kihon .w-sm{--w:2.75rem}
+  #viewBox .sec-kihon .w-birth{--w:calc(8.2rem + 1px)}
+  #viewBox .sec-kihon .cell:nth-child(4){--w:2.875rem}
+  #viewBox .sec-kihon .cell:nth-child(5){--w:4.625rem}
+  #viewBox .sec-kihon .cell:nth-child(7){--w:4.5rem}
+  #viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(3){--w:4.375rem}
+  #viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(7){--w:3rem}
+  #viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(8){--w:4.75rem}
+  /* 残りの幅を取る欄。--m＝これより狭くなるなら次の段へ送る幅 */
+  #viewBox .sec-kihon .w-name,#viewBox .sec-kihon .w-cert,#viewBox .sec-kihon .w-adm,
+  #viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(4),#viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(5),#viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(n+9){flex:9999 1 max(var(--r),var(--m))}
+  #viewBox .sec-kihon .w-name{--r:calc(100% - 10.95rem - 2px); --m:5rem}
+  #viewBox .sec-kihon .w-cert{--r:calc(100% - 7.5rem - 1px); --m:6.9rem}
+  #viewBox .sec-kihon .w-adm{--r:calc(100% - 10rem - 1px); --m:5.75rem}
+  #viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(4),#viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(5){--r:calc(50% - 2.1875rem - 1px); --m:5.75rem}
+  #viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(4){--r:calc(50% - 2.1875rem - 2px)}   /* 左へ隠した線の1px の分。右の欄と幅をそろえる */
+  #viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(9){--r:calc(100% - 12.125rem - 1px); --m:4.1rem}
+  #viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(n+10){--r:calc(50% - 1px); --m:6rem}
+  #viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(10){--r:calc(50% - 2px)}
+}
 /* DFIT-END */
