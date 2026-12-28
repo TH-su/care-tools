@@ -632,6 +632,7 @@ function autoGrow(ta){
   ta.style.height='auto';
   var need=ta.scrollHeight;
   ta.style.height=Math.max(56,need?need+2:56)+'px';
+  ta._supAuto=ta.style.height; ta._supHand=0;   /* 自動で決めた高さを控える（手で広げた欄と見分ける・下の supFit_） */
 }
 function growAllSupport(){
   var box=$('supportList'); if(!box)return;
@@ -640,27 +641,59 @@ function growAllSupport(){
 /* 幅が変わった時（スマホを横に向けた時など）も、支援経過の内容の欄の高さを合わせ直す（2026-12-28）。欄の幅が段の折り返しで変わり、下の行が隠れるため。
    ★スマホの幅（640px 以下）から・へ変わる時だけ。広い幅どうしでは何もしない（PC の動きは前のまま）。高さだけの変化（文字の盤・上下の帯の出入り）でも何もしない */
 var supMq_=window.matchMedia?window.matchMedia('(max-width:640px)'):{matches:false};
-var supW_=window.innerWidth, supNarrow_=!!supMq_.matches, supPrinting_=false;
+var supW_=window.innerWidth, supNarrow_=!!supMq_.matches, supPrinting_=false, supTimer_=0, supBack_=null;
 function supShown_(){ var b=$('supportList'); return !!(b&&b.getClientRects().length); }
+/* 幅が変わった時の測り直し。手で広げた欄（今の高さが、最後に自動で決めた高さと違う）は、中身が収まる間は手の高さを保つ */
+function supFit_(ta){
+  var hand=ta.style.height===ta._supAuto?(ta._supHand||0):(parseFloat(ta.style.height)||0);
+  autoGrow(ta);
+  if(hand>(parseFloat(ta.style.height)||0)) ta.style.height=hand+'px';
+  ta._supHand=hand; ta._supAuto=ta.style.height;
+}
+function supEach_(fn){ var b=$('supportList'); if(b) Array.prototype.forEach.call(b.querySelectorAll('.slog-ta'),fn); }
 window.addEventListener('resize',function(){
   if(supPrinting_||window.innerWidth===supW_) return;
   var was=supNarrow_; supW_=window.innerWidth; supNarrow_=!!supMq_.matches;
-  if((was||supNarrow_)&&supShown_()) growAllSupport();
+  if((was||supNarrow_)&&supShown_()) supEach_(supFit_);
 });
 /* スマホからの紙: 紙の字は画面より大きくなる事があり（基準の字を大きくした端末）、広がった欄で決めた低い高さのままだと下の行が切れる。
-   紙に入る直前だけ、段を折り返す前の細い欄（枠と余白 18px・日付の欄 160px・間 6px を引いた幅）で測った高さにする＝紙は折り返す前と同じ。刷り終えたら画面の高さへ戻す */
+   紙に入る直前だけ、段を折り返す前の細い欄（枠と余白 18px・日付の欄 160px・間 6px を引いた幅）で測った高さにする＝紙は折り返す前と同じ。
+   刷り終えたら（取り消した時も）、刷る前の高さと見ていた所へ戻す */
 window.addEventListener('beforeprint',function(){
-  if(supPrinting_||!supNarrow_||!supShown_()) return;
-  var box=$('supportList'), w=Math.max(40,box.clientWidth-184); supPrinting_=true;
-  Array.prototype.forEach.call(box.querySelectorAll('.slog-ta'),function(ta){ ta.style.width=w+'px'; autoGrow(ta); ta.style.width=''; });
-  setTimeout(supPrintEnd_,60000);   /* 保険: afterprint が来ない端末でも戻す */
+  if(supPrinting_) supPrintEnd_(false);   /* 前の回の終わりの合図が来ないまま、もう一度刷る時 */
+  if(!supNarrow_||!supShown_()) return;
+  var w=Math.max(40,$('supportList').clientWidth-184); supPrinting_=true;
+  supBack_={x:window.pageXOffset,y:window.pageYOffset,w:window.innerWidth};
+  supEach_(function(ta){
+    var h=ta.style.height, ow=ta.style.width, hand=h===ta._supAuto?(ta._supHand||0):(parseFloat(h)||0);
+    ta.style.width=w+'px'; autoGrow(ta); ta.style.width=ow;
+    if(hand>(parseFloat(ta.style.height)||0)) ta.style.height=hand+'px';
+    ta._supPrn={from:h,auto:ta._supAuto,hand:ta._supHand,to:ta.style.height};
+  });
+  clearTimeout(supTimer_);   /* 前の回の保険が、この回の途中で働かないように */
+  supTimer_=setTimeout(function(){ supPrintEnd_(false); },60000);   /* 保険: afterprint が来ない端末でも戻す */
 });
-function supPrintEnd_(){
+/* toBack＝刷る前に見ていた所へ戻す。終わりの合図が来ない時（保険）は、もう別の所を見ているかもしれないので、今見ている行を動かさない */
+function supPrintEnd_(toBack){
   if(!supPrinting_) return;
-  supPrinting_=false; supW_=window.innerWidth; supNarrow_=!!supMq_.matches;
-  if(supShown_()) growAllSupport();
+  clearTimeout(supTimer_); supPrinting_=false; supNarrow_=!!supMq_.matches; supW_=window.innerWidth;
+  var b=supBack_, moved=!b||b.w!==supW_, box=$('supportList'), at=null, was=0;
+  if(box&&(!toBack||moved)&&supShown_()){   /* 目印: 上の端が画面に入っている行 → 無ければ画面にかかっている行 → 一覧を過ぎていれば一覧の下の端 */
+    var rows=Array.prototype.slice.call(box.children), y=function(e){ return e.getBoundingClientRect(); };
+    var row=rows.filter(function(e){ return y(e).top>=0&&y(e).top<window.innerHeight; })[0]||rows.filter(function(e){ return y(e).top<0&&y(e).bottom>0; })[0];
+    if(row) at=function(){ return y(row).top; }; else if(y(box).bottom<=0) at=function(){ return y(box).bottom; };
+    if(at) was=at();
+  }
+  supEach_(function(ta){
+    var m=ta._supPrn; ta._supPrn=null;
+    if(!m||ta.style.height!==m.to) return;   /* 刷っている間に打ち直した欄・描き直した欄は、もう合っている */
+    ta.style.height=m.from; ta._supAuto=m.auto; ta._supHand=m.hand;
+    if(moved&&supShown_()) supFit_(ta);
+  });
+  if(toBack&&!moved) window.scrollTo(b.x,b.y);
+  else if(at) window.scrollBy(0,at()-was);
 }
-window.addEventListener('afterprint',supPrintEnd_);
+window.addEventListener('afterprint',function(){ supPrintEnd_(true); });
 /* ── 日付の順に並べて描く（2026-09-17 管理者指示）──
    過去の日付をあとから足すと、追加した順のまま離れた場所に残り、前後の日付とつながらない。
    ★並べ替えるのは【描く順】だけ。editing.supportLog の並びは1件も動かさない
