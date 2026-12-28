@@ -2180,4 +2180,9 @@ body.meal-on #sc-list{max-width:none}
   #viewBox .bfadl th.bfrow,#viewBox .bfadl td.bfc{width:1px}
   #viewBox .bfadl .bfck{white-space:normal}
 }
+/* 詳細の基本情報の、生年月日の下の和暦: 折り返さない決まりのままで欄より長く、隣の年齢・介護度の欄に出て字に重なっていた（2026-12-28 本人指示）。欄に入り切らない時だけ折り返す。
+   ★640px までに限らない: 641px〜およそ850px でも、縦の線を越えて年齢の欄に出ていた。
+   641px 以上は、線を越えない長さなら今までどおり1行にするため、欄の右の余白と線（.cell の 7px＋1px）まで使う。A4 の紙は入り切っているので変えない */
+@media screen{.bd-w{white-space:normal}}
+@media screen and (min-width:641px){.bd-w{margin-right:-8px}}
 /* DFIT-END */

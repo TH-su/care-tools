@@ -7,6 +7,7 @@
  *   A. 320・340・360・375・390px: 詳細（ふつうの方・全部の欄が埋まった方・写真の同意を記録する欄）と編集で、横はみ出し0・枠の右での切れ0・リンクは高さ44px 以上
  *   B. 字200%（320・375px）: 画面の横はみ出し0
  *   C. 641px: 狭い幅の直しが1つも効いていない（折り返し方・段の幅が前のまま）
+ *   D. 生年月日の下の和暦が、隣の欄に出ない・ほかの字に重ならない（明治〜令和・長い日付）。入り切る幅（900・1280px）は1行のまま・紙の決まりは前のまま
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,7 +36,7 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const srv = await startServer(process.cwd(), 0);
 const browser = await chromium.launch();
 
-async function open(w, h, id, zoom) {
+async function open(w, h, id, zoom, birth) {
   const phone = w <= 640, errs = [];
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: phone, hasTouch: phone, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', serviceWorkers: 'block' });
   await ctx.route('**/*', async (route) => {
@@ -43,7 +44,8 @@ async function open(w, h, id, zoom) {
     if (u.startsWith(srv.url) || /^(data|blob):/.test(u)) return route.continue();
     if (u.startsWith('https://script.google.com/macros/s/CHECK-FIXTURE-DUMMY/')) {
       let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) { /* 本文の無い要求 */ }
-      return json(b.action === 'getResident' && String(b.id) === FULL ? { ok: true, record: full } : fx.respond(b));
+      const v = b.action === 'getResident' && String(b.id) === FULL ? { ok: true, record: full } : fx.respond(b);
+      return json(birth && v && v.record ? { ...v, record: { ...v.record, birthDate: birth } } : v);
     }
     if (u.includes('.supabase.co/')) {
       if (route.request().method() !== 'OPTIONS' && /res_photo_consent_get/.test(u)) return json({ ok: true, rows: [{ id: FULL, agreed: true, on: '2026-01-05', by: 'family', doc: 'form', rev: 1, at: '2026-01-05T00:00:00Z' }] });
@@ -110,6 +112,21 @@ try {
     await edit(p); s.push(await p.evaluate(() => getComputedStyle(document.querySelector('#careHistList .fld')).minWidth));
     t('641px: 狭い幅の直しは効いていない', s.slice(0, 3).every((x) => x === 'nowrap') && s[3].split(' ').length === 2 && s[4] === 'auto', s); await ctx.close();
   }
+  console.log('■ D 生年月日の和暦');
+  /* out＝欄の右を超えた分・hit＝重なったほかの字（同じ紙の中の字の箱どうし。上下の行の箱は少し重なるので 4px までは数えない） */
+  const wareki = (p) => p.evaluate(() => {
+    const e = document.querySelector('#viewBox .bd-w'), box = (n) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()]; }, A = box(e), hit = [];
+    const w = document.createTreeWalker(e.closest('.sheet'), NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) if (!e.contains(n) && n.textContent.trim() && n.parentElement.getClientRects().length) for (const x of A) for (const y of box(n)) if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > .5 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 4) hit.push(n.textContent.trim().slice(0, 10));
+    return { text: e.textContent, out: Math.round((Math.max(...A.map((r) => r.right)) - e.closest('.cell').getBoundingClientRect().right) * 10) / 10, hit, lines: new Set(A.map((r) => Math.round(r.top))).size };
+  });
+  const DAYS = [['1868-10-23', '明治元年10月23日'], ['1912-12-28', '大正元年12月28日'], ['1928-11-28', '昭和3年11月28日'], ['1935-01-10', '昭和10年1月10日'], ['1989-12-28', '平成元年12月28日'], ['2019-05-01', '令和元年5月1日']];
+  for (const [w, h] of [[320, 568], [340, 640], [360, 740], [375, 667], [390, 844], [414, 896], [430, 932], [640, 900], [641, 900], [768, 1024], [900, 900], [1280, 900]]) {
+    const o = [];
+    for (const [iso, jp] of DAYS) { const { ctx, p } = await open(w, h, PLAIN, 0, iso), m = await wareki(p); if (m.text !== jp || m.out > 0 || m.hit.length || (w >= 900 && m.lines !== 1)) o.push(m); await ctx.close(); }
+    t(w + 'px: 和暦が隣の欄に出ない・ほかの字に重ならない（明治〜令和の6通り）' + (w >= 900 ? '・1行のまま' : ''), !o.length, o);
+  }
+  { const { ctx, p } = await open(390, 844, PLAIN); await p.emulateMedia({ media: 'print' }); const s = await p.evaluate(() => getComputedStyle(document.querySelector('#viewBox .bd-w')).whiteSpace); t('紙: 和暦の折り返しの決まりは前のまま', s === 'nowrap', s); await ctx.close(); }
 } catch (e) { fail++; console.log('  ✗ 途中で止まりました: ' + (e && e.stack || e)); }
 await browser.close(); srv.close && srv.close();
 console.log('\n' + (fail ? '✗' : '✓') + ' 入居者マスタの詳細と編集（幅の狭いスマホ）: 成功 ' + pass + '／失敗 ' + fail);
