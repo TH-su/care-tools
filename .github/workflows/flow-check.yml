@@ -118,15 +118,15 @@ jobs:
       - name: 入居者マスタとフェイスシートの一覧の行（幅340px 以下は2段・長い氏名・入院中・字の拡大）を通す（check/roster_narrow_e2e.mjs・2026-12-27）
         if: success() || failure()
         run: node check/roster_narrow_e2e.mjs --shots check/out/flow
-      - name: 狭い幅の「不具合を報告」が右上の丸の窓の行から開き、丸が使えない時は浮いたボタンのまま残る事を通す（check/report_nav_e2e.mjs・2026-12-28）
-        if: success() || failure()
-        run: node check/report_nav_e2e.mjs --shots check/out/flow
       - name: 入居者マスタの詳細と編集が、幅の狭いスマホで横にはみ出さない・切れない・生年月日の和暦が隣に重ならない事を通す（check/rm_detail_narrow_e2e.mjs・2026-12-28）
         if: success() || failure()
         run: node check/rm_detail_narrow_e2e.mjs --shots check/out/flow
       - name: 入居者マスタの詳細の家族情報・事業所が、狭いスマホで1人ずつの段に並び、別の人の段に入らない事を通す（check/rm_detail_family_e2e.mjs・2026-12-28）
         if: success() || failure()
         run: node check/rm_detail_family_e2e.mjs --shots check/out/flow
+      - name: 入居者マスタの編集の狭い欄（医療支援経過・病名など）が、スマホで前より狭くならず見切れが減り、保存の中身と打つ順が前と同じ事を通す（check/rm_edit_narrow_e2e.mjs・2026-12-28）
+        if: success() || failure()
+        run: node check/rm_edit_narrow_e2e.mjs --shots check/out/flow
       - name: フェイスシートのスマホの「表示」のボタン（畳む・開く・幅をまたぐ・現場の端末・個票から戻る・字の拡大）を通す（check/fs_view_fold_e2e.mjs・2026-12-28）
         if: success() || failure()
         run: node check/fs_view_fold_e2e.mjs --shots check/out/flow
@@ -283,6 +283,11 @@ jobs:
       - name: 週間計画の新しい版が公開されたら読み込み直す見張りを通す（check/cs_version_reload_e2e.mjs）
         if: success() || failure()
         run: node check/cs_version_reload_e2e.mjs
+
+      # 画面をまたぐ試験だが、上の「業務の流れを通す試験」は上限の30分に近いので、短いこの仕事で回す（2026-12-28）
+      - name: 狭い幅の「不具合を報告」が右上の丸の窓の行から開き、丸が使えない時は浮いたボタンのまま残る事を通す（check/report_nav_e2e.mjs・2026-12-28）
+        if: success() || failure()
+        run: node check/report_nav_e2e.mjs --shots check/out/care-plan
 
       - name: 画面の写し（架空データ）を成果物として残す
         if: failure()

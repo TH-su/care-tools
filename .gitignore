@@ -178,6 +178,7 @@
 !/check/report_nav_e2e.mjs
 !/check/rm_detail_narrow_e2e.mjs
 !/check/rm_detail_family_e2e.mjs
+!/check/rm_edit_narrow_e2e.mjs
 !/check/res_event_e2e.mjs
 !/check/res_svc_e2e.mjs
 !/check/res_paper_e2e.mjs

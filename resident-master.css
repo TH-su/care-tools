@@ -2254,4 +2254,32 @@ body.meal-on #sc-list{max-width:none}
   #viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(n+10){--r:calc(50% - 1px); --m:6rem}
   #viewBox .sec-kihon .row-cells+.row-cells>.cell:nth-child(10){--r:calc(50% - 2px)}
 }
+/* EDNRW-BEGIN 編集の画面の狭い欄: スマホの幅では、担当医・医療機関・発症時期などの欄が数文字の幅しかなく、入れた字が隠れていた。項目・順番・見出しのまま、1件を2〜3段に折り返す
+   （2026-12-28 代表者の決定 案A・絵で選んだ形なので、見た目を変える時は先に聞く）。件の境目は箱ではなく太い線。
+     医療支援経過: 診察日・担当医／医療機関／内容　　支援経過・過去の臨時薬: 日付／内容　　病名: 既往歴／発症時期／医療機関　　事業所: 名前の長い3つは1段、ほかは2つずつ
+   ★境目は 640px の1つだけ（仮置き）。その中は、欄に要る幅（rem）が入らなくなった所で次の段へ送る。どの幅でも前より狭い欄が出ない値にしてある（check/rm_edit_narrow_e2e.mjs が前の並びと比べる）
+   ★事業所の段の目印 .fg-office は resident-master-edit.js が付ける。:has()・:is() は古い iPad の Safari で効かないので使わない */
+@media screen and (max-width:640px){
+  #medLogList .fam-row,#supportList .fam-row,#medsPastList .fam-row{display:flex; flex-wrap:wrap; gap:6px; border:0; border-top:2px solid var(--pri-d); border-radius:0; padding:8px 0 4px; margin:0}
+  #medLogList,#supportList,#medsPastList,#bfDisList{border-bottom:2px solid var(--pri-d); margin-bottom:10px}
+  #medLogList:empty,#supportList:empty,#medsPastList:empty{border:0; margin:0}
+  #medLogList .fam-row>*,#supportList .fam-row>*,#medsPastList .fam-row>*{flex:0 0 100%; box-sizing:border-box}
+  #medLogList .fam-row>.fam-del,#supportList .fam-row>.fam-del,#medsPastList .fam-row>.fam-del{flex:0 0 3rem; margin-left:calc(100% - 3rem)}   /* 削除は右の端の1段。押す所は字の幅だけ */
+  #medLogList input,#supportList input[data-sk],#medsPastList input,#bfDisList input,.fg-office input{min-width:0; max-width:100%}   /* iPhone の日付の欄は自分の幅より縮まない */
+  #medLogList .fam-row>.fld:nth-child(1){flex:1 1 8.75rem; min-width:min(10rem,100%)}
+  #medLogList .fam-row>.fld:nth-child(2){flex:1 1 9rem}
+  #supportList .fam-row>.fld:nth-child(1),#medsPastList .fam-row>.fld:nth-child(1){flex:0 1 10rem}
+  #supportList .fam-row>.fld:nth-child(2),#medsPastList .fam-row>.fld:nth-child(2){flex:1 1 15rem}
+  #bfDisList .bfe-row{flex-direction:row; gap:0; border-bottom:0; border-top:2px solid var(--pri-d); padding:8px 0}
+  #bfDisList .bfe-lab{flex:0 0 1.5rem; padding-top:12px}
+  #bfDisList .bfe-body{display:flex; flex-wrap:wrap; gap:6px}
+  #bfDisList .bfet{box-sizing:border-box}
+  #bfDisList .bfet:nth-child(1){flex:1 0 100%}
+  #bfDisList .bfet:nth-child(2){flex:1 1 10rem}
+  #bfDisList .bfet:nth-child(3){flex:2 1 16.5rem}
+  .fg-office{display:flex; flex-wrap:wrap; gap:8px 6px}
+  .fg-office>.fld{flex:1 1 max(10.125rem,34%); min-width:0}
+  .fg-office>.fld:nth-child(1),.fg-office>.fld:nth-child(5),.fg-office>.fld:nth-child(9){flex:2 1 21.7rem}
+}
+/* EDNRW-END */
 /* DFIT-END */
