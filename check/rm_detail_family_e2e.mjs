@@ -90,6 +90,12 @@ try {
     const { ctx, p } = await open(px, FULL, 0, svg(w, h)), m = await read(p), g = await p.evaluate(() => { const i = document.querySelector('.geno-img'), a = i.getBoundingClientRect(), b = i.parentElement.getBoundingClientRect(); return { in: a.left >= b.left - .5 && a.right <= b.right + .5 && a.bottom <= b.bottom + .5, r: a.width / a.height, h: b.height }; });
     t(px + 'px 家族構成図の絵（' + w + '×' + h + '）: 枠の中に収まり、縦横の比が崩れない', ok(m, A3) && g.in && Math.abs(g.r - w / h) < .02, g); await ctx.close();
   }
+  /* 縦長の図: 前の並びより、図の幅が小さくならない・段が高くならない（510px は図の幅だけ。段は前より高くなる幅） */
+  for (const px of [320, 390, 430, 480, 510]) {
+    const { ctx, p } = await open(px, { ...FULL }, 0, svg(400, 900)), g = () => p.evaluate(() => { const i = document.querySelector('.geno-img').getBoundingClientRect(), b = document.querySelector('.geno-box').getBoundingClientRect(); return { w: i.width, h: i.height, r: i.width / i.height, mid: Math.abs((i.left + i.right) - (b.left + b.right)) < 2 }; });
+    const a = await g(), h = (await read(p)).h; await strip(p); const b = await g(), k = (await read(p)).h;
+    t(px + 'px 縦長の家族構成図（400×900）: 高さ330px まで・真ん中・比が崩れない・図は前より小さくない' + (px < 510 ? '・段は前より高くない' : ''), a.h <= 330.5 && a.mid && Math.abs(a.r - 4 / 9) < .02 && a.w >= b.w - .5 && (px === 510 || h <= k), { a, h, b, k }); await ctx.close();
+  }
   { const { ctx, p } = await open(390, FULL), h = await p.evaluate(() => { const s = document.querySelector('.sec-fam'); s.querySelector('.sec-lbl').click(); return [s.classList.contains('folded'), s.getBoundingClientRect().height, s.querySelector('.sec-body').getClientRects().length]; }); t('390px: 家族情報の欄をたためる', h[0] && h[1] < 60 && !h[2], h);
     const hit = await p.evaluate(() => { window.__g = ''; window.openGenogram = (x) => { window.__g = x; }; document.querySelector('.geno-box').click(); return window.__g; }); t('390px: 家族構成図の枠を押すと、その方の家族構成図を開く', hit === ID, hit); await ctx.close(); }
   console.log('■ C 字200%');
