@@ -184,7 +184,7 @@ function openEdit(rec){
   var r=editing;
   var levels=['','要支援1','要支援2','要介護1','要介護2','要介護3','要介護4','要介護5','自立'];
   var h='';
-  h+='<div class="cd"><div class="fgroup"><h3>基本情報</h3><div class="fgrid">'+
+  h+='<div class="cd"><div class="fgroup"><h3>基本情報</h3><div class="fgrid fg-rest fg-kihon">'+
     fld('name','氏名',r.name)+fld('kana','ふりがな',r.kana)+fld('room','居室',r.room)+
     fld('gender','性別',r.gender,'select',['女','男'])+
     /* 生年月日は和暦でも打てる（2026-08-12 指示）。下の入力欄に「昭和15.1.1」等を入れると
@@ -212,7 +212,7 @@ function openEdit(rec){
   '</div></div></div>';
 
   // 保険・制度／連絡先
-  h+='<div class="cd"><div class="fgroup"><h3>保険・制度／連絡先</h3><div class="fgrid">'+
+  h+='<div class="cd"><div class="fgroup"><h3>保険・制度／連絡先</h3><div class="fgrid fg-rest fg-hoken">'+
     fld('phone','電話番号（本人/居室）',r.phone)+
     fld('insuredNo','被保険者番号',r.insuredNo)+fld('insurer','保険者（市区町村）',r.insurer)+
     fld('certDate','認定日',r.certDate,'date')+
@@ -283,7 +283,7 @@ function openEdit(rec){
     RHYTHM_KEYS.map(function(p){var rv=rhythmOf(r);return'<div class="fld"><label>'+esc(p[1])+'</label><input data-rhythm="'+p[0]+'" type="time" value="'+esc(rv[p[0]]||'')+'"></div>'}).join('')+
   '</div></div></div>';
 
-  h+='<div class="cd"><div class="fgroup"><h3>医療情報</h3><div class="fgrid">'+
+  h+='<div class="cd"><div class="fgroup"><h3>医療情報</h3><div class="fgrid fg-rest fg-iryo">'+
     /* ★この4つだけ2行入力（2026-08-19 指示）。移行時に2つの医院の情報が区切りなしで
        1つの欄に入った方がおり（例: 病院名が2つ続けて入っている）、紙の上で読み分けられない。
        機械的に分ける規則は無い（医院名のどこで切れるか判定できない）ので、
@@ -341,7 +341,7 @@ function openEdit(rec){
   '</div>'+fld('pressureUlcer','褥瘡（有無・部位）',r.pressureUlcer,'textarea')+'</div></div>';
 
   // 認知・精神
-  h+='<div class="cd"><div class="fgroup"><h3>認知・精神</h3><div class="fgrid">'+
+  h+='<div class="cd"><div class="fgroup"><h3>認知・精神</h3><div class="fgrid fg-rest fg-shu">'+
     fld('dementiaType','認知症の種類',r.dementiaType,'select',['','アルツハイマー型','レビー小体型','脳血管性','前頭側頭型','混合型','その他'])+
     fld('cogScore','HDS-R／MMSE 等',r.cogScore)+
   '</div>'+
@@ -350,14 +350,14 @@ function openEdit(rec){
   '</div></div>';
 
   // コミュニケーション
-  h+='<div class="cd"><div class="fgroup"><h3>コミュニケーション</h3><div class="fgrid">'+
+  h+='<div class="cd"><div class="fgroup"><h3>コミュニケーション</h3><div class="fgrid fg-rest fg-komyu">'+
     fld('preferredName','呼ばれたい呼称・愛称',r.preferredName)+
     fld('commMethod','主な意思疎通手段',r.commMethod,'select',['','言語','筆談','ジェスチャー','視線','その他'])+
   /* 留意点（commNotes）は様式の「配慮の内容」へ移した（2026-08-12）。ここには置かない */
   '</div></div></div>';
 
   // 食事（食事形態・義歯）
-  h+='<div class="cd"><div class="fgroup"><h3>食事</h3><div class="fgrid">'+
+  h+='<div class="cd"><div class="fgroup"><h3>食事</h3><div class="fgrid fg-rest fg-shoku">'+
     fld('mealStaple','主食',r.mealStaple)+fld('mealSide','副食',r.mealSide)+
     /* 副食の入力の手助け（2026-10-17 第3弾）。押すと先頭の形態の語だけを入れ替える＝後ろの備考はそのまま。
        保存の形（自由文1つ）は変えない。4区分のどれにも当たらない時・空欄の時は、配布用の一覧でどう出るかを知らせる */
@@ -370,7 +370,7 @@ function openEdit(rec){
   '</div>'+fld('mealNote','備考',r.mealNote,'textarea')+'</div></div>';
 
   // 嗜好・本人らしさ
-  h+='<div class="cd"><div class="fgroup"><h3>嗜好・本人らしさ</h3><div class="fgrid">'+
+  h+='<div class="cd"><div class="fgroup"><h3>嗜好・本人らしさ</h3><div class="fgrid fg-rest fg-shiko">'+
     fld('personality','性格・気質',r.personality)+fld('hobby','趣味・特技',r.hobby)+
     fld('smoking','喫煙',r.smoking,'select',['','なし','あり','過去喫煙'])+
     fld('drinking','飲酒',r.drinking,'select',['','なし','あり','時々'])+
