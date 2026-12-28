@@ -1,0 +1,116 @@
+/* check/rm_detail_narrow_e2e.mjs — 入居者マスタの詳細と編集の画面が、幅の狭いスマホで横にはみ出さない事を通す（本人指示 2026-12-28）。
+ *
+ *   node check/rm_detail_narrow_e2e.mjs [--shots <置き場所>]
+ *
+ * 通信は全部横取りし、外へは出ない。入居者は check/fixtures/resident-master.mjs の架空の16名で、R01 だけ全部の欄を架空の値で埋める（長い文・履歴・写真の同意つき）。
+ * 確かめること:
+ *   A. 320・340・360・375・390px: 詳細（ふつうの方・全部の欄が埋まった方・写真の同意を記録する欄）と編集で、横はみ出し0・枠の右での切れ0・リンクは高さ44px 以上
+ *   B. 字200%（320・375px）: 画面の横はみ出し0
+ *   C. 641px: 狭い幅の直しが1つも効いていない（折り返し方・段の幅が前のまま）
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { startServer, loadPlaywright } from './lib.mjs';
+import * as fx from './fixtures/resident-master.mjs';
+
+const { chromium } = loadPlaywright();
+const si = process.argv.indexOf('--shots'), SHOTS = si > 0 ? process.argv[si + 1] : '';
+if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+let pass = 0, fail = 0;
+const t = (n, c, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e).slice(0, 700) : '')); } };
+const L = '架空の長い記載です。見本の文を続けて入れて、折り返しと欄の幅を確かめます。', PLAIN = 'R04', FULL = 'R01';
+const texts = Object.fromEntries(['careHints', 'preAdmission', 'postDischarge', 'psychHistory', 'sideEffects', 'pastHistory', 'disclosure', 'medsNotes', 'commNotes', 'formNote', 'foodPref', 'lifePrefs', 'lifeHistory', 'values', 'complaint', 'wishSelf', 'wishFamily', 'goal', 'acp', 'strengths', 'currentDiseases', 'problemBehavior', 'mealNote'].map((k) => [k, L]));
+const full = { ...fx.respond({ action: 'getResident', id: FULL }).record, ...texts, hospitalized: true, preferredName: 'みほんさん', infections: '架空の感染症', medicalCare: '架空の処置（見本）', mealForm: '一口大', thickener: '中間', welfare: true,
+  phone: '000-0000-9999', insuredNo: '0000000001', insurer: '架空県見本市', certDate: '2025-01-01', medicalInsurance: '後期高齢者', disabilityCert: '架空1級', guardianship: '後見（見本 後見一）', adl: 'B2', dementia: 'Ⅲa',
+  careLevelHistory: [{ value: '要介護2', certStart: '2023-01-01', certEnd: '2024-12-31', changedAt: '2025-01-02', note: '架空の備考', changedBy: '見本 記録一' }, { value: '要支援1', changedAt: '2022-01-02' }],
+  welfareEquip: '架空福祉用具センター見本支店', welfareEquipStaff: '見本 用具一', welfareEquipTel: '000-0000-0401', serviceManager: '見本 責任一', prevCareOffice: '前の架空居宅介護支援事業所', prevCareManager: '見本 前一',
+  diseases: Array.from({ length: 7 }, (_, i) => ({ name: '架空の病名見本' + (i + 1), onset: '201' + i + '年10月', hospital: 'みほん内科循環器クリニック' })), denture: '上下総義歯', dementiaType: '架空型', cogScore: 'HDS-R 12/30', commMethod: '筆談・身振り',
+  hospital: 'みほん内科循環器クリニック', doctor: '見本 医師一', hospitalTel: '000-0000-0501', hospitalFax: '000-0000-0502', emergencyHospital: '架空総合病院', emergencyHospitalTel: '000-0000-0601', pharmacy: 'かくう調剤薬局見本店', pharmacyTel: '000-0000-0701', pharmacyFax: '000-0000-0702', bloodType: 'AB', vaccinations: '2025-11-01 架空ワクチン',
+  medsRegular: '架空錠A 5mg 1錠 朝食後\n架空徐放錠みほんロングネームCR錠12.5mg 1錠 就寝前', medsPrn: '架空頓服錠 1錠 痛い時', highRiskMeds: '架空の注意薬', medsPastLog: [{ date: '2025-12-01', text: '架空抗菌錠 5日分' }],
+  medsHistory: [{ at: '2026-01-05T10:00:00+09:00', via: '入居者マスタ', add: ['架空錠A 5mg 1錠 朝食後'], chg: [{ from: '見本カプセルY 50mg 1カプセル 夕食後', to: '見本カプセルY 100mg 2カプセル 朝夕食後' }], del: ['見本錠Z 1錠'], prev: ['見本錠Z 1錠'] }],
+  bfSaved: true, moveAid: { wheelchair: true, walker: true, note: '架空' }, excreteWay: { diaper: true, pwc: true }, bpsd: { note: L }, night: { sleepMed: true, note: L }, nightSleepMed: '架空眠剤', commLevel: '配慮が必要', dementiaExists: '有', bedriddenRank: 'B2', shortMemory: '問題あり', decisionAbility: '見守り等が必要', communicateAbility: 'いくらか困難', medExists: '有', medContent: '薬局へ確認してください', infoConsent: true,
+  supportLog: [{ date: '2026-01-05', text: L }, { date: '2024-01-05', text: L }], medicalSupportLog: [{ date: '2026-01-06', text: '【受診前】\n架空錠A\n' + L }] };
+const wt = { residents: [{ id: 'w1', masterId: FULL, name: '' }], records: [['2025-07', 58], ['2025-10', 56], ['2025-12', 55], ['2026-01', 51.4]].map(([m, w], i) => ({ id: 'k' + i, residentId: 'w1', yearMonth: m, measuredOn: m + '-05', weight: w, recordedAt: m + '-05T01:00:00.000Z' })) };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+const srv = await startServer(process.cwd(), 0);
+const browser = await chromium.launch();
+
+async function open(w, h, id, zoom) {
+  const phone = w <= 640, errs = [];
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: phone, hasTouch: phone, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', serviceWorkers: 'block' });
+  await ctx.route('**/*', async (route) => {
+    const u = route.request().url(), json = (v) => route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(v) });
+    if (u.startsWith(srv.url) || /^(data|blob):/.test(u)) return route.continue();
+    if (u.startsWith('https://script.google.com/macros/s/CHECK-FIXTURE-DUMMY/')) {
+      let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) { /* 本文の無い要求 */ }
+      return json(b.action === 'getResident' && String(b.id) === FULL ? { ok: true, record: full } : fx.respond(b));
+    }
+    if (u.includes('.supabase.co/')) {
+      if (route.request().method() !== 'OPTIONS' && /res_photo_consent_get/.test(u)) return json({ ok: true, rows: [{ id: FULL, agreed: true, on: '2026-01-05', by: 'family', doc: 'form', rev: 1, at: '2026-01-05T00:00:00Z' }] });
+      return fx.routes[0].handle(route);
+    }
+    return route.abort();
+  });
+  await ctx.addInitScript((s) => { for (const k of Object.keys(s)) localStorage.setItem(k, s[k]); }, { ...fx.storage, wtmgr_v1: JSON.stringify(wt) });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errs.push(String(e && e.message).slice(0, 200)));
+  p.on('console', (m) => { if (/Content Security Policy/.test(m.text())) errs.push(m.text().slice(0, 200)); });
+  await p.clock.setFixedTime(new Date('2026-01-14T10:00:00+09:00'));
+  await p.goto(srv.url + '/resident-master.html');
+  await p.waitForFunction(() => document.querySelectorAll('#rosterBox .rrow').length === 16, null, { timeout: 20000 });
+  await p.evaluate((z) => { const b = document.querySelector('.sui-band'), x = b && [...b.querySelectorAll('button')].pop(); if (x) x.click(); if (z) document.documentElement.style.fontSize = '200%'; }, zoom);
+  await p.click('#rosterBox .rrow[data-id="' + id + '"]');
+  /* 顔写真の枠が出てから測る（写真の右の欄が一番狭い）。たたんだ欄と詳しい記録は全部開く */
+  await p.waitForFunction(() => document.querySelector('#viewBox .sheet') && document.querySelector('#viewBox .glance.rph-on'), null, { timeout: 20000 });
+  await p.evaluate(() => { document.querySelector('[data-vall="open"]').click(); document.querySelectorAll('#viewBox details').forEach((d) => { d.open = true; }); });
+  await p.waitForTimeout(400);
+  return { ctx, p, errs };
+}
+/* 画面の幅を超えた分（over）・画面の外に出た要素（out）・枠（はみ出しを隠す箱・ひと目カード）の右で切れた要素（cut）。中だけ横に送る箱の中は数えない */
+const measure = (p, root, w) => p.evaluate(([root, w]) => {
+  const out = [], cut = [], low = [], nm = (e) => (e.id || e.className || e.tagName) + '「' + (e.textContent || '').trim().slice(0, 14) + '」';
+  for (const e of document.querySelectorAll(root + ' *')) {
+    if (!e.getClientRects().length) continue;
+    const r = e.getBoundingClientRect(); let box = null;
+    for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) { const o = getComputedStyle(a).overflowX; if (o === 'auto' || o === 'scroll') { box = 'scroll'; break; } if (o !== 'visible' || a.matches('.glance')) { box = a; break; } }
+    if (box === 'scroll') continue;
+    if (r.right > w + .6 || r.left < -.6) out.push(nm(e) + ' ' + Math.round(r.right));
+    if (box && r.right > box.getBoundingClientRect().right + .6) cut.push(nm(e) + ' ' + Math.round(r.right - box.getBoundingClientRect().right));
+    if (e.matches('.rlink') && r.height < 44) low.push(nm(e) + ' ' + r.height);
+  }
+  return { over: Math.max(document.documentElement.scrollWidth, innerWidth) - w, out: out.slice(0, 5), cut: cut.slice(0, 5), low };
+}, [root, w]);
+const clean = (m) => m.over <= 0 && !m.out.length && !m.cut.length && !m.low.length;
+const consent = async (p) => { await p.waitForSelector('[data-rph="cs"]'); await p.evaluate(() => document.querySelector('[data-rph="cs"]').click()); await p.waitForSelector('.rph-cf'); };
+const edit = async (p) => { await p.evaluate(() => document.querySelector('#editBtn').click()); await p.waitForSelector('#sc-edit #saveBtn'); await p.evaluate(() => document.querySelectorAll('#sc-edit details').forEach((d) => { d.open = true; })); await p.waitForTimeout(300); };
+
+try {
+  console.log('■ A 詳細と編集');
+  for (const [w, h] of [[320, 568], [340, 640], [360, 740], [375, 667], [390, 844]]) for (const id of [PLAIN, FULL]) {
+    const { ctx, p, errs } = await open(w, h, id), at = w + 'px ' + (id === FULL ? '全部の欄が埋まった方' : 'ふつうの方');
+    let m = await measure(p, '#sc-view', w); t(at + ': 詳細で横はみ出し0・切れ0・リンク44px 以上', clean(m), m);
+    if (SHOTS && w === 320 && id === FULL) await p.screenshot({ path: path.join(SHOTS, 'rm-detail-320.png'), fullPage: true });
+    if (id === FULL) { await consent(p); m = await measure(p, '#sc-view', w); t(at + ': 写真の同意を記録する欄を開いても同じ', clean(m), m); }
+    await edit(p); m = await measure(p, '#sc-edit', w); t(at + ': 編集で横はみ出し0・切れ0', clean(m), m);
+    if (id === FULL) t(at + ': 編集に介護度の変更履歴が2段出ている（測った物が空でない）', await p.locator('#careHistList .fam-row').count() === 2);
+    if (id === FULL) { const d = await p.$$eval('#careHistList input[type=date]', (l) => l.map((e) => Math.round(e.getBoundingClientRect().width))); t(at + ': 介護度の変更履歴の日付の欄は、年月日とカレンダーの印が隠れない幅（138px 以上）', d.length === 8 && d.every((x) => x >= 138), d); }
+    t(at + ': 画面のエラー・CSP の違反 0', !errs.length, errs);
+    await ctx.close();
+  }
+  console.log('■ B 字200%');
+  for (const [w, h] of [[320, 568], [375, 667]]) {
+    const { ctx, p } = await open(w, h, FULL, 1), o = [];
+    o.push((await measure(p, '#sc-view', w)).over); await consent(p); o.push((await measure(p, '#sc-view', w)).over); await edit(p); o.push((await measure(p, '#sc-edit', w)).over);
+    t(w + 'px 字200%: 詳細・同意の欄・編集で、画面の横はみ出し0', o.every((x) => x <= 0), o); await ctx.close();
+  }
+  console.log('■ C 641px');
+  {
+    const { ctx, p } = await open(641, 900, FULL);
+    const s = await p.evaluate(() => { const c = (q) => getComputedStyle(document.querySelector(q)); return [c('#viewBox .bfadl .bfck').whiteSpace, c('#viewBox .bfadl+div .bfck').whiteSpace, c('#viewBox .rlink').whiteSpace, c('#viewBox .glance-g').gridTemplateColumns]; });
+    await edit(p); s.push(await p.evaluate(() => getComputedStyle(document.querySelector('#careHistList .fld')).minWidth));
+    t('641px: 狭い幅の直しは効いていない', s.slice(0, 3).every((x) => x === 'nowrap') && s[3].split(' ').length === 2 && s[4] === 'auto', s); await ctx.close();
+  }
+} catch (e) { fail++; console.log('  ✗ 途中で止まりました: ' + (e && e.stack || e)); }
+await browser.close(); srv.close && srv.close();
+console.log('\n' + (fail ? '✗' : '✓') + ' 入居者マスタの詳細と編集（幅の狭いスマホ）: 成功 ' + pass + '／失敗 ' + fail);
+process.exit(fail ? 1 : 0);
