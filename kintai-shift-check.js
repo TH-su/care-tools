@@ -8,6 +8,7 @@
 (function (root) {
   'use strict';
   var C = (typeof require !== 'undefined' && typeof window === 'undefined') ? require('./kintai-calc.js') : root.KintaiCalc;
+  var S = (typeof require !== 'undefined' && typeof window === 'undefined') ? require('./shift-symbols.js') : root.ShiftSymbols;
 
   function ms(v) { return v ? Date.parse(v) : 0; }   /* DB と画面で時刻の書き方（Z・+00:00）が違うので、値で比べる */
   function keyOf(r) { return [r.staff_id, r.work_date, r.kind, ms(r.start_at), ms(r.end_at)].join('|'); }
@@ -62,13 +63,52 @@
     return out;
   }
 
+  /* 休みの日の表示（事務の要望・本人指示 2026-12-28「公休の日は予定に「公休」と入れる」）。
+     勤怠の予定の行は勤務・夜勤・有休だけなので、休みの記号はシフトの確定版のマスから読む。表示だけで、数え方・勤怠の予定の行には入れない。
+     勤務・夜勤の入り・有休・読めない記号が1つでもある日と、何も書いていない日は出さない（空欄＝シフトに何も入っていない、または取り込めていない）。
+     opts: { months: [{ ym, plan }], staff, symbols }　返す: { '職員ID|日付': '公休'・'夜勤明け' など } */
+  var OFF_JA = { '休': '公休', '公': '公休', '希': '公休', '明': '夜勤明け' };   /* 希望休はシフトの freee 出力と同じく公休・夜勤明けは仮置き */
+  function offDays(opts) {
+    var o = opts || {}, syms = o.symbols && o.symbols.length ? o.symbols : S.DEFAULT_SYMBOLS, out = {};
+    function offName(p) {
+      if (OFF_JA[p.code]) return OFF_JA[p.code];
+      var m = syms.filter(function (x) { return x && x.code === p.code; })[0];
+      return String((m && m.label) || p.code || '休み');
+    }
+    (o.months || []).forEach(function (m) {
+      var plan = m.plan || {}, nd = +C.addDays(C.nextYm(m.ym) + '-01', -1).slice(8);
+      (o.staff || []).forEach(function (st) {
+        /* 後から休職・非表示にした人も、勤務していた月の休みは出す（今の印では外さない）。外すのは退職の月の後だけ */
+        if (!st || !st.id || !C.staffVisible({ id: st.id, retireMonth: st.retireMonth }, m.ym)) return;
+        var subs = (plan.subCells || {})[st.id] || {}, rows = [(plan.cells || {})[st.id]];
+        for (var dv in subs) rows.push(subs[dv]);
+        for (var d = 1; d <= nd; d++) {
+          var dd = (d < 10 ? '0' : '') + d, off = '', after = false, other = false;
+          rows.forEach(function (c) {
+            var raw = c ? (c[String(d)] != null ? c[String(d)] : c[dd]) : null;
+            if (raw == null || String(raw) === '') return;
+            var p = S.parseCell(String(raw), syms);
+            if (p.error || p.paidNightStart) other = true;
+            p.parts.forEach(function (x) {
+              if (x.kind === 'nightOut') after = true;
+              else if (x.kind === 'off' || x.kind === 'publicOff') { var n = offName(x); if (n === OFF_JA['明']) after = true; else if (off !== '公休') off = n; }
+              else other = true;
+            });
+          });
+          if (!other && (off || after)) out[st.id + '|' + m.ym + '-' + dd] = off || OFF_JA['明'];
+        }
+      });
+    });
+    return out;
+  }
+
   var WHY = {
     missing: 'シフトにある予定が勤怠に入っていません。「シフトを取り込み直す」を押しても残る時は、締めてある月分の日か、不具合です',
     gone: 'シフトの職員の一覧に居ないため反映していません。勤務する人なら、シフト作成で職員を登録し直してください。勤務しない人なら、このままで構いません',
     hidden: 'シフトで休職・非表示・退職の月の後になっているため反映していません。勤務する人なら、シフト作成の職員の設定を直してください'
   };
 
-  var api = { leaks: leaks, WHY: WHY };
+  var api = { leaks: leaks, offDays: offDays, WHY: WHY };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.KintaiShiftCheck = api;
 })(typeof window !== 'undefined' ? window : this);
