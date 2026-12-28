@@ -71,7 +71,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 | 種類 | ファイル |
 |---|---|
 | メニュー | `index.html`（全画面の入口） |
-| 入居者系 | `resident-master.html` `facesheet.html` `genogram.html` `patch-calendar.html` `moushiokuri-viewer.html` `admission-flow.html` `training-plan.html` `weight-record.html` `care-meeting.html` |
+| 入居者系 | `resident-master.html` `facesheet.html` `genogram.html` `patch-calendar.html` `moushiokuri-viewer.html` `resident-list.html` `admission-flow.html` `training-plan.html` `weight-record.html` `care-meeting.html` |
 | 予定・支援 | `care-schedule.html`（週間計画） `work-schedule.html` `support-overview.html`（全支援俯瞰・`?view=visit` で訪問俯瞰＝「訪問だけ」・訪問の処理は `visit-overview.js`・受入れ案内の数え方は `so-accept-calc.js`・実績と照合は `visit-recon.js` と `visit-recon-calc.js`） `visit-overview.html`（前の URL を残す転送だけ・`visit-overview-go.js`） `support-overview.html?view=compare`（左右比較・処理は `overview-compare.js`） `overview-compare.html`（前の URL を残す転送だけ・`overview-compare-go.js`） `daycare-roster.html` |
 | 職員・勤務 | `shift-app.html` `shift-analyzer.html` `staff-master.html`。シフト作成とシフト分析の共通の部品（`shift-parse.js`）・シフト作成の部品分け・配信の確かめは `.claude/rules/shift.md`、職員マスタの決まりは `.claude/rules/staff-master.md` |
 | 運営 | `supplies.html` `connection-settings.html` `accounts.html` `enroll.html`（端末の登録・QR を読んだ端末が開く） `menu-settings.html` `app-access.html` `login.html` `perf-report.html` `shadow-check.html` `unsent.html`（未送信の一覧・読み取りは `unsent-calc.js`） |
@@ -85,6 +85,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 | 採用管理 | `ats.html`（応募から入職までの記録・事務所PCで管理者＋2段階認証だけ。試験は `check/unit/ats_page_test.js`）・`ats-calc.js`（取り込み・段階の判定・職員マスタへ送る項目・登録できたかの判定・集計・メールから読んだ応募の知らせのまとめの純関数。試験は `check/unit/ats_calc_test.js`） |
 | 設備・修繕の記録 | `equip-log.html` + `equip-calc.js`（設備・備品と対応の記録・事務所PCで事務所・管理者だけ・記録と添付は共通 DB だけ）。部品と試験の一覧と決まりは `.claude/rules/equip-log.md` |
 | 委員会・研修・訓練 | `annual-plan.html` + `anp*.js` + `anp-calc.js`（運営基準で決まった委員会・研修・訓練の年間計画と、開いた記録・職員が受けた記録・事務所PCで事務所・管理者だけ・保存先は共通 DB（統合 0269）だけ・氏名は画面と紙の中だけ・外部の AI へ送らない・本人指示 2026-12-26）・`su-anp-badge.js`（メニューの管理者の札）。部品と試験の一覧と決まりは `.claude/rules/annual-plan.md` |
+| 入居者一覧表 | `resident-list.html` + `resident-list.js`・`resident-list-calc.js`・`resident-list.css`（歯科の記入表2つと、題・列を自由に決めるチェック表を、1階からの部屋順で刷る・氏名は入居者マスタから・紙は事務所の Excel の表と同じ見た目・事務所PCで事務所・管理者だけ・歯科の名前と受ける方の番号は共通 DB（統合 0271）だけに置き公開リポジトリに書かない・外部の AI へ送らない・本人指示 2026-12-28）。部品と試験の一覧と決まりは `.claude/rules/resident-list.md` |
 | 受診連絡 | `hospital-visit.html` + `hospital-visit-calc.js`・`hv-med-*.js`・`rm-hvmed.js`（受診の手紙と結果・事務所PCで事務所・管理者だけ・入居者の名簿と医療の欄は端末に残さない・外部の AI へ送らない・保存先は共通 DB（統合 0137・0158）だけ）。部品と試験の一覧は `.claude/rules/hospital-visit.md` |
 | 事故報告書 | `accident-report.html` + `accident-report-calc.js`（行政へ出す事故報告書・事務所PCでも現場の端末でも、事務所・管理者・現場のどのアカウントでも読み書きできる（本人指示 2026-12-18「事務所と同じに全部」・共通 DB 統合 0231）・保存先は共通 DB（統合 0141）だけ・外部の AI へ送らない）・`accident-hy.js`（同じ画面のヒヤリハット・現場の端末からも書け、ヒヤリの一覧は自分が書いた分だけ・確かめは事務所・管理者だけ・保存先は共通 DB（統合 0187）だけ・本人指示 2026-12-08）。部品と試験の一覧は `.claude/rules/accident-report.md` |
 | 話して残す | `voice-note.html` + `voice-note.js`・`su-voice.js` + `su-voice.css`（下書きの一覧と申送ビューアの帯）・`su-voice-calc.js`（現場の端末で話した内容を、事務所の Mac の中だけで文字にし、申し送りの下書きとして見比べて1件ずつ確定する・現場の端末・現場のアカウントでも使う（現場は自分のアカウントの分だけ）・保存先は共通 DB（統合 0250）だけ・外部の AI へ送らない・本人指示 2026-12-23）。部品と試験の一覧と決まりは `.claude/rules/voice-note.md` |
@@ -124,6 +125,7 @@ GitHub Pages で公開している **公開リポジトリ** です。読み手�
 - `.claude/rules/shift.md` … シフト作成・シフト分析の共通の部品・部品分け・配信の確かめ
 - `.claude/rules/equip-log.md` … 設備・修繕の記録の印刷・添付・部品と試験
 - `.claude/rules/annual-plan.md` … 委員会・研修・訓練（年間計画・各回の窓・研修の受講・過去の記録・ひな形と回数・メニューの札・「開催した」の記録は人が書いた物だけ）
+- `.claude/rules/resident-list.md` … 入居者一覧表（紙の見た目は Excel の表と同じ・施設名と印刷日の印を付けない・歯科の名前と受ける方の置き場・空いている居室の行）
 - `.claude/rules/training-plan.md` … 個別機能訓練計画書の加算の要件（月ごとの○×・施設情報の trainingKasan・`tp-kasan-calc.js`・メニューの札の kx）
 - `.claude/rules/hospital-visit.md` … 受診連絡の部品と試験
 - `.claude/rules/med-watch.md` … 薬の見守り（定期薬を変えた日から3日目・7日目の現場の帯・「気になる」の札と確かめ・見る点の表と付け方・申し送りの候補）

@@ -23,6 +23,8 @@
   /* アプリの一覧（正本）。key はデータベースの設定の鍵、def は 0033 の設定が無い時の既定 */
   var APPS = [
     { key: 'resident-master', href: 'resident-master.html', ic: '🗂️', nm: '入居者マスタ', def: { office: true, field: false } },
+    /* 入居者一覧表（2026-12-28 本人指示）。歯科の記入表と、ご家族への連絡などのチェック表を部屋順で刷る。全員の氏名と居室が1枚に並ぶので事務所・管理者だけ */
+    { key: 'resident-list', href: 'resident-list.html', ic: '📑', nm: '入居者一覧表', def: { office: true, field: false } },
     { key: 'staff-master', href: 'staff-master.html', ic: '🪪', nm: '職員マスタ', def: { office: true, field: false } },
     { key: 'admission-flow', href: 'admission-flow.html', ic: '🚪', nm: '入居申込・調整', def: { office: true, field: false } },
     { key: 'care-meeting', href: 'care-meeting.html', ic: '🤝', nm: '担当者会議の記録', def: { office: true, field: false } },

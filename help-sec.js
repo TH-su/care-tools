@@ -14,6 +14,7 @@
     'login': 'h-login-screen',
     'enroll': 'h-enroll',
     'resident-master': 'h-resident-master',
+    'resident-list': 'h-resident-list',
     'facesheet': 'h-facesheet',
     'genogram': 'h-genogram',
     'weight-record': 'h-weight-record',
