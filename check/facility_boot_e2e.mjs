@@ -139,6 +139,8 @@ async function makeEnv(browser, srv, { seeded, floorNos, daycare, dcIdx }) {
         '/rest/v1/rpc/res_ins_count': { ok: true, ver: 1, over: 0, d30: 0, d60: 0 },
         '/rest/v1/rpc/res_paper_count': { ok: true, ver: 1, due: 0, teikyo: 0 },
         /* 2026-12-26 に足された口（委員会・研修・訓練 統合 0269 と、同じ画面が読む委員会の会議の記録 統合 0259）。空の答え（形は移行と画面が読む形） */
+        /* 入居者一覧表（2026-12-28）: 歯科の名前と受ける方の設定（まだ登録の無い施設） */
+        '/rest/v1/rpc/res_list_cfg_get': { ok: true, ver: 1, rev: 0, a: '', b: '', ids: [] },
         '/rest/v1/rpc/anp_list': { ok: true, rows: [], files: [] },
         '/rest/v1/rpc/anp_staff': { ok: true, rows: [], committees: [], externals: {} },
         '/rest/v1/rpc/anp_put': { ok: true, rev: 1, at: TODAY + 'T00:00:00Z' },
@@ -253,6 +255,7 @@ async function main() {
   /* (B) で、決まりどおり手前で止まる画面（施設情報の分かれ道まで届かない）。合格には数えず「△ 未確認」と理由を出す。
      ここに無い画面が記録したエラー・偽物が答えない口は不合格（2026-12-08 反証レビュー）。止まり方が変わったら（別のエラー）不合格 */
   const EXPECTED_STOP = {
+    'resident-list.html': { re: /入居者一覧表：名簿の読み込み: 名簿の読み先が使えません/, why: '入居者マスタを新しい保存先へ切り替える前の施設では、入居者一覧表は名簿を読まず、断りだけを出す（切り替えのスイッチは切）' },
     'hospital-visit.html': { re: /受診連絡：Error: nogas（hv:名簿）/, why: '入居者マスタを新しい保存先へ切り替える前の施設では、受診連絡は名簿を読まない（決まり・切り替えのスイッチは切）' },
     'accident-report.html': { re: /事故報告書：Error: nogas（acc:名簿）/, why: '入居者マスタを新しい保存先へ切り替える前の施設では、事故報告書は名簿を読まない（決まり・切り替えのスイッチは切）' },
     'kintai.html': { re: /勤怠管理：check fixture: not served（kintai:読み込み）|\/rest\/v1\/rpc\/kintai_month_get/, why: '月の勤怠（kintai_month_get）の偽物がこの試験に無い（形が大きいため・勤怠の試験は check/unit/kintai_* が持つ）' },
