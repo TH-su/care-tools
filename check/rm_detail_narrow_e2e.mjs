@@ -8,6 +8,7 @@
  *   B. 字200%（320・375px）: 画面の横はみ出し0
  *   C. 641px: 狭い幅の直しが1つも効いていない（折り返し方・段の幅が前のまま）
  *   D. 生年月日の下の和暦が、隣の欄に出ない・ほかの字に重ならない（明治〜令和・長い日付）。入り切る幅（900・1280px）は1行のまま・紙の決まりは前のまま
+ *   E. 基本情報の段（代表者の決定 2026-12-28 案A）: 490px 以下は19項目を同じ順番で6段に並べ、値の3行以上の折り返し・字の重なり・欄の外へのはみ出し0。字200%・字の幅が少し広い書体・印刷しない帯・退去・長い氏名・空の欄でも同じ。491px 以上と紙は、目印があっても無くても同じ
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,7 +37,7 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const srv = await startServer(process.cwd(), 0);
 const browser = await chromium.launch();
 
-async function open(w, h, id, zoom, birth) {
+async function open(w, h, id, zoom, birth, over) {
   const phone = w <= 640, errs = [];
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: phone, hasTouch: phone, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', serviceWorkers: 'block' });
   await ctx.route('**/*', async (route) => {
@@ -45,7 +46,7 @@ async function open(w, h, id, zoom, birth) {
     if (u.startsWith('https://script.google.com/macros/s/CHECK-FIXTURE-DUMMY/')) {
       let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) { /* 本文の無い要求 */ }
       const v = b.action === 'getResident' && String(b.id) === FULL ? { ok: true, record: full } : fx.respond(b);
-      return json(birth && v && v.record ? { ...v, record: { ...v.record, birthDate: birth } } : v);
+      return json(v && v.record ? { ...v, record: { ...v.record, ...(birth ? { birthDate: birth } : {}), ...over } } : v);
     }
     if (u.includes('.supabase.co/')) {
       if (route.request().method() !== 'OPTIONS' && /res_photo_consent_get/.test(u)) return json({ ok: true, rows: [{ id: FULL, agreed: true, on: '2026-01-05', by: 'family', doc: 'form', rev: 1, at: '2026-01-05T00:00:00Z' }] });
@@ -127,6 +128,47 @@ try {
     t(w + 'px: 和暦が隣の欄に出ない・ほかの字に重ならない（明治〜令和の7通り）' + (w >= 900 ? '・1行のまま' : ''), !o.length, o);
   }
   { const { ctx, p } = await open(390, 844, PLAIN); await p.emulateMedia({ media: 'print' }); const s = await p.evaluate(() => getComputedStyle(document.querySelector('#viewBox .bd-w')).whiteSpace); t('紙: 和暦の折り返しの決まりは前のまま', s === 'nowrap', s); await ctx.close(); }
+  console.log('■ E 基本情報の段');
+  /* rows＝段ごとの項目・tall＝値が3行以上の欄・out＝欄の外に出た字・hit＝重なった字（上下の行の箱は少し重なるので 5px までは数えない） */
+  const kihon = (p) => p.evaluate(() => {
+    const sec = document.querySelector('#viewBox .w-birth').closest('.sec'), T = [], rows = new Map(), tall = [], out = [], hit = [];
+    const box = (e) => { const o = [], k = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n; (n = k.nextNode());) if (n.textContent.trim()) { const r = document.createRange(); r.selectNodeContents(n); o.push(...[...r.getClientRects()].filter((x) => x.width > 0)); } return o; };
+    const lines = (l) => { const m = []; for (const r of l) { const y = (r.top + r.bottom) / 2; if (!m.some((v) => Math.abs(v - y) < 8)) m.push(y); } return m.length; };
+    for (const c of sec.querySelectorAll('.cell')) {
+      if (!c.getClientRects().length) continue;
+      const n = c.querySelector('.lab').textContent, b = c.getBoundingClientRect(), y = Math.round(b.top), v = c.querySelector('.val'), z = lines(box(v));
+      const key = [...rows.keys()].find((q) => Math.abs(q - y) <= 1) ?? y; rows.set(key, [...(rows.get(key) || []), n]);
+      if (z >= 3) tall.push(n + z);
+      for (const r of box(c)) { if (r.right > b.right + .5 || r.left < b.left - .5 || r.bottom > b.bottom + 3) out.push(n); T.push([n, r]); }
+    }
+    T.forEach(([n, x], i) => T.slice(i + 1).forEach(([m, y]) => { if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > .5 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 5) hit.push(n + '/' + m); }));
+    return { h: Math.round(sec.getBoundingClientRect().height * 10) / 10, rows: [...rows.values()].map((r) => r.join('・')), tall, out, hit, cert: getComputedStyle(sec.querySelector('.w-cert .val')).fontSize };
+  });
+  const ROWS = ['氏名・性別・生年月日', '年齢・介護度・認定期間', '負担割合・生保・居室・入居日', '在籍状態・退去日・ご逝去日', '入居期間・BMI・身長・体重', '生活自立度・認知症自立度'], ALL = ROWS.join('・');
+  const fit = (m) => !m.tall.length && !m.out.length && !m.hit.length && m.rows.join('・') === ALL, six = (m) => m.rows.join('／') === ROWS.join('／');
+  const LONG = { name: '見本 長左衛門之介', birthDate: '1945-12-28', height: '150.5', dischargeDate: '2026-01-10', deathDate: '2026-01-10', careCertStart: '2025-02-01', careCertEnd: '2026-02-27' };
+  for (const w of [320, 360, 375, 390, 414, 489, 490]) for (const [id, over] of [[PLAIN, null], [FULL, LONG]]) {
+    const { ctx, p } = await open(w, 800, id, 0, '', over), m = await kihon(p);
+    t(w + 'px ' + (id === FULL ? '全部の欄が埋まった方' : 'ふつうの方') + ': 19項目が前と同じ順番で6段・値の3行以上0・重なり0・はみ出し0・認定期間15px', fit(m) && six(m) && m.cert === '15px', m);
+    if (w === 320) { await p.addStyleTag({ content: '#viewBox .cell *{letter-spacing:.03em !important}' }); const n = await kihon(p); t(w + 'px 字の幅が約5% 広い書体: 日付の欄が1字だけ折れない・重なり0・はみ出し0', fit(n) && six(n) && n.h === m.h, n); }
+    await ctx.close();
+  }
+  for (const w of [320, 375, 390]) for (const [id, over] of [[PLAIN, null], [FULL, LONG]]) {
+    const { ctx, p } = await open(w, 800, id, 1, '', over), m = await kihon(p);
+    await p.evaluate(() => document.querySelector('#viewBox .w-birth').closest('.sec').classList.remove('sec-kihon')); const b = await kihon(p);
+    t(w + 'px 字200% ' + (id === FULL ? '全部の欄が埋まった方' : 'ふつうの方') + ': 順番が同じ・値の3行以上0・重なり0・はみ出し0・段の高さは前（' + b.h + '）以下', fit(m) && m.h <= b.h, m); await ctx.close();
+  }
+  for (const [nm, id, over] of [['印刷しない帯', FULL, { ...LONG, printHide: { secs: ['basic'] } }], ['退去の方', FULL, { ...LONG, active: false }], ['長い氏名（12字）', FULL, { ...LONG, name: '見本野原 長左衛門之介太郎' }], ['生年月日・認定期間なし', PLAIN, { birthDate: '', careCertStart: '', careCertEnd: '' }], ['身長・体重・ふりがななし', PLAIN, { height: '', weight: '', kana: '' }], ['測定日の無い3桁の体重', PLAIN, { height: '180.5', weight: '120.5' }]]) for (const w of [320, 390]) {
+    const { ctx, p } = await open(w, 800, id, 0, '', over), m = await kihon(p), nop = await p.locator('#viewBox .sec-kihon .nop-tag').count();
+    t(w + 'px ' + nm + ': 6段・重なり0・はみ出し0', six(m) && !m.out.length && !m.hit.length && nop === (nm === '印刷しない帯' ? 1 : 0), m); await ctx.close();
+  }
+  /* 目印を外した時（＝前の並び）と、詳細の全部の欄の位置・大きさを比べる */
+  const same = (p) => p.evaluate(() => {
+    const g = () => JSON.stringify([...document.querySelectorAll('#viewBox .sheet *')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, getComputedStyle(e).fontSize, getComputedStyle(e).borderLeftWidth, getComputedStyle(e).borderRightWidth]; }));
+    const s = document.querySelector('#viewBox .sec-kihon'), a = g(); s.classList.remove('sec-kihon'); const b = g(); s.classList.add('sec-kihon'); return a === b;
+  });
+  for (const w of [491, 560, 640, 641, 1280]) { const { ctx, p } = await open(w, 900, FULL, 0, '', LONG); t(w + 'px: 基本情報もほかの欄も前の並びのまま', await same(p)); await ctx.close(); }
+  for (const w of [390, 794]) { const { ctx, p } = await open(w, 900, FULL, 0, '', LONG); await p.emulateMedia({ media: 'print' }); t('紙（画面の幅' + w + 'px）: 前の並びのまま', await same(p)); await ctx.close(); }
 } catch (e) { fail++; console.log('  ✗ 途中で止まりました: ' + (e && e.stack || e)); }
 await browser.close(); srv.close && srv.close();
 console.log('\n' + (fail ? '✗' : '✓') + ' 入居者マスタの詳細と編集（幅の狭いスマホ）: 成功 ' + pass + '／失敗 ' + fail);
