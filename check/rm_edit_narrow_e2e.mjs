@@ -2,9 +2,11 @@
  *   node check/rm_edit_narrow_e2e.mjs [--shots <置き場>]      （部品は check/lib.mjs。Playwright が無い所では終了コード 2）
  * 「前の並び」は、resident-master.css の EDNRW-BEGIN〜EDNRW-END を外して配った同じ画面。確かめること（本物の画面・合成データだけ・送信はすべて横取り）:
  *   A. 320〜640px: どの欄も前の並びより狭くない・見切れが増えない・担当医と医療機関と発症時期の欄の幅・はみ出し0・重なり0・押す物44px 以上・字16px 以上・見た目の順番＝打つ順・対象でない欄は幅も高さも同じ
- *   B. 320px 未満・字200%・字の幅が5% 広い書体: はみ出し0・重なり0・見出しの字の切れ0
+ *   B. 320px 未満・字200%・字の幅が5%・10% 広い書体: 対象の5か所の中のはみ出し0・重なり0・見出しの字の切れ0、画面全体のはみ出しは前の並びより増えない（280px 以上は0）。
+ *      240px は、対象でない欄（基本情報の「薬の有無」など）が前から右へ出る書体がある（GitHub の書体で 9px・前の並びも同じ量）ので、画面全体は前と比べる
  *   C. 保存で送る中身と Tab の順が、前の並びと1字も違わない（そのまま・足す・消す・直す・空にする・全部・記録の無い方）。取り込んだ記録は打てないまま
- *   D. 641px 以上と紙は、前の並びと全部の欄の位置・大きさが同じ */
+ *   D. 641px 以上と紙は、前の並びと全部の欄の位置・大きさが同じ。スマホからの紙は、字を大きくしていても支援経過の欄の高さが前と同じ（新しく切れない）
+ *   E. 開いたまま幅が変わった時（横に向ける・戻す）、支援経過の内容が隠れない。広い幅どうしでは高さに触らない */
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadPlaywright, startServer } from './lib.mjs';
@@ -64,10 +66,12 @@ const read = (p) => p.evaluate(() => {
     const n = T[i + 1]; if (n && n.b === a.b && !(n.t >= a.bt - 1 || n.l >= a.r - 1)) order.push(a.k + '→' + n.k); });
   /* 見出しの字が、欄に重ならない・枠の外へ出ない */
   for (const e of document.querySelectorAll('#medLogList label,#supportList label,#medsPastList label,.bfe-lab,.fam-del')) if (e.closest('#medLogList,#supportList,#medsPastList,#bfDisList')) { const g = document.createRange(); g.selectNodeContents(e); for (const x of g.getClientRects()) { if (x.right > edge + .6) bad.push('字 ' + e.textContent.slice(0, 8)); if (!e.matches('.rowchk,.fam-del')) for (const c of T) if (Math.min(x.right, c.r) - Math.max(x.left, c.l) > .6 && Math.min(x.bottom, c.bt) - Math.max(x.top, c.t) > 3) hit.push('字 ' + e.textContent.slice(0, 8) + '/' + c.k); } }
+  /* 対象の5か所の中の物は、箱も含めて1つも枠の右へ出ない */
+  for (const b of [...document.querySelectorAll('#medLogList,#supportList,#medsPastList,#bfDisList'), of]) for (const e of [b, ...b.querySelectorAll('*')]) if (e.getClientRects().length && e.getBoundingClientRect().right > edge + .6) bad.push('箱 ' + (e.className || e.id || e.tagName) + ' ' + Math.round(e.getBoundingClientRect().right - edge));
   return { F, hit, bad, order, over: Math.max(document.documentElement.scrollWidth, innerWidth) - document.documentElement.clientWidth };
 });
 const W = (m, k) => Math.round(m.F.find((f) => f.k === k).w);
-const clean = (m) => !m.hit.length && !m.bad.length && !m.order.length && m.over <= 0;
+const five = (m) => !m.hit.length && !m.bad.length && !m.order.length, clean = (m) => five(m) && m.over <= 0;
 
 try {
   console.log('■ A 欄の幅と見切れ（前の並びと比べる）');
@@ -90,10 +94,15 @@ try {
     t('画面のエラー・CSP の違反 0', !O.errs.length && !N.errs.length, N.errs); await O.ctx.close(); await N.ctx.close();
   }
   console.log('■ B 320px 未満・字200%・字の幅が広い書体');
-  for (const [w, zoom, wide] of [[240, 0, 0], [280, 0, 0], [300, 0, 0], [320, 1, 0], [375, 1, 0], [390, 1, 0], [320, 0, 1], [360, 0, 1], [390, 0, 1], [640, 0, 1], [320, 1, 1]]) {
-    const { ctx, p } = await open(w, { zoom }); if (wide) await p.addStyleTag({ content: '#editBox *{letter-spacing:.05em !important}' });
-    const m = await read(p); t(w + 'px' + (zoom ? ' 字200%' : '') + (wide ? ' 字の幅+5%' : '') + ': はみ出し0・重なり0・順番が同じ', clean(m), { hit: m.hit.slice(0, 5), bad: m.bad.slice(0, 5), order: m.order, over: m.over });
-    if (SHOTS && w === 320 && zoom && !wide) await p.screenshot({ path: path.join(SHOTS, 'rm-edit-320-200.png'), fullPage: true }); await ctx.close();
+  for (const [w, zoom, wide] of [[240, 0, 0], [280, 0, 0], [300, 0, 0], [320, 1, 0], [375, 1, 0], [390, 1, 0], [240, 0, 5], [280, 0, 5], [320, 0, 5], [360, 0, 5], [390, 0, 5], [640, 0, 5], [320, 1, 5], [240, 0, 10], [280, 0, 10], [320, 0, 10], [390, 0, 10]]) {
+    const M = [], nm = w + 'px' + (zoom ? ' 字200%' : '') + (wide ? ' 字の幅+' + wide + '%' : '');
+    for (const old of [true, false]) {
+      const { ctx, p } = await open(w, { old, zoom }); if (wide) await p.addStyleTag({ content: '#editBox *{letter-spacing:' + wide / 100 + 'em !important}' });
+      M.push(await read(p)); if (SHOTS && !old && w === 320 && zoom && !wide) await p.screenshot({ path: path.join(SHOTS, 'rm-edit-320-200.png'), fullPage: true }); await ctx.close();
+    }
+    const [o, m] = M;
+    t(nm + ': 対象の5か所の中のはみ出し0・重なり0・順番が同じ', five(m), { hit: m.hit.slice(0, 5), bad: m.bad.slice(0, 5), order: m.order });
+    t(nm + ': 画面全体のはみ出しは前より増えない' + (w >= 280 ? '・0' : ''), m.over <= o.over && (w < 280 || m.over <= 0), { 前: o.over, 後: m.over });
   }
   console.log('■ C 保存で送る中身と Tab の順');
   const first = (p, s) => p.locator(s).first(), last = (p, s) => p.locator(s).last();
@@ -125,8 +134,28 @@ try {
   console.log('■ D 広い幅と紙');
   const geo = (p) => p.evaluate(() => JSON.stringify([...document.querySelectorAll('#sc-edit *')].map((e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return [r.x, r.y, r.width, r.height, s.fontSize, s.borderTopWidth, s.borderTopColor, s.paddingTop, s.display]; })));
   for (const w of [641, 700, 899, 1280]) { const G = []; for (const old of [true, false]) { const { ctx, p } = await open(w, { old }); G.push(await geo(p)); await p.emulateMedia({ media: 'print' }); G.push(await geo(p)); await ctx.close(); } t(w + 'px: 画面も紙も前の並びと同じ', G[0] === G[2] && G[1] === G[3] && G[0].length > 1000); }
-  { /* 支援経過の内容の高さは、画面の幅で決まった値（px）が紙にも残る（前からの作り）。そこだけそろえて比べる */
-    const G = []; for (const old of [true, false]) { const { ctx, p } = await open(390, { old }); await p.evaluate(() => document.querySelectorAll('#supportList textarea').forEach((e) => { e.style.height = '120px'; })); await p.emulateMedia({ media: 'print' }); G.push(await geo(p)); await ctx.close(); } t('390px の紙: 前の並びと同じ', G[0] === G[1]); }
+  /* スマホからの紙。支援経過の内容の高さは画面で測った値（px）が紙にも残るので、紙に入る合図（beforeprint）で折り返す前の幅で測り直す。
+     z＝端末の基準の字の大きさ。前の並びは測り直しの無い元の動きで測る（合図を送らず、幅が変わった時の測り直しも supPrinting_ で止める） */
+  /* 字の大きさが半端な時（22.5px など）、同じ画面でも字の幅の丸めが 0.5px 揺れて横の位置がずれる事がある（対象でない欄・IPA ゴシックで3回に1回）。横だけ2px まで同じと数え、縦・高さ・見た目の値はぴったり比べる */
+  const same = (a, b) => { const A = JSON.parse(a), B = JSON.parse(b); return A.length === B.length && A.every((x, i) => x.every((v, j) => v === B[i][j] || ((j === 0 || j === 2) && Math.abs(v - B[i][j]) <= 2))); };
+  const LONG = { ...FULL, supportLog: Array.from({ length: 12 }, (_, i) => ({ date: '2026-01-' + String(12 - i).padStart(2, '0'), text: (L + L + L + L).slice(0, 25 + i * 11) + (i % 3 ? '' : '\n改行の行') })) };
+  const ta = (p) => p.$$eval('#supportList .slog-ta', (l) => ({ h: l.map((e) => Math.round(e.getBoundingClientRect().height * 10) / 10).join(), cut: l.filter((e) => e.scrollHeight > e.clientHeight + 1).length }));
+  const big = (p, z) => p.evaluate((x) => { document.documentElement.style.fontSize = x + '%'; growAllSupport(); }, z), fire = (p, n) => p.evaluate((x) => { dispatchEvent(new Event(x)); }, n);
+  for (const [w, z] of [[320, 100], [390, 100], [640, 100], [320, 200], [390, 150], [390, 200]]) {
+    const G = [];
+    for (const old of [true, false]) {
+      const { ctx, p } = await open(w, { old, over: LONG }); await big(p, z); const s0 = await ta(p); if (old) await p.evaluate(() => { supPrinting_ = true; }); else await fire(p, 'beforeprint'); await p.emulateMedia({ media: 'print' });
+      const g = await geo(p); await p.setViewportSize({ width: 718, height: 1000 }); const a4 = await ta(p); await p.setViewportSize({ width: w, height: 844 }); await p.emulateMedia({ media: null }); if (!old) await fire(p, 'afterprint');
+      const s1 = await ta(p); G.push({ g, a4, back: s1.h === s0.h && !s1.cut }); await ctx.close();
+    }
+    t(w + 'px 字' + z + '% からの紙: 前の並びと同じ（支援経過の高さも・A4 の幅で切れる数も）・刷った後は画面の高さに戻る', same(G[0].g, G[1].g) && G[0].a4.h === G[1].a4.h && G[1].a4.cut <= G[0].a4.cut && G[1].back, { 欄の位置: same(G[0].g, G[1].g), 前: G[0].a4, 後: G[1].a4, 戻る: G[1].back });
+  }
+  console.log('■ E 開いたまま幅が変わった時');
+  for (const [w, x] of [[375, 480], [375, 535], [390, 454], [390, 535], [390, 844], [535, 390], [844, 390]]) {
+    const { ctx, p } = await open(w, { over: LONG }); await p.setViewportSize({ width: x, height: 390 }); await p.waitForTimeout(150); const a = await ta(p); await ctx.close();
+    const q = await open(x, { over: LONG }), b = await ta(q.p); await q.ctx.close(); t(w + '→' + x + 'px: 支援経過の内容が隠れない・初めからその幅で開いた時と同じ高さ', !a.cut && a.h === b.h, { a, b });
+  }
+  { const { ctx, p } = await open(1280, { over: LONG }), a = await ta(p); await p.setViewportSize({ width: 900, height: 800 }); await p.waitForTimeout(150); const b = await ta(p); await fire(p, 'beforeprint'); const c = await ta(p); await ctx.close(); t('641px 以上: 幅が変わっても・刷る時も、支援経過の高さに触らない（前のまま）', a.h === b.h && b.h === c.h, [a, b, c]); }
   if (SHOTS) { const { ctx, p } = await open(390); await p.locator('#medLogList').screenshot({ path: path.join(SHOTS, 'rm-edit-keika-390.png') }); await p.locator('#bfDisList').screenshot({ path: path.join(SHOTS, 'rm-edit-byomei-390.png') }); await ctx.close(); }
 } catch (e) { fail++; console.log('  ✗ 途中で止まった: ' + (e && e.stack)); }
 await browser.close(); if (srv.close) await srv.close();

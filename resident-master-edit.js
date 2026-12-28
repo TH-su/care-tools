@@ -637,6 +637,30 @@ function growAllSupport(){
   var box=$('supportList'); if(!box)return;
   Array.prototype.forEach.call(box.querySelectorAll('.slog-ta'),autoGrow);
 }
+/* 幅が変わった時（スマホを横に向けた時など）も、支援経過の内容の欄の高さを合わせ直す（2026-12-28）。欄の幅が段の折り返しで変わり、下の行が隠れるため。
+   ★スマホの幅（640px 以下）から・へ変わる時だけ。広い幅どうしでは何もしない（PC の動きは前のまま）。高さだけの変化（文字の盤・上下の帯の出入り）でも何もしない */
+var supMq_=window.matchMedia?window.matchMedia('(max-width:640px)'):{matches:false};
+var supW_=window.innerWidth, supNarrow_=!!supMq_.matches, supPrinting_=false;
+function supShown_(){ var b=$('supportList'); return !!(b&&b.getClientRects().length); }
+window.addEventListener('resize',function(){
+  if(supPrinting_||window.innerWidth===supW_) return;
+  var was=supNarrow_; supW_=window.innerWidth; supNarrow_=!!supMq_.matches;
+  if((was||supNarrow_)&&supShown_()) growAllSupport();
+});
+/* スマホからの紙: 紙の字は画面より大きくなる事があり（基準の字を大きくした端末）、広がった欄で決めた低い高さのままだと下の行が切れる。
+   紙に入る直前だけ、段を折り返す前の細い欄（枠と余白 18px・日付の欄 160px・間 6px を引いた幅）で測った高さにする＝紙は折り返す前と同じ。刷り終えたら画面の高さへ戻す */
+window.addEventListener('beforeprint',function(){
+  if(supPrinting_||!supNarrow_||!supShown_()) return;
+  var box=$('supportList'), w=Math.max(40,box.clientWidth-184); supPrinting_=true;
+  Array.prototype.forEach.call(box.querySelectorAll('.slog-ta'),function(ta){ ta.style.width=w+'px'; autoGrow(ta); ta.style.width=''; });
+  setTimeout(supPrintEnd_,60000);   /* 保険: afterprint が来ない端末でも戻す */
+});
+function supPrintEnd_(){
+  if(!supPrinting_) return;
+  supPrinting_=false; supW_=window.innerWidth; supNarrow_=!!supMq_.matches;
+  if(supShown_()) growAllSupport();
+}
+window.addEventListener('afterprint',supPrintEnd_);
 /* ── 日付の順に並べて描く（2026-09-17 管理者指示）──
    過去の日付をあとから足すと、追加した順のまま離れた場所に残り、前後の日付とつながらない。
    ★並べ替えるのは【描く順】だけ。editing.supportLog の並びは1件も動かさない
