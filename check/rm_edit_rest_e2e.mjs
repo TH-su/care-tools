@@ -1,10 +1,11 @@
-/* check/rm_edit_rest_e2e.mjs — 入居者マスタの編集の画面の残りの狭い欄（ふりがな・薬局・副食・伝達能力・家族・介護度の履歴など）を、スマホの幅だけ、段の中の幅の分け方で収めた形（代表者の決定 2026-12-28 案B）の通し
+/* check/rm_edit_rest_e2e.mjs — 入居者マスタの編集の画面の残りの狭い欄（ふりがな・薬局・副食・伝達能力・家族・介護度の履歴など）を、スマホの幅だけ、段の中の幅の分け方で収めた形（代表者の決定 2026-12-28 案B。3段だけ1段に1つ）の通し
  *   node check/rm_edit_rest_e2e.mjs [--shots <置き場>] [--sweep]      （部品は check/lib.mjs。--sweep は A を 280〜640px の1px ごとに回す。Playwright が無い所では終了コード 2）
  * 「前の並び」は、resident-master.css の EDRST-BEGIN〜EDRST-END を外して配った同じ画面。確かめること（本物の画面・合成データだけ・送信はすべて横取り）:
- *   A. 280〜640px: 新しく見切れる欄0（入れた字・薄い例文・選ぶ物の一番長い字）・前に見切れていた欄が収まる・前より高くなる段は「基本情報」の1段だけ・はみ出し0・重なり0・44px／16px・見た目の順番＝打つ順・対象でない欄は同じ
+ *   A. 280〜640px: 新しく見切れる欄0（入れた字・薄い例文・選ぶ物の一番長い字）・前に見切れていた欄が収まる・前より高くなる段は「基本情報」と、1段に1つにした3段だけ・はみ出し0・重なり0・44px／16px・見た目の順番＝打つ順・対象でない欄は同じ
  *   B. 320px 未満・字200%・字の幅が5% 広い書体: はみ出し0・重なり0
  *   C. 保存で送る中身・副食の形態のボタンの結果・Tab の順が、前の並びと1字も違わない
  *   E. 用法を手で書く欄: 例文が 320〜640px と PC で切れない・手で書いた用法が優先される
+ *   F. 長めの値（架空の40個）で、前は入ったのに入らなくなる物が 280〜640px に1つも無い・378〜449px は3段だけが1段に1つ
  *   D. 641px 以上と紙は、前の並びと全部の欄の位置・大きさが同じ */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,6 +26,12 @@ const FULL = {
   mealStaple: '軟飯150g', mealSide: '一口大（魚は骨なし）', mealForm: 'きざみ', thickener: '薄め', personality: 'おだやか・話し好き', hobby: '将棋・庭の手入れ', smoking: '過去喫煙', drinking: '時々',
   careLevelHistory: [{ value: '要介護2', certStart: '2023-02-01', certEnd: '2025-01-31', certDate: '2023-01-20', changedAt: '2025-02-02', note: '区分変更の申請による' }, { value: '要支援1', changedAt: '2022-01-02' }],
   family: [{ name: '見本 一郎太', relation: '長男の妻', role: 'KP・金銭管理', address: '架空県見本市みどり台1丁目2-3 見本マンション405', phone: '000-0000-0001', emergency: true, kp: true, contactOrder: '1', contactMethod: '電話', contactTime: '平日の18時以降・土日は終日' }, { name: '架空 花子', relation: '長女', role: '', address: '架空県試験市中央町4-5', phone: '000-0000-0002' }] };
+/* 欄に入りそうな長めの値（架空）。前の並びで入った物が、今も入るかを見る */
+const FAM = '#famList [data-fk=', LONG = {
+  visitDay: ['第1・第3火曜 午後', '毎週火曜・金曜', '第2・第4水曜 14時', '毎週月・水・金 午前'], pharmacy: ['かくう調剤薬局見本店', 'かくう調剤薬局みほん東店', 'みほん薬局'],
+  cogScore: ['HDS-R 12/30', 'MMSE 18/30', 'HDS-R 12／MMSE 18', 'HDS-R 12点（R7.5）'], mealStaple: ['軟飯150g', '全粥200g', '米飯（小盛り）', 'おかゆ（ミキサー）', '朝パン・昼夕は米飯'], mealSide: ['一口大（魚は骨なし）', 'きざみ（肉はミキサー）', 'ミキサー・卵は除く'],
+  personality: ['おだやか・話し好き', '几帳面・心配性', 'おだやか・さびしがり屋'], hobby: ['将棋・庭の手入れ', 'カラオケ・手芸', '読書・散歩・将棋', 'カラオケ・庭の手入れ'], preferredName: ['ちょうざえもんさん', '見本さん'], guardianship: ['後見（見本 後見一）', '保佐（架空司法書士 見本）'], kana: ['みほん ちょうざえもんのすけ'], name: ['見本 長左衛門之介'],
+  [FAM + 'relation]']: ['長男の妻', '次男（後見人）', '弟（保証人）'], [FAM + 'name]']: ['見本 一郎太', '見本 長左衛門之介'], [FAM + 'role]']: ['KP・金銭管理', '身元引受人・KP'], [FAM + 'phone]']: ['000-0000-0001'] };
 const NONE = { family: [], careLevelHistory: [], kana: '', pharmacy: '', mealSide: '', visitDay: '', guardianship: '', preferredName: '', personality: '', hobby: '' };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
 const css = fs.readFileSync('resident-master.css', 'utf8'), before = css.replace(/\/\* EDRST-BEGIN[\s\S]*?\/\* EDRST-END \*\/\n/, '');
@@ -95,12 +102,26 @@ try {
       if (n.chk.length !== 4 || n.chk.some((h) => h < 44)) put('押す物・打つ欄は44px 以上、打つ字は16px 以上', '連絡先の区分');
       const cut = n.F.filter((f) => f.b && f.short > 0).map((f) => f.k + ' ' + Math.round(f.short));
       if (w >= 390 && cut.length) put('390px 以上: 対象の段の見切れ0', cut); if (w >= 320 && w < 378 && cut.length) put('320〜377px: 対象の段の見切れ0', cut);
-      for (const s of SEC) { const d = n.H[s] - o.H[s], lim = s === '.fg-kihon' && w >= 378 && w <= 438 ? 80 : /List/.test(s) && w < 358 ? (s === '#famList' ? (w < 316 ? 130 : 60) : 0) : .6; if (d > lim) put('前より高くなる段は、基本情報の1段（378〜438px）と、連絡の順番・方法を1つずつにする家族（358px 未満）だけ', s + ' +' + Math.round(d)); }
+      for (const s of SEC) { const d = n.H[s] - o.H[s], lim = s === '.fg-kihon' && w >= 378 && w <= 438 || /iryo|shu$/.test(s) && w >= 378 && w <= 449 ? 80 : /List/.test(s) && w < 358 ? (s === '#famList' ? (w < 316 ? 130 : 60) : 0) : .6; if (d > lim) put('前より高くなる段は、基本情報の1段（378〜438px）・1段に1つにした3段（378〜449px）・連絡の順番と方法を1つずつにする家族（358px 未満）だけ', s + ' +' + Math.round(d)); }
       if (!clean(n)) put('はみ出し0・重なり0・見た目の順番＝打つ順', JSON.stringify([n.hit.slice(0, 3), n.bad.slice(0, 3), n.order.slice(0, 3), n.over]));
       if ([320, 360, 375, 390, 414, 480, 640].includes(w)) { const c = (m) => m.F.filter((f) => f.b && f.short > 0).length, h = (m) => Math.round(SEC.reduce((a, s) => a + m.H[s], 0)); if (c(n) >= c(o)) put('見切れが前より少ない', c(o) + '→' + c(n)); console.log('    ' + w + 'px 見切れ ' + c(o) + '→' + c(n) + '・段の高さの計 ' + h(o) + '→' + h(n) + '・編集の画面の全体 ' + Math.round(o.all) + '→' + Math.round(n.all)); }
     }
-    for (const k of ['欄の数と順番が前と同じ', '新しく見切れる欄・前より見切れる欄0', '390px 以上: 対象の段の見切れ0', '320〜377px: 対象の段の見切れ0', '見切れが前より少ない', '対象でない欄は同じ大きさ', '押す物・打つ欄は44px 以上、打つ字は16px 以上', 'はみ出し0・重なり0・見た目の順番＝打つ順', '前より高くなる段は、基本情報の1段（378〜438px）と、連絡の順番・方法を1つずつにする家族（358px 未満）だけ']) t(ws.length + '通りの幅: ' + k, !sum[k], sum[k] && [sum[k].length, ...sum[k].slice(0, 6), sum[k].at(-1)]);
+    for (const k of ['欄の数と順番が前と同じ', '新しく見切れる欄・前より見切れる欄0', '390px 以上: 対象の段の見切れ0', '320〜377px: 対象の段の見切れ0', '見切れが前より少ない', '対象でない欄は同じ大きさ', '押す物・打つ欄は44px 以上、打つ字は16px 以上', 'はみ出し0・重なり0・見た目の順番＝打つ順', '前より高くなる段は、基本情報の1段（378〜438px）・1段に1つにした3段（378〜449px）・連絡の順番と方法を1つずつにする家族（358px 未満）だけ']) t(ws.length + '通りの幅: ' + k, !sum[k], sum[k] && [sum[k].length, ...sum[k].slice(0, 6), sum[k].at(-1)]);
     t('画面のエラー・CSP の違反 0', !O.errs.length && !N.errs.length, N.errs); await O.ctx.close(); await N.ctx.close();
+  }
+  console.log('■ F 長めの値が、前は入ったのに入らなくなっていないか（280〜640px の1px ごと）');
+  {
+    const O = await open(390, { old: true }), N = await open(390), lost = {}, n = Object.values(LONG).flat().length;
+    for (let w = 280; w <= 640; w++) { const R = [];
+      for (const x of [O, N]) { await x.p.setViewportSize({ width: w, height: 844 }); R.push(await x.p.evaluate((L) => { const cx = document.createElement('canvas').getContext('2d');
+        return Object.entries(L).flatMap(([k, l]) => { const e = document.querySelector(k[0] === '#' ? k : '#editBox [data-k=' + k + ']'), s = getComputedStyle(e), a = e.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 2 * parseFloat(s.borderLeftWidth); cx.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily; return l.map((v) => [k + '「' + v + '」', cx.measureText(v).width - (/）$/.test(v) ? 8 : 0) - a]); }); }, LONG)); }
+      R[1].forEach(([k, d], i) => { if (d > .5 && R[0][i][1] <= .5) (lost[k] = lost[k] || []).push(w + '(' + d.toFixed(1) + ')'); }); }
+    const PAIR = [['mealStaple', 'mealSide'], ['visitDay', 'pharmacy'], ['dementiaType', 'cogScore'], ['personality', 'hobby']], one = [];
+    for (let w = 378; w <= 460; w++) { await N.p.setViewportSize({ width: w, height: 844 });
+      const got = await N.p.evaluate((P) => P.map(([a, b]) => { const f = (k) => document.querySelector('#editBox [data-k=' + k + ']').getBoundingClientRect(), x = f(a), y = f(b); return y.top >= x.bottom && Math.abs(x.width - y.width) < 1 ? 1 : 0; }).join(''), PAIR); if (got !== (w <= 449 ? '1110' : '0000')) one.push(w + ' ' + got); }
+    t('378〜449px は、主食と副食・診療曜日と薬局・認知症の種類と HDS-R だけが1段に1つ（性格と趣味は並んだまま・450px からは3段も並ぶ）', !one.length, one.slice(0, 5));
+    t('長めの値 ' + n + '個: 前は入ったのに入らなくなる値0', !Object.keys(lost).length, lost);
+    await O.ctx.close(); await N.ctx.close();
   }
   console.log('■ E 用法を手で書く欄の例文と見出し（2026-12-28 本人指示）');
   { const { ctx, p } = await open(390), bad = [], ws = [...(SWEEP ? Array.from({ length: 321 }, (_, i) => 320 + i) : [320, 360, 375, 390, 414, 480, 640]), 641, 768, 1280]; let tx;

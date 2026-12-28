@@ -2283,7 +2283,7 @@ body.meal-on #sc-list{max-width:none}
 }
 /* EDNRW-END */
 /* EDRST-BEGIN 編集の画面の残りの狭い欄: スマホの幅では、ふりがな・かかりつけ薬局・副食・伝達能力・家族の電話や連絡の順番などの字が欄に入り切らなかった。項目・順番・文言のまま、段の中の幅の分け方と欄の左右の余白（10px→8px）だけで収める
-   （2026-12-28 代表者の決定 案B・絵で選んだ形なので、見た目を変える時は先に聞く）。段が増えるのは「ふりがな」の1段だけ。家族と介護度の履歴の境目は箱ではなく太い線
+   （2026-12-28 代表者の決定 案B・絵で選んだ形なので、見た目を変える時は先に聞く）。増える段は「ふりがな」と、378〜449px の3段（主食と副食・診療曜日とかかりつけ薬局・認知症の種類と HDS-R。並べると長めの値が入らないので1段に1つ）だけ。家族と介護度の履歴の境目は箱ではなく太い線
    ★段の目印（fg-rest と fg-kihon など）は resident-master-edit.js と resident-master-detail.js（認知症状の4つ＝fg-nin）が付ける。長い欄は番号（nth-child）で選ぶので、項目を足す時はここも直す
    ★境目は仮置き: 378px＝1段に2つ並び始める幅／450px＝半分ずつでも足りる幅（基本情報は547px まで）／548px＝1段に3つ並び始める幅。試験は check/rm_edit_rest_e2e.mjs
    ★:has()・:is() は古い iPad の Safari で効かないので使わない */
@@ -2323,18 +2323,13 @@ body.meal-on #sc-list{max-width:none}
   .fg-shoku>.mside-aid{flex:0 0 100%}
   .fg-hoken>.fld:nth-child(7){flex:1 1 10.5rem}   /* 成年後見／重要事項の説明の日 */
   .fg-hoken>.fld:nth-child(8){flex:1 1 9rem}
-  .fg-iryo>.fld:nth-child(7){flex:1 1 9.4rem}     /* 診療曜日／かかりつけ薬局 */
-  .fg-iryo>.fld:nth-child(8){flex:1 1 11.2rem}
+  .fg-iryo>.fld:nth-child(7),.fg-iryo>.fld:nth-child(8),.fg-shu>.fld:nth-child(-n+2),.fg-shoku>.fld:nth-child(-n+2){flex:0 0 100%}   /* 診療曜日・かかりつけ薬局／認知症の種類・HDS-R／主食・副食: 1段に1つずつ（2026-12-28 代表者の決定） */
   .fg-nin>.fld:nth-child(3){flex:1 1 8.4rem}      /* 意思決定／伝達能力 */
   .fg-nin>.fld:nth-child(4){flex:1 1 12.3rem}
-  .fg-shu>.fld:nth-child(1){flex:1 1 11rem}       /* 認知症の種類／HDS-R */
-  .fg-shu>.fld:nth-child(2){flex:1 1 9rem}
   .fg-komyu>.fld:nth-child(1){flex:1 1 11rem}     /* 呼称／意思疎通手段 */
   .fg-komyu>.fld:nth-child(2){flex:1 1 8.4rem}
-  .fg-shoku>.fld:nth-child(1){flex:1 1 8rem}      /* 主食／副食 */
-  .fg-shoku>.fld:nth-child(2){flex:1 1 11.5rem}
-  .fg-shiko>.fld:nth-child(1){flex:1 1 10.3rem}   /* 性格／趣味 */
-  .fg-shiko>.fld:nth-child(2){flex:1 1 9.7rem}
+  .fg-shiko>.fld:nth-child(1){flex:1 1 10.2rem}   /* 性格／趣味 */
+  .fg-shiko>.fld:nth-child(2){flex:1 1 9.8rem}
 }
 @media screen and (min-width:378px) and (max-width:547px){
   .fg-kihon{display:flex; flex-wrap:wrap}
@@ -2346,7 +2341,6 @@ body.meal-on #sc-list{max-width:none}
   .fg-kihon>.fld:nth-child(6){flex:1 1 6.2rem}
 }
 @media screen and (min-width:378px) and (max-width:389px){   /* 2つ並び始めてすぐの幅: 段を増やさず、入るだけ分ける */
-  .fg-iryo>.fld:nth-child(8){flex-basis:10.4rem}
   .fg-nin>.fld:nth-child(4){flex-basis:11.5rem}
   .fg-kihon>.fld:nth-child(5){flex-basis:14rem}
   .fg-kihon>.fld:nth-child(6){flex-basis:5.9rem}
@@ -2362,9 +2356,9 @@ body.meal-on #sc-list{max-width:none}
   .fg-kihon>.fld:nth-child(5){flex:1 1 14.2rem}
   .fg-kihon>.fld:nth-child(6){flex:1 1 6.2rem}
   .fg-hoken>.fld:nth-child(n+7),.fg-shoku>.fld:nth-child(-n+2){flex:1 1 40%}
-  .fg-iryo>.fld:nth-child(7){flex:1 1 9.4rem}
+  .fg-iryo>.fld:nth-child(7){flex:1 1 9.8rem}
   .fg-iryo>.fld:nth-child(8){flex:1 1 11.2rem}
-  .fg-iryo>.fld:nth-child(9){flex:1 1 9rem}
+  .fg-iryo>.fld:nth-child(9){flex:1 1 8.6rem}
   .fg-nin>.fld:nth-child(4){flex:0 0 14rem}
   .fg-shiko>.fld:nth-child(1){flex:1 1 10.3rem}
   .fg-shiko>.fld:nth-child(2){flex:1 1 9.7rem}
