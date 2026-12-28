@@ -96,6 +96,25 @@ t('設定の口が無くても、その場で名前を入れて刷れる（登�
 await tab(N.page, 'few');
 t('受ける方が0人でも、空の枠3つの紙になる', (await read(N.page))[0].rows.filter((r) => /^令和/.test(r[1] || '')).length === 4);
 await N.ctx.close();
+/* 設定を読めない → 知らせが残る → 読み直し。続けて、ほかの端末が先に登録していた時と、名簿にいない方の番号 */
+const C = await open({ cfg: Object.assign({}, fx.CFG, { ids: ['K024', 'K021', 'K999'] }) });
+await ready(C.page);
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, GET = '**/rest/v1/rpc/res_list_cfg_get', PUT = '**/rest/v1/rpc/res_list_cfg_put';
+const answer = (body, status) => (rt) => (rt.request().method() === 'OPTIONS' ? rt.fulfill({ status: 200, headers: cors }) : rt.fulfill({ status: status || 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) }));
+await C.page.route(GET, answer({ code: '57014', message: 'check' }, 500));
+await C.page.reload(); await C.page.waitForSelector('#rl-reload', { timeout: 40000 });
+await tab(C.page, 'few');
+t('設定だけ読めない時は、切り替えを替えても「受ける方を読めませんでした」と読み直しのボタンが残る', /受ける方を読めませんでした/.test(await C.page.textContent('#rl-msg')) && await C.page.isVisible('#rl-reload'));
+await C.page.unroute(GET); await C.page.click('#rl-reload'); await C.page.waitForSelector('#rl-lost');
+t('読み直すと知らせが消え、名簿にいない方の数が出る', !(await C.page.isVisible('#rl-msg')) && /1名を外す/.test(await C.page.textContent('#rl-lost')));
+await C.page.click('#rl-lost');
+await C.page.route(PUT, answer({ ok: false, error: 'conflict', rev: 5, a: '先に直した歯科', b: fx.CFG.b, ids: ['K024', 'K021', 'K999', 'K001'] }));
+await C.page.click('#rl-save'); await C.page.waitForFunction(() => /取り込みました/.test(document.getElementById('rl-msg').textContent));
+t('先に登録された名前と足した方を取り込み、自分が外した方は外れたまま', (await C.page.textContent('#rl-tabs [data-tab="all"]')) === '先に直した歯科' && (await C.page.textContent('#rl-n')) === '3名' && !(await C.page.$('#rl-lost')) && !(await C.page.isDisabled('#rl-save')));
+await C.page.evaluate(() => { localStorage.setItem('su_device_role', 'field'); window.dispatchEvent(new StorageEvent('storage', { key: 'su_device_role' })); });
+await C.page.waitForFunction(() => !document.querySelector('.rls') && /事務所のパソコン/.test(document.getElementById('rl-gate').textContent));
+t('登録していない変更があっても、現場の端末へ変わったら紙が消えて閉じる', true);
+await C.ctx.close();
 const D = await open({ now: new Date('2026-12-28T10:00:00+09:00') });
 await ready(D.page); await tab(D.page, 'few');
 t('12月に開くと翌年（令和９年）の日付になる', /^令和 ９ 年/.test((await read(D.page))[0].rows[1][1]));

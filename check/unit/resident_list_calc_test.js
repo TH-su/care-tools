@@ -56,5 +56,10 @@ const g = L.normCfg({ ok: true, rev: 3, a: '甲', b: '乙', ids: ['x', 'x', '', 
 t('答えの形をそろえる・壊れた答えは空', g.rev === 3 && g.ids.join() === 'x,y,5' && L.normCfg(null).rev === 0 && L.normCfg({ ids: 'x' }).ids.length === 0);
 t('同じ中身は並びが違っても同じと見る', L.sameCfg({ a: '甲 ', b: '', ids: ['1', '2'] }, { a: '甲', b: '', ids: ['2', '1'] }) && !L.sameCfg({ a: '甲', b: '', ids: ['1'] }, { a: '甲', b: '', ids: [] }));
 
+const B0 = { rev: 1, a: '甲', b: '乙', ids: ['1', '2'] };
+const M = L.mergeCfg(B0, { rev: 1, a: '甲改', b: '乙', ids: ['1', '4'] }, { rev: 2, a: '甲', b: '乙改', ids: ['1', '2', '3'] });
+t('食い違い: 自分が変えた所だけを残し、ほかの端末の足した方・直した名前を消さない', M.rev === 2 && M.a === '甲改' && M.b === '乙改' && M.ids.join() === '1,3,4', M);
+t('36名以上でも表の高さは35名の時を超えない（上の余白を狭くしない）', [36, 37, 45, 48].every((n) => L.clinicAll({ name: 'x', rows: rows(n) })[0].th <= a[0].th + 0.5));
+
 console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
 process.exit(fail ? 1 : 0);

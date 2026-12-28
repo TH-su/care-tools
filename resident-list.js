@@ -8,7 +8,7 @@
 (function (root) {
   'use strict';
   var L = root.ResListCalc;
-  var S = { gen: 0, state: 'idle', err: '', tab: 'all', people: [], rooms: [], saved: null, cfg: null, noDb: false, saving: false, year: '', title: '', cols: 0, heads: [],
+  var S = { gen: 0, state: 'idle', err: '', tab: 'all', people: [], rooms: [], saved: null, cfg: null, noDb: false, cfgBad: false, at: 0, gone: false, saving: false, year: '', title: '', cols: 0, heads: [],
     vacAll: false, vacChk: true, msg: null };
 
   function $(id) { return document.getElementById(id); }
@@ -68,7 +68,8 @@
       S.people = L.people(r[0].list);
       try { S.rooms = L.roomsOf(F() ? F().roomPlan() : null); } catch (e) { note('居室', e); S.rooms = []; }
       S.noDb = !!r[1].e;
-      if (r[1].e && !missing(r[1].e)) S.msg = { cls: 'warn', text: '登録してある歯科の名前を読めませんでした。この場で入れれば印刷できます。' };
+      S.cfgBad = !!(r[1].e && !missing(r[1].e));
+      S.at = Date.now();
       S.saved = L.normCfg(r[1].d);
       S.cfg = L.normCfg(r[1].d);
       S.state = 'ok'; render();
@@ -76,7 +77,7 @@
   }
 
   /* ── 登録（歯科の名前と、受ける方の番号だけ） ── */
-  function dirty() { return !!(S.cfg && S.saved && !S.noDb && !L.sameCfg(S.cfg, S.saved)); }
+  function dirty() { return !!(!S.gone && S.cfg && S.saved && !S.noDb && !L.sameCfg(S.cfg, S.saved)); }
   function save() {
     if (S.saving || !dirty()) return;
     var c = L.normCfg({ a: S.cfg.a.trim(), b: S.cfg.b.trim(), ids: S.cfg.ids });
@@ -84,8 +85,13 @@
     rpc('res_list_cfg_put', { p_a: c.a, p_b: c.b, p_ids: c.ids, p_rev: S.saved.rev }).then(function (d) {
       S.saving = false;
       if (d && d.ok === true) { c.rev = Number(d.rev) || 0; S.saved = c; S.msg = { cls: 'ok', text: '登録しました。ほかの事務所の端末でも同じ内容になります。' }; }
-      else if (d && d.error === 'conflict') { S.saved = L.normCfg(d); S.msg = { cls: 'warn', text: 'ほかの端末で先に登録が変わっていました。今の入力でよければ、もう一度「登録する」を押してください。' }; }
-      else S.msg = { cls: 'err', text: '登録できませんでした。歯科の名前は30字まで、受ける方は40人までです。' };
+      else if (d && d.error === 'conflict') {   /* 自分が変えた所だけを残し、ほかは先に登録された内容を取り込む（古い画面の値で消さない） */
+        var theirs = L.normCfg(d);
+        S.cfg = L.mergeCfg(S.saved, S.cfg, theirs); S.saved = theirs;
+        S.msg = { cls: 'warn', text: 'ほかの端末で先に登録が変わっていたので、その内容を取り込みました。' + (dirty() ? '見直してから、もう一度「登録する」を押してください。' : '') };
+        render(); return;
+      }
+      else S.msg = { cls: 'err', text: '登録できませんでした。歯科の名前は30字まで（< > { } は使えません）、受ける方は40人までです。' };
       paintMsg(); paintSave(); paintTabs();
     }, function (e) {
       S.saving = false; note('登録', e);
@@ -144,7 +150,14 @@
       if (k === S.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
   }
-  function paintMsg() { var b = $('rl-msg'); b.className = 'rl-msg' + (S.msg ? ' ' + S.msg.cls : ''); b.textContent = S.msg ? S.msg.text : ''; b.hidden = !S.msg; }
+  /* 設定を読めなかった知らせは、読めるまで出し続ける（受ける方が空の紙を、気づかずに刷らないため） */
+  function paintMsg() {
+    var bad = S.state === 'ok' && S.cfgBad, b = $('rl-msg');
+    var m = S.msg || (bad ? { cls: 'warn', text: '登録してある歯科の名前と受ける方を読めませんでした。もう一度読み込むか、この場で入れて印刷してください。' } : null);
+    b.className = 'rl-msg' + (m ? ' ' + m.cls : ''); clear(b); b.hidden = !m;
+    if (m) b.appendChild(document.createTextNode(m.text));
+    if (bad) b.appendChild(h('button', { type: 'button', class: 'rl-btn', id: 'rl-reload', onclick: load }, 'もう一度読み込む'));
+  }
   function paintSave() { var b = $('rl-save'); if (!b) return; b.hidden = S.noDb; b.disabled = S.saving || !dirty(); b.textContent = S.saving ? '登録しています…' : dirty() ? '登録する' : '登録済み'; }
   function field(label, input, hint) { return h('label', { class: 'rl-f' }, [h('span', null, label), input, hint ? h('small', null, hint) : null]); }
   function input(id, val, at, on) {
@@ -165,6 +178,7 @@
   function setFew() {
     var on = {}; S.cfg.ids.forEach(function (i) { on['_' + i] = true; });
     var n = S.people.filter(function (p) { return on['_' + p.id]; }).length;
+    var lost = S.cfg.ids.filter(function (i) { return !S.people.some(function (p) { return p.id === i; }); }).length;   /* 退居などで名簿にいない方。見えないまま残さない */
     return [clinicInput('b'),
       field('日付に入れておく年（令和）', input('rl-year', S.year, { maxlength: 2, inputmode: 'numeric', class: 'short' }, function (v) { S.year = v; }), '空にすると手書きの欄になります'),
       h('fieldset', { class: 'rl-pick' }, [h('legend', null, ['受ける方 ', h('b', { id: 'rl-n' }, n + '名')]),
@@ -176,6 +190,9 @@
             paintSave(); paintSheet();
           });
         }))]),
+      lost ? h('button', { type: 'button', class: 'rl-btn', id: 'rl-lost', onclick: function () {
+        S.cfg.ids = S.cfg.ids.filter(function (i) { return S.people.some(function (p) { return p.id === i; }); }); paintSet(); paintSheet();
+      } }, '名簿にいない方 ' + lost + '名を外す') : null,
       saveBtn()];
   }
   function setChk() {
@@ -190,7 +207,7 @@
   }
   function paintSet() {
     var box = $('rl-set'); clear(box);
-    (S.tab === 'all' ? setAll() : S.tab === 'few' ? setFew() : setChk()).forEach(function (e) { box.appendChild(e); });
+    (S.tab === 'all' ? setAll() : S.tab === 'few' ? setFew() : setChk()).forEach(function (e) { if (e) box.appendChild(e); });
     paintSave();
   }
   function render() {
@@ -210,6 +227,13 @@
     g.appendChild(h('h2', null, title)); g.appendChild(h('p', null, line));
     g.appendChild(h('p', null, h('a', { class: 'rl-btn', href: 'index.html' }, 'メニューへ戻る')));
   }
+  /* 現場の端末になっていたら、名簿と紙を先に消してから読み込み直す（離脱の確かめで氏名が残らないように） */
+  function leave() {
+    if (!isField()) return false;
+    S.gen++; S.gone = true; S.people = []; S.cfg = S.saved = null; S.state = 'loading'; render();
+    location.reload();
+    return true;
+  }
   function start() {
     S.year = L.defaultYear(todayJST()); S.cols = L.DEF_COLS;
     $('rl-gate').hidden = true; $('rl-app').hidden = false;
@@ -218,7 +242,13 @@
       b.addEventListener('click', function () { S.tab = b.getAttribute('data-tab'); S.msg = null; render(); });
     });
     root.addEventListener('beforeunload', function (e) { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
-    root.addEventListener('storage', function (e) { if ((!e.key || e.key === 'su_device_role') && isField()) location.reload(); });   /* 開いている間に現場の端末へ変わった */
+    root.addEventListener('storage', function (e) { if (!e.key || e.key === 'su_device_role') leave(); });   /* 開いている間に現場の端末へ変わった */
+    root.addEventListener('pageshow', function (e) { if (e.persisted) leave(); });   /* 「戻る」で前の画面がそのまま戻った */
+    /* 開いたままの画面で古い名簿を刷らない: 30分たって戻った時は読み直す（登録していない変更がある時は読み直さない） */
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden || leave() || S.state !== 'ok' || S.saving || S.noDb || dirty() || Date.now() - S.at < 30 * 60000) return;
+      load();
+    });
     if (F() && typeof F().onReady === 'function') F().onReady(function () { load(); }); else load();
   }
   function boot() {

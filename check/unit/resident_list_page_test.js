@@ -21,6 +21,7 @@ t('共通 DB の口は設定の2つだけ', JSON.stringify([...new Set((JS.match
 console.log('2. 端末に残さない・外へ出さない');
 t('端末に書かない（読むのは端末の用途だけ）', !/setItem|sessionStorage|indexedDB|document\.cookie/.test(JS + CALC) && (JS.match(/localStorage\.getItem\(([^)]*)\)/g) || []).every((m) => /su_device_role/.test(m)));
 t('console に出さない・HTML の文字から部品を作らない・外の住所と AI の中継を呼ばない', !/console\.|innerHTML|insertAdjacentHTML|https?:\/\/|su-ai|functions\/v1/.test(JS + CALC));
+t('現場の端末へ変わった時は、名簿を消してから読み込み直す', /S\.gone = true; S\.people = \[\][\s\S]{0,120}location\.reload\(\)/.test(JS));
 t('登録で送るのは 名前2つ・番号・版 だけ', /rpc\('res_list_cfg_put', \{ p_a: c\.a, p_b: c\.b, p_ids: c\.ids, p_rev: S\.saved\.rev \}\)/.test(JS));
 
 console.log('3. 紙');
@@ -38,7 +39,7 @@ const tile = sec.tiles.find((x) => x.href === 'resident-list.html') || {};
 t('メニューの入居者の区分で、入居者マスタの次に「入居者一覧表」・事務所だけ', hr[hr.indexOf('resident-master.html') + 1] === 'resident-list.html' && tile.nm === '入居者一覧表' && tile.officeOnly === true, hr);
 const GI = read('.gitignore').split('\n');
 t('公開の許可に部品が全部ある', ['resident-list.html', 'resident-list.js', 'resident-list-calc.js', 'resident-list.css', 'check/resident_list_e2e.mjs', '.claude/rules/resident-list.md'].every((f) => GI.includes('!/' + f)));
-t('歯科の名前は架空の名前だけ（公開の材料に施設の取引先を書かない）', /みほんスマイル歯科/.test(read('check/fixtures/resident-list.mjs')) && !/[^んぞ]スマイル歯科/.test(HTML + JS + CALC + read('.claude/rules/resident-list.md')));
+t('材料の歯科の名前は架空（見本・架空で始まる）・画面と決まりに「◯◯歯科」の名前を直書きしない', /a: '見本第一歯科', b: '架空歯科'/.test(read('check/fixtures/resident-list.mjs')) && !/[ァ-ヶー一-龠々]歯科/.test(HTML + JS + CALC), (HTML + JS + CALC).match(/.{0,6}[ァ-ヶー一-龠々]歯科/g));
 t('決まりの文書の索引がある', /\.claude\/rules\/resident-list\.md` … /.test(read('CLAUDE.md')));
 
 console.log('\n合格 ' + pass + ' / 不合格 ' + fail);

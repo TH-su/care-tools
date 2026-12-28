@@ -100,7 +100,8 @@
   /* ◎ 全員の歯科の一覧表（1人1行）。左上に歯科の名前・右上に日付の欄 */
   function clinicAll(o) {
     var rows = o.rows || [], cols = [1.5, 7.125, 19.5, 66.125], m = [0, 0.4331 * IN, 0.1575 * IN, 0.4331 * IN];
-    var avail = PAGE_H - m[0] - m[2] - 4, top = (26.25 + 7.5 + 26.25) * V;
+    /* 表の高さは、Excel の表（35行）の高さまで。上下の余白を Excel より狭くしない（プリンターの刷れない幅で題と日付の上が欠けないように） */
+    var top = (26.25 + 7.5 + 26.25) * V, avail = Math.min(PAGE_H - m[0] - m[2] - 4, top + 35 * 23.25 * V);
     return chunk(rows, Math.floor((avail - top) / MIN_ROW)).map(function (part) {
       var rh = round(Math.min(23.25 * V, (avail - top) / Math.max(1, part.length)));
       var out = [
@@ -170,8 +171,16 @@
     (d && Array.isArray(d.ids) ? d.ids : []).forEach(function (i) { i = str(i); if (i && !seen['_' + i]) { seen['_' + i] = true; ids.push(i); } });
     return { rev: d && Number(d.rev) > 0 ? Number(d.rev) : 0, a: d ? str(d.a) : '', b: d ? str(d.b) : '', ids: ids };
   }
+  /* 登録の食い違い: 読んだ時（base）から自分が変えた所だけを、先に登録された内容（theirs）に当てる */
+  function mergeCfg(base, mine, theirs) {
+    var has = function (l, x) { return l.indexOf(x) >= 0; };
+    var ids = theirs.ids.filter(function (x) { return !(has(base.ids, x) && !has(mine.ids, x)); });
+    mine.ids.forEach(function (x) { if (!has(base.ids, x) && !has(ids, x)) ids.push(x); });
+    var pick = function (k) { return mine[k].trim() !== base[k].trim() ? mine[k] : theirs[k]; };
+    return { rev: theirs.rev, a: pick('a'), b: pick('b'), ids: ids };
+  }
   function sameCfg(x, y) { return x.a.trim() === y.a.trim() && x.b.trim() === y.b.trim() && x.ids.slice().sort().join('\n') === y.ids.slice().sort().join('\n'); }
 
   return { MAX_COLS: MAX_COLS, DEF_COLS: DEF_COLS, people: people, roomsOf: roomsOf, rowsOf: rowsOf, cmpRoom: cmpRoom, roomKey: roomKey, defaultYear: defaultYear, dateLine: dateLine,
-    clinicAll: clinicAll, clinicFew: clinicFew, checkList: checkList, normCols: normCols, normCfg: normCfg, sameCfg: sameCfg, fit: fit, fitWrap: fitWrap };
+    clinicAll: clinicAll, clinicFew: clinicFew, checkList: checkList, normCols: normCols, normCfg: normCfg, sameCfg: sameCfg, mergeCfg: mergeCfg, fit: fit, fitWrap: fitWrap };
 });

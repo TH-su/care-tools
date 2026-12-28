@@ -27,7 +27,7 @@ const SEI = ['架空', '見本', '試験', '検証', '例示', '仮名', '模擬
 export const RESIDENTS = ROOMS.filter((r) => VACANT.indexOf(r) < 0).map((room, i) => ({ id: 'K' + String(i + 1).padStart(3, '0'), name: SEI[i % 8] + (i % 2 ? ' ' : '　') + MEI[i % 7],
   kana: 'かくう' + String(i).padStart(2, '0'), room, gender: i % 3 ? '女' : '男', careLevel: '要介護' + (1 + i % 5), active: true })).reverse()
   .concat([{ id: 'K900', name: '退居 済', kana: 'たいきょ', room: '112', gender: '女', careLevel: '要介護1', active: false }]);
-export const CFG = { ok: true, ver: 1, rev: 1, a: 'みほんスマイル歯科', b: '架 空 歯 科', ids: ['K024', 'K021'] };
+export const CFG = { ok: true, ver: 1, rev: 1, a: '見本第一歯科', b: '架空歯科', ids: ['K024', 'K021'] };
 
 const PROFILE_ROUTE = {
   match: '**/facility-profile.json',
