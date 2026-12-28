@@ -23,8 +23,8 @@
   'use strict';
   try {
     if (window.SUAppNav) return;
-    var VERSION = '2026-12-26.3';
-    var CSS_HREF = 'su-appnav.css?v=2026-12-26.3';
+    var VERSION = '2026-12-28';
+    var CSS_HREF = 'su-appnav.css?v=2026-12-28';
     var LOAD_MS = 8000, FAC_MS = 3000, KEEP_MS = 10 * 60000, IDLE_MS = 2 * 60000;   // KEEP_MS＝読めた定義を使い回す長さ・IDLE_MS＝触らない窓を閉じるまで
     var STEP = 8, MAX_SHIFT = 240, MAX_RATE = 0.4, FAR_RATE = 0.6, RIM_STEP = 2, RIM_TRIES = 6;
     /* 開く先の形。メニュー（index.html の build）が go に受ける2つの形と同じ */
@@ -477,6 +477,7 @@
     }
 
     /* ── 位置（右上の部品に重ねない・覆いが出ている間は隠れる） ── */
+    var refocus = false;   // 報告の窓を閉じた後、丸が見えたら焦点を戻す（キーボードで開いた時だけ）
     var cur = 0, fresh = true, wide = 0, pendT = 0, scrollT = 0;   // scrollT＝送っている最中（最後の送りから 300ms）
     var PRESS = 'a[href],button,input,select,textarea,summary,label,[role="button"],[role="tab"],[role="link"],[data-on-click]';
     var FOCUS = '[tabindex]:not([tabindex="-1"])';
@@ -609,6 +610,7 @@
         var at = function (n) { return { left: b.left, right: b.right, top: base + n, bottom: base + n + b.height }; };
         if (covered(at(cur))) { if (!wrap.hasAttribute('data-hide')) wrap.setAttribute('data-hide', '1'); return; }
         if (wrap.hasAttribute('data-hide')) wrap.removeAttribute('data-hide');
+        if (refocus) { refocus = false; if (!document.activeElement || document.activeElement === document.body) ball.focus({ preventScroll: true }); }
         var hit = function (n) { return hitOf(at(n)); }, H = window.innerHeight, top = window.scrollY <= 1;
         var down = !fresh && !top;   // 下へ逃げるだけ
         /* 送られた枠の上を通る高さへは戻さない（枠の中を送るたびに動かないように） */
@@ -702,6 +704,47 @@
       watch();
       lookSoon();
     }
+
+    /* ── 窓の一番下の「不具合を報告」の行（su-report.js が、狭い幅の時だけ頼む・代表者の決定 2026-12-28 案C） ──
+       report(run) … run(後)＝押した時の動き（後＝報告の窓を閉じた時に呼ぶ物・無い時は null）。行を置き、今その行へ行けるかを返す:
+         'on'＝丸を押せば行がある／'hide'＝画面の窓や覆いが出ていて、丸が一時的に隠れている／''＝丸が使えない（行は置かない）
+       report(null) … 行を外す。
+       行を置くかは su-report.js だけが決める（浮いたボタンと行の、両方が出る・両方が消えることが無いように、決める所を1か所にする）。
+       この部品の古い版（と枠の中）では report そのものが無く、su-report.js は今までどおりボタンを浮かべる */
+    var repRow = null, repRun = null;
+    function report(run) {
+      try {
+        repRun = run || null;
+        var st = repRun ? reach() : '';
+        if (!st) {
+          if (repRow && repRow.parentNode) repRow.parentNode.removeChild(repRow);
+          return '';
+        }
+        if (!repRow) {
+          repRow = el('button', 'su-apn-rep', '不具合を報告'); repRow.type = 'button';
+          repRow.setAttribute('aria-haspopup', 'dialog');
+          repRow.addEventListener('click', function (e) {
+            var f = repRun, key = byKey;
+            shut(e);   // 先にこの窓を閉じる（報告の窓と重ねない・画面の指摘の配置図に入れない）
+            quiet = true;   // 閉じた後の焦点は下で決める（報告の窓が出ている間に onClosed で動かさない）
+            /* 報告の窓を閉じた後の焦点: キーボードで開いた時は丸へ戻す（丸は窓が消えるまで隠れているので、見えてから・place）。
+               指・マウスで開いた時は丸に残さない（onClosed と同じ） */
+            if (f) f(key ? function () { refocus = true; lookSoon(); } : null);
+          });
+        }
+        if (!repRow.parentNode) dlg.firstChild.appendChild(repRow);
+        return st;
+      } catch (e) { note('報告の行', e); return ''; }
+    }
+    function reach() {
+      if (!dlg || !wrap || !wrap.isConnected || !dlg.isConnected) return '';
+      var b = wrap.getBoundingClientRect();
+      if (!b.width || b.right <= 0 || b.left >= window.innerWidth || b.bottom <= 0 || b.top >= window.innerHeight) return '';   // 描かれていない・画面の外
+      if (wrap.hasAttribute('data-open')) return 'on';
+      if (wrap.hasAttribute('data-hide')) return 'hide';
+      return window.getComputedStyle(ball).visibility === 'hidden' ? '' : 'on';
+    }
+    api.report = report;
     api._open = open; api._close = close; api._place = place;
 
     /* 「戻る」で戻った時・別のタブでログインや端末の用途が変わった時は、古い役割の一覧を残さない（次に開いた時に組み立て直す） */

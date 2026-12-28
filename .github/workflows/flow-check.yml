@@ -287,6 +287,11 @@ jobs:
         if: success() || failure()
         run: node check/cs_version_reload_e2e.mjs
 
+      # 画面をまたぐ試験だが、上の「業務の流れを通す試験」は上限の30分に近いので、短いこの仕事で回す（2026-12-28）
+      - name: 狭い幅の「不具合を報告」が右上の丸の窓の行から開き、丸が使えない時は浮いたボタンのまま残る事を通す（check/report_nav_e2e.mjs・2026-12-28）
+        if: success() || failure()
+        run: node check/report_nav_e2e.mjs --shots check/out/care-plan
+
       - name: 画面の写し（架空データ）を成果物として残す
         if: failure()
         uses: actions/upload-artifact@v7

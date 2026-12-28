@@ -28,8 +28,8 @@
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
-<link rel="preload" as="script" href="su-appnav.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-appnav.js?v=2026-12-28">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-28">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- 要配慮情報（疾患・訓練内容）を表示する画面。ブラウザキャッシュ・検索索引に残さない -->
@@ -170,6 +170,7 @@ textarea{resize:vertical;min-height:5.5rem}
 /* ── 一覧 ── */
 #listBox{overflow-x:auto}   /* 列が増えた分の逃げ。ページ全体を横スクロールさせない */
 #scr-list{padding-bottom:64px}   /* 右下の「不具合を報告」ボタン（共通部品）に最後の行が隠れないように */
+@media screen{ body.sur-in-nav #scr-list{padding-bottom:var(--sp-3)} }   /* 狭い幅でボタンが右上の丸の窓へ移っている間（su-report.js）は空けない */
 #listBox .lrow{cursor:pointer}
 #listBox .lrow:hover{background:var(--c-surface2)}
 .lrow{display:grid;grid-template-columns:minmax(4.6rem,1.5fr) 5.4rem 3.8rem 5.4rem 6.4rem minmax(6.2rem,1fr) 3rem 3.6rem minmax(3.4rem,.8fr) 3.4rem;
@@ -10718,7 +10719,7 @@ else boot();
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
-<script src="su-appnav.js?v=2026-12-26.3"></script>
-<script src="su-report.js?v=2026-12-06.2" data-tool="個別機能訓練計画書"></script>
+<script src="su-appnav.js?v=2026-12-28"></script>
+<script src="su-report.js?v=2026-12-28" data-tool="個別機能訓練計画書"></script>
 </body>
 </html>

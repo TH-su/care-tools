@@ -15,8 +15,8 @@
 <link rel="preload" as="script" href="geno-fam-calc.js?v=2026-12-13.2">
 <link rel="preload" as="script" href="geno-fam.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
-<link rel="preload" as="script" href="su-appnav.js?v=2026-12-26.3">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-appnav.js?v=2026-12-28">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-28">
 <!-- /su-preload -->
 <!-- 入居者情報を表示する画面のため、ブラウザ・中継キャッシュに残さない -->
 <meta http-equiv="Cache-Control" content="no-store">
@@ -271,6 +271,7 @@ textarea.fi{resize:vertical;min-height:60px}
    （削ると見出しが1〜2字ずつ折れて読めなくなる・2026-11-24 反証レビュー）。欄と図の欄の高さは変えない。画面だけ（印刷には効かせない） */
 @media screen and (min-width:364px) and (max-width:700px){
   .props{padding-right:150px}
+  body.sur-in-nav .props{padding-right:14px}   /* 狭い幅でボタンが右上の丸の窓へ移っている間（su-report.js）は空けない */
 }
 
 /* 動きを減らす設定への対応（2026-08-10 追加・通常表示に影響なし） */
@@ -5663,7 +5664,7 @@ init();
 <script src="geno-fam-calc.js?v=2026-12-13.2"></script>
 <script src="geno-fam.js?v=2026-12-17"></script>
 <script src="su-health.js?v=2026-11-14"></script>
-<script src="su-appnav.js?v=2026-12-26.3"></script>
-<script src="su-report.js?v=2026-12-06.2" data-tool="ジェノグラム作成"></script>
+<script src="su-appnav.js?v=2026-12-28"></script>
+<script src="su-report.js?v=2026-12-28" data-tool="ジェノグラム作成"></script>
 </body>
 </html>
