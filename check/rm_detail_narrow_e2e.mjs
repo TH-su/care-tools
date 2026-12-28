@@ -120,11 +120,11 @@ try {
     for (let n; (n = w.nextNode());) if (!e.contains(n) && n.textContent.trim() && n.parentElement.getClientRects().length) for (const x of A) for (const y of box(n)) if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > .5 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 4) hit.push(n.textContent.trim().slice(0, 10));
     return { text: e.textContent, out: Math.round((Math.max(...A.map((r) => r.right)) - e.closest('.cell').getBoundingClientRect().right) * 10) / 10, hit, lines: new Set(A.map((r) => Math.round(r.top))).size };
   });
-  const DAYS = [['1868-10-23', '明治元年10月23日'], ['1912-12-28', '大正元年12月28日'], ['1928-11-28', '昭和3年11月28日'], ['1935-01-10', '昭和10年1月10日'], ['1989-12-28', '平成元年12月28日'], ['2019-05-01', '令和元年5月1日']];
+  const DAYS = [['1868-10-23', '明治元年10月23日'], ['1912-12-28', '大正元年12月28日'], ['1928-11-28', '昭和3年11月28日'], ['1935-01-10', '昭和10年1月10日'], ['1945-12-28', '昭和20年12月28日'], ['1989-12-28', '平成元年12月28日'], ['2019-05-01', '令和元年5月1日']];
   for (const [w, h] of [[320, 568], [340, 640], [360, 740], [375, 667], [390, 844], [414, 896], [430, 932], [640, 900], [641, 900], [768, 1024], [900, 900], [1280, 900]]) {
     const o = [];
     for (const [iso, jp] of DAYS) { const { ctx, p } = await open(w, h, PLAIN, 0, iso), m = await wareki(p); if (m.text !== jp || m.out > 0 || m.hit.length || (w >= 900 && m.lines !== 1)) o.push(m); await ctx.close(); }
-    t(w + 'px: 和暦が隣の欄に出ない・ほかの字に重ならない（明治〜令和の6通り）' + (w >= 900 ? '・1行のまま' : ''), !o.length, o);
+    t(w + 'px: 和暦が隣の欄に出ない・ほかの字に重ならない（明治〜令和の7通り）' + (w >= 900 ? '・1行のまま' : ''), !o.length, o);
   }
   { const { ctx, p } = await open(390, 844, PLAIN); await p.emulateMedia({ media: 'print' }); const s = await p.evaluate(() => getComputedStyle(document.querySelector('#viewBox .bd-w')).whiteSpace); t('紙: 和暦の折り返しの決まりは前のまま', s === 'nowrap', s); await ctx.close(); }
 } catch (e) { fail++; console.log('  ✗ 途中で止まりました: ' + (e && e.stack || e)); }
