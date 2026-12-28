@@ -1333,3 +1333,99 @@ var fsMealMqSeen_=false;
   }catch(e){ if(typeof fsCatchNote_==='function') fsCatchNote_('c.fsMealMq.1', e); }
 })();
 
+
+/* スマホ（640px 以下）でタブの段を「表示：〇〇」のボタン1つに畳む（2026-12-28 代表者の決定）。入居者マスタの vfInit_（resident-master-boot.js）と同じ動き。
+   ★VF-SAME から関数の終わりまでは、入居者マスタと一字一句同じにする（試験 fs_view_fold_test が確かめる）。片方を直したらもう片方も直す。
+   タブそのもの（.vtab）は1組だけで、押した後の動き（setView）・現場の端末で隠す条件は今のまま。ここは開け閉めと、ボタンの字をタブに合わせることだけ */
+function vfInit_(){
+  var vt=$('viewTabs'), bar=$('vfBar'), keys=$('rosterKeys'), q=$('vfQ'), sc=$('sc-list');
+  if(!vt||!bar||!keys||!q||!sc||!window.matchMedia||!window.MutationObserver) return;
+  var mq=window.matchMedia('(max-width:640px)'), wide=window.innerWidth, qOpen=false, last=null;   /* last＝今タブに置いている焦点 */
+  var groups=[{row:$('vfSee'),btn:$('vfSeeBtn'),word:'表示'}];
+  function tabsOf(row){ return Array.prototype.filter.call(row.querySelectorAll('.vtab'),function(b){ return b.style.display!=='none'; }); }
+  function groupOf(el){ return groups.filter(function(g){ return g.row.contains(el); })[0]; }
+  function openNow(){ return groups.filter(function(g){ return g.row.classList.contains('vf-open'); })[0]; }
+  /* 開くのは1つだけ（row が無ければ両方閉じる） */
+  function show(row){
+    groups.forEach(function(g){
+      var on=g.row===row;
+      g.row.classList.toggle('vf-open',on); g.btn.setAttribute('aria-expanded',on?'true':'false');
+      g.btn.querySelector('.vf-ar').textContent=on?'▴':'▾';
+    });
+    /* 一覧が短い時も、開いた選択肢の下の端まで送って見られるように、画面の丈を足す（閉じたら戻す） */
+    sc.style.minHeight=row?Math.ceil(row.getBoundingClientRect().bottom-sc.getBoundingClientRect().top+12)+'px':'';
+  }
+  function paint(){
+    groups.forEach(function(g){
+      var t=g.row.querySelector('.vtab.on'), name=t?t.textContent.trim():'';
+      g.btn.querySelector('.vf-nm').textContent=g.word+(name?'：'+name:'');
+      g.btn.setAttribute('data-on',t?'1':'0');
+    });
+  }
+  /* 行の意味の一言: 絞り込み・人数と同じ行に入れば出し、入らなければ「？」で開く */
+  function legend(){
+    keys.classList.remove('vf-shut','vf-two'); q.hidden=true;   /* 「？」の無い時の幅で測る */
+    if(!mq.matches||keys.hidden) return;
+    keys.style.whiteSpace='nowrap';
+    var over=keys.scrollWidth>keys.clientWidth;
+    keys.style.whiteSpace='';
+    q.hidden=!over; q.setAttribute('aria-expanded',over&&qOpen?'true':'false');
+    keys.classList.toggle('vf-two',over); keys.classList.toggle('vf-shut',over&&!qOpen);
+  }
+  /* VF-SAME ここから下は入居者マスタの vfInit_ と同じ */
+  groups.forEach(function(g){
+    g.btn.addEventListener('click',function(e){
+      var open=g.btn.getAttribute('aria-expanded')!=='true';
+      show(open?g.row:null);
+      if(open&&e.detail===0){ var t=g.row.querySelector('.vtab.on')||tabsOf(g.row)[0]; if(t) t.focus(); }   /* キーボードで開いた時は選択肢へ */
+    });
+  });
+  q.addEventListener('click',function(){ qOpen=!qOpen; legend(); });
+  /* 選んだら閉じる。setView より先に閉じて焦点をボタンへ戻す（保存していない時の確かめの窓は、閉じた後に焦点を元の所＝見えているボタンへ返せる） */
+  vt.addEventListener('click',function(e){
+    var t=e.target.closest('.vtab'), g=t&&mq.matches&&groupOf(t); if(!g) return;
+    show(null); g.btn.focus();
+  },true);
+  /* 矢印の鍵: 開いた選択肢の中を回るだけ（選ぶのは Enter）。畳んでいる段のタブへは行かない。広い幅は今までどおり */
+  vt.addEventListener('keydown',function(e){
+    var t=mq.matches&&e.target.closest('.vtab'); if(!t) return;
+    var d=(e.key==='ArrowRight'||e.key==='ArrowDown')?1:(e.key==='ArrowLeft'||e.key==='ArrowUp')?-1:0; if(!d) return;
+    e.preventDefault(); e.stopPropagation();
+    var l=tabsOf(groupOf(t).row); l[(l.indexOf(t)+d+l.length)%l.length].focus();
+  },true);
+  document.addEventListener('keydown',function(e){
+    var g=e.key==='Escape'&&openNow(); if(g){ show(null); g.btn.focus(); }
+  });
+  /* 別の所を押した・焦点が外へ移った時は閉じる */
+  function away(e){
+    var t=e.target; if(vt.contains(t)){ if(e.type==='focusin') last=t; return; }
+    last=null; if(openNow()&&!bar.contains(t)) show(null);
+  }
+  /* 開いている時に外を押した1回は「閉じるだけ」にする（下の行やボタンまで一緒に動かさない）。
+     mousedown も止める（検索欄に焦点が入って文字の盤が出る・選ぶ欄が開くのを防ぐ）。送り始めた時は pointercancel で忘れ、次の押しは普通に効く。
+     鍵で押した時（detail＝0）は止めない */
+  var eat=false;
+  document.addEventListener('pointerdown',function(e){ eat=!!(mq.matches&&openNow()&&!vt.contains(e.target)&&!bar.contains(e.target)); },true);
+  document.addEventListener('pointercancel',function(){ eat=false; },true);
+  document.addEventListener('mousedown',function(e){ if(eat) e.preventDefault(); },true);
+  document.addEventListener('click',function(e){
+    if(!eat) return;
+    eat=false; if(e.detail===0) return;
+    e.preventDefault(); e.stopPropagation();
+  },true);
+  ['pointerdown','click','focusin'].forEach(function(n){ document.addEventListener(n,away); });
+  /* 幅が変わった時（端末を横にする・境目をまたぐ）だけ閉じる。高さだけの変化（スマホの上下の帯の出入り）では閉じない */
+  window.addEventListener('resize',function(){
+    if(window.innerWidth!==wide){
+      wide=window.innerWidth;
+      var g=mq.matches&&last&&groupOf(last);
+      show(null); if(g) g.btn.focus();   /* 広い幅でタブに置いた焦点は、畳むと消えるのでボタンへ移す */
+    }
+    legend();
+  });
+  new MutationObserver(paint).observe(vt,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-selected','hidden','aria-label']});
+  new MutationObserver(legend).observe(keys,{attributes:true,attributeFilter:['hidden'],childList:true});
+  new MutationObserver(legend).observe(sc,{attributes:true,attributeFilter:['class']});   /* 詳細などから一覧へ戻った時に測り直す（一覧が隠れている間に描き直されると、幅が0で測れず、「？」が消えて一言が開いたままになる） */
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(legend);
+  paint(); legend();
+}

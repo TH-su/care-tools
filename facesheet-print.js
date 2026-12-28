@@ -1256,6 +1256,7 @@ window.addEventListener('storage',function(e){ try{ onDeviceRoleChange_(e); }cat
    storage イベントは届かない。復元された時にも同じ判定を通す */
 window.addEventListener('pageshow',function(e){ try{ if(e&&e.persisted) onDeviceRoleChange_({key:DEVICE_KEY}); }catch(err){ fsNoteAs_('端末の用途', '戻るで復元した時の切り替え', err); } });
 document.addEventListener('DOMContentLoaded',function(){
+  vfInit_();   /* スマホの「表示」のボタン（一覧の部品・2026-12-28） */
   $('q').addEventListener('input',renderRoster);
   /* ビュー切替。矢印キーでも移動できるようにする（role="tab" の期待に合わせる） */
   var vtabs=$('viewTabs').querySelectorAll('.vtab');
