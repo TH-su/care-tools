@@ -265,7 +265,7 @@ function openEdit(rec){
     }).join('')+
   '</div><p class="muted" style="margin-top:6px">「有」等の記号のほか、郵便物開封・主治医薬管理は取扱方法をそのまま記入できます。</p></div></div>';
 
-  h+='<div class="cd"><div class="fgroup"><h3>事業所</h3><div class="fgrid">'+
+  h+='<div class="cd"><div class="fgroup"><h3>事業所</h3><div class="fgrid fg-office">'+
     fld('careOffice','居宅介護支援事業所',r.careOffice)+fld('careManager','介護支援専門員',r.careManager)+
     fld('careOfficeTel','電話番号',r.careOfficeTel)+fld('careOfficeFax','FAX番号',r.careOfficeFax)+
     fld('welfareEquip','福祉用具',r.welfareEquip)+fld('welfareEquipStaff','担当者',r.welfareEquipStaff)+fld('welfareEquipTel','電話番号',r.welfareEquipTel)+
