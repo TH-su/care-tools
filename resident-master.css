@@ -2283,9 +2283,10 @@ body.meal-on #sc-list{max-width:none}
 }
 /* EDNRW-END */
 /* EDRST-BEGIN 編集の画面の残りの狭い欄: スマホの幅では、ふりがな・かかりつけ薬局・副食・伝達能力・家族の電話や連絡の順番などの字が欄に入り切らなかった。項目・順番・文言のまま、段の中の幅の分け方と欄の左右の余白（10px→8px）だけで収める
-   （2026-12-28 代表者の決定 案B・絵で選んだ形なので、見た目を変える時は先に聞く）。増える段は「ふりがな」と、378〜449px の3段（主食と副食・診療曜日とかかりつけ薬局・認知症の種類と HDS-R。並べると長めの値が入らないので1段に1つ）だけ。家族と介護度の履歴の境目は箱ではなく太い線
+   （2026-12-28 代表者の決定 案B・絵で選んだ形なので、見た目を変える時は先に聞く）。増える段は「ふりがな」（378〜529px。548〜640px は基本情報の初めの6つを2つずつ）と、378〜449px の3段（主食と副食・診療曜日とかかりつけ薬局・認知症の種類と HDS-R。並べると長めの値が入らないので1段に1つ）だけ。家族と介護度の履歴の境目は箱ではなく太い線
    ★段の目印（fg-rest と fg-kihon など）は resident-master-edit.js と resident-master-detail.js（認知症状の4つ＝fg-nin）が付ける。長い欄は番号（nth-child）で選ぶので、項目を足す時はここも直す
-   ★境目は仮置き: 378px＝1段に2つ並び始める幅／450px＝半分ずつでも足りる幅（基本情報は547px まで）／548px＝1段に3つ並び始める幅。試験は check/rm_edit_rest_e2e.mjs
+   ★幅を分け直す時は、前の欄に入った一番長い値（全角・半角・選択肢・選択肢に無い前からの値）が今も入る幅にする。試験が前の幅から値を作って全部の欄で比べる
+   ★境目は仮置き: 378px＝1段に2つ並び始める幅／450px＝半分ずつでも足りる幅／530px＝ふりがなが半分に入る幅／548px＝1段に3つ並び始める幅。試験は check/rm_edit_rest_e2e.mjs
    ★:has()・:is() は古い iPad の Safari で効かないので使わない */
 @media screen and (max-width:640px){
   #famList .fam-row,#careHistList .fam-row{border:0; border-top:2px solid var(--pri-d); border-radius:0; padding:8px 0 4px; margin:0}
@@ -2313,6 +2314,9 @@ body.meal-on #sc-list{max-width:none}
   #careHistList .fam-row>.fld:nth-child(2){flex:1 1 10rem}
   #careHistList .fam-row>.fam-del{flex:0 0 3rem; margin-left:calc(100% - 3rem)}
 }
+@media screen and (min-width:339px) and (max-width:357px){   /* 前は1段に1つだった幅: 介護度の選択肢に無い前からの値が入るよう、介護度だけ1段（段の数は同じ） */
+  #careHistList .fam-row>.fld:nth-child(1){grid-column:1/-1}
+}
 @media screen and (min-width:378px) and (max-width:640px){
   .fg-rest>.fld>input,.fg-rest>.fld>select,.fg-rest>.fld>textarea{padding-left:8px; padding-right:8px}
   .fg-rest>.fld{min-width:0}
@@ -2321,48 +2325,44 @@ body.meal-on #sc-list{max-width:none}
   .fg-hoken,.fg-iryo,.fg-nin,.fg-shu,.fg-komyu,.fg-shoku,.fg-shiko{display:flex; flex-wrap:wrap}
   .fg-rest>.fld{flex:0 0 calc(50% - 5px)}
   .fg-shoku>.mside-aid{flex:0 0 100%}
-  .fg-hoken>.fld:nth-child(7){flex:1 1 10.5rem}   /* 成年後見／重要事項の説明の日 */
-  .fg-hoken>.fld:nth-child(8){flex:1 1 9rem}
+  /* 2つ並ぶ段: 長い欄は「字が入る幅」か「半分」の広い方まで、残りは全部もう片方へ渡す（99999 対 1）＝幅が広がるほど、もう片方も前の幅（半分）へ戻る */
+  .fg-hoken>.fld:nth-child(7){flex:1 1 max(11.125rem,calc(50% - 5px))}   /* 成年後見／重要事項の説明の日 */
+  .fg-hoken>.fld:nth-child(8){flex:99999 1 9rem}
   .fg-iryo>.fld:nth-child(7),.fg-iryo>.fld:nth-child(8),.fg-shu>.fld:nth-child(-n+2),.fg-shoku>.fld:nth-child(-n+2){flex:0 0 100%}   /* 診療曜日・かかりつけ薬局／認知症の種類・HDS-R／主食・副食: 1段に1つずつ（2026-12-28 代表者の決定） */
-  .fg-nin>.fld:nth-child(3){flex:1 1 8.4rem}      /* 意思決定／伝達能力 */
-  .fg-nin>.fld:nth-child(4){flex:1 1 12.3rem}
-  .fg-komyu>.fld:nth-child(1){flex:1 1 11rem}     /* 呼称／意思疎通手段 */
-  .fg-komyu>.fld:nth-child(2){flex:1 1 8.4rem}
-  .fg-shiko>.fld:nth-child(1){flex:1 1 10.2rem}   /* 性格／趣味 */
-  .fg-shiko>.fld:nth-child(2){flex:1 1 9.8rem}
+  .fg-nin>.fld:nth-child(3){flex:99999 1 8.4rem}      /* 意思決定／伝達能力 */
+  .fg-nin>.fld:nth-child(4){flex:1 1 max(12.326rem,calc(50% - 5px))}
+  .fg-komyu>.fld:nth-child(1){flex:1 1 max(11.675rem,calc(50% - 5px))}     /* 呼称／意思疎通手段 */
+  .fg-komyu>.fld:nth-child(2){flex:99999 1 8.4rem}
+  .fg-shiko>.fld:nth-child(1){flex:1 1 max(10.575rem,calc(50% - 5px))}   /* 性格／趣味 */
+  .fg-shiko>.fld:nth-child(2){flex:99999 1 9.8rem}
 }
 @media screen and (min-width:378px) and (max-width:547px){
   .fg-kihon{display:flex; flex-wrap:wrap}
   .fg-kihon>.fld{flex:0 0 calc(50% - 5px)}
   .fg-kihon>.muted{flex:0 0 100%}
-  .fg-kihon>.fld:nth-child(1){flex:1 1 9.4rem}    /* 氏名／ふりがな（439px から同じ段） */
-  .fg-kihon>.fld:nth-child(2){flex:1.4 1 14.4rem}
-  .fg-kihon>.fld:nth-child(5){flex:1 1 14.2rem}   /* 生年月日（和暦の例文が入る幅）／介護度 */
-  .fg-kihon>.fld:nth-child(6){flex:1 1 6.2rem}
+  .fg-kihon>.fld:nth-child(1){flex:1 1 calc(50% - 5px)}    /* 氏名／ふりがな: ふりがなが半分の幅に入る所（530px）から同じ段。それより狭い幅で並べると、前は入った氏名が入らない */
+  .fg-kihon>.fld:nth-child(2){flex:1 1 max(14.75rem,calc(50% - 5px))}
+  .fg-kihon>.fld:nth-child(5){flex:1 1 max(14.375rem,calc(50% - 5px))}   /* 生年月日（和暦の例文が入る幅）／介護度 */
+  .fg-kihon>.fld:nth-child(6){flex:99999 1 6.2rem}
 }
 @media screen and (min-width:378px) and (max-width:389px){   /* 2つ並び始めてすぐの幅: 段を増やさず、入るだけ分ける */
-  .fg-nin>.fld:nth-child(4){flex-basis:11.5rem}
-  .fg-kihon>.fld:nth-child(5){flex-basis:14rem}
-  .fg-kihon>.fld:nth-child(6){flex-basis:5.9rem}
+  .fg-hoken>.fld:nth-child(7){flex:1 1 10.5rem}
+  .fg-hoken>.fld:nth-child(8){flex:1 1 9rem}
+  .fg-nin>.fld:nth-child(3){flex:1 1 8.4rem}
+  .fg-nin>.fld:nth-child(4){flex:1 1 11.5rem}
+  .fg-komyu>.fld:nth-child(1){flex:1 1 11rem}
+  .fg-komyu>.fld:nth-child(2){flex:1 1 8.4rem}
+  .fg-shiko>.fld:nth-child(1){flex:1 1 10.2rem}
+  .fg-shiko>.fld:nth-child(2){flex:1 1 9.8rem}
+  .fg-kihon>.fld:nth-child(5){flex:1 1 14rem}
+  .fg-kihon>.fld:nth-child(6){flex:1 1 5.9rem}
 }
-@media screen and (min-width:548px) and (max-width:640px){   /* 1段に3つの幅: 段の数は前のまま、長い欄のある段だけ幅を分け直す */
+@media screen and (min-width:548px) and (max-width:640px){   /* 1段に3つの幅: 長い欄のある段だけ2つずつにする */
   .fg-kihon,.fg-hoken,.fg-iryo,.fg-nin,.fg-shoku,.fg-shiko{display:flex; flex-wrap:wrap}
   .fg-kihon>.fld,.fg-hoken>.fld,.fg-iryo>.fld,.fg-nin>.fld,.fg-shoku>.fld,.fg-shiko>.fld{flex:0 0 calc((100% - 20px)/3)}
   .fg-kihon>.muted,.fg-shoku>.mside-aid{flex:0 0 100%}
-  .fg-kihon>.fld:nth-child(1){flex:1 1 9.4rem}
-  .fg-kihon>.fld:nth-child(2){flex:1 1 14.4rem}
-  .fg-kihon>.fld:nth-child(3){flex:1 1 6rem}
-  .fg-kihon>.fld:nth-child(4){flex:1 1 6.2rem}
-  .fg-kihon>.fld:nth-child(5){flex:1 1 14.2rem}
-  .fg-kihon>.fld:nth-child(6){flex:1 1 6.2rem}
-  .fg-hoken>.fld:nth-child(n+7),.fg-shoku>.fld:nth-child(-n+2){flex:1 1 40%}
-  .fg-iryo>.fld:nth-child(7){flex:1 1 9.8rem}
-  .fg-iryo>.fld:nth-child(8){flex:1 1 11.2rem}
-  .fg-iryo>.fld:nth-child(9){flex:1 1 8.6rem}
+  .fg-kihon>.fld:nth-child(-n+6),.fg-hoken>.fld:nth-child(n+7),.fg-iryo>.fld:nth-child(7),.fg-iryo>.fld:nth-child(8),.fg-shoku>.fld:nth-child(-n+2),.fg-shiko>.fld{flex:1 1 40%}   /* 長い欄のある段は2つずつ。氏名・居室・選ぶ物を前より狭くしない（基本情報だけ1段増え、ほかの段の数は前と同じ） */
   .fg-nin>.fld:nth-child(4){flex:0 0 14rem}
-  .fg-shiko>.fld:nth-child(1){flex:1 1 10.3rem}
-  .fg-shiko>.fld:nth-child(2){flex:1 1 9.7rem}
-  .fg-shiko>.fld:nth-child(3){flex:1 1 7rem}
 }
 /* EDRST-END */
 /* DFIT-END */
