@@ -133,12 +133,15 @@ try {
     await page.selectOption('#lk-t-kind', 'papa');
     await page.fill('#lk-t-note', '見本の入れ方');
     await page.click('[data-act="lk-term-add"]');
-    await page.waitForFunction(() => /産後パパ育休/.test(document.getElementById('g-main').textContent), null, { timeout: 15000 });
+    /* 入れた期間が一覧の行として出るまで待つ。画面全体の文字で待つと、種類の選択肢に初めから「産後パパ育休」があるため待たずに進み、
+       保存の後の描き直しで消えたボタン（高さ 0）を下で測って、まれに落ちていた（2026-12-28） */
+    await page.waitForFunction(() => [...document.querySelectorAll('#g-main tbody tr')].some((r) => /産後パパ育休/.test(r.textContent) && r.querySelector('[data-act="lk-term-void"]')), null, { timeout: 15000 });
     const add = sentOf(st, 'kintai_leave_term_add')[0];
     t('入れる: kintai_leave_term_add に5つの引数', add && JSON.stringify(add[1]) === JSON.stringify({ p_staff_id: 'sK01', p_kind: 'papa', p_from: '2026-03-01', p_to: '2026-04-30', p_note: '見本の入れ方' }), add);
     await page.setViewportSize({ width: 390, height: 844 });
-    const small = await page.$$eval('[data-act="lk-term-add"],[data-act="lk-term-void"]', (bs) => bs.filter((b) => b.getBoundingClientRect().height < 44).length);
-    t('iPhone の幅（390px）で押す所が 44px 以上', small === 0, small);
+    /* 「期間を入れる」1つと、行ごとの「取り消す」2つの高さ（数も見る。ボタンが無い時に合格にしない） */
+    const hs = await page.evaluate(() => [...document.querySelectorAll('[data-act="lk-term-add"],[data-act="lk-term-void"]')].map((b) => b.getBoundingClientRect().height));
+    t('iPhone の幅（390px）で押す所が 44px 以上', hs.length === 3 && hs.every((h) => h >= 44), hs);
     t('画面の例外 0', errs.length === 0, errs);
     await ctx.close();
   }
