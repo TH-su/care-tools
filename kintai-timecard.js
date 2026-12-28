@@ -37,6 +37,8 @@
   /* 打刻が「出・退」の順にそろっている時だけ出勤・退勤の欄に分ける（そろわない日は時刻の順に1つの欄へ） */
   function pairOk(b) {
     if (!b || !b.punches.length) return true;
+    /* 出勤だけ・退勤だけの日は、それぞれの欄に入れる（退勤だけの打刻が出勤の欄に見えた・本人指示 2026-12-28） */
+    if (b.punches.every(function (q) { return (q.kind === 'in') === (b.punches[0].kind === 'in'); })) return true;
     var ps = b.punches.slice().sort(function (x, y) { return Date.parse(x.at) - Date.parse(y.at); });
     for (var i = 0; i < ps.length; i++) if ((ps[i].kind === 'in') !== (i % 2 === 0)) return false;
     return true;
@@ -96,7 +98,7 @@
           '<td class="ktc-d' + (cls ? ' ' + cls : '') + '">' + (i === 0 ? esc(sl(date)) + '（' + WD[dw] + '）' + (hol[date] ? '<span class="ktc-hn">' + esc(hol[date]) + '</span>' : '') : '') + '</td>' +
           '<td class="ktc-c">' + (lock && i === 0 ? '<span title="締めてある月分">締</span>' : '') + '</td>' +
           '<td class="ktc-c">' + (ok ? '<span title="確認済み">✓</span>' : '') + (appr ? '<span title="早出・残業の承認あり">承</span>' : '') + '</td>' +
-          '<td>' + (b ? c.schedText(b) : (d && d.paidMin ? '有休' : i === 0 && c.freeText ? '<span class="raw">' + esc(c.freeText(date)) + '</span>' : '')) + '</td>' +
+          '<td>' + (b ? c.schedText(b) : (d && d.paidMin ? '有休' : i === 0 && c.freeText && c.freeText(date) ? '<span class="raw">' + esc(c.freeText(date)) + '</span>' : i === 0 && c.offText ? c.offText(date) : '')) + '</td>' +
           '<td>' + (i === 0 ? esc(kind) : '') + '</td>' +
           (pairOk(b) ? '<td class="ktc-p">' + ins.map(pc).join('<br>') + '</td><td class="ktc-p">' + outs.map(pc).join('<br>') + '</td>'
             : '<td class="ktc-p ktc-mix" colspan="2">' + b.punches.slice().sort(function (x, y) { return Date.parse(x.at) - Date.parse(y.at); }).map(function (q) { return (q.kind === 'in' ? '出 ' : '退 ') + pc(q); }).join('　') + '</td>') +

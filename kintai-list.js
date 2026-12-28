@@ -28,15 +28,18 @@
   }
   /* シフト表の1日の升: 予定の時刻（複数は「・」でつなぐ）・有休・所定休日。hm は時刻の文字にする関数 */
   /* free（省略可）は打刻どおりに数える人のシフトの時刻。計算の予定の塊が無い日だけ使う（2026-12-25） */
-  function shiftCell(day, hm, free) {
+  /* off（省略可）はシフトに書いてある休み（公休・夜勤明け）の文字。無い日は今までどおり「所定休日」（2026-12-28） */
+  function shiftCell(day, hm, free, off) {
     var bl = day && Array.isArray(day.blocks) ? day.blocks.filter(function (b) { return b && b.schedStart != null; }) : [];
     if (!bl.length && free && free.length && !(day && day.paidMin)) bl = free;
     if (bl.length) { var ps = bl.map(function (b) { return hm(b.schedStart) + '-' + hm(b.schedEnd); }); return { kind: 'work', text: ps.join('・'), parts: ps, min: bl.reduce(function (a, b) { return a + (Number(b.schedWork) || 0); }, 0) }; }
     if (day && day.paidMin) return { kind: 'paid', text: '有休', min: 0 };
-    return { kind: 'off', text: '所定休日', min: 0 };
+    return { kind: 'off', text: off || '所定休日', min: 0 };
   }
 
   function freeOf(c, p, date) { return c.freeSched ? c.freeSched(p.staff.staff_id, date) : null; }
+
+  function offOf(c, p, date) { return c.offDay ? c.offDay(p.staff.staff_id, date) : ''; }
 
   /* 升の中身: 予定が2つ以上の日は1つずつ上下の段に分け、升の幅を1区分の幅に収める（行の高さは変えない・本人指示 2026-12-16）。
      つなぎの「・」は画面では隠し、文字（CSV・読み上げの無い写し）には残す */
@@ -103,7 +106,7 @@
       var by = {}, m = c.masterOf(p.staff) || {}, tot = 0, wdN = 0, offN = 0, paid = 0;
       p.days.forEach(function (d) { by[d.date] = d; });
       var cells = ds.map(function (x) {
-        var sc = shiftCell(by[x], c.hm, freeOf(c, p, x));
+        var sc = shiftCell(by[x], c.hm, freeOf(c, p, x), offOf(c, p, x));
         if (sc.kind === 'work') { tot += sc.min; wdN++; } else if (sc.kind === 'paid') paid++; else offN++;
         /* 升を押すと勤怠の「出勤予定を直す・入れる」の窓（手直しの記録・0111）をその人・その日で開く（2026-11-28） */
         return '<td class="kl-s ' + sc.kind + '"><button type="button" class="kl-sb" data-act="sched-cell" data-sid="' + e(p.staff.staff_id) + '" data-date="' + e(x) + '" aria-label="' + e(c.dispName(p.staff) + ' さんの ' + (+x.slice(5, 7)) + '月' + (+x.slice(8)) + '日の予定を直す') + '">' + cellText(sc, e) + '</button></td>';
@@ -249,7 +252,7 @@
     var lines = [['氏名', '従業員番号', '部門'].concat(ds).map(q).join(',')];
     people(c).forEach(function (p) {
       var by = {}; p.days.forEach(function (d) { by[d.date] = d; });
-      lines.push([c.dispName(p.staff), p.staff.emp_code || '', c.officeName(p.staff.office) || ''].concat(ds.map(function (x) { return shiftCell(by[x], c.hm, freeOf(c, p, x)).text; })).map(q).join(','));
+      lines.push([c.dispName(p.staff), p.staff.emp_code || '', c.officeName(p.staff.office) || ''].concat(ds.map(function (x) { return shiftCell(by[x], c.hm, freeOf(c, p, x), offOf(c, p, x)).text; })).map(q).join(','));
     });
     var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a'), u = URL.createObjectURL(blob);
     a.href = u; a.download = 'shift_' + c.ym + '.csv'; document.body.appendChild(a); a.click(); a.parentNode.removeChild(a);

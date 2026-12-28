@@ -117,7 +117,7 @@ const kh = new Function(cut(K, 'function isNetErr(') + '\n' + (K.match(/var DENI
       'function rpc() { return env.next(); }',
       'function note(w, e) { env.notes.push(w); }',
       'function recompute() { env.recomputes++; if (env.boom) { env.boom = false; var o; o.x = 1; } }',
-      'function paint() {}', 'function sync() {}', 'function isLocked() { return false; }', 'function hm() { return ""; }',
+      'function paint() {}', 'function offTick() {}', 'function sync() {}', 'function isLocked() { return false; }', 'function hm() { return ""; }',
       src,
       'return { reload: quietReload, fails: function () { return quietNetFails; } };'].join('\n'));
     const env = { notes: [], recomputes: 0, boom: false, next: null };
@@ -157,7 +157,7 @@ const kh = new Function(cut(K, 'function isNetErr(') + '\n' + (K.match(/var DENI
       'function rpc(n, a) { env.calls.push(n); return env.ans[n](a); }',
       'function note(w, e) { env.notes.push(w); }',
       'function recompute() { env.recomputes++; }',
-      'function paint() { env.paints = (env.paints || 0) + 1; }', 'function sync() {}', 'function isLocked() { return false; }', 'function hm() { return ""; }',
+      'function paint() { env.paints = (env.paints || 0) + 1; }', 'function offTick() {}', 'function sync() {}', 'function isLocked() { return false; }', 'function hm() { return ""; }',
       src,
       'return { reload: quietReload, data: function () { return data; }, bump: function () { gen++; }, tab: function (t) { tab = t; } };'].join('\n'));
     const env = { notes: [], recomputes: 0, calls: [], ans: {} };
@@ -228,7 +228,7 @@ const kh = new Function(cut(K, 'function isNetErr(') + '\n' + (K.match(/var DENI
   /* ★v6（2026-11-24・打刻漏れの知らせと休暇の申請）で kintai.js を ?v=2026-11-24 に上げたので期待の版を改めた */
   /* ★段A1（2026-11-25・日ごとの補助項目）で kintai.js を ?v=2026-11-25 に上げたので期待の版を改めた */
   /* ★年別・事業所別・休日のタブ（2026-11-25）で .1、段B（お知らせと補助項目の申請・統合 0130）で .2、社保の知らせで .3 に上げたので期待の版を改めた */
-  t('kintai.html の kintai.js の ?v= を上げた（2026-11-26・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・締めて給与へ渡すで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・検品の残りで 2026-11-26.3・保存の穴の直しで 2026-11-28・シフトの読み込みで変わった予定で 2026-12-17.2・予定の手直しの休憩で 2026-12-20・手当と別に支給する残業の印で 2026-12-21）', /<script src="kintai\.js\?v=2026-12-26\.3"><\/script>/.test(read('kintai.html')));
+  t('kintai.html の kintai.js の ?v= を上げた（2026-11-26・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・締めて給与へ渡すで 2026-11-26.1・同じ版の枝と重ならないよう 2026-11-26.2・検品の残りで 2026-11-26.3・保存の穴の直しで 2026-11-28・シフトの読み込みで変わった予定で 2026-12-17.2・予定の手直しの休憩で 2026-12-20・手当と別に支給する残業の印で 2026-12-21）', /<script src="kintai\.js\?v=2026-12-28"><\/script>/.test(read('kintai.html')));
 
   console.log('\n結果: ' + pass + ' 合格 / ' + fail + ' 不合格');
   process.exit(fail ? 1 : 0);
