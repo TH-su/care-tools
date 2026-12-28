@@ -634,15 +634,29 @@ function viewNavPaint_(){
     '<button type="button" class="all" data-vall="fold">すべてたたむ</button>';
   nav.hidden=false;
 }
+/* 家族の値を1人分ずつ作る（ご家族氏名・住所・電話番号・緊急連絡先）。記録は1人＝1件なので、住所・電話はその人の件に入っている物だけを使う。
+   ★番号は famNo で振る（2名以上の時だけ・家族の並び順）。項目ごとに数え直さない＝住所や電話の無い人がいても、番号と人がずれない。
+   ★値の無い項目は ''（詰めない・前後の人の値で埋めない） */
+function famItems_(fam){
+  return fam.map(function(f,i){
+    var no=famNo(i,fam.length); f=f||{};
+    return {name:no+famWho(f)+(f.role?' '+f.role:''), addr:f.address?no+f.address:'', tel:f.phone?no+f.phone:'', emg:f.emergency?no+famWho(f):''};
+  });
+}
+/* 狭いスマホだけで出す、1人ずつの段（代表者の決定 2026-12-28 案A）。空の項目も空の欄で出す。0人の時は空の1人分。
+   ★hidden を付けておき、resident-master.css の FAMOFF の幅の時だけ出す（その時は項目ごとの行 .row-cells を消す）。
+     どちらか片方しか出ないので、紙・読み上げ・文字の検索・コピーで二重にならない。CSS が古い端末でも前の並びのまま */
+function famNarrowHtml_(items){
+  var c=function(lab,v){ return '<div class="cell"><span class="lab">'+esc(lab)+'</span><div class="fulltext">'+esc(v||'　')+'</div></div>' };
+  return '<div class="fam-n" hidden>'+(items.length?items:[{}]).map(function(x){
+    return '<div class="fam-p">'+c('ご家族氏名',x.name)+c('住所',x.addr)+c('電話番号',x.tel)+c('緊急連絡先',x.emg)+'</div>';
+  }).join('')+'</div>';
+}
 function renderView(r){
   var fam=Array.isArray(r.family)?r.family:[];
-  var famName=fam.map(function(f,i){return famNo(i,fam.length)+famWho(f)+(f.role?' '+f.role:'')}).join('\n');
-  /* ★番号は famNo で振る（2名以上の時だけ・家族欄と同じ番号）。列ごとに数え直さない */
-  var famAddr=fam.map(function(f,i){return f.address?(famNo(i,fam.length)+f.address):''}).filter(Boolean).join('\n');
-  var famTel=fam.map(function(f,i){return f.phone?(famNo(i,fam.length)+f.phone):''}).filter(Boolean).join('\n');
-  /* ★番号は家族の並び順で振る（緊急だけ数え直すと、家族欄の番号と食い違う） */
-  var emg=fam.map(function(f,i){ return f&&f.emergency?(famNo(i,fam.length)+famWho(f)):''; })
-    .filter(Boolean).join('\n');
+  var fams=famItems_(fam);   /* 広い画面と紙の1文も、狭いスマホの1人ずつの段も、必ずこの1か所から作る */
+  var famLines=function(k){ return fams.map(function(x){return x[k]}).filter(Boolean).join('\n') };
+  var famName=famLines('name'), famAddr=famLines('addr'), famTel=famLines('tel'), emg=famLines('emg');
   var rhythm=rhythmOf(r);   /* 食事の時刻は施設共通の既定を重ねる（保存済みがあればそちらが勝つ） */
   rmMealSig_=JSON.stringify(mealTimeDefaults_());   /* 描いた時の既定の印（施設情報が後から届いた時に描き直すかを決める・rmMealOnFacility_） */
   var rh=RHYTHM_KEYS.map(function(p){return rhythm[p[0]]?('<span>'+esc(p[1])+' <b>'+esc(rhythm[p[0]])+'</b></span>'):''}).filter(Boolean).join('');
@@ -765,16 +779,16 @@ function renderView(r){
   var genoInner=genoImg
     ? '<img class="geno-img" src="'+esc(genoImg)+'" alt="家族構成図">'
     : '<div class="geno-hint" style="text-align:center;color:var(--g6);font-size: 0.8125rem;padding:10px"><div style="font-size: 2.5rem;line-height:1.1">🧬</div>クリックして<br>家族構成図を作成<br><span style="font-size: 0.6875rem">（ジェノグラムアプリへ）</span></div>';
-  h+='<div class="sec"><div class="sec-lbl">家族情報</div><div class="sec-body"><div class="row-cells">'+
+  h+='<div class="sec sec-fam"><div class="sec-lbl">家族情報</div><div class="sec-body"><div class="row-cells">'+
     '<div class="cell" style="flex:1.2"><span class="lab">ご家族氏名</span><div class="fulltext">'+esc(famName||'　')+'</div></div>'+
     '<div class="cell" style="flex:1.5"><span class="lab">住所</span><div class="fulltext">'+esc(famAddr||'　')+'</div></div>'+
     '<div class="cell"><span class="lab">電話番号</span><div class="fulltext">'+esc(famTel||'　')+'</div></div>'+
     '<div class="cell" style="border-right:none"><span class="lab">緊急連絡先</span><div class="fulltext">'+esc(emg||'　')+'</div></div>'+
-  '</div></div></div>';
+  '</div>'+famNarrowHtml_(fams)+'</div></div>';
   // 事業所（左）＋ 家族構成図（右）。印刷では行ごと分割しない（.biz-geno-row＝break-inside:avoid）。
   // 家族構成図の高さは「事業所の4行」と min-height の大きい方（紙は 200px を下限に確保＝図の可読性を落とさない）
   h+='<div class="biz-geno-row" style="display:flex;align-items:stretch;border-top:1px solid var(--g9)">'+
-    '<div style="flex:2;min-width:0;display:flex"><div class="sec-lbl">事業所</div><div class="sec-body">'+
+    '<div class="biz-frame" style="flex:2;min-width:0;display:flex"><div class="sec-lbl">事業所</div><div class="sec-body">'+
       '<div class="row-cells">'+cell('居宅介護支援事業所',r.careOffice)+cell('介護支援専門員',r.careManager,false,'w-b2')+cell('電話番号',r.careOfficeTel,false,'w-tel')+cell('FAX番号',r.careOfficeFax,false,'w-b4 w-num')+'</div>'+
       '<div class="row-cells">'+cell('福祉用具',r.welfareEquip)+cell('担当者',r.welfareEquipStaff,false,'w-b2')+cell('電話番号',r.welfareEquipTel,false,'w-tel')+cell('サ責',r.serviceManager,false,'w-b4')+'</div>'+
       '<div class="row-cells">'+cell('前の居宅',r.prevCareOffice)+cell('前の担当',r.prevCareManager,false,'w-b2')+'<div class="cell w-day"><span class="lab">デイ利用日</span><div class="rhythm du-cell" data-du-id="'+esc(r.id)+'" aria-live="polite">'+(du||'　')+'</div></div></div>'+

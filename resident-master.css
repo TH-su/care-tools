@@ -2180,6 +2180,41 @@ body.meal-on #sc-list{max-width:none}
   #viewBox .bfadl th.bfrow,#viewBox .bfadl td.bfc{width:1px}
   #viewBox .bfadl .bfck{white-space:normal}
 }
+/* FAMOFF-BEGIN 詳細の「家族情報」「事業所」: スマホの幅では事業所の右に家族構成図が並び、担当者・事業所名の欄が1字の幅で字が縦に並んでいた。罫線の表の姿・項目・順番のまま折り返す
+   （2026-12-28 代表者の決定 案A・絵で選んだ形なので、見た目を変える時は先に聞く）。
+     家族情報: 1人2段（氏名・住所／電話番号・緊急連絡先）。人の境目は太い線。中身は resident-master-view.js の famNarrowHtml_（項目ごとの行 .row-cells とどちらか片方だけを出す）
+     事業所: 居宅・専門員／電話・FAX／福祉用具・担当者／電話・サ責／前の居宅・前の担当／デイ利用日／生活リズム。家族構成図は事業所の下へ全幅
+   ★境目の 510px は仮置き: 担当者の欄が1字の幅で縦に並ぶのは 508px まで、全部の欄が埋まった方の段の高さが前より低いのは 510px まで（縦長の家族構成図がある方は 480px まで。空の欄が多い方は 414px から前より高く、縦長の図もあると 320px でも高い）。
+   ★縦の線は左側に引き、段の頭の線は見出しの線の下に隠す（どこで折り返しても線が欠けない・二重にならない）。字を大きくした端末では、入り切らない欄だけ次の段へ送られる */
+@media screen and (max-width:510px){
+  #viewBox .sec-fam:not(.folded)>.sec-lbl,#viewBox .biz-frame>.sec-lbl{position:relative; z-index:1}
+  #viewBox .sec-fam:not(.folded)>.sec-body,#viewBox .biz-frame>.sec-body{margin-left:-1px}
+  #viewBox .sec-fam .cell,#viewBox .biz-frame .cell{box-sizing:border-box; padding:3px 1px 3px 5px; border-right:none; border-left:1px solid var(--g3)}
+  #viewBox .sec-fam .row-cells{display:none}
+  #viewBox .sec-fam .fam-n{display:block}
+  #viewBox .fam-p{display:flex; flex-wrap:wrap}
+  #viewBox .fam-p+.fam-p{border-top:2px solid var(--g7)}
+  #viewBox .fam-p .cell{flex:0 0 45%}
+  #viewBox .fam-p .cell:nth-child(2){flex-basis:55%}
+  #viewBox .fam-p .cell:nth-child(3){flex-basis:max(45%,min(8.75rem,60%))}   /* 電話番号が1行で入る幅 */
+  #viewBox .fam-p .cell:nth-child(4){flex:1 1 0%}
+  #viewBox .fam-p:last-child .cell:nth-child(n+3){border-bottom:none}
+  #viewBox .fam-p .fulltext{font-size:0.9375rem; line-height:1.4; overflow-wrap:anywhere}
+  #viewBox .biz-geno-row{flex-wrap:wrap}
+  #viewBox .biz-geno-row>div{flex:0 0 100% !important; box-sizing:border-box}   /* 幅は画面の部品が直に書くので !important で上書きする */
+  #viewBox .biz-geno-row>.biz-frame+div{border-left:none !important; border-top:1px solid var(--g9)}
+  #viewBox .biz-frame+div>.sec-body{flex-wrap:wrap}   /* 「印刷しません」の帯は家族構成図の左ではなく上に出す */
+  #viewBox .biz-frame+div .nop-tag{flex:0 0 100%; box-sizing:border-box}
+  #viewBox .nop-tag+.geno-box{flex:1 0 100% !important}
+  #viewBox .biz-frame+div .geno-img{max-height:330px}   /* 縦長の図で段が伸びないようにする上限（仮置き）。400×900 の図で、前の並びの図の幅（いちばん広い 510px で 145px）より小さくならない値 */
+  #viewBox .biz-frame>.sec-body{margin-bottom:-1px}   /* いちばん下の線は家族構成図の上の線に重ねる */
+  #viewBox .biz-frame .cell{flex:9999 1 max(calc(100% - 7.25rem),8rem)}
+  #viewBox .biz-frame .cell:nth-child(even){flex:1 1 7.25rem}
+  #viewBox .biz-frame .cell.w-day{flex:1 0 100%}
+  #viewBox .biz-frame .val,#viewBox .biz-frame .rhythm,#viewBox .biz-frame .du-note{font-size:0.9375rem}
+  #viewBox .biz-frame .rhythm{line-height:1.4; gap:0 12px}
+}
+/* FAMOFF-END */
 /* 詳細の基本情報の、生年月日の下の和暦: 折り返さない決まりのままで欄より長く、隣の年齢・介護度の欄に出て字に重なっていた（2026-12-28 本人指示）。欄に入り切らない時だけ折り返す。
    ★640px までに限らない: 641px〜およそ850px でも、縦の線を越えて年齢の欄に出ていた。
    641px 以上は、線を越えない長さなら今までどおり1行にするため、欄の右の余白と線（.cell の 7px＋1px）まで使う。A4 の紙は入り切っているので変えない */
