@@ -319,12 +319,13 @@
 
   /* シフトの休みの記号（公休・夜勤明け）を予定の欄に出すための表（本人指示 2026-12-28）。表示だけで、数え方・CSV・締めの控え・給与へ渡す値には使わない。
      取り込みの時はその材料から作り、締めた月分と、開いたままの読み直しではシフトだけを読む（読めない時は前の表のまま・画面のメモリだけ） */
-  var offMap = {}, offYm = null, offAt = 0, offBusy = false, offDirty = false;   /* offDirty＝新しい表を読めたが、欄の操作中などでまだ描いていない */
+  var offMap = {}, offYm = null, offAt = 0, offBusy = false, offDirty = false, offFail = '';   /* offFail＝休みの記号を読めなかった月分（読めたら空）・offDirty＝新しい表を読めたが、欄の操作中などでまだ描いていない */
   function offSet(months, staff, symbols) {
     if (typeof window === 'undefined' || !window.KintaiShiftCheck || !window.KintaiShiftCheck.offDays) return false;
     try {
       var m = window.KintaiShiftCheck.offDays({ months: months, staff: staff, symbols: symbols }), same = JSON.stringify(m) === JSON.stringify(offMap);
       offMap = m; offYm = ym; offAt = Date.now();
+      if (offFail) { offFail = ''; same = false; }
       return !same;
     } catch (e) { note('シフトの休みの表示', e); return false; }
   }
@@ -336,12 +337,19 @@
     pullShift(['staff', 'symbols'].concat(cms.map(function (cm) { return 'sched:' + cm + ':plan'; }))).then(function (r) {
       offBusy = false;
       if (atYm !== ym) { if (data) loadOff(); return; }   /* 待つ間に月分を替えた */
-      if (impYm || !r || r.ok !== true || !r.entries) return;
+      if (impYm) return;
+      if (!r || r.ok !== true || !r.entries) { offFailed(); return; }
       var ent = function (k) { return r.entries[k] && r.entries[k].data; };
       var changed = offSet(cms.filter(function (cm) { return !!ent('sched:' + cm + ':plan'); }).map(function (cm) { return { ym: cm, plan: ent('sched:' + cm + ':plan') }; }), ent('staff') || [], ent('symbols') || []);
       if (!changed) return;
       if (quietOk()) paint(); else offDirty = true;
-    })['catch'](function (e) { offBusy = false; if (!isNetErr(e)) note('シフトの休みの読み込み', e); });
+    })['catch'](function (e) { offBusy = false; if (atYm === ym && !impYm) offFailed(); if (!isNetErr(e)) note('シフトの休みの読み込み', e); });
+  }
+  /* その月分の休みの記号を1度も読めていない時だけ帯で知らせる（空欄を「シフトに何も書いていない」と読み違えないため） */
+  function offFailed() {
+    if (offYm === ym || offFail === ym) return;
+    offFail = ym;
+    if (quietOk()) paint(); else offDirty = true;
   }
   /* 黙った読み直しの後: まだ描いていない表があれば描き、予定が変わった時と5分ごとに休みの記号も読み直す（個人の月・シフト表を開いている間だけ） */
   function offTick(changed) {
@@ -514,6 +522,7 @@
     if (isLocked()) h += '<div class="band ok" role="status">この月は締めてあります（' + esc(new Date(data.month.locked_at).toLocaleString('ja-JP')) + '）。直しと承認はできません。タブレットの打刻は締めた後も記録され、「締めた後の打刻」の印が付きます。直す時は管理者が「締めと出力」で締めを解除します。</div>';
     if (quietNetFails >= 2 && lastOk) h += '<div class="band ng no-print" role="alert">通信できないため、最新の打刻を読めていません。今の表示は ' + hm(lastOk) + ' に読んだものです。つながると自動で読み直します。</div>';
     if (shiftInfo && !shiftInfo.ok) h += '<div class="band warn" role="status">' + esc(shiftInfo.why) + '</div>';
+    if (offFail === ym && (tab === 'person' || tab === 'shift')) h += '<div class="band warn no-print" role="status">シフトの休みの記号を読めていないため、公休の日も「公休」と出ていません。数分後に自動で読み直します。</div>';
     if (shiftInfo && shiftInfo.ok && !shiftInfo.confirmed) h += '<div class="band warn" role="status">この月のシフトはまだ「確定」していません。シフトが変わると予定も変わります（開くたびに取り込み直します）。</div>';
     if (shiftInfo && shiftInfo.ok && shiftInfo.missing && shiftInfo.missing.length) h += '<div class="band warn" role="status">' + esc(shiftInfo.missing.map(function (cm) { return (+cm.slice(5)) + '月'; }).join('・')) + 'のシフトがまだ無いため、その月の日の予定は取り込んでいません。</div>';
     if (shiftInfo && shiftInfo.ok && shiftInfo.skipped) h += '<div class="band" role="status">締めてある月分の日と、その前後の日（' + esc(String(shiftInfo.skipped)) + ' 件の予定）は、シフトを取り込んでも変えていません。直す時は予定の手直しを使ってください。</div>';

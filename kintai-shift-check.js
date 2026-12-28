@@ -78,7 +78,8 @@
     (o.months || []).forEach(function (m) {
       var plan = m.plan || {}, nd = +C.addDays(C.nextYm(m.ym) + '-01', -1).slice(8);
       (o.staff || []).forEach(function (st) {
-        if (!C.staffVisible(st, m.ym)) return;
+        /* 後から休職・非表示にした人も、勤務していた月の休みは出す（今の印では外さない）。外すのは退職の月の後だけ */
+        if (!st || !st.id || !C.staffVisible({ id: st.id, retireMonth: st.retireMonth }, m.ym)) return;
         var subs = (plan.subCells || {})[st.id] || {}, rows = [(plan.cells || {})[st.id]];
         for (var dv in subs) rows.push(subs[dv]);
         for (var d = 1; d <= nd; d++) {

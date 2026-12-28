@@ -37,6 +37,7 @@ async function open(browser, base, w, tab, vp) {
     const req = route.request(), cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     const json = (v) => route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(v) });
+    if (/shift_pull/.test(req.url()) && w.noShift) return json({ ok: false, error: 'x' });
     if (/shift_pull/.test(req.url())) return json({ ok: true, entries: { staff: { data: SHIFT_STAFF, rev: 1 }, symbols: { data: [], rev: 1 }, settings: { data: {}, rev: 1 }, ['sched:' + YM + ':plan']: { data: { cells: w.cells, subCells: {}, meta: { locked: true } }, rev: 1 } } });
     if (/month_rev/.test(req.url())) return json(w.rev);
     const p = JSON.parse(req.postData() || '{}');
@@ -135,6 +136,18 @@ try {
       await page.screenshot({ path: path.join(OUT, 'off_shift.png') });
     }
     t(label + '画面のエラー 0', errs.length === 0, errs);
+    await ctx.close();
+  }
+  {
+    const w = world(); w.noShift = true; w.month.month = Object.assign({}, w.month.month, { locked_at: '2026-02-01T00:00:00+00:00' });
+    w.month.schedule = w.month.schedule.filter((r) => !(r.staff_id === 'sK01' && r.work_date === DAY)); w.cells.sK01[13] = '休';
+    const { ctx, page, errs } = await open(browser, server.url, w, 'person'), has = (re) => page.waitForFunction((x) => new RegExp(x).test(document.querySelector('#g-main').textContent), re, { timeout: 5000 }).then(() => true, () => false);
+    t('休みの記号を読めない時は帯で知らせる', await has('休みの記号を読めていない'));
+    w.noShift = false;
+    await page.clock.setFixedTime(new Date(new Date(FIXED_TIME).getTime() + 6 * 60000));
+    await poke(page);
+    t('読めたら公休が出て、帯が消える', await page.waitForFunction(() => /公休/.test(document.querySelector('#g-main .ktc-day').textContent) && !/休みの記号を読めていない/.test(document.querySelector('#g-main').textContent), null, { timeout: 5000 }).then(() => true, () => false));
+    t('読めない時: 画面のエラー 0', errs.length === 0, errs);
     await ctx.close();
   }
 } finally { await browser.close(); server.close && server.close(); }

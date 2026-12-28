@@ -81,6 +81,8 @@ test('休みの日の文字: 休・公・希は公休、明けだけは夜勤明
   assert.deepEqual(S.offDays({ months: [{ ym: '2026-12', plan }], staff: STAFF, symbols: [] }), {
     'kt1|2026-12-02': '公休', 'kt1|2026-12-04': '夜勤明け', 'kt1|2026-12-05': '公休', 'kt1|2026-12-06': '公休', 'kt1|2026-12-07': '夜勤明け', 'kt1|2026-12-08': '公休', 'kt1|2026-12-31': '公休',
     'kt2|2026-12-02': '公休', 'kt2|2026-12-03': '公休' });
+  const past = { cells: { a: { 1: '休' }, b: { 1: '休' }, c: { 1: '休' } } };
+  assert.deepEqual(Object.keys(S.offDays({ months: [{ ym: '2026-12', plan: past }], staff: [{ id: 'a', status: '休職' }, { id: 'b', active: false }, { id: 'c', retireMonth: '2026-11' }] })), ['a|2026-12-01', 'b|2026-12-01'], '後から休職・休止にした人も出す');
   assert.deepEqual(S.offDays({}), {});
 });
 test('休みの日の文字はシフト表の升にも出る（予定・有休が先・分からない日は今までどおり所定休日）', () => {
