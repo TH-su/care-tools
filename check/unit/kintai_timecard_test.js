@@ -74,6 +74,13 @@ t('表の合計は日の行の和（24:00）', /表の合計[\s\S]*?ktc-tot">24:
 const pq = JSON.parse(JSON.stringify(p)); pq.days[1].blocks[0].punches = [{ kind: 'out', at: '2025-12-02T12:00:00+09:00', source: 'tablet' }, { kind: 'in', at: '2025-12-02T13:00:00+09:00', source: 'tablet' }, { kind: 'out', at: '2025-12-02T18:00:00+09:00', source: 'tablet' }];
 const outq = TC.html(ctx({ p: pq }));
 t('出・退の順がそろわない日は時刻の順に1つの欄（退 12:00 → 出 13:00 → 退 18:00）', /ktc-mix" colspan="2">退 [^]*?12:00[^]*?出 [^]*?13:00[^]*?退 [^]*?18:00/.test(outq));
+{
+  const one = (kind) => { const x = JSON.parse(JSON.stringify(p)); x.days[1].blocks[0].punches = [{ kind, at: '2025-12-02T18:03:00+09:00', source: 'tablet' }]; return TC.html(ctx({ p: x })); };
+  t('退勤だけの日は「退勤」の欄に入る（出勤の欄は空・2026-12-28 本人指示）', /<td class="ktc-p"><\/td><td class="ktc-p"><span class="ktc-pm"[^>]*>打<\/span>18:03<\/td>/.test(one('out')) && !/ktc-mix/.test(one('out')));
+  t('出勤だけの日は「出勤」の欄に入る（退勤の欄は空）', /<td class="ktc-p"><span class="ktc-pm"[^>]*>打<\/span>18:03<\/td><td class="ktc-p"><\/td>/.test(one('in')));
+  const off = TC.html(ctx({ freeText: () => '', offText: (d) => (d === '2025-12-03' || d === '2025-12-02' ? '公休' : '') }));
+  t('予定も打刻も無い日は休みの文字（公休）を予定の欄に出す・予定のある日には出さない', (off.match(/<td>公休<\/td>/g) || []).length === 1);
+}
 t('一部だけ法定休日の日は「平日（一部が法定休日）」', (() => { const ph = JSON.parse(JSON.stringify(p)); ph.days[0].holidayMin = 60; ph.days[0].workMin = 480; return /平日（一部が法定休日）/.test(TC.html(ctx({ p: ph }))); })());
 t('メモ・事業所名はエスケープする', out.indexOf('<img src=x') < 0 && out.indexOf('&lt;img src=x onerror=1&gt;') >= 0 && out.indexOf('見本<b>') < 0);
 t('日曜は ktc-sun・土曜は ktc-sat（曜日の字も出す）', /ktc-d ktc-sun">12\/07（日）/.test(out) && /ktc-d ktc-sat">12\/06（土）/.test(out));

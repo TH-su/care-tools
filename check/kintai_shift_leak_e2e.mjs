@@ -5,7 +5,8 @@
  *   2. 勤怠に入っていない予定・職員の一覧に居ない人に残ったマスを、帯と「職員と番号」の下の一覧で知らせる
  *   3. 打刻どおりに数える人（freeStaff）のシフトの時刻が、日ごと・シフト表・個人の月に出る
  *   4. 月の一覧・個人の月を開いたままでも、打刻が入ると読み直しなしで出る（表の横の位置は動かない）。印が同じ間は月を読まない
- *   5. 画面のエラー 0
+ *   5. 公休の日の予定に「公休」（締めた月分・開いたままの変更も）・退勤だけの打刻は「退勤」の欄（本人指示 2026-12-28）
+ *   6. 画面のエラー 0
  * を確かめ、check/out/kintai_shift_leak/ に絵を残す。★架空データだけ。
  */
 import path from 'node:path';
@@ -47,7 +48,7 @@ async function open(browser, base, w, tab, vp) {
   const errs = [];
   page.on('pageerror', (e) => errs.push(String(e)));
   await page.goto(base + '/kintai.html');
-  await page.waitForFunction(() => /読み込みました/.test(document.body.textContent), null, { timeout: 20000 });
+  await page.waitForFunction(() => /読み込みました|締め済みの月です/.test(document.body.textContent), null, { timeout: 20000 });
   return { ctx, page, errs };
 }
 const poke = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));   /* 30秒の時計の代わり（同じ quietReload を呼ぶ） */
@@ -105,6 +106,35 @@ try {
     t(tab + ': 開いたままで打刻が出る', ok && /7:59/.test(await page.textContent('#g-main')));
     t(tab + ': 表の横の位置は動かない', (await page.evaluate(() => document.querySelector('#g-main .tw').scrollLeft)) === left, left);
     t(tab + ': 画面のエラー 0', errs.length === 0, errs);
+    await ctx.close();
+  }
+  console.log('\n— 5. 公休の表示と退勤だけの打刻 —');
+  for (const locked of [false, true]) {
+    const w = world(), label = locked ? '締めた月分: ' : '';
+    w.month.schedule = w.month.schedule.filter((r) => !(r.staff_id === 'sK01' && ['2026-01-13', '2026-01-14', '2026-01-15'].includes(r.work_date)));
+    Object.assign(w.cells.sK01, { 13: '休', 14: '希', 15: '' });
+    w.month.punches = w.month.punches.filter((q) => !(q.staff_id === 'sK01' && q.at >= '2026-01-11' && q.at < '2026-01-17'));
+    w.month.punches.push({ id: 9001, staff_id: 'sK01', at: '2026-01-16T09:03:00+00:00', kind: 'out', source: 'tablet' }, { id: 9002, staff_id: 'sK01', at: '2026-01-14T00:00:00+00:00', kind: 'in', source: 'tablet' }, { id: 9003, staff_id: 'sK01', at: '2026-01-14T03:00:00+00:00', kind: 'out', source: 'tablet' });
+    if (locked) w.month.month = Object.assign({}, w.month.month, { locked_at: '2026-02-01T00:00:00+00:00' });
+    const { ctx, page, errs } = await open(browser, server.url, w, 'person');
+    const row = (d) => page.$$eval('#g-main .ktc-day tbody tr', (rs, d2) => { const r = rs.find((x) => x.textContent.includes(d2)); return r ? [...r.cells].map((c) => c.textContent.trim()) : []; }, d);
+    await page.waitForFunction(() => /公休/.test((document.querySelector('#g-main .ktc-day') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    const r13 = await row('01/13'), r14 = await row('01/14'), r15 = await row('01/15'), r16 = await row('01/16');
+    t(label + '公休の日の予定に「公休」', r13[4] === '公休', r13);
+    t(label + '公休の日に打刻がある日は「予定なし（公休）」', r14[4] === '予定なし（公休）', r14);
+    t(label + 'シフトが空欄の日は空欄のまま', r15[4] === '', r15);
+    t(label + '退勤だけの打刻は「退勤」の欄（出勤の欄は空）', r16[6] === '' && /18:03$/.test(r16[7]), r16);
+    await page.locator('#g-main .ktc-day').screenshot({ path: path.join(OUT, 'off_person' + (locked ? '_locked' : '') + '.png') });
+    if (!locked) {
+      w.cells.sK01[15] = '公'; w.rev = 'r2';
+      await poke(page);
+      const ok = await page.waitForFunction(() => [...document.querySelectorAll('#g-main .ktc-day tbody tr')].some((r) => /01\/15/.test(r.textContent) && /公休/.test(r.textContent)), null, { timeout: 5000 }).then(() => true, () => false);
+      t('開いたままでも、シフトの公休が後から出る', ok);
+      await page.click('[data-tab="shift"]');
+      t('シフト表の升に「公休」', (await page.textContent('button.kl-sb[data-sid="sK01"][data-date="2026-01-13"]')) === '公休');
+      await page.screenshot({ path: path.join(OUT, 'off_shift.png') });
+    }
+    t(label + '画面のエラー 0', errs.length === 0, errs);
     await ctx.close();
   }
 } finally { await browser.close(); server.close && server.close(); }

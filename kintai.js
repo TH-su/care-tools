@@ -310,11 +310,46 @@
   function checkShift() {
     if (!shiftInfo || !shiftInfo.ok || !shiftInfo.src) return;
     var s = shiftInfo.src; shiftInfo.src = null;
+    offSet(s.months, s.staff, s.symbols);
     if (typeof window === 'undefined' || !window.KintaiShiftCheck) return;
     try {
       shiftInfo.leaks = window.KintaiShiftCheck.leaks({ months: s.months, staff: s.staff, symbols: s.symbols, settings: s.settings, schedule: data.schedule, edits: data.sched_edits, known: data.staff, period: per() });
     } catch (e) { note('シフトの突き合わせ', e); }
   }
+
+  /* シフトの休みの記号（公休・夜勤明け）を予定の欄に出すための表（本人指示 2026-12-28）。表示だけで、数え方・CSV・締めの控え・給与へ渡す値には使わない。
+     取り込みの時はその材料から作り、締めた月分と、開いたままの読み直しではシフトだけを読む（読めない時は前の表のまま・画面のメモリだけ） */
+  var offMap = {}, offYm = null, offAt = 0, offBusy = false, offDirty = false;   /* offDirty＝新しい表を読めたが、欄の操作中などでまだ描いていない */
+  function offSet(months, staff, symbols) {
+    if (typeof window === 'undefined' || !window.KintaiShiftCheck || !window.KintaiShiftCheck.offDays) return false;
+    try {
+      var m = window.KintaiShiftCheck.offDays({ months: months, staff: staff, symbols: symbols }), same = JSON.stringify(m) === JSON.stringify(offMap);
+      offMap = m; offYm = ym; offAt = Date.now();
+      return !same;
+    } catch (e) { note('シフトの休みの表示', e); return false; }
+  }
+  function loadOff() {
+    if (offBusy || impYm) return;
+    offBusy = true; offAt = Date.now();
+    var atYm = ym, p = per(), cms = [p.from.slice(0, 7)];
+    if (p.to.slice(0, 7) !== cms[0]) cms.push(p.to.slice(0, 7));
+    pullShift(['staff', 'symbols'].concat(cms.map(function (cm) { return 'sched:' + cm + ':plan'; }))).then(function (r) {
+      offBusy = false;
+      if (atYm !== ym) { if (data) loadOff(); return; }   /* 待つ間に月分を替えた */
+      if (impYm || !r || r.ok !== true || !r.entries) return;
+      var ent = function (k) { return r.entries[k] && r.entries[k].data; };
+      var changed = offSet(cms.filter(function (cm) { return !!ent('sched:' + cm + ':plan'); }).map(function (cm) { return { ym: cm, plan: ent('sched:' + cm + ':plan') }; }), ent('staff') || [], ent('symbols') || []);
+      if (!changed) return;
+      if (quietOk()) paint(); else offDirty = true;
+    })['catch'](function (e) { offBusy = false; if (!isNetErr(e)) note('シフトの休みの読み込み', e); });
+  }
+  /* 黙った読み直しの後: まだ描いていない表があれば描き、予定が変わった時と5分ごとに休みの記号も読み直す（個人の月・シフト表を開いている間だけ） */
+  function offTick(changed) {
+    if (offDirty) { offDirty = false; paint(); }
+    if ((tab === 'person' || tab === 'shift') && (changed || Date.now() - offAt > 300000)) loadOff();
+  }
+  /* その日の休みの文字（予定の手直しがある日は手直しが先） */
+  function offDay(sid, date) { var e = schedEditOf(sid, date); return e ? (e.off ? '休み' : '') : offMap[sid + '|' + date] || ''; }
 
   function leakName(x) { return personOf(x.staff_id) ? nameOf(x.staff_id) : x.name; }
 
@@ -349,6 +384,7 @@
       loadLK();   /* 段B: 休業の期間と子の看護等休暇・介護休暇の1年分（月の読み込みの鎖の外・失敗しても月の画面は止めない） */
       /* 職員の並び（入職順）に職員マスタの入職日を使うので、まだ読んでいなければ裏で読む（読めない時は番号の順のまま） */
       if (!masterSt && !masterBusy) loadMaster();
+      if (!impYm && (offYm !== ym || Date.now() - offAt > 300000)) loadOff();
       if (impYm) importLater(my);   /* 待たない（保存の後の「次の1件」を止めない） */
     })['catch'](function (e) {
       if (my !== gen) return;
@@ -546,7 +582,7 @@
   /* ── 勤怠一覧・シフト表（kintai-list.js・2026-11-28 本人指示）: 数え方は月の一覧の month のまま渡す ── */
   function klCtx() {
     if (!masterSt && !masterBusy) loadMaster();
-    return { ym: ym, month: month, locked: isLocked(), esc: esc, fm: fm, wd: wd, dateList: dateList, printHead: printHead, dispName: dispName, freeSched: function (sid, date) { return freeSched[sid + '|' + date] || null; },
+    return { ym: ym, month: month, locked: isLocked(), esc: esc, fm: fm, wd: wd, dateList: dateList, printHead: printHead, dispName: dispName, freeSched: function (sid, date) { return freeSched[sid + '|' + date] || null; }, offDay: offDay,
       officeName: officeName, period: function () { var p = per(); return p && p.from ? p : null; }, hm: function (v) { return v == null ? '' : C.jstHM(typeof v === 'number' ? v : Date.parse(v)); },
       jd: function (d) { return d ? (+d.slice(0, 4)) + '年' + (+d.slice(5, 7)) + '月' + (+d.slice(8, 10)) + '日' : ''; },
       masterOf: masterOf,
@@ -619,7 +655,9 @@
     var ps = b.breakPunches && b.breakPunches.length ? b.punches.concat(b.breakPunches).sort(function (x, y) { return x.at - y.at; }) : b.punches;
     return ps.map(function (p) { return (PK_SHORT[p.kind] || '退') + ' ' + hm(p.at) + (p.source === 'offline' ? '（控え）' : p.source === 'office' ? '（事務所）' : ''); }).join(' / ');
   }
-  function schedText(b) { return b.sched ? esc(b.symbol) + ' ' + hm(b.schedStart) + '〜' + hm(b.schedEnd) + srcTag(b.staff_id, b.work_date) : freeText(b.staff_id, b.work_date) ? '<span class="raw">' + esc(freeText(b.staff_id, b.work_date)) + '</span>' : '<span class="raw">予定なし</span>' + ((schedEditOf(b.staff_id, b.work_date) || {}).off ? srcTag(b.staff_id, b.work_date) : ''); }
+  function schedText(b) { return b.sched ? esc(b.symbol) + ' ' + hm(b.schedStart) + '〜' + hm(b.schedEnd) + srcTag(b.staff_id, b.work_date) : freeText(b.staff_id, b.work_date) ? '<span class="raw">' + esc(freeText(b.staff_id, b.work_date)) + '</span>' : '<span class="raw">予定なし</span>' + ((schedEditOf(b.staff_id, b.work_date) || {}).off ? srcTag(b.staff_id, b.work_date) : '') + offNote(b.staff_id, b.work_date); }
+  /* 休みの日に打刻がある塊の「予定なし」の後ろ（画面だけ・紙は変えない） */
+  function offNote(sid, date) { var o = schedEditOf(sid, date) ? '' : offDay(sid, date); return o ? '<span class="raw no-print">（' + esc(o) + '）</span>' : ''; }
   function countText(b) { return b.countStart != null ? hm(b.countStart) + '〜' + hm(b.countEnd) : ''; }
   function dateList() { var p = per(), out = []; for (var d = p.from; d <= p.to; d = C.addDays(d, 1)) out.push(d); return out; }
   /* 月の選びの横に期間（例「（11/16〜12/15）」）を出す（textContent・画面だけ） */
@@ -971,7 +1009,7 @@
       return KTC.html({ p: p, esc: esc, fm: fm, hm: hm, sel: sel, acts: acts, warns: warnLines(p, a36), offices: officeBreakdown(p.sum),
         officeLabel: officeName(p.staff.office) || '事業所なし', period: function () { var q = per(); return q && q.from ? q : null; }, dates: dateList, perLabel: perLabel(),
         locked: isLocked, legalHoliday: month.config.legal_holiday == null ? null : month.config.legal_holiday, weekStart: month.config.weekStartDow || 0, variableMonth: !!month.config.variableMonth,
-        ids: month.people.map(function (x) { return x.staff.staff_id; }), schedText: schedText, freeText: function (date) { return freeText(p.staff.staff_id, date); }, countText: countText, flagTags: flagTags, absTags: function (dd) { return absTags(dd, p.staff.staff_id); },
+        ids: month.people.map(function (x) { return x.staff.staff_id; }), schedText: schedText, freeText: function (date) { return freeText(p.staff.staff_id, date); }, offText: function (date) { var o = offDay(p.staff.staff_id, date); return o ? esc(o) + (schedEditOf(p.staff.staff_id, date) ? srcTag(p.staff.staff_id, date) : '') : ''; }, countText: countText, flagTags: flagTags, absTags: function (dd) { return absTags(dd, p.staff.staff_id); },
         exTags: function (date) { return exDayTags(p.staff.staff_id, date); }, exBtn: function (date) { return exDayBtn(p.staff.staff_id, date) + alDayChk(p.staff.staff_id, date); } });   /* 手当: 早遅手当の✔︎（画面だけ・2026-12-08） */
     } catch (e) { note('timecard', e); return ''; }
   }
@@ -5450,6 +5488,7 @@
       if (my !== gen || atYm !== ym || !quietOk()) return;
       if (d !== 'same') { data = d; quietRev = revNow ? { rev: revNow, ym: atYm, gen: my } : null; }
       recompute(); readOk(); quietPaint(d === 'same' && !was);
+      offTick(d !== 'same');
     })['catch'](function (e) {
       if (seq !== quietSeq) return;
       quietBusy = 0;

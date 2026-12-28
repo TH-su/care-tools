@@ -73,3 +73,18 @@ test('打刻どおりに数える人のシフトの時刻はシフト表に出�
   assert.deepEqual([f(null, hm, free).text, f(null, hm, free).min, f({ blocks: [], paidMin: 480 }, hm, free).text, f(null, hm).kind], ['a-b', 60, '有休', 'off']);
   assert.equal(f({ blocks: [{ schedStart: 'x', schedEnd: 'y', schedWork: 1 }] }, hm, free).text, 'x-y');
 });
+test('休みの日の文字: 休・公・希は公休、明けだけは夜勤明け。空欄・勤務・有休・夜勤の入り・読めない記号・応援で働く日・退職の後は出さない', () => {
+  const plan = { cells: {
+    kt1: { 1: '9-17', 2: '休', 3: '(21', 4: '7)', 5: '公', '06': '希', 7: '明', 8: '7)(希', 9: '有', 10: '有)', 11: '欠', 12: '(', 13: '', 14: '7)(21', 31: '休' },
+    kt2: { 1: '休', 2: '休' }, kt3: { 6: '休' },
+  }, subCells: { kt2: { '施設': { 1: '9-15' }, '通所': { 3: '休' } } } };
+  assert.deepEqual(S.offDays({ months: [{ ym: '2026-12', plan }], staff: STAFF, symbols: [] }), {
+    'kt1|2026-12-02': '公休', 'kt1|2026-12-04': '夜勤明け', 'kt1|2026-12-05': '公休', 'kt1|2026-12-06': '公休', 'kt1|2026-12-07': '夜勤明け', 'kt1|2026-12-08': '公休', 'kt1|2026-12-31': '公休',
+    'kt2|2026-12-02': '公休', 'kt2|2026-12-03': '公休' });
+  assert.deepEqual(S.offDays({}), {});
+});
+test('休みの日の文字はシフト表の升にも出る（予定・有休が先・分からない日は今までどおり所定休日）', () => {
+  const w = {}; new Function('window', 'document', fs.readFileSync(path.join(ROOT, 'kintai-list.js'), 'utf8'))(w, {});
+  const f = w.KintaiList.shiftCell;
+  assert.deepEqual([f(null, String, null, '公休'), f(null, String, null, '').text, f({ blocks: [], paidMin: 480 }, String, null, '公休').text], [{ kind: 'off', text: '公休', min: 0 }, '所定休日', '有休']);
+});
