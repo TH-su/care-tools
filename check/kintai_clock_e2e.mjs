@@ -356,6 +356,15 @@ try {
   /* 案内の文が枠に収まっているか・決定のボタンまで画面に入るか（送らずに押せるか） */
   const fit = (page) => page.evaluate(() => { const p = document.getElementById('k-panel'), ok = p.querySelector('.k-ok').getBoundingClientRect(), l = document.getElementById('k-lbl'), r = l.getBoundingClientRect();
     return { over: document.documentElement.scrollWidth - innerWidth, okBottom: Math.round(ok.bottom), vh: innerHeight, cut: l.scrollWidth > l.clientWidth + 1, lblH: Math.round(r.height), lh: Math.round(parseFloat(getComputedStyle(l).lineHeight) || 0) }; });
+  /* 端末に残った物の全部の文字。端末の印（乱数32文字）と、ログインの確かめの控えの期限（ミリ秒の時刻）だけは、形が合う時に限り伏せる。
+     乱数や時刻の数字の並びに、たまたま「0405」が入ると、残していないのに落ちる（2026-12-26 に1回落ちた分は、画面の例外 0 で落ちたのでこれとみている）。形が違う値・ほかの控えはそのまま見る */
+  const kept = (page) => page.evaluate(() => {
+    const all = [localStorage, sessionStorage].map((s) => Object.assign({}, s));
+    if (/^[0-9a-f]{32}$/.test(all[0].su_device_key || '')) all[0].su_device_key = '（端末の印）';
+    const ok = all[1].su_auth_ok_v1;
+    if (ok) all[1].su_auth_ok_v1 = ok.replace(/"u":\d{13}(?=[,}])/, '"u":"（期限）"');
+    return JSON.stringify(all);
+  });
   await Promise.all([[1210, 710], [1194, 700], [820, 1180], [390, 844]].map(async ([width, height]) => {
     const vn = width + '×' + height, o = await open({ width, height }, { bd: true }), pg = o.page;
     await tap(pg, '[data-g="in"]'); await tap(pg, '#k-panel [data-sid="s1"]');
@@ -373,7 +382,8 @@ try {
     await shot(pg, 'clock-ng-' + width);
     await keys(pg, '0405'); await tap(pg, '#k-panel [data-k="ok"]'); await pg.waitForTimeout(600);
     t('H ' + vn + ': 同じ誕生日の人がいても、選んだ人（s1）の打刻として記録される', o.st.punches.length === 1 && o.st.punches[0].p_staff_id === 's1' && /見本 一郎/.test(await panel(pg)) && !/見本 二美/.test(await panel(pg)), o.st.punches);
-    t('H ' + vn + ': 記録の後、端末にパスコードが残らない・画面の例外 0', await pg.evaluate(() => !/0405/.test(JSON.stringify(localStorage) + JSON.stringify(sessionStorage))) && o.errors.length === 0, o.errors);
+    const keep = await kept(pg);
+    t('H ' + vn + ': 記録の後、端末にパスコードが残らない・画面の例外 0', !/0405/.test(keep) && o.errors.length === 0, { errors: o.errors, keep: /0405/.test(keep) ? keep : '' });
     await o.ctx.close();
   }));
   {

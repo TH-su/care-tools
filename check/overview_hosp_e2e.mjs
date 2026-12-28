@@ -41,8 +41,9 @@ const DAY = {
   tasks: NAMES.slice(0, 4).map((n, i) => ({ id: 'tk' + i, kind: 'care', staffId: 's1', start: 600 + i * 60, end: 630 + i * 60, residentName: n, svcCode: '身体１' })),
 };
 
-/* rosterMs＝名簿の答えを遅らせる時間、rosterFail＝名簿が読めない、rosterHang＝名簿が答えないまま止まる */
-async function run({ rosterMs = 0, rosterFail = false, rosterHang = false }) {
+/* rosterMs＝名簿の答えを遅らせる時間、rosterFail＝名簿が読めない、rosterHang＝名簿が答えないまま止まる、rosterLate＝最初の盤面を写し取るまで名簿の答えを出さない */
+async function run({ rosterMs = 0, rosterFail = false, rosterHang = false, rosterLate = false }) {
+  let letRoster; const seen = new Promise((r) => { letRoster = r; });
   const st = { boardAt: [], careGets: 0, rosterAt: null, rosterDoneAt: null, errors: [], ext: [] };
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
   const s = F.storage('office');
@@ -61,7 +62,7 @@ async function run({ rosterMs = 0, rosterFail = false, rosterHang = false }) {
       st.rosterAt = Date.now();
       if (rosterHang) return new Promise(() => {});   // 答えない
       const roster = REC.map((r) => ({ id: r.id, name: r.name, hospitalized: r.id === HOSP_ID }));
-      return new Promise((res) => setTimeout(res, rosterMs)).then(() => {
+      return (rosterLate ? seen : new Promise((res) => setTimeout(res, rosterMs))).then(() => {
         st.rosterDoneAt = Date.now();
         if (rosterFail) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false,"error":"test"}' });
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, roster, stateRev: 1, srev: 0 }) });
@@ -88,6 +89,7 @@ async function run({ rosterMs = 0, rosterFail = false, rosterHang = false }) {
     if (!/集計OK/.test(s)) return null;
     return Array.from(document.querySelectorAll('.b-task')).map((c) => ({ title: c.title || '', hosp: c.classList.contains('is-hosp') }));
   }));
+  letRoster();
   await page.waitForTimeout(800);   // 遅れて2回目の集計が走らないかを見る
   return { page, context, st, first };
 }
@@ -130,8 +132,9 @@ console.log('\n— 全支援俯瞰：入院の印と週の盤面の読み込み 
   await E.context.close();
 }
 {
-  /* 名簿が待ちの上限（8秒）を過ぎて届く: 最初の盤面は斜線なし→届いた後に1回だけ集計し直して斜線が付く */
-  const E = await run({ rosterMs: 10000 });
+  /* 名簿が待ちの上限（8秒）を過ぎて届く: 最初の盤面は斜線なし→届いた後に1回だけ集計し直して斜線が付く。
+     名簿は、最初の盤面を写し取った後に届ける。決まった10秒で届けると、上限との差が2秒しか無く、混んだ機械では盤面を写す前に名簿が届いて、斜線の付いた盤面を最初の盤面と取り違える（2026-12-06 に1回落ちた分は、これとみている） */
+  const E = await run({ rosterLate: true });
   const { st, first } = E;
   t('名簿が上限を過ぎて届く時も、先に盤面が出る（斜線なし）', Array.isArray(first) && first.length > 0 && first.every((c) => !c.hosp), first);
   const later = await waitFor(() => E.page.evaluate(() => {
