@@ -240,6 +240,11 @@
     box.appendChild(head);
   }
 
+  /* 画面上部の「入院中の表示」がオンか。読めない時はオン（今までどおり出す） */
+  function hospShown() {
+    try { var h = window.DcrDayHost; return !(h && typeof h.hospShown === 'function' && h.hospShown() === false); } catch (e) { note('入院中の表示のスイッチ', e); return true; }
+  }
+
   function renderPlan(box) {
     var sec = el('section', 'dd-sec');
     sec.appendChild(el('h2', 'dd-h', 'この日の通所（承認した変更を反映）'));
@@ -256,6 +261,10 @@
     if (nDup) sec.appendChild(el('p', 'dd-sum', '週間計画で同じ番号の方が' + nDup + '組いるため外しています（週間計画で確かめてください）'));
     var v = C.dayView(list, st.day), nHosp = 0;
     if (!v.length) { sec.appendChild(el('p', 'dd-empty', 'この日の通所の予定はありません')); box.appendChild(sec); return; }
+    /* 画面上部の「入院中の表示」がオフの間は、入院中の方の行も人数の文も出さない（来る方の人数は元から数えていない・2026-12-29 本人指示） */
+    var showHosp = hospShown();
+    if (!showHosp) v = v.filter(function (p) { return !(p.id && hosp[p.id]); });
+    if (!v.length) { sec.appendChild(el('p', 'dd-empty', 'この日に出す方はいません（画面上部のスイッチで隠している方がいます）')); box.appendChild(sec); return; }
     var tb = el('table', 'dd-tbl'); tb.setAttribute('aria-label', 'この日の通所');
     var hr = el('tr'); ['氏名', '週間計画の予定', 'この日の変更', 'この日'].forEach(function (x) { var th = el('th', null, x); th.scope = 'col'; hr.appendChild(th); });
     var th0 = el('thead'); th0.appendChild(hr); tb.appendChild(th0);
@@ -346,6 +355,7 @@
     });
     sec.appendChild(kinds);
     var cand = C.candidates(residents(), st.day, f.kind);
+    if (!hospShown()) { var hp = hospIds(); cand = cand.filter(function (c) { return !hp[String(c.id)]; }); }   // 入院中の表示がオフの間は選ぶ欄にも出さない（2026-12-29）
     if (f.id && !cand.some(function (c) { return c.id === f.id; })) { f.id = ''; f.key = ''; }
     var row = el('div', 'dd-field');
     var lab = el('label', 'dd-lab', '利用者'); lab.htmlFor = 'ddRes';

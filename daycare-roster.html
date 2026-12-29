@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme="keep-font">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-lb96ubM8K8BPz9wlb6UFHtNBUP27K13/4NT0r6MwfB0=' 'sha256-FiTUszjm8AlOEMK+PHrz3r0C5jSITX7PlXsZtRB4mM8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-deqk8nBxd4EEEUegNbfSndml8Gp5Y1HVfNHDPyIcHE4=' 'sha256-FiTUszjm8AlOEMK+PHrz3r0C5jSITX7PlXsZtRB4mM8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -17,10 +17,10 @@
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="dcr-day-calc.js?v=2026-12-23">
-<link rel="preload" as="script" href="dcr-day.js?v=2026-12-26">
+<link rel="preload" as="script" href="dcr-day.js?v=2026-12-29">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="dcr-tr-calc.js?v=2026-12-08">
-<link rel="preload" as="script" href="dcr-tr.js?v=2026-12-08">
+<link rel="preload" as="script" href="dcr-tr.js?v=2026-12-29">
 <link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
 <link rel="preload" as="script" href="res-event-pages.js?v=2026-12-23.3">
 <link rel="preload" as="script" href="su-res-event.js?v=2026-12-23.4">
@@ -462,6 +462,13 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
 
 /* ===== 非表示設定モーダル（全端末共通で表示を絞る・印刷にも出さない）===== */
 .hdr-btn.active { background: #fff; color: var(--pri-d); border-color: #fff; font-weight: 700; }   /* 非表示が有効な時に目立たせる（黙って隠さない） */
+/* 入院中の表示のスイッチ（2026-12-29 本人指示）。色だけに頼らず「オン」「オフ」の字とつまみの位置で示す。ヘッダーは紙に出ない */
+.dcr-sw { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.dcr-sw-t { position: relative; flex: none; width: 34px; height: 20px; border: 2px solid currentColor; border-radius: 10px; }
+.dcr-sw-t::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
+.dcr-sw[aria-checked="true"] .dcr-sw-t { background: currentColor; }
+.dcr-sw[aria-checked="true"] .dcr-sw-t::after { left: 16px; background: #fff; }
+.dcr-sw-s { min-width: 2em; text-align: left; }
 .modal-ov {
   position: fixed; inset: 0; z-index: 400;   /* ヘッダ(100)より前面／トースト(500)は更に前面に出す */
   background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center;
@@ -672,6 +679,9 @@ table.wk tr.wk-total td.wk-sum { border-top: 2px solid var(--g9); padding-top: 7
   <button class="hdr-btn" id="btnCare" aria-label="週間計画アプリを新しいタブで開く">📅 週間計画</button>
   <button class="hdr-btn" id="btnRefresh" aria-label="クラウドから最新の週間計画を取得">更新</button>
   <button class="hdr-btn" id="btnPrint" aria-label="表示中のタブの印刷設定を開く" aria-haspopup="dialog">印刷</button>
+  <!-- 入院中の表示のオン・オフ（2026-12-29 本人指示）。オフの間は、このアプリのどのタブにも入院中の方を出さない（この端末だけ・予定や入院の印は変えない）。
+       「更新」「印刷」の並びを変えないよう最後に置く（幅が足りない時はこのスイッチだけが次の段の右端へ下がる） -->
+  <button class="hdr-btn dcr-sw" id="btnHosp" type="button" role="switch" aria-checked="true" aria-label="入院中の表示"><span>入院中の表示</span><span class="dcr-sw-t" aria-hidden="true"></span><span class="dcr-sw-s" id="btnHospSt" aria-hidden="true">オン</span></button>
 </header>
 <p class="dcr-nodc" id="dcrNoDc" role="status" hidden>この施設の施設情報には通所の事業所がありません。通所を使う時は、施設情報（facility-profile.json）に通所の事業所を足してください。</p>
 
@@ -2102,6 +2112,41 @@ function viewExcludingHidden(db) {
   return Object.assign({}, db, { residents: db.residents.filter(r => !r.dcrHidden) });
 }
 
+/* ── 入院中の表示のオン・オフ（2026-12-29 本人指示）─────────────────────────
+   画面上部のスイッチをオフにすると、入院中の方をこのアプリのどのタブ（紙も）にも出さない。
+     - dcrHidden・入居前と同じビューの分離。オンの間は db を同一参照で返す＝描画・集計・印刷は今までと同じ。
+     - 合計（利用・入浴・昼食）は元から入院中の方を数えていないので、オフにしても変わらない。
+     - 見え方だけなのでこの端末にだけ残す（オフの印だけ・氏名も人数も残さない）。週間計画・入院の印は書き換えない。
+     - 黙って人を落とさないよう、隠した人数をスイッチの横に出し、紙には注記を1つ出す。 */
+const DCR_HOSP_KEY = 'dcr_hosp_off';
+let dcrHospShown = dcrHospRead_();
+let hospHiddenNowCount = 0;       // オフのため実際に表から外した人数（スイッチの札・紙の注記・空の時の説明用）
+function dcrHospRead_() { try { return localStorage.getItem(DCR_HOSP_KEY) !== '1'; } catch (e) { return true; } }
+function countHospHidden_(db) {
+  if (dcrHospShown || !db || !Array.isArray(db.residents)) return 0;
+  return db.residents.filter(r => r && r.hospitalized && !r.movedOut && isDaycareResident(r)).length;
+}
+function viewExcludingHosp(db) {
+  if (dcrHospShown || !db || !Array.isArray(db.residents)) return db;
+  if (!db.residents.some(r => r && r.hospitalized)) return db;
+  return Object.assign({}, db, { residents: db.residents.filter(r => r && !r.hospitalized) });
+}
+function updateHospButton() {
+  const b = $('btnHosp');
+  if (!b) return;
+  b.setAttribute('aria-checked', String(dcrHospShown));
+  b.setAttribute('aria-label', '入院中の表示' + (hospHiddenNowCount ? '（' + hospHiddenNowCount + '名を隠しています）' : ''));
+  b.classList.toggle('active', !dcrHospShown);   // オフの間は目立たせる（黙って隠さない）
+  $('btnHospSt').textContent = dcrHospShown ? 'オン' : 'オフ' + (hospHiddenNowCount ? '（' + hospHiddenNowCount + '名）' : '');
+}
+/* 紙の注記。一括で刷る週間名簿は凡例を出さないので、各ページの印刷日の行（.pg-date）にも同じ文を入れる */
+function dcrHospPaperNote_(tail) { return hospHiddenNowCount ? '※入院中の' + hospHiddenNowCount + '名は載せていません' + tail : ''; }
+function toggleHosp() {
+  dcrHospShown = !dcrHospShown;
+  try { if (dcrHospShown) localStorage.removeItem(DCR_HOSP_KEY); else localStorage.setItem(DCR_HOSP_KEY, '1'); } catch (e) { /* 捨ててよい: 残せない端末でも、開いている間は効く */ }
+  renderAll(DB);
+}
+
 /* ── 入居前(preAdmitted)の除外（2026-08-20 運用指示）─────────────────────────
    入居前の方は「入居後にそのまま使えるよう週間計画を先に作っておく」運用のため、通所予定は
    入っているが【まだ通っていない】。利用表・与薬・食数の帳票へ出すと実在しない利用者を数えるので、
@@ -2908,7 +2953,7 @@ function renderMed(ppl) {
   clr.onclick = () => {
     const checked = [...chk.querySelectorAll('input[type=checkbox]:checked')];
     if (!checked.length) { toast('チェックされている方はいません'); return; }
-    if (!confirm(checked.length + '名の昼食薬チェックを解除します（全端末に反映されます）。よろしいですか？')) return;
+    if (!confirm(checked.length + '名の昼食薬チェックを解除します（全端末に反映されます）。' + (hospHiddenNowCount ? '「入院中の表示」がオフのため隠している方のチェックは、そのまま残ります。' : '') + 'よろしいですか？')) return;
     const items = checked.map(c => (MODEL || []).find(x => String(x.pid) === String(c.dataset.pid)))
       .filter(Boolean).map(p => ({ rid: p.rid, masterId: p.masterId, name: p.name }));
     writeLunchMed(items, false);
@@ -2917,7 +2962,7 @@ function renderMed(ppl) {
   // 最近の変更（昼食薬・非表示・同姓の目印・全員分・新しい順10件・画面だけ）。誰が・いつ変えたかを全端末で追う（2026-10-07）。
   // 非表示中・入居前の方の変更も出すため、表のビューではなく DB 全体から集める。
   chk.appendChild(el('div', 'chk-flr', '最近の変更'));
-  const recent = dcrRecentLogs_(DB, 10);
+  const recent = dcrRecentLogs_(dcrHospShown ? DB : viewExcludingHosp(dcrOverlayMaster(DB)), 10);   // 入院中の表示がオフの間は、入院中の方の変更も出さない（2026-12-29）
   if (!recent.length) chk.appendChild(el('div', 'chk-sub', 'まだ記録はありません'));
   recent.forEach(x => {
     const tx = dcrLogText_(x), d = el('div', 'chk-log');
@@ -3290,6 +3335,7 @@ function buildWeeklyBatch_() {
   for (const d of DCR_COLS) {
     const pg = el('div', 'pg');
     pg.appendChild(el('div', 'pg-date', pgDateText_()));      // 一括6枚は凡例が出ないので各ページ先頭へ（事業所名を同じ行の左に・2026-11-13）
+    if (hospHiddenNowCount) pg.lastChild.textContent = dcrHospPaperNote_('　') + pg.lastChild.textContent;   // 隠した人数の注記を同じ行に（行は増やさない・2026-12-29）
     pg.appendChild(weeklyTable(ppl, d, dcrFill('{{昼食場所:２階}}')));
     host.appendChild(pg);         // ★ちょうど曜日の数の要素（既定6・末尾の空白ページ防止）
   }
@@ -3423,6 +3469,7 @@ function renderLegend(sc) {
   const noLower = sc === 'sc-daylist' && typeof dcrOutside_ === 'function' && !!dcrOutside_() && Array.isArray(MODEL) && !dcrSecLists_(MODEL).residents;
   (LEGENDS[sc] || []).forEach(([k, t]) => {
     if (noLower && k === 't') return;
+    if (k === 'hosp' && !dcrHospShown) return;   // 入院中の表示がオフの間は凡例も出さない（2026-12-29）
     if (k === 'sw') { const s = el('span', 'lg'); s.appendChild(el('span', 'lg-sw')); s.appendChild(document.createTextNode(t)); box.appendChild(s); }
     else if (k === 'hosp') { const s = el('span', 'lg'); s.appendChild(el('span', 'hosp-tag', '（入院）')); s.appendChild(document.createTextNode(t.replace('（入院）', ''))); box.appendChild(s); }
     else if (k === 'star') { const s = el('span', 'lg'); s.appendChild(el('span', 'star', '☆')); s.appendChild(document.createTextNode(dcrFill(t).replace('☆', ''))); box.appendChild(s); }
@@ -3458,6 +3505,8 @@ function renderLegend(sc) {
     box.appendChild(el('span', 'warn-badge noprint', '🙈 非表示 ' + hiddenNowCount + '名（全端末共通・右上で解除）'));
     box.appendChild(el('span', 'hide-print-note', '※非表示設定により ' + hiddenNowCount + '名を除外中'));
   }
+  // 入院中の表示がオフの時は、紙にだけ人数を1つ出す（画面は上のスイッチに出ている・氏名は出さない・2026-12-29）
+  if (hospHiddenNowCount) box.appendChild(el('span', 'hide-print-note', dcrHospPaperNote_('')));
   // 入居前（週間計画で設定）を外している時も全タブで明示する（黙って人を落とさない）。
   //   ★こちらは【画面のみ】（2026-08-20 運用方針: 運用上の注記は紙に出さない）。入居前は正しい業務状態で、
   //     「解除し忘れ」を紙で知らせる必要がある非表示設定とは性質が違う＝紙面は現行のまま変えない。
@@ -3552,7 +3601,10 @@ function renderAll(db) {
   // ★これが無いと、開いたままのチェックボックスが古い並びを指し、別人を非表示にしうる（識別子照合と二重の防御）。
   try { if (!$('hideModal').hidden) renderHideList(); } catch (e) {}
   try { if (!$('starModal').hidden) renderStarList(); } catch (e) {}
-  const view = viewExcludingHidden(db);   // 非表示ゼロなら db 原本（挙動完全不変）
+  const shown_ = viewExcludingHidden(db);   // 非表示ゼロなら db 原本（挙動完全不変）
+  hospHiddenNowCount = countHospHidden_(shown_);
+  updateHospButton();
+  const view = viewExcludingHosp(shown_);   // 入院中の表示がオンなら同じ物（挙動完全不変）
   MODEL = buildModel(view);
   const empty = $('boardEmpty');
   // 空判定は利用表タブ基準（collectDaycare＝日〜土の全曜日）で行う。MODEL は月〜土のため、
@@ -3568,6 +3620,9 @@ function renderAll(db) {
     const why = [], how = [];
     if (HIDE_CANDIDATES.length && hiddenNowCount >= HIDE_CANDIDATES.length) {
       why.push(hiddenNowCount + '名を非表示設定中'); how.push('右上「非表示設定」で解除できます');
+    }
+    if (hospHiddenNowCount) {
+      why.push(hospHiddenNowCount + '名が入院中'); how.push('右上「入院中の表示」をオンにすると出ます');
     }
     if (preAdmittedNowCount) {
       why.push(preAdmittedNowCount + '名が入居前'); how.push('入居前の方は週間計画で「入居済」にすると表に出ます');
@@ -3793,6 +3848,7 @@ function init() {
   // 本ツールは読み取り専用のため、遷移前に保存すべき状態は無い。
   $('btnMaster').addEventListener('click', () => window.open('resident-master.html', '_blank'));
   $('btnCare').addEventListener('click', () => window.open('care-schedule.html', '_blank'));
+  $('btnHosp').addEventListener('click', toggleHosp);   // 入院中の表示のオン・オフ（2026-12-29）
   // 非表示設定モーダル
   $('btnHide').addEventListener('click', openHideModal);
   $('hideClose').addEventListener('click', closeHideModal);
@@ -3866,6 +3922,7 @@ function init() {
   window.DcrDayHost = {
     db: function () { return DB; },
     dbView: function () { return DB ? dcrOverlayMaster(DB) : null; },   // 入居者マスタの入院の印を重ねた名簿（数えるだけ）
+    hospShown: function () { return dcrHospShown; },   // 入院中の表示のオン・オフ（2026-12-29）
     refresh: function () { refresh(true); },
     /* 週間計画を取り直し、読めたら true（出来事の［確定］の直前・2026-12-23）。ほかの読み込みの途中なら終わるのを待つ */
     reload: function () {
@@ -3898,6 +3955,7 @@ function init() {
     role: function () { return dcrWhoRole_; },
     fresh: function () { return dcrFresh_; },
     freshAt: function () { return dcrFreshAt_; },
+    hospShown: function () { return dcrHospShown; },   // 入院中の表示のオン・オフ（2026-12-29）
     ready: function () { dcrTrTabSync_(); },   // dcr-tr.js を読み込み終えた時に呼ばれる（施設情報が先に読めていた時もタブを出す）
     dbView: function () { return DB ? dcrOverlayMaster(DB) : null; },
     toast: toast,
@@ -3923,11 +3981,11 @@ init();
 </script>
 <!-- 当日の変更の申し出と承認（2026-12-07 本人指示・共通 DB 統合 0180）。純関数 → 画面の部品の順 -->
 <script src="dcr-day-calc.js?v=2026-12-23"></script>
-<script src="dcr-day.js?v=2026-12-26"></script>
+<script src="dcr-day.js?v=2026-12-29"></script>
 <!-- 送迎表（2026-12-08 本人指示・共通 DB 統合 0189）。週間計画の予定の版の部品 → 純関数 → 画面の部品の順。読み込んだら保存していたタブへ戻す -->
 <script src="care-plan-calc.js?v=2026-12-05"></script>
 <script src="dcr-tr-calc.js?v=2026-12-08"></script>
-<script src="dcr-tr.js?v=2026-12-08"></script>
+<script src="dcr-tr.js?v=2026-12-29"></script>
 <!-- 出来事から届いた変更（2026-12-23 本人指示・共通 DB 統合 0249）。入居者マスタで入れた入院・退院の変更の候補を帯で出す。事務所の端末だけ・画面だけ（印刷しない） -->
 <script src="res-event-calc.js?v=2026-12-23.5"></script>
 <script src="res-event-pages.js?v=2026-12-23.3"></script>

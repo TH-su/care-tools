@@ -343,6 +343,7 @@
     ["入職日","staff-master"],
     ["入院にする","resident-master"],
     ["入院中","work-schedule"],
+    ["入院中の表示","daycare-roster"],
     ["全クリア","genogram"],
     ["全データの書き出し","accounts"],
     ["全データを書き出す","accounts"],

@@ -405,7 +405,7 @@
     var notes = [];
     if (st.from.pick === 'seed' || st.from.drop === 'seed') notes.push('この日はまだ保存していないので、前の同じ曜日の並びを元にしています');
     if (st.from.pick === 'auto' && st.from.drop === 'auto') notes.push('この日はまだ保存していないので、時刻ごとに便を分けています');
-    if (st.rd.hosp) notes.push('入院中の ' + st.rd.hosp + '名は外しています');
+    if (st.rd.hosp && hval('hospShown', true) !== false) notes.push('入院中の ' + st.rd.hosp + '名は外しています');
     if (st.rd.dup) notes.push('週間計画で同じ番号の方が' + st.rd.dup + '組いるため外しています（週間計画で確かめてください）');
     if (planOld()) info.appendChild(el('p', 'dtr-warn', '週間計画を ' + hm(planReadAt()) + ' に読んでから時間がたっています。ほかの端末で承認した当日の変更を入れるには、右上の［更新］を押してください'));
     notes.forEach(function (n) { info.appendChild(el('p', 'dtr-sub', n)); });

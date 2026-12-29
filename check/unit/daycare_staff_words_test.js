@@ -195,7 +195,7 @@ function runLegend(sc, nf) {
   const ctx = {
     document: doc, $: () => box, dcrFill: s => s, stampPrintDate_() {},
     MODEL: Array.from({ length: 3 }, (_, i) => ({ floor: i < nf ? 0 : 2 })),
-    floorSrcCount: { room: 0, plan: 0 }, dupCount: 0, hiddenNowCount: 0, preAdmittedNowCount: 0, preAdmittedHiddenCount: 0
+    floorSrcCount: { room: 0, plan: 0 }, dupCount: 0, hiddenNowCount: 0, preAdmittedNowCount: 0, preAdmittedHiddenCount: 0, dcrHospShown: true, hospHiddenNowCount: 0
   };
   vm.createContext(ctx);
   vm.runInContext(fEl + '\n' + legDecl + '\n' + fLegend + '\nrenderLegend(' + JSON.stringify(sc) + ');', ctx);
