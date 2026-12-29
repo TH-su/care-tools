@@ -165,6 +165,7 @@
 !/check/yakujo_manual_e2e.mjs
 !/check/daycare_live_e2e.mjs
 !/check/dcr_day_e2e.mjs
+!/check/dcr_hosp_e2e.mjs
 !/check/dcr_tr_e2e.mjs
 !/check/overview_live_e2e.mjs
 !/check/overview_hosp_e2e.mjs

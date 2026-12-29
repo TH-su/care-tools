@@ -108,7 +108,7 @@ function makeBox(fac) {
     document: { createElement: makeEl, createTextNode: s => ({ textContent: String(s), children: [] }) },
     $, els, calls,
     dcrName: s => '見本' + s, dcrOfficeName: () => '見本', dcrClinicLabel_: () => '見本クリニック', frameDaylist_() {}, setRosterPrintCols_() {},
-    stampPrintDate_() {}, MODEL: [], floorSrcCount: { room: 0, plan: 0 }, dupCount: 0, hiddenNowCount: 0, preAdmittedNowCount: 0, preAdmittedHiddenCount: 0,
+    stampPrintDate_() {}, MODEL: [], floorSrcCount: { room: 0, plan: 0 }, dupCount: 0, hiddenNowCount: 0, preAdmittedNowCount: 0, preAdmittedHiddenCount: 0, dcrHospShown: true, hospHiddenNowCount: 0,
     renderAll: () => { calls.render++; }
   };
   box.window = box;
