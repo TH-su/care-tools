@@ -153,6 +153,38 @@ console.log('\n— B アプリの使える人 —');
   await ctx.close();
 }
 
+console.log('\n— C 軽い確かめ（開く前の確かめを持たない画面）—');
+{
+  const covered = (page) => page.evaluate(() => { const b = document.getElementById('su-app-gate'); return !!b && document.documentElement.classList.contains('sug-on') && /開けません/.test(b.textContent); });
+  const open = async (st, device, file, noLogin) => {
+    const ctx = await ctxOf(st, device);
+    if (noLogin) await ctx.addInitScript((k) => { try { localStorage.removeItem(k); } catch (e) { /* 空の端末 */ } }, TOKEN);
+    const page = await ctx.newPage();
+    await page.goto(srv.url + '/' + file); await page.waitForTimeout(3500);
+    const r = await covered(page);
+    return { ctx, page, r };
+  };
+  const deny = { grp: 'chori', grpRules: { 'weight-record.html': { chori: false }, 'visit-overview.html': { field: false } } };
+  let x = await open({ role: 'field', calls: [], mine: deny }, 'field', 'weight-record.html');
+  t('C1 区分で「―」にした人が開くと「開けません」で覆う', x.r === true);
+  t('C1b 覆いに画面の名前とメニューへの道がある', await x.page.evaluate(() => { const b = document.getElementById('su-app-gate'); return /体重管理/.test(b.textContent) && !!b.querySelector('a[href="index.html"]'); }));
+  await x.page.setViewportSize({ width: 390, height: 844 });
+  await x.page.screenshot({ path: path.join(OUT, 'soft-cover-390.png') });
+  await x.ctx.close();
+  x = await open({ role: 'field', calls: [], mine: deny }, 'field', 'support-overview.html?view=visit');
+  t('C2 俯瞰は、メニューのボタン（週間計画俯瞰）の決まりで覆う', x.r === true); await x.ctx.close();
+  x = await open({ role: 'field', calls: [], mine: deny }, 'field', 'patch-calendar.html');
+  t('C3 決まりの無い画面は覆わない', x.r === false); await x.ctx.close();
+  x = await open({ role: 'field', calls: [], mine: deny }, 'field', 'weight-record.html', true);
+  t('C4 ログインしていない端末は覆わない（今までどおり開く）', x.r === false); await x.ctx.close();
+  x = await open({ role: 'field', calls: [], mine: 'fail' }, 'field', 'weight-record.html');
+  t('C5 決まりを読めない時は覆わない', x.r === false); await x.ctx.close();
+  x = await open({ role: 'admin', calls: [], mine: deny }, 'office', 'weight-record.html');
+  t('C6 管理者は覆わない', x.r === false); await x.ctx.close();
+  x = await open({ role: 'field', calls: [], mine: Object.assign({}, deny, { mine: { 'weight-record.html': true } }) }, 'field', 'weight-record.html');
+  t('C7 その人だけ「使える」にした人は覆わない', x.r === false); await x.ctx.close();
+}
+
 await browser.close(); await srv.close();
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

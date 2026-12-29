@@ -80,5 +80,31 @@ const HT = fs.readFileSync(path.join(ROOT, 'app-access.html'), 'utf8');
 const ver = (SM.match(/GATE_SRC = 'su-app-gate\.js\?v=([0-9.-]+)'/) || [])[1];
 t('5f メニューが後から読む確かめの部品の版は、画面の版と同じ', !!ver && HT.indexOf('su-app-gate.js?v=' + ver + '"') > 0, ver);
 
+/* 6 軽い確かめ（第2段・2026-12-29）: 確かめを持たない画面は、ログインしている人に「出さない」と決まっている時だけ覆う */
+const OKS = { status: 'ok', role: 'field' };
+const mineOf = (role, extra) => Object.assign({ role, rules: null, mine: null, grp: null, grpRules: null }, extra || {});
+const H = 'care-schedule.html';
+t('6a 決まりが無ければ覆わない', G.softDecide(H, true, OKS, mineOf('field')).block === false);
+t('6b 区分で「―」なら覆う（理由は役割の決まり）', (() => { const d = G.softDecide(H, true, OKS, mineOf('field', { grp: 'chori', grpRules: { [H]: { chori: false } } })); return d.block === true && d.why === 'role' && d.role === 'field' && d.src === 'grp'; })());
+t('6c 段で「―」でも、その人だけ「使える」なら覆わない', G.softDecide(H, true, OKS, mineOf('field', { grpRules: { [H]: { field: false } }, mine: { [H]: true } })).block === false);
+t('6d ログインしていない端末は覆わない', G.softDecide(H, false, null, mineOf('field', { grpRules: { [H]: { field: false } } })).block === false);
+t('6e 確かめられない・決まりを読めない時は覆わない', G.softDecide(H, true, { status: 'error' }, mineOf('field', { grpRules: { [H]: { field: false } } })).block === false
+  && G.softDecide(H, true, OKS, { error: true }).block === false && G.softDecide(H, true, OKS, { missing: true }).block === false && G.softDecide(H, true, OKS, null).block === false);
+t('6f 管理者は覆わない', G.softDecide(H, true, { status: 'ok', role: 'admin' }, mineOf('admin', { grpRules: { [H]: { office: false, field: false } } })).block === false);
+t('6g 表に無い画面は覆わない', G.softDecide('shift-app.html', true, OKS, mineOf('field', { grpRules: { 'shift-app.html': { field: false } } })).block === false);
+t('6h 6桁の前の管理者は覆わない', G.softDecide(H, true, { status: 'mfa_verify' }, mineOf('office', { grpRules: { [H]: { office: false } } })).block === false);
+const MENU = JSON.parse((fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/<script[^>]*id="menuDef"[^>]*>([\s\S]*?)<\/script>/) || [])[1]);
+const TILES = [].concat.apply([], (MENU.sections || MENU).map((x) => (x.tiles || x.items || []).map((y) => y.href)));
+Object.keys(G.SOFT).forEach((pg) => {
+  const a = G.SOFT[pg], html = fs.readFileSync(path.join(ROOT, pg), 'utf8');
+  t('6i ' + pg + ': 読み込みの行に印があり、リンク先はメニューのボタンにある・確かめのあるアプリと重ならない',
+    new RegExp('<script src="su-app-gate\\.js\\?v=' + ver.replace(/\./g, '\\.') + '" data-soft="' + pg.replace(/\./g, '\\.') + '"></script>').test(html)
+    && TILES.indexOf(a.href) >= 0 && !G.appOfHref(a.href) && !/SUAppGate\.run\(/.test(html));
+});
+const GS = fs.readFileSync(path.join(ROOT, 'su-app-gate.js'), 'utf8');
+t('6j 軽い確かめは失敗しても覆わない（例外は外に出さない）', /\.catch\(function \(\) \{ return \{ block: false \}; \}\)/.test(GS));
+t('6l 開いている窓がある間は覆わない・入力の後は案内を出す', /querySelector\('dialog\[open\]'\)/.test(GS) && /d\.dirty = touched/.test(GS));
+t('6k 設定の画面は、軽い確かめのある行に「メニューに出すかだけ」を付けない', /!\(G\.softOfHref && G\.softOfHref\(row\.href\)\)\) tags\.push\('メニューに出すかだけ'\)/.test(AA));
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

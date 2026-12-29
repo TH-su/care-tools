@@ -19,6 +19,7 @@
 (function () {
   'use strict';
   if (window.SUAppGate) return;
+  var SELF = document.currentScript || null;   // 読み込みの行の印（data-soft）を読むため、最初に控える
 
   /* アプリの一覧（正本）。key はデータベースの設定の鍵、def は 0033 の設定が無い時の既定 */
   var APPS = [
@@ -138,6 +139,38 @@
     if (role !== 'office' && role !== 'field' || !Array.isArray(hrefs)) return out;
     hrefs.forEach(function (h) { if (typeof h === 'string' && out.indexOf(h) < 0 && !tileAllowed(h, role, acc).allow) out.push(h); });
     return out;
+  }
+
+  /* 開く前の確かめを持たない画面の「軽い確かめ」（第2段・2026-12-29 本人指示「第2段も進めて」）。
+     その画面のメニューのボタンのリンク先（SOFT の値）が、ログインしている人に「出さない」と決まっている時だけ画面を覆う。
+     ログインしていない・確かめられない・決まりを読めない・管理者 の時は覆わない（今までどおり開く）。
+     ＝部品が読めなくても画面は動く。データの守りではない（データは今までどおり段とデータベースが決める）。 */
+  var SOFT = {
+    'weight-record.html': { href: 'weight-record.html', nm: '体重管理' },
+    'care-schedule.html': { href: 'care-schedule.html', nm: '週間計画' },
+    'support-overview.html': { href: 'visit-overview.html', nm: '週間計画俯瞰' },
+    'facesheet.html': { href: 'facesheet.html', nm: 'フェイスシート' },
+    'genogram.html': { href: 'genogram.html', nm: 'ジェノグラム' },
+    'patch-calendar.html': { href: 'patch-calendar.html', nm: '貼り薬カレンダー' },
+    'moushiokuri-viewer.html': { href: 'moushiokuri-viewer.html', nm: '申送ビューア' },
+    'supplies.html': { href: 'supplies.html', nm: '消耗品管理' },
+    'daycare-roster.html': { href: 'daycare-roster.html', nm: 'デイ利用表' }
+  };
+  function softOfHref(href) {
+    for (var k in SOFT) if (Object.prototype.hasOwnProperty.call(SOFT, k) && SOFT[k].href === href) return SOFT[k];
+    return null;
+  }
+  /* 純関数。返す {block, why, role, src}。block が真の時だけ覆う */
+  function softDecide(href, hasSession, st, mine) {
+    var no = { block: false };
+    if (!softOfHref(href) || !hasSession || !st || !st.status) return no;
+    if (st.status !== 'ok') return no;   // 6桁の前の管理者（mfa_verify・mfa_enroll）は覆わない（管理者を事務所の決まりで止めない）
+    if (!isObj(mine) || mine.error || mine.missing) return no;
+    var role = mine.role;
+    if (role !== 'office' && role !== 'field') return no;
+    var t = tileAllowed(href, role, mine);
+    if (t.allow) return no;
+    return { block: true, why: 'role', role: role, src: t.src };
   }
 
   /* 確かめた材料から結論を出す（純関数）。
@@ -422,6 +455,64 @@
     });
   }
 
-  window.SUAppGate = { APPS: APPS, FIXED: FIXED, ROLE_LABEL: ROLE_LABEL, GROUPS: GROUPS, grpOk: grpOk, effective: effective, decide: decide, run: run,
+  /* 軽い確かめを1回行う。例外は外に出さない・確かめられない時は何もしない */
+  var softOn = null;
+  function softProbe(href, fresh) {
+    if (!hasSession()) return Promise.resolve({ block: false });
+    var st = null;
+    return withTimeout(authLoad().then(function () { return window.SUAuth.check(fresh ? { fresh: true } : undefined); }), 15000)
+      .then(function (s) {
+        st = s;
+        if (!st || st.status !== 'ok' || st.role === 'admin') return null;
+        return withTimeout(window.SUAuth.client().rpc('app_access_mine'), 15000);
+      })
+      .then(function (r) {
+        var d0 = r && !r.error ? r.data : null;
+        if (!isObj(d0) || d0.ok !== true) return { block: false };
+        return softDecide(href, true, st, { role: d0.role, rules: isObj(d0.rules) ? d0.rules : null, mine: isObj(d0.mine) ? d0.mine : null,
+          grp: typeof d0.grp === 'string' ? d0.grp : null, grpRules: isObj(d0.grpRules) ? d0.grpRules : null });
+      })
+      .catch(function () { return { block: false }; });
+  }
+  function soft(page) {
+    var a = Object.prototype.hasOwnProperty.call(SOFT, page) ? SOFT[page] : null;
+    if (!a || softOn) return Promise.resolve(false);
+    softOn = a;
+    /* 入力を始めた後に覆う時は、保存していない入力の案内を出し、使い方は別のタブで開く（黙って離れさせない）。
+       開いている窓（dialog）がある間は覆わず、閉じてから覆う（窓を勝手に閉じて入力を失わせない・反証レビュー 2026-12-29） */
+    var touched = false, covered = false;
+    try { document.addEventListener('input', function () { touched = true; }, true); } catch (e) { /* 案内を出さないだけ */ }
+    function cover(d, my) {
+      if (my !== gen) return;
+      var open = null;
+      try { open = document.querySelector('dialog[open]'); } catch (e) { open = null; }
+      if (open) { setTimeout(function () { cover(d, my); }, 2000); return; }
+      d.dirty = touched;
+      covered = true;
+      show(d, a.nm);
+    }
+    function go(fresh) {
+      var my = ++gen;
+      return softProbe(a.href, fresh).then(function (d) {
+        if (my !== gen) return false;
+        if (d.block) { cover(d, my); return true; }
+        if (covered) { covered = false; if (box) hide(); }
+        return false;
+      });
+    }
+    try {
+      window.addEventListener('storage', function (e) { try { if (e && (e.key === null || SESSION_RE.test(e.key || ''))) go(true); } catch (x) { /* 覆わない */ } });
+      window.addEventListener('pageshow', function (e) { try { if (e && e.persisted) go(true); } catch (x) { /* 覆わない */ } });
+      /* 覆っている間に画面へ戻った時は確かめ直す（管理者が決まりを直したら、読み込み直さずに開く） */
+      document.addEventListener('visibilitychange', function () { try { if (!document.hidden && covered) go(true); } catch (x) { /* 今のまま */ } });
+    } catch (e) { /* 覆わない */ }
+    return go(false);
+  }
+  try {
+    var softPage = SELF && SELF.getAttribute ? SELF.getAttribute('data-soft') : null;
+    if (softPage) soft(softPage);
+  } catch (e) { /* 覆わない＝今までどおり開く */ }
+
+  window.SUAppGate = { SOFT: SOFT, softOfHref: softOfHref, softDecide: softDecide, soft: soft, APPS: APPS, FIXED: FIXED, ROLE_LABEL: ROLE_LABEL, GROUPS: GROUPS, grpOk: grpOk, effective: effective, decide: decide, run: run,
     appOfHref: appOfHref, tileAllowed: tileAllowed, hiddenHrefs: hiddenHrefs };
 })();

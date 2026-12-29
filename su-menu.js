@@ -104,7 +104,7 @@
   // ログインの部品。各画面が読む時と同じ版を書く（su-auth.js を直して ?v= を上げたら、ここも上げる・su-report.js と同じ）
   var AUTH_SRC = ['supabase-js-2.112.4.js', 'su-auth.js?v=2026-11-21'];
   // 開く前の確かめの部品（使えないアプリのボタンを隠す計算に使う・2026-12-29）。各画面が読む時と同じ版を書く（su-app-gate.js の ?v= を上げたら、ここも上げる）
-  var GATE_SRC = 'su-app-gate.js?v=2026-12-29';
+  var GATE_SRC = 'su-app-gate.js?v=2026-12-29.2';
   var ACC_MAX = 200;
 
   function strArr(a, re) {

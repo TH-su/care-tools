@@ -365,7 +365,7 @@
         var th = el('th', 'appc'); th.scope = 'row';
         th.appendChild(el('span', 'nm', row.nm));
         var tags = [];
-        if (!row.app && !row.adminOnly) tags.push('メニューに出すかだけ');
+        if (!row.app && !row.adminOnly && !(G.softOfHref && G.softOfHref(row.href))) tags.push('メニューに出すかだけ');
         ['office', 'field'].forEach(function (r) { if (menuHide[r] && menuHide[r][row.href]) tags.push('メニューの設定で' + ROLE[r] + 'に非表示'); });
         if (tags.length) th.appendChild(el('span', 'sub', tags.join('・')));
         tr.appendChild(th);
