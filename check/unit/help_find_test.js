@@ -127,7 +127,7 @@ for (const [why, tp] of Object.entries(C.GATE_TOPIC)) {
   t('覆いの理由 ' + why + ' → ' + tp + ' は「どの画面でも出る断り」の困りごとに当たる', r.list.some((x) => x.sec === 'common'));
 }
 t('覆いに「対処を見る（使い方）」があり、help.html?t= へ理由と画面の名前だけを渡す',
-  /el\('a', 'sug-btn', '対処を見る（使い方）'\)/.test(G) && G.indexOf("hlp.href = 'help.html?t=' + (HELP_TOPIC[d.why] || 'open') + (HELP_TOPIC[d.why] ? '&why=' + d.why : '') + (nxh ? '&from=' + nxh.replace(/\\.html$/, '') : '');") > 0);
+  /el\('a', 'sug-btn', '対処を見る（使い方）'\)/.test(G) && G.indexOf("hlp.href = BASE + 'help.html?t=' + (HELP_TOPIC[d.why] || 'open') + (HELP_TOPIC[d.why] ? '&why=' + d.why : '') + (nxh ? '&from=' + nxh.replace(/\\.html$/, '') : '');") > 0);
 t('保存していない入力がある時は、覆いの案内と同じく別のタブで開く', G.indexOf("if (d.dirty) { hlp.target = '_blank'; hlp.rel = 'noopener'; }") > 0);
 {
   /* 覆いの理由ごとの着き先（13画面×7理由で画面に依らず同じ）: 共通の節の決まった見出しで、覆いが出す文の言葉を含む（反証レビュー） */

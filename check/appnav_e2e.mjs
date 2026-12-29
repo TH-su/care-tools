@@ -1021,8 +1021,9 @@ try {
     const SIB = { 'haiben-record': 'haiben-record.html', 'care-log': '', 'kitchen-app': '' };
     /* auth: 排泄ケア記録の形（ログインした端末で、care-tools のログインの部品を自分で読む画面）。通信先に共通 DB を足す */
     const AUTH_TAGS = (() => { const u = fs.readFileSync(path.join(ROOT, 'unsent.html'), 'utf8'); return [/<script src="(supabase-js-[0-9.]+\.js)"><\/script>/, /<script src="(su-auth\.js\?v=[0-9A-Za-z._-]+)"><\/script>/].map((re) => '<script src="../care-tools/' + re.exec(u)[1] + '"></script>').join(''); })();
+    /* 通信先には、本物の3つのアプリと同じく共通 DB を入れる（軽い確かめが本人の決まりを1回聞くため・2026-12-29） */
     const html = (name, auth) => '<!doctype html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-      + '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; connect-src \'self\'' + (auth ? ' ' + SB : '') + '; object-src \'none\'; base-uri \'self\'; form-action \'self\'">'
+      + '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; connect-src \'self\' ' + SB + '; object-src \'none\'; base-uri \'self\'; form-action \'self\'">'
       + '<title>架空の外のアプリ ' + name + '</title><style>body{margin:0;font:16px sans-serif}header{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:8px;background:#e8eaed}'
       + 'header button{min-height:44px}main{height:2400px;padding:16px}</style></head><body><header><b>架空の外のアプリ</b><span><button type="button" id="kari-b1">架空の設定</button><button type="button" id="kari-b2">架空の連携</button></span></header>'
       + '<main>架空の本文</main>' + (auth ? AUTH_TAGS : '') + '<script src="../care-tools/su-appnav.js?v=' + VER + '"></script></body></html>';
@@ -1120,11 +1121,12 @@ try {
     }
     {
       /* 役割の控えが無い端末: ログインの部品を読み込まず、確かめにも行かない（事務所向けを出さずに案内の1行） */
+      /* 共通 DB への通信は、開く前の軽い確かめ（su-app-gate.js）が本人の決まりを1回聞く分だけ（第3段 2026-12-29） */
       const seen = [], sb = [];
       const { ctx, page } = await open('care-log/', { st: { [TOKEN]: SESSION, su_device_role: 'office' }, setup: async (c) => { await site(c, seen); await c.route(SB + '/**', (r) => { sb.push(r.request().url()); return r.abort(); }); } });
       await openList(page);
       const got = await list(page), note = await page.evaluate(() => { const n = document.querySelector('#su-apn-panel .su-apn-note'); return n ? n.textContent : ''; });
-      t('役割の控えが無い端末（ログインの部品の無い画面）: 案内の1行を出し、確かめの通信をしない・ログインの部品を読み込まない', /役割をまだ確かめられていない/.test(note) && sb.length === 0 && !seen.some((x) => /su-auth|supabase-js/.test(x[1])) && got.length > 3, { note, sb, n: got.length });
+      t('役割の控えが無い端末（ログインの部品の無い画面）: 案内の1行を出し、確かめの通信をしない・ログインの部品を読み込まない', /役割をまだ確かめられていない/.test(note) && sb.filter((u) => !/\/rest\/v1\/rpc\/app_access_mine$/.test(u)).length === 0 && sb.length <= 1 && !seen.some((x) => /su-auth|supabase-js/.test(x[1])) && got.length > 3, { note, sb, n: got.length });
       const offices = await page.evaluate(async () => { const d = JSON.parse(new DOMParser().parseFromString(await (await fetch('../care-tools/index.html')).text(), 'text/html').getElementById('menuDef').textContent); return d.sections.flatMap((s) => s.tiles.filter((x) => s.officeOnly || x.officeOnly || x.adminOnly).map((x) => x.href)); });
       t('役割の控えが無い端末: 事務所向け・管理者向けのアプリを1枚も出さない', offices.length > 3 && got.every((x) => offices.indexOf(x.to) < 0), got.filter((x) => offices.indexOf(x.to) >= 0));
       await ctx.close();

@@ -20,6 +20,17 @@
   'use strict';
   if (window.SUAppGate) return;
   var SELF = document.currentScript || null;   // 読み込みの行の印（data-soft）を読むため、最初に控える
+  /* この部品の置き場。画面と同じフォルダから読まれた時は ''（今までどおり）。同じサイトの別のフォルダのアプリ（排泄ケア記録・ケアログ・厨房）から
+     読まれた時だけ、読み込んだ住所のフォルダ（su-appnav.js の baseOf と同じ決め方・別のサイトの住所は ''）。第3段・本人指示 2026-12-29 */
+  function baseOf(src, href) {
+    try {
+      var u = new URL(String(src || ''), href), page = new URL('.', href), dir = new URL('.', u);
+      if (!/^https?:$/.test(u.protocol) || u.origin !== page.origin) return '';
+      return dir.pathname === page.pathname ? '' : dir.href;
+    } catch (e) { return ''; }
+  }
+  var BASE = '';
+  try { BASE = SELF && SELF.src ? baseOf(SELF.src, location.href) : ''; } catch (e) { BASE = ''; }
 
   /* アプリの一覧（正本）。key はデータベースの設定の鍵、def は 0033 の設定が無い時の既定 */
   var APPS = [
@@ -154,7 +165,16 @@
     'patch-calendar.html': { href: 'patch-calendar.html', nm: '貼り薬カレンダー' },
     'moushiokuri-viewer.html': { href: 'moushiokuri-viewer.html', nm: '申送ビューア' },
     'supplies.html': { href: 'supplies.html', nm: '消耗品管理' },
-    'daycare-roster.html': { href: 'daycare-roster.html', nm: 'デイ利用表' }
+    'daycare-roster.html': { href: 'daycare-roster.html', nm: 'デイ利用表' },
+    /* 別の正本から配る3画面（読み込みの行は正本に書く）と、同じサイトの別のフォルダのアプリ（鍵はメニューのボタンのリンク先・第3段 2026-12-29） */
+    'shift-app.html': { href: 'shift-app.html', nm: 'シフト作成', drag: true },
+    'work-schedule.html': { href: 'work-schedule.html', nm: 'ワークスケジュール', drag: true },
+    'shift-analyzer.html': { href: 'shift-analyzer.html', nm: '過去シフト分析' },
+    /* tk＝そのアプリのログインの控えの名前（ほかのアプリの控え＝別の人の証明で聞かない）。also＝同じアプリを開くほかのボタン（1つでも「出す」なら覆わない）。
+       drag＝指・マウスで動かす編集のある画面（押しただけでも「触った」に数える）（反証レビュー 2026-12-29） */
+    'https://th-su.github.io/haiben-record/haiben-record.html': { href: 'https://th-su.github.io/haiben-record/haiben-record.html', nm: '排泄ケア記録', tk: 'sb-jhbernqawjrzqwrmqrih-auth-token' },
+    'https://th-su.github.io/care-log/': { href: 'https://th-su.github.io/care-log/', nm: 'ケアログ', tk: 'sb-jhbernqawjrzqwrmqrih-auth-token', also: ['https://th-su.github.io/care-log/#/record/daycare'] },
+    'https://th-su.github.io/kitchen-app/': { href: 'https://th-su.github.io/kitchen-app/', nm: '厨房メニュー管理', tk: 'kitchen-app-auth' }
   };
   function softOfHref(href) {
     for (var k in SOFT) if (Object.prototype.hasOwnProperty.call(SOFT, k) && SOFT[k].href === href) return SOFT[k];
@@ -170,6 +190,8 @@
     if (role !== 'office' && role !== 'field') return no;
     var t = tileAllowed(href, role, mine);
     if (t.allow) return no;
+    var a = softOfHref(href), acc = { rules: mine.rules, mine: mine.mine, grp: mine.grp, grpRules: mine.grpRules };
+    if (a && a.also) for (var i = 0; i < a.also.length; i++) if (tileAllowed(a.also[i], role, acc).allow) return no;
     return { block: true, why: 'role', role: role, src: t.src };
   }
 
@@ -210,10 +232,10 @@
   }
   function authLoad() {
     if (window.SUAuth) return Promise.resolve();
-    function has(re) { return Array.prototype.some.call(document.scripts, function (s) { return re.test(s.getAttribute('src') || ''); }); }
+    function has(re) { return Array.prototype.some.call(document.scripts, function (s) { return re.test(String(s.getAttribute('src') || '').split('/').pop()); }); }
     function load(src) {
       return new Promise(function (ok, ng) {
-        var s = document.createElement('script'); s.src = src; s.async = true;
+        var s = document.createElement('script'); s.src = BASE + src; s.async = true;
         s.onload = function () { ok(); }; s.onerror = function () { ng(new Error('load')); };
         document.head.appendChild(s);
       });
@@ -320,12 +342,12 @@
   function ensureCss() {
     try {
       if (document.querySelector('link[data-su-app-gate]')) return;
-      var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = V_CSS; l.setAttribute('data-su-app-gate', '');
+      var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = BASE + V_CSS; l.setAttribute('data-su-app-gate', '');
       (document.head || document.documentElement).appendChild(l);
     } catch (e) { /* 見た目が付かなくても、文字とボタンは出る */ }
   }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  function nextName() { var m = /([a-z0-9][a-z0-9-]*\.html)$/.exec(location.pathname || ''); return m ? m[1] : ''; }
+  function nextName() { if (BASE) return ''; var m = /([a-z0-9][a-z0-9-]*\.html)$/.exec(location.pathname || ''); return m ? m[1] : ''; }
   function show(d, name) {
     ensureCss();
     if (!document.body) { document.addEventListener('DOMContentLoaded', function () { show(d, name); }); return; }
@@ -375,18 +397,18 @@
     if (d.why !== 'unknown') {
       var nx = nextName();
       var a = el('a', 'sug-btn' + (d.why === 'error' ? '' : ' pri'), 'ログインの画面へ');
-      a.href = 'login.html' + (nx ? '?next=' + encodeURIComponent(nx) : '');
+      a.href = BASE + 'login.html' + (nx ? '?next=' + encodeURIComponent(nx) : '');
       acts.appendChild(a);
     }
     /* 断りの文から、使い方の「困っていることから探す」の対処へ1押しで飛ぶ（2026-12-06 本人指示・文は仮置き）。
        印は help-find-calc.js の GATE_TOPIC と同じ値（check/unit/help_find_test.js が確かめる）。画面の名前（ファイル名）だけを渡す */
     var hlp = el('a', 'sug-btn', '対処を見る（使い方）');
     var nxh = nextName();
-    hlp.href = 'help.html?t=' + (HELP_TOPIC[d.why] || 'open') + (HELP_TOPIC[d.why] ? '&why=' + d.why : '') + (nxh ? '&from=' + nxh.replace(/\.html$/, '') : '');
+    hlp.href = BASE + 'help.html?t=' + (HELP_TOPIC[d.why] || 'open') + (HELP_TOPIC[d.why] ? '&why=' + d.why : '') + (nxh ? '&from=' + nxh.replace(/\.html$/, '') : '');
     /* 保存していない入力がある時は、案内（別のタブで…）と同じく別のタブで開く（同じタブで離れて入力を失わない・反証レビュー） */
     if (d.dirty) { hlp.target = '_blank'; hlp.rel = 'noopener'; }
     acts.appendChild(hlp);
-    var m = el('a', 'sug-btn', 'メニューへ'); m.href = 'index.html';
+    var m = el('a', 'sug-btn', 'メニューへ'); m.href = BASE + 'index.html';
     acts.appendChild(m);
     cd.appendChild(acts);
     box.appendChild(cd);
@@ -455,9 +477,42 @@
     });
   }
 
+  /* 別のフォルダのアプリ（自分のログインの部品を持つ）では、ログインの部品（su-auth.js・supabase-js）を足さない（同じ控えを2つの部品が更新し合わないため）。
+     端末のログインの控えの証明を読むだけで本人の決まり（app_access_mine）を1回聞く。控えは書き換えない・更新しない。
+     期限切れ・読めない・断られた時は覆わない。住所と鍵は su-auth.js と同じ公開用の物（これだけでは何も読めない・試験が同じ値かを確かめる） */
+  var SB_URL = 'https://jhbernqawjrzqwrmqrih.supabase.co';
+  var SB_PUB = 'sb_publishable_D8mWQenb7E8q7q6On45HaQ_GKxAE_zI';
+  function tokenOf(key) {
+    try {
+      var v = JSON.parse(localStorage.getItem(key) || 'null');
+      if (!isObj(v) || typeof v.access_token !== 'string' || !v.access_token || !(Number(v.expires_at) * 1000 > Date.now() + 5000)) return '';
+      /* 2段階認証を登録した人（管理者）が6桁を通す前は、データベースが事務所と答えるので確かめない（管理者を事務所の決まりで覆わない） */
+      var fs = isObj(v.user) && Array.isArray(v.user.factors) ? v.user.factors : [];
+      var hasMfa = fs.some(function (f) { return isObj(f) && f.status === 'verified'; });
+      if (hasMfa) {
+        var pl = JSON.parse(atob(String(v.access_token.split('.')[1] || '').replace(/-/g, '+').replace(/_/g, '/')));
+        if (!isObj(pl) || pl.aal !== 'aal2') return '';
+      }
+      return v.access_token;
+    } catch (e) { return ''; }
+  }
+  function softProbeOut(href) {
+    var a0 = softOfHref(href), tk = a0 && a0.tk ? tokenOf(a0.tk) : '';
+    if (!tk || typeof fetch !== 'function') return Promise.resolve({ block: false });
+    return withTimeout(fetch(SB_URL + '/rest/v1/rpc/app_access_mine', { method: 'POST', cache: 'no-store',
+      headers: { 'apikey': SB_PUB, 'Authorization': 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { return r.ok ? r.json() : null; }), 15000)
+      .then(function (d0) {
+        if (!isObj(d0) || d0.ok !== true) return { block: false };
+        return softDecide(href, true, { status: 'ok', role: d0.role }, { role: d0.role, rules: isObj(d0.rules) ? d0.rules : null, mine: isObj(d0.mine) ? d0.mine : null,
+          grp: typeof d0.grp === 'string' ? d0.grp : null, grpRules: isObj(d0.grpRules) ? d0.grpRules : null });
+      })
+      .catch(function () { return { block: false }; });
+  }
   /* 軽い確かめを1回行う。例外は外に出さない・確かめられない時は何もしない */
   var softOn = null;
   function softProbe(href, fresh) {
+    if (BASE) return softProbeOut(href);
     if (!hasSession()) return Promise.resolve({ block: false });
     var st = null;
     return withTimeout(authLoad().then(function () { return window.SUAuth.check(fresh ? { fresh: true } : undefined); }), 15000)
@@ -481,7 +536,11 @@
     /* 入力を始めた後に覆う時は、保存していない入力の案内を出し、使い方は別のタブで開く（黙って離れさせない）。
        開いている窓（dialog）がある間は覆わず、閉じてから覆う（窓を勝手に閉じて入力を失わせない・反証レビュー 2026-12-29） */
     var touched = false, covered = false;
-    try { document.addEventListener('input', function () { touched = true; }, true); } catch (e) { /* 案内を出さないだけ */ }
+    try {
+      document.addEventListener('input', function () { touched = true; }, true);
+      document.addEventListener('change', function () { touched = true; }, true);
+      if (a.drag) document.addEventListener('pointerdown', function () { touched = true; }, true);
+    } catch (e) { /* 案内を出さないだけ */ }
     function cover(d, my) {
       if (my !== gen) return;
       var open = null;
@@ -508,11 +567,32 @@
     } catch (e) { /* 覆わない */ }
     return go(false);
   }
+  /* 今の画面の表の鍵（純関数）。care-tools の画面はファイル名、別のフォルダのアプリはメニューのリンク先と同じ道（/アプリ/ と /アプリ/index.html は同じ） */
+  function softKeyOf(href, base) {
+    try {
+      var u = new URL(String(href || '')), path = u.pathname.replace(/index\.html$/, '');
+      if (!base) { var f = u.pathname.split('/').pop(); return Object.prototype.hasOwnProperty.call(SOFT, f) ? f : null; }
+      for (var k in SOFT) if (Object.prototype.hasOwnProperty.call(SOFT, k) && /^https:/.test(k) && new URL(k).pathname === path) return k;
+    } catch (e) { /* 分からない画面は覆わない */ }
+    return null;
+  }
+  /* 読み込みの行を持たない画面（別の正本から配る3画面・別のフォルダのアプリ）は、どの画面にもある丸の部品（su-appnav.js）がこの部品を読み、ここを呼ぶ。
+     base は丸の部品が決めた care-tools の置き場（care-tools の画面では ''）。表に無い画面では何もしない */
+  function softAuto(base) {
+    try {
+      if (softOn) return false;
+      if (typeof base === 'string' && base && !BASE) BASE = baseOf(base + 'su-app-gate.js', location.href);
+      var k = softKeyOf(location.href, BASE);
+      if (!k) return false;
+      soft(k);
+      return true;
+    } catch (e) { return false; }
+  }
   try {
     var softPage = SELF && SELF.getAttribute ? SELF.getAttribute('data-soft') : null;
-    if (softPage) soft(softPage);
+    if (softPage) { if (softPage === 'auto') softAuto(''); else soft(softPage); }
   } catch (e) { /* 覆わない＝今までどおり開く */ }
 
-  window.SUAppGate = { SOFT: SOFT, softOfHref: softOfHref, softDecide: softDecide, soft: soft, APPS: APPS, FIXED: FIXED, ROLE_LABEL: ROLE_LABEL, GROUPS: GROUPS, grpOk: grpOk, effective: effective, decide: decide, run: run,
+  window.SUAppGate = { SOFT: SOFT, softOfHref: softOfHref, softDecide: softDecide, soft: soft, softAuto: softAuto, softKeyOf: softKeyOf, baseOf: baseOf, APPS: APPS, FIXED: FIXED, ROLE_LABEL: ROLE_LABEL, GROUPS: GROUPS, grpOk: grpOk, effective: effective, decide: decide, run: run,
     appOfHref: appOfHref, tileAllowed: tileAllowed, hiddenHrefs: hiddenHrefs };
 })();
