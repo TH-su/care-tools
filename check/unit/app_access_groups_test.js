@@ -19,7 +19,7 @@ function t(name, ok, info) { if (ok) { pass++; console.log('  ✓ ' + name); } e
 
 function load(file) {
   const sb = { console, document: { currentScript: null, getElementById: () => null, addEventListener() {}, querySelectorAll: () => [] }, addEventListener() {}, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, location: { href: 'https://example.com/index.html', pathname: '/index.html', search: '', hash: '' }, setTimeout, clearTimeout, Promise, JSON };
-  sb.window = sb; sb.self = sb;
+  sb.window = sb; sb.self = sb; sb.URL = URL;
   vm.createContext(sb);
   vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), sb);
   return sb;
@@ -91,12 +91,19 @@ t('6d ログインしていない端末は覆わない', G.softDecide(H, false, 
 t('6e 確かめられない・決まりを読めない時は覆わない', G.softDecide(H, true, { status: 'error' }, mineOf('field', { grpRules: { [H]: { field: false } } })).block === false
   && G.softDecide(H, true, OKS, { error: true }).block === false && G.softDecide(H, true, OKS, { missing: true }).block === false && G.softDecide(H, true, OKS, null).block === false);
 t('6f 管理者は覆わない', G.softDecide(H, true, { status: 'ok', role: 'admin' }, mineOf('admin', { grpRules: { [H]: { office: false, field: false } } })).block === false);
-t('6g 表に無い画面は覆わない', G.softDecide('shift-app.html', true, OKS, mineOf('field', { grpRules: { 'shift-app.html': { field: false } } })).block === false);
+t('6g 表に無い画面は覆わない', G.softDecide('help.html', true, OKS, mineOf('field', { grpRules: { 'help.html': { field: false } } })).block === false);
 t('6h 6桁の前の管理者は覆わない', G.softDecide(H, true, { status: 'mfa_verify' }, mineOf('office', { grpRules: { [H]: { office: false } } })).block === false);
 const MENU = JSON.parse((fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/<script[^>]*id="menuDef"[^>]*>([\s\S]*?)<\/script>/) || [])[1]);
 const TILES = [].concat.apply([], (MENU.sections || MENU).map((x) => (x.tiles || x.items || []).map((y) => y.href)));
+/* 読み込みの行をこのリポジトリに書かない画面: 別の正本から配る3画面（正本に書く・配るまでは行が無い）と、別のリポジトリのアプリ */
+const ELSEWHERE = ['shift-app.html', 'work-schedule.html', 'shift-analyzer.html'];
 Object.keys(G.SOFT).forEach((pg) => {
-  const a = G.SOFT[pg], html = fs.readFileSync(path.join(ROOT, pg), 'utf8');
+  const a = G.SOFT[pg];
+  if (/^https:/.test(pg) || ELSEWHERE.indexOf(pg) >= 0) {
+    t('6i ' + pg + ': リンク先はメニューのボタンにある・確かめのあるアプリと重ならない', TILES.indexOf(a.href) >= 0 && !G.appOfHref(a.href) && G.softOfHref(a.href) === a);
+    return;
+  }
+  const html = fs.readFileSync(path.join(ROOT, pg), 'utf8');
   t('6i ' + pg + ': 読み込みの行に印があり、リンク先はメニューのボタンにある・確かめのあるアプリと重ならない',
     new RegExp('<script src="su-app-gate\\.js\\?v=' + ver.replace(/\./g, '\\.') + '" data-soft="' + pg.replace(/\./g, '\\.') + '"></script>').test(html)
     && TILES.indexOf(a.href) >= 0 && !G.appOfHref(a.href) && !/SUAppGate\.run\(/.test(html));
@@ -104,6 +111,31 @@ Object.keys(G.SOFT).forEach((pg) => {
 const GS = fs.readFileSync(path.join(ROOT, 'su-app-gate.js'), 'utf8');
 t('6j 軽い確かめは失敗しても覆わない（例外は外に出さない）', /\.catch\(function \(\) \{ return \{ block: false \}; \}\)/.test(GS));
 t('6l 開いている窓がある間は覆わない・入力の後は案内を出す', /querySelector\('dialog\[open\]'\)/.test(GS) && /d\.dirty = touched/.test(GS));
+t('6m 別のフォルダのアプリから読まれた時だけ、置き場を care-tools のフォルダにする',
+  G.baseOf('https://x.example/care-tools/su-app-gate.js?v=1', 'https://x.example/care-log/') === 'https://x.example/care-tools/'
+  && G.baseOf('https://x.example/care-tools/su-app-gate.js', 'https://x.example/care-tools/weight-record.html') === ''
+  && G.baseOf('https://evil.example/care-tools/su-app-gate.js', 'https://x.example/care-log/') === '');
+t('6n 今の画面の表の鍵: care-tools はファイル名・別のフォルダはメニューのリンク先・表に無い画面は無し',
+  G.softKeyOf('https://x.example/care-tools/shift-app.html?a=1', '') === 'shift-app.html'
+  && G.softKeyOf('https://x.example/care-tools/help.html', '') === null
+  && G.softKeyOf('https://x.example/care-log/#/record/daycare', 'https://x.example/care-tools/') === 'https://th-su.github.io/care-log/'
+  && G.softKeyOf('https://x.example/kitchen-app/index.html', 'https://x.example/care-tools/') === 'https://th-su.github.io/kitchen-app/'
+  && G.softKeyOf('https://x.example/haiben-record/haiben-record.html', 'https://x.example/care-tools/') === 'https://th-su.github.io/haiben-record/haiben-record.html'
+  && G.softKeyOf('https://x.example/haiben-record/weight-record.html', 'https://x.example/care-tools/') === null);
+const AU = fs.readFileSync(path.join(ROOT, 'su-auth.js'), 'utf8'), AN = fs.readFileSync(path.join(ROOT, 'su-appnav.js'), 'utf8');
+t('6o 別のフォルダの確かめの住所と公開用の鍵は su-auth.js と同じ・ログインの部品を足さない・控えを書かない',
+  AU.indexOf((GS0 => (GS0.match(/var SB_URL = '([^']+)'/) || [])[1])(fs.readFileSync(path.join(ROOT, 'su-app-gate.js'), 'utf8'))) >= 0
+  && AU.indexOf((GS0 => (GS0.match(/var SB_PUB = '([^']+)'/) || [])[1])(fs.readFileSync(path.join(ROOT, 'su-app-gate.js'), 'utf8'))) >= 0
+  && /if \(BASE\) return softProbeOut\(href\);/.test(fs.readFileSync(path.join(ROOT, 'su-app-gate.js'), 'utf8'))
+  && !/localStorage\.setItem|sessionStorage\.setItem/.test(fs.readFileSync(path.join(ROOT, 'su-app-gate.js'), 'utf8')));
+t('6p 丸の部品は、確かめの行の無い画面でだけ確かめの部品を読み、同じ版を指す',
+  new RegExp("var GATE_SRC = 'su-app-gate\\.js\\?v=" + ver.replace(/\./g, '\\.') + "'").test(AN) && /!menuOnly && !hasGate/.test(AN) && /softAuto\(BASE\)/.test(AN));
+t('6q ケアログ: 「デイの記録」のボタンが出る人は覆わない・両方「―」の人だけ覆う',
+  G.softDecide('https://th-su.github.io/care-log/', true, OKS, mineOf('field', { grp: 'tsusho', grpRules: { 'https://th-su.github.io/care-log/': { tsusho: false } } })).block === false
+  && G.softDecide('https://th-su.github.io/care-log/', true, OKS, mineOf('field', { grp: 'chori', grpRules: { 'https://th-su.github.io/care-log/': { chori: false }, 'https://th-su.github.io/care-log/#/record/daycare': { chori: false } } })).block === true);
+t('6r 別のフォルダのアプリは、そのアプリの控えだけを読む（厨房は厨房の控え）・6桁の前は確かめない',
+  G.SOFT['https://th-su.github.io/kitchen-app/'].tk === 'kitchen-app-auth' && G.SOFT['https://th-su.github.io/care-log/'].tk === 'sb-jhbernqawjrzqwrmqrih-auth-token'
+  && /tokenOf\(a0\.tk\)/.test(GS) && /pl\.aal !== 'aal2'\) return ''/.test(GS));
 t('6k 設定の画面は、軽い確かめのある行に「メニューに出すかだけ」を付けない', /!\(G\.softOfHref && G\.softOfHref\(row\.href\)\)\) tags\.push\('メニューに出すかだけ'\)/.test(AA));
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

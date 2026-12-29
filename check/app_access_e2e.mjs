@@ -183,6 +183,13 @@ console.log('\n— C 軽い確かめ（開く前の確かめを持たない画�
   t('C6 管理者は覆わない', x.r === false); await x.ctx.close();
   x = await open({ role: 'field', calls: [], mine: Object.assign({}, deny, { mine: { 'weight-record.html': true } }) }, 'field', 'weight-record.html');
   t('C7 その人だけ「使える」にした人は覆わない', x.r === false); await x.ctx.close();
+  const deny3 = { grp: 'chori', grpRules: { 'shift-app.html': { chori: false } } };
+  x = await open({ role: 'field', calls: [], mine: deny3 }, 'office', 'shift-app.html');
+  t('C8 読み込みの行の無い画面（シフト作成）も、丸の部品が確かめを運んで覆う', x.r === true); await x.ctx.close();
+  x = await open({ role: 'field', calls: [], mine: deny3 }, 'office', 'shift-analyzer.html');
+  t('C9 決まりの無い画面（過去シフト分析）は覆わない', x.r === false); await x.ctx.close();
+  x = await open({ role: 'field', calls: [], mine: deny3 }, 'office', 'shift-app.html', true);
+  t('C10 ログインしていない端末は、シフト作成も今までどおり開く', x.r === false); await x.ctx.close();
 }
 
 await browser.close(); await srv.close();
