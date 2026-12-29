@@ -1243,14 +1243,15 @@
     /* 月分の読み出しは重いので、走らせるのは同時に2本まで（LEAVE_CONC・残りは順番を待つ）。4本を一度に投げると、データベースの時間切れ（8秒・57014）に掛かることがあった（2026-12-29 実測・本数と待ちは仮置き）。
        時間切れで断られた時は、少し待って1回だけ読み直す（通信の失敗の読み直しは rpc が持つ）。読み直しても駄目なら今までどおり「読めませんでした」を出し、待っている分は投げない */
     var LEAVE_CONC = 2, live = 0, waits = [], dead = false;
-    var ask = function (y) { return rpc('kintai_month_get', { p_ym: y }).then(okOr); };
+    /* 読み込みがやり直しになった（月分を替えた等）・もう失敗と決まった後は、待っていた分も読み直しも投げずに失敗として返す（約束を残したままにしない） */
+    var ask = function (y, e0) { return my !== leaveGen || dead ? Promise.reject(e0 || { message: 'stale', code: '' }) : rpc('kintai_month_get', { p_ym: y }).then(okOr); };
     var pump = function () { while (live < LEAVE_CONC && waits.length && !dead) { live++; waits.shift()(); } };
     var get = function (y) {
       return new Promise(function (ok, ng) {
         waits.push(function () {
           ask(y)['catch'](function (e) {
-            if (!(e && e.code === '57014') || my !== leaveGen || dead) throw e;
-            return new Promise(function (go) { setTimeout(go, 1500); }).then(function () { return ask(y); });
+            if (!(e && e.code === '57014')) throw e;
+            return new Promise(function (go) { setTimeout(go, 1500); }).then(function () { return ask(y, e); });
           }).then(function (d) { live--; ok(d); pump(); }, function (e) { live--; dead = true; ng(e); });
         });
         pump();
