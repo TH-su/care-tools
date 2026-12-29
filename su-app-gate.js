@@ -73,22 +73,76 @@
   function isBool(v) { return v === true || v === false; }
   function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
 
+  /* 区分（2026-12-29 本人指示・共通 DB 統合 0273）。役割（段）の下に付ける印で、総務・事務は事務所の段、施設・訪問・通所・調理は現場の段にだけ付く。
+     個人情報を守る段（管理者・事務所・現場）は変えない。区分で決めるのは「メニューに出す・画面を開かせる」だけ */
+  var GROUPS = [
+    { key: 'soumu', nm: '総務', tier: 'office' },
+    { key: 'jimu', nm: '事務', tier: 'office' },
+    { key: 'shisetsu', nm: '施設', tier: 'field' },
+    { key: 'houmon', nm: '訪問', tier: 'field' },
+    { key: 'tsusho', nm: '通所', tier: 'field' },
+    { key: 'chori', nm: '調理', tier: 'field' }
+  ];
+  /* その段に付けられる区分か（合わない区分・知らない区分は無いものとして扱う＝段の決まりで動く） */
+  function grpOk(grp, role) {
+    for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].key === grp) return GROUPS[i].tier === role;
+    return false;
+  }
+
   /* その役割・その人の決まりで開けるか（純関数・アプリの使える人の画面も同じものを使う）
-     rules = 設定の role（{アプリ:{office,field}}）、acct = その人の分（{アプリ:真偽}）。どちらも無くてよい。
-     返す src: admin（管理者は常に開ける）／acct（その人だけの決まり）／role（役割の決まり）／default（既定）／unknown（一覧に無いアプリ＝開けない） */
-  function effective(key, role, rules, acct) {
+     rules = 設定の role（{アプリ:{office,field}}）、acct = その人の分（{アプリ:真偽}）、
+     grp = その人の区分（無くてよい）、grpRules = 設定の grp（{アプリ:{区分:真偽}}）。どれも無くてよい。
+     順: 管理者 → その人だけの決まり → 区分の決まり → 役割（段）の決まり → 既定。
+     返す src: admin（管理者は常に開ける）／acct（その人だけの決まり）／grp（区分の決まり）／role（役割の決まり）／default（既定）／unknown（一覧に無いアプリ＝開けない） */
+  function effective(key, role, rules, acct, grp, grpRules) {
     var a = appOf(key);
     if (!a) return { allow: false, src: 'unknown' };
     if (role === 'admin') return { allow: true, src: 'admin' };
     if (role !== 'office' && role !== 'field') return { allow: false, src: 'unknown' };
     if (isObj(acct) && isBool(acct[key])) return { allow: acct[key], src: 'acct' };
+    if (grpOk(grp, role) && isObj(grpRules) && isObj(grpRules[key]) && isBool(grpRules[key][grp])) return { allow: grpRules[key][grp], src: 'grp' };
     if (isObj(rules) && isObj(rules[key]) && isBool(rules[key][role])) return { allow: rules[key][role], src: 'role' };
     return { allow: !!a.def[role], src: 'default' };
   }
 
+  /* メニューのボタンのリンク先 → 開く前に確かめるアプリ（無ければ null＝確かめの無いアプリ）。
+     同じリンク先のアプリが先。無ければ、同じサイトのファイル名が同じで ? や # の付かないアプリ（誕生日一覧 → 入居者マスタ）。操作の許可（op）は当てない */
+  function appOfHref(href) {
+    var h = String(href == null ? '' : href), i;
+    for (i = 0; i < APPS.length; i++) if (!APPS[i].op && APPS[i].href === h) return APPS[i];
+    if (/^[a-z][a-z0-9+.-]*:/i.test(h) || h.charAt(0) === '.' || h.charAt(0) === '/') return null;
+    var base = h.split('#')[0].split('?')[0];
+    for (i = 0; i < APPS.length; i++) if (!APPS[i].op && APPS[i].href === base) return APPS[i];
+    return null;
+  }
+  /* メニューのボタンを、その人に出すか（純関数・メニューとアプリの使える人の画面が同じものを使う・2026-12-29 本人指示「使えないアカウントにはボタンも表示されない」）。
+     acc = app_access_mine の答えの形 {rules, mine, grp, grpRules}。
+     確かめのあるアプリのボタンは effective と同じ答え。確かめの無いアプリのボタンは、
+     その人だけの決まり → 区分の決まり → 段の決まり（grpRules[リンク先].office／field）→ 出す。
+     返す src: admin／acct／grp／role／default。app は当たったアプリ（無ければ null） */
+  function tileAllowed(href, role, acc) {
+    var a = appOfHref(href), c = isObj(acc) ? acc : {};
+    if (role === 'admin') return { allow: true, src: 'admin', app: a };
+    if (a) { var e = effective(a.key, role, c.rules, c.mine, c.grp, c.grpRules); return { allow: e.allow, src: e.src, app: a }; }
+    if (role !== 'office' && role !== 'field') return { allow: true, src: 'default', app: null };
+    var h = String(href == null ? '' : href);
+    if (isObj(c.mine) && isBool(c.mine[h])) return { allow: c.mine[h], src: 'acct', app: null };
+    var g = isObj(c.grpRules) && isObj(c.grpRules[h]) ? c.grpRules[h] : null;
+    if (g && grpOk(c.grp, role) && isBool(g[c.grp])) return { allow: g[c.grp], src: 'grp', app: null };
+    if (g && isBool(g[role])) return { allow: g[role], src: 'role', app: null };
+    return { allow: true, src: 'default', app: null };
+  }
+  /* メニューで隠すリンク先の一覧（純関数）。hrefs はメニューのボタンのリンク先。管理者・役割の分からない時は何も隠さない */
+  function hiddenHrefs(hrefs, role, acc) {
+    var out = [];
+    if (role !== 'office' && role !== 'field' || !Array.isArray(hrefs)) return out;
+    hrefs.forEach(function (h) { if (typeof h === 'string' && out.indexOf(h) < 0 && !tileAllowed(h, role, acc).allow) out.push(h); });
+    return out;
+  }
+
   /* 確かめた材料から結論を出す（純関数）。
      hasSession: 端末にログインの印があるか／st: SUAuth.check() の答え（無い・例外は null）
-     mine: app_access_mine の答え {role, rules, mine}・関数がまだ無い時は {missing:true}・失敗は {error:true}・呼んでいない時は null
+     mine: app_access_mine の答え {role, rules, mine, grp, grpRules}・関数がまだ無い時は {missing:true}・失敗は {error:true}・呼んでいない時は null
      返す why: ok／signedout／denied／error／role（役割・決まりで開けない）／unknown */
   function decide(key, hasSession, st, mine) {
     if (!appOf(key)) return { allow: false, why: 'unknown' };
@@ -105,15 +159,15 @@
     if (role !== 'admin' && role !== 'office' && role !== 'field') return { allow: false, why: 'denied' };
     if (role === 'admin') return { allow: true, why: 'ok', role: role, src: 'admin' };
     if (!mine || mine.error) return { allow: false, why: 'error', role: role };
-    var rules = null, acct = null;
+    var rules = null, acct = null, grp = null, grpRules = null;
     if (!mine.missing) {
       /* データベースの答えの役割が正（画面の控えより新しい）。無い・知らない役割は使える人に無い扱い */
       if (mine.role !== 'admin' && mine.role !== 'office' && mine.role !== 'field') return { allow: false, why: 'denied' };
       role = mine.role;
       if (role === 'admin') return { allow: true, why: 'ok', role: role, src: 'admin' };
-      rules = mine.rules; acct = mine.mine;
+      rules = mine.rules; acct = mine.mine; grp = mine.grp; grpRules = mine.grpRules;
     }
-    var e = effective(key, role, rules, acct);
+    var e = effective(key, role, rules, acct, grp, grpRules);
     return { allow: e.allow, why: e.allow ? 'ok' : (mfaPending ? 'mfa' : 'role'), role: role, src: e.src };
   }
 
@@ -180,7 +234,8 @@
         }
         var d0 = r && r.data;
         if (!isObj(d0) || d0.ok !== true) return { mine: { error: true } };
-        return { mine: { role: d0.role, rules: isObj(d0.rules) ? d0.rules : null, mine: isObj(d0.mine) ? d0.mine : null } };
+        return { mine: { role: d0.role, rules: isObj(d0.rules) ? d0.rules : null, mine: isObj(d0.mine) ? d0.mine : null,
+          grp: typeof d0.grp === 'string' ? d0.grp : null, grpRules: isObj(d0.grpRules) ? d0.grpRules : null } };
       }, function (e) { return { thrown: e }; });
     }
     /* 控えが「使える」形で残っているか（期限切れの控えは su-auth.js が使わず消しもしないので、期限まで見る・反証レビュー 2026-12-05） */
@@ -367,5 +422,6 @@
     });
   }
 
-  window.SUAppGate = { APPS: APPS, FIXED: FIXED, ROLE_LABEL: ROLE_LABEL, effective: effective, decide: decide, run: run };
+  window.SUAppGate = { APPS: APPS, FIXED: FIXED, ROLE_LABEL: ROLE_LABEL, GROUPS: GROUPS, grpOk: grpOk, effective: effective, decide: decide, run: run,
+    appOfHref: appOfHref, tileAllowed: tileAllowed, hiddenHrefs: hiddenHrefs };
 })();

@@ -1,0 +1,158 @@
+/* check/app_access_e2e.mjs — 区分ごとの「使えるアプリ」の通し試験（2026-12-29 本人指示「使えないアカウントにはボタンも表示されない」）
+ *   node check/app_access_e2e.mjs
+ * 本物の Chromium で開き（外へは通信しない・ログインと答えは偽物・架空データだけ）、
+ *   A メニュー: 現場・調理の区分のアカウントで、区分の決まりで使えないボタンが出ない。ほかのボタンと「使い方・困った時」は出る。
+ *     もう一度開いた時（控えから描く時）も出ない。管理者では全部出る。決まりを読めない時は前の控えのまま隠す
+ *   B アプリの使える人: 表に区分の列が並び、ます目を押して保存すると ver 2 の決まりが送られる。人の区分を変えると who に入る。
+ *     段を変えた人は、決まりより先に使える人の一覧の役割が変わる。前の画面で付けた「不可」の下の決まりは見えて外せる
+ * を確かめ、check/out/app-access/ に絵を残す。
+ */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadPlaywright, startServer, ensureDir } from './lib.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '..');
+const OUT = ensureDir(path.join(HERE, 'out', 'app-access'));
+const { chromium } = loadPlaywright();
+let pass = 0, fail = 0;
+const t = (n, c, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e).slice(0, 700) : '')); } };
+const SB = 'https://jhbernqawjrzqwrmqrih.supabase.co', TOKEN = 'sb-jhbernqawjrzqwrmqrih-auth-token';
+const srv = await startServer(ROOT);
+const browser = await chromium.launch();
+const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const UID = '00000000-0000-4000-8000-0000000acc00', MAIL = 'check-acc@example.invalid';
+const JWT = (aal) => b64u({ alg: 'none', typ: 'JWT' }) + '.' + b64u({ sub: UID, email: MAIL, role: 'authenticated', aal, exp: 4102444800 }) + '.check';
+const SESSION = (aal) => JSON.stringify({ access_token: JWT(aal), token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'check-refresh',
+  user: { id: UID, email: MAIL, aud: 'authenticated', role: 'authenticated', app_metadata: { provider: 'google' } } });
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+const PEOPLE = [
+  { email: MAIL, role: 'admin', is_active: true, label: '架空 管理', allow_password: false },
+  { email: 'check-acc-jimu@example.invalid', role: 'office', is_active: true, label: '架空 事務', allow_password: false },
+  { email: 'check-acc-chori@example.invalid', role: 'field', is_active: true, label: '架空 調理', allow_password: false },
+];
+
+/* st = { role, mine（app_access_mine の答え・'fail' で失敗）, config（app_access_get）, calls（書き込みの記録） } */
+function supabase(st) {
+  return (route) => {
+    const req = route.request(), u = new URL(req.url());
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const json = (v, code) => route.fulfill({ status: code || 200, contentType: 'application/json', headers: cors, body: JSON.stringify(v) });
+    const m = /\/rest\/v1\/rpc\/([a-z0-9_]+)$/.exec(u.pathname);
+    let body = {}; try { body = JSON.parse(req.postData() || '{}'); } catch (e) { body = {}; }
+    if (m) {
+      if (m[1] === 'my_account') return json({ role: st.role, mfa: st.role === 'admin' });
+      if (m[1] === 'menu_get') return json({ ok: true, role: st.role, config: null });
+      if (m[1] === 'app_access_mine') return st.mine === 'fail' ? json({ message: 'check: down' }, 500) : json(Object.assign({ ok: true, role: st.role, rules: null, mine: null, updatedAt: null }, st.mine || {}));
+      if (m[1] === 'app_access_get') return json({ ok: true, config: st.config || null, updatedAt: null });
+      if (m[1] === 'app_access_put') { st.calls.push({ name: 'put', body }); return json({ ok: true, updatedAt: '2026-12-29T00:00:00Z' }); }
+      return json({ code: 'PGRST202', message: 'app_access_e2e: not served' }, 404);
+    }
+    if (/\/rest\/v1\/allowed_accounts/.test(u.pathname)) {
+      if (req.method() === 'PATCH') { st.calls.push({ name: 'role', body, q: u.search }); return json([{ email: 'x' }]); }
+      const one = { role: st.role, label: '架空の人', email: MAIL, is_active: true };
+      return json(/vnd\.pgrst\.object/.test(req.headers().accept || '') ? one : /email=eq/.test(u.search) ? [one] : PEOPLE);
+    }
+    if (/\/auth\/v1\/user/.test(u.pathname)) return json({ id: UID, email: MAIL, aud: 'authenticated', role: 'authenticated' });
+    if (/\/auth\/v1\/factors|\/mfa/.test(u.pathname)) return json({ currentLevel: 'aal2', nextLevel: 'aal2', all: [], totp: [] });
+    if (/\/rest\/v1\//.test(u.pathname)) return json([]);
+    return json({ ok: true });
+  };
+}
+async function ctxOf(st, device) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
+  await ctx.route((u) => !String(u).startsWith(srv.url + '/'), (r) => r.abort());
+  await ctx.route((u) => String(u).startsWith(SB), supabase(st));
+  await ctx.addInitScript((o) => { try { for (const k of Object.keys(o)) if (localStorage.getItem(k) === null) localStorage.setItem(k, o[k]); } catch (e) { /* 空の端末 */ } },
+    { su_device_role: device, [TOKEN]: SESSION(st.role === 'admin' ? 'aal2' : 'aal1') });
+  return ctx;
+}
+const tiles = (page) => page.evaluate(() => Array.from(document.querySelectorAll('main a[href]')).filter((a) => a.offsetParent !== null).map((a) => a.getAttribute('href')));
+const settle = (page) => page.waitForTimeout(2500);
+
+console.log('\n— A メニュー —');
+{
+  const st = { role: 'field', calls: [], mine: { grp: 'chori', grpRules: { 'weight-record.html': { chori: false }, 'patch-calendar.html': { field: false, chori: true }, 'help.html': { chori: false } } } };
+  const ctx = await ctxOf(st, 'field');
+  const page = await ctx.newPage();
+  await page.goto(srv.url + '/index.html'); await settle(page);
+  let h = await tiles(page);
+  t('A1 前提: メニューにボタンが出ている', h.length > 3, h.length);
+  t('A2 区分の決まりで使えないボタンは出ない', !h.includes('weight-record.html'), h);
+  t('A3 段では隠し、区分では使えるボタンは出る', h.includes('patch-calendar.html'), h);
+  t('A4 「使い方・困った時」は隠せない', h.includes('help.html'), h);
+  await page.screenshot({ path: path.join(OUT, 'menu-chori.png') });
+  st.mine = 'fail';
+  await page.reload(); await settle(page);
+  h = await tiles(page);
+  t('A5 決まりを読めない時は、前の控えのまま隠す', !h.includes('weight-record.html') && h.includes('patch-calendar.html'), h);
+  st.mine = { grp: 'chori', grpRules: null };
+  await page.reload(); await settle(page);
+  h = await tiles(page);
+  t('A6 決まりを外すと、次に開いた時にボタンが戻る', h.includes('weight-record.html'), h);
+  await ctx.close();
+
+  const st2 = { role: 'admin', calls: [], mine: { grpRules: { 'weight-record.html': { office: false, field: false } } } };
+  const ctx2 = await ctxOf(st2, 'office');
+  const p2 = await ctx2.newPage();
+  await p2.goto(srv.url + '/index.html'); await settle(p2);
+  t('A7 管理者には全部出る', (await tiles(p2)).includes('weight-record.html'));
+  await ctx2.close();
+
+  const st3 = { role: 'office', calls: [], mine: { grp: 'jimu', grpRules: { 'shift-app.html': { jimu: false } }, rules: { 'staff-master': { office: true } }, } };
+  const ctx3 = await ctxOf(st3, 'office');
+  const p3 = await ctx3.newPage();
+  await p3.goto(srv.url + '/index.html'); await settle(p3);
+  const h3 = await tiles(p3);
+  t('A8 事務所・事務の区分でも、使えないボタンは出ない', !h3.includes('shift-app.html') && h3.includes('staff-master.html'), h3);
+  await ctx3.close();
+}
+
+console.log('\n— B アプリの使える人 —');
+{
+  const st = { role: 'admin', calls: [], config: { ver: 2, who: { 'check-acc-chori@example.invalid': 'chori' } } };
+  const ctx = await ctxOf(st, 'office');
+  const page = await ctx.newPage();
+  page.on('dialog', (d) => d.accept());
+  await page.goto(srv.url + '/app-access.html');
+  await page.waitForSelector('#mx tbody tr', { timeout: 15000 });
+  const heads = await page.evaluate(() => Array.from(document.querySelectorAll('#mx thead th .nm')).map((e) => e.textContent));
+  t('B1 列は 事務所・総務・事務・現場・施設・訪問・通所・調理', heads.join() === '事務所,総務,事務,現場,施設,訪問,通所,調理', heads);
+  const rows = await page.evaluate(() => document.querySelectorAll('#mx tbody tr:not(.gh)').length);
+  t('B2 メニューのボタンが行に並ぶ（20行以上）', rows >= 20, rows);
+  t('B3 開いた時は保存を押せない', await page.evaluate(() => document.getElementById('b-save').disabled));
+  await page.click('button[aria-label^="調理・体重"]');
+  t('B4 ます目を押すと「―」になり、保存を押せる', await page.evaluate(() => /―/.test(document.querySelector('button[aria-label^="調理・体重"]').textContent) && !document.getElementById('b-save').disabled));
+  await page.selectOption('select[aria-label="架空 事務 の区分"]', 'soumu');
+  await page.selectOption('select[aria-label="架空 調理 の区分"]', 'office');
+  await page.click('#b-save'); await page.waitForTimeout(800);
+  const put = st.calls.filter((c) => c.name === 'put')[0], role = st.calls.filter((c) => c.name === 'role');
+  const cfg = put && put.body.p_config;
+  t('B5 段を変えた人は、先に使える人の一覧の役割を変える', role.length === 1 && role[0].body.role === 'office' && /check-acc-chori/.test(decodeURIComponent(role[0].q)) && st.calls[0].name === 'role', st.calls.map((c) => c.name));
+  t('B6 保存は ver 2・区分の決まり', !!cfg && cfg.ver === 2 && cfg.grp && cfg.grp['weight-record.html'] && cfg.grp['weight-record.html'].chori === false, cfg);
+  t('B7 人の区分は who に入り、段と合わなくなった区分は外れる', !!cfg && cfg.who && cfg.who['check-acc-jimu@example.invalid'] === 'soumu' && !('check-acc-chori@example.invalid' in cfg.who), cfg && cfg.who);
+  t('B8 保存の後は「保存しました」', /保存しました/.test(await page.textContent('#msg')));
+  await page.click('#people .pp:nth-child(2) .pp-who');
+  t('B9 人を押すと、その人だけの列が出る', await page.evaluate(() => !!document.querySelector('#mx thead th.pcol')));
+  t('B9b 給与は、事務所の人ごとの列でだけ決められる（区分の列は「管理者だけ」）', await page.evaluate(() => !!document.querySelector('button[aria-label^="架空 事務・給与"]') && !document.querySelector('button[aria-label^="事務・給与"]')));
+  t('B9c 送っていない間は、区分の選択を押せる', await page.evaluate(() => !document.querySelector('#people .pp:nth-child(2) select').disabled));
+  await page.screenshot({ path: path.join(OUT, 'app-access.png') });
+  t('B10 自分の区分は変えられない', await page.evaluate(() => document.querySelector('#people .pp:nth-child(1) select').disabled));
+  {
+    const st4 = { role: 'admin', calls: [], config: { ver: 1, role: { 'staff-master': { field: true } } } };
+    const c4 = await ctxOf(st4, 'office'); const p4 = await c4.newPage();
+    await p4.goto(srv.url + '/app-access.html'); await p4.waitForSelector('#mx tbody tr', { timeout: 15000 });
+    const sel = 'button[aria-label^="現場（区分なし）・職員マスタ"]';
+    t('B12 前に付けた「不可」の下の決まりは、ます目で見える', await p4.evaluate((q) => { const b = document.querySelector(q); return !!b && /使える/.test(b.textContent); }, sel));
+    await p4.click(sel);
+    t('B13 押して外すと「不可」に戻り、保存できる', await p4.evaluate((q) => !document.querySelector(q) && !document.getElementById('b-save').disabled, sel));
+    await c4.close();
+  }
+  await page.setViewportSize({ width: 375, height: 812 }); await page.waitForTimeout(300);
+  t('B11 幅375pxで頁が横にはみ出さない', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), await page.evaluate(() => document.documentElement.scrollWidth));
+  await page.screenshot({ path: path.join(OUT, 'app-access-375.png') });
+  await ctx.close();
+}
+
+await browser.close(); await srv.close();
+console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
+process.exit(fail ? 1 : 0);

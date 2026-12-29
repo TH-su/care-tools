@@ -103,6 +103,9 @@
   }
   // ログインの部品。各画面が読む時と同じ版を書く（su-auth.js を直して ?v= を上げたら、ここも上げる・su-report.js と同じ）
   var AUTH_SRC = ['supabase-js-2.112.4.js', 'su-auth.js?v=2026-11-21'];
+  // 開く前の確かめの部品（使えないアプリのボタンを隠す計算に使う・2026-12-29）。各画面が読む時と同じ版を書く（su-app-gate.js の ?v= を上げたら、ここも上げる）
+  var GATE_SRC = 'su-app-gate.js?v=2026-12-29';
+  var ACC_MAX = 200;
 
   function strArr(a, re) {
     if (!Array.isArray(a)) return null;
@@ -145,6 +148,11 @@
     });
     // 0025 の施設の既定の毬の柄。'asanoha' の時だけ持つ（'kiku'・ほかの値は捨てる＝無い時は藤の手毬）
     if (cfg.ball === 'asanoha') out.ball = 'asanoha';
+    // 使えないアプリのボタン（2026-12-29・統合 0273）。データベースの設定には無く、fetchMenu が本人の決まりから数えて足す（リンク先だけ）。無い時は鍵ごと持たない
+    if (Array.isArray(cfg.acc)) {
+      var acc = cfg.acc.filter(function (k) { return typeof k === 'string' && KEY_RE.test(k); }).slice(0, ACC_MAX);
+      if (acc.length) out.acc = acc;
+    }
     // 0167 の施設で足したタイル。形の違う1件と、同じ href の2件目からを捨てる
     out.add = [];
     if (Array.isArray(cfg.add)) {
@@ -283,6 +291,8 @@
     if (!cfg) return def;
     var hide = {};
     if (ROLES.indexOf(role) >= 0) (cfg.hide[role] || []).forEach(function (k) { if (!KEEP[k]) hide[k] = 1; });
+    // 使えないアプリのボタンは出さない（本人指示 2026-12-29・管理者は常に全部・使い方は必ず出す）
+    if (role === 'office' || role === 'field') (cfg.acc || []).forEach(function (k) { if (!KEEP[k]) hide[k] = 1; });
     var out = copy(def);
     out.sections = layout(def, cfg).map(function (s) {
       if (!s || !Array.isArray(s.tiles)) return s;
@@ -479,6 +489,48 @@
     });
   }
 
+  function loadGate() {
+    if (window.SUAppGate) return Promise.resolve();
+    if (hasTag('su-app-gate.js')) return waitFor(function () { return !!window.SUAppGate; }, 8000);
+    return loadScript(GATE_SRC);
+  }
+  /* 使えないアプリのボタン（リンク先の一覧）を、本人の決まり（app_access_mine・統合 0273）から数える（2026-12-29 本人指示）。
+     数えるのは su-app-gate.js の hiddenHrefs（開く時の確かめと同じ計算）。候補は、確かめのあるアプリ・決まりの付いたリンク先・
+     メニューの定義（この画面にある時）・施設で足したタイル。答え: 配列（0件も含む）／null＝数えられなかった（前の控えのままにする）。
+     ★端末に残るのはリンク先の一覧だけ（su_menu_v1 の config.acc）。区分・決まり・氏名は残さない */
+  function accHidden(c, role, config) {
+    if (role !== 'office' && role !== 'field') return Promise.resolve([]);
+    return Promise.all([Promise.resolve(c.rpc('app_access_mine')), loadGate()]).then(function (x) {
+      var r = x[0], G = window.SUAppGate;
+      if (!G || typeof G.hiddenHrefs !== 'function') return null;
+      if (r && r.error) return r.error.code === 'PGRST202' ? [] : null;   // 関数がまだ無い＝隠さない
+      var d = r && r.data;
+      if (!isObj(d) || d.ok !== true || d.role !== role) return null;
+      var acc = { rules: d.rules, mine: d.mine, grp: d.grp, grpRules: d.grpRules };
+      var hrefs = [];
+      function add(h) { if (typeof h === 'string' && KEY_RE.test(h) && hrefs.indexOf(h) < 0) hrefs.push(h); }
+      (G.APPS || []).forEach(function (a) { if (!a.op) add(a.href); });
+      Object.keys(APP_OF).forEach(add);
+      if (isObj(d.grpRules)) Object.keys(d.grpRules).forEach(add);
+      if (isObj(d.mine)) Object.keys(d.mine).forEach(add);
+      if (config && Array.isArray(config.add)) config.add.forEach(function (t) { add(t && t.href); });
+      try {
+        var at = document.getElementById('menuDef'), def = at ? JSON.parse(at.textContent) : null;
+        if (def && Array.isArray(def.sections)) def.sections.forEach(function (s) { (s && Array.isArray(s.tiles) ? s.tiles : []).forEach(function (t) { add(t && t.href); }); });
+      } catch (e) { /* 定義の無い画面は、上の候補だけで数える */ }
+      return G.hiddenHrefs(hrefs, role, acc).filter(function (h) { return !KEEP[h]; }).slice(0, ACC_MAX);
+    }).catch(function () { return null; });
+  }
+  /* 設定に、使えないアプリのボタンの一覧を足す（設定が無い施設でも隠せるように、空の設定に足す）。0件の時は鍵を持たない */
+  function withAcc(config, acc) {
+    var out = config ? copy(config) : null;
+    if (out) delete out.acc;
+    if (!acc || !acc.length) return out;
+    out = out || clean({ ver: 1 });
+    out.acc = acc.slice();
+    return out;
+  }
+
   /* 設定を読む。結果: {kind:'ok', role, config} ／ {kind:'out'}（ログインしていない・使えない人）／ {kind:'error'}（確かめられない） */
   function fetchMenu() {
     if (!hasLogin()) return Promise.resolve({ kind: 'out' });
@@ -492,7 +544,15 @@
           if (r.error) return { kind: (r.error.code === '42501' || r.error.code === 'PGRST202') ? 'out' : 'error' };
           var d = r.data;
           if (!d || d.ok !== true || ROLES.indexOf(d.role) < 0) return { kind: 'error' };
-          return { kind: 'ok', role: d.role, config: clean(d.config), name: cleanName(d.name) };
+          var cfg0 = clean(d.config), name = cleanName(d.name);
+          return accHidden(c, d.role, cfg0).then(function (acc) {
+            if (acc === null) {
+              // 数えられなかった時は、同じ役割の前の控えの一覧のまま（一度隠したボタンを、通信の失敗で出さない）
+              var b = readCache();
+              acc = b && b.role === d.role && b.config && Array.isArray(b.config.acc) ? b.config.acc : [];
+            }
+            return { kind: 'ok', role: d.role, config: withAcc(cfg0, acc), name: name };
+          });
         });
       });
     });
@@ -752,7 +812,7 @@
     window.addEventListener('pageshow', function (e) { if (e.persisted) run(); });
   }
 
-  window.SUMenu = { arrange: arrange, view: view, roleView: roleView, autoHidden: autoHidden, perfLinkShown: perfLinkShown, appsView: appsView, officesView: officesView, appOf: appOf, layout: layout, clean: clean, readCache: readCache, clearCache: clearCache, startSync: startSync, ROLES: ROLES, KEEP: KEEP,
+  window.SUMenu = { withAcc: withAcc, arrange: arrange, view: view, roleView: roleView, autoHidden: autoHidden, perfLinkShown: perfLinkShown, appsView: appsView, officesView: officesView, appOf: appOf, layout: layout, clean: clean, readCache: readCache, clearCache: clearCache, startSync: startSync, ROLES: ROLES, KEEP: KEEP,
     ball: ball, getBall: getBall, setBall: setBall, chooseBall: chooseBall, BALLS: BALLS.slice(),
     // 写しが止まっている時の札（su-sync-stale.js・2026-10-26 本人指示）が、同じログインの部品を二重に読み込まないために使う
     hasLogin: hasLogin, loadAuth: loadAuth,

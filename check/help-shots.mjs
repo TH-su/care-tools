@@ -205,7 +205,16 @@ const SHOTS = {
           T01: { nameNorm: '架空一郎', latestPlanId: 'P-T01-1', latestPlanDate: '2025-12-01', nextDue: '2026-03-01', status: 'signed', count: 1, gapCount: 0, prevMismatch: 0, missingCount: 0, aiDraftCount: 0, stop: null } } } }
         : undefined
   },
-  'app-access': { rpc: { app_access_get: { ok: true, config: null, updatedAt: null } } },
+  /* アプリの使える人: 架空の3人に区分を付け、区分の決まりを少し入れ、現場の1人を選んだ形で撮る（2026-12-29） */
+  'app-access': { rpc: { app_access_get: { ok: true, updatedAt: null, config: { ver: 2,
+    who: { 'kensho-jimu@example.invalid': 'jimu', 'kensho-genba@example.invalid': 'shisetsu' },
+    grp: { 'shift-app.html': { jimu: false, chori: false }, 'supplies.html': { tsusho: false, houmon: false }, 'weight-record.html': { chori: false } } } } },
+    prepare: async () => {
+      for (let i = 0; i < 50 && !document.querySelector('#people .pp-who'); i++) await new Promise((r) => setTimeout(r, 100));
+      const b = Array.from(document.querySelectorAll('#people .pp-who')).pop();
+      if (b) b.click();
+      window.scrollTo(0, 0); return b ? 'ok' : 'none';
+    } },
   /* 消耗品管理: 接続先の無い端末では「接続先がまだ設定されていません」だけになるので、画面のメモリへ架空の品目を入れて一覧を描く（材料 supplies.mjs と同じ見本の語） */
   'supplies': { fixture: 'supplies', prepare: async () => {
     for (let i = 0; i < 50 && typeof ST !== 'object'; i++) await new Promise((r) => setTimeout(r, 100));

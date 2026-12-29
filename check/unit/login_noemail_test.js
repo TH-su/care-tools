@@ -283,8 +283,8 @@ function runAccounts(rows, opts) {
   group('3b. アプリの使える人');
   {
     const aa = read('app-access.js');
-    t('アプリの使える人: 行の名前・窓の見出し・読み上げの名前で住所を札にする', /function mail\(e\) \{ return window\.SUNoEmail \? window\.SUNoEmail\.show\(e\)/.test(aa)
-      && /el\('span', 'em', mail\(a\.email\)\)/.test(aa) && (aa.match(/who\.label \|\| mail\(who\.email\)/g) || []).length === 2 && !/who\.label \|\| who\.email/.test(aa));
+    t('アプリの使える人: 行の名前・列の見出し・読み上げの名前で住所を札にする', /function mail\(e\) \{ return window\.SUNoEmail \? window\.SUNoEmail\.show\(e\)/.test(aa)
+      && /el\('span', 'em', mail\(a\.email\)/.test(aa) && (aa.match(/\.label \|\| mail\((a|person|ups\[i\])\.email\)/g) || []).length >= 4 && !/\.label \|\| (a|person)\.email/.test(aa));
     const ah2 = read('app-access.html');
     t('アプリの使える人: 部品を本体より前に読む', ah2.indexOf('<script src="accounts-noemail.js') > 0 && ah2.indexOf('<script src="accounts-noemail.js') < ah2.indexOf('<script src="app-access.js'));
   }

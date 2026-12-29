@@ -1,36 +1,44 @@
 /*
- * app-access.js — アプリの使える人（app-access.html）の動き（2026-10-29 本人指示・代表者の決定）。
- * 書けるかどうかはデータベース（app_access_put・管理者＋2段階認証だけ）が決める。この画面は見せ方を整えるだけ。
- * アプリの一覧・既定・開けるかの計算は su-app-gate.js（各アプリが開く時に使うのと同じ部品）。
- * 設定の形（0033）: {ver:1, role:{アプリ:{office:真偽, field:真偽}}, acct:{メールアドレス:{アプリ:真偽}}}
- * 0033 がまだ無い時は、既定の決まりで表を出し、変える・保存するボタンは止める（何が要るかを帯で出す）。
+ * app-access.js — アプリの使える人（app-access.html）の動き（2026-10-29 本人指示・2026-12-29 本人指示で1画面に作り直し）。
+ * 左で人の区分を選び、右の表（アプリ × 区分）で、区分ごとに使えるアプリを決める。「使える」＝メニューに出て開ける。「―」＝メニューに出ず開けない。
+ * 書けるかどうかはデータベース（app_access_put・allowed_accounts の更新・どちらも管理者＋2段階認証だけ）が決める。この画面は見せ方を整えるだけ。
+ * 区分の一覧・アプリの既定・使えるかの計算は su-app-gate.js（各アプリが開く時・メニューがボタンを隠す時に使うのと同じ部品）。
+ * 表の行はメニューの定義（index.html の #menuDef）とメニューの設定（menu_get）から作る（一覧の正本はメニュー）。読めない時は確かめのあるアプリだけを並べる。
+ * 設定の形（統合 0033・0273）:
+ *   {ver:2, role:{アプリ:{office,field}}, grp:{行の鍵:{office|field|区分:真偽}}, who:{メールアドレス:区分}, acct:{メールアドレス:{行の鍵:真偽}}}
+ *   行の鍵は、確かめのあるアプリはアプリの鍵、確かめの無いアプリはメニューのボタンのリンク先。
+ * 段（管理者・事務所・現場）を変えた時は、保存の時に先に使える人の一覧（allowed_accounts）の役割を変え、その後に決まりを保存する。
+ * 端末には何も残さない。名前・メールアドレスは画面の中だけ（textContent）。
  */
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var G = window.SUAppGate;
   var ROLE = G.ROLE_LABEL;
-  var EDIT_ROLES = ['office', 'field'];
-  var FILTER_KEY = 'aac_filter';
-  var FILTERS = ['all', 'admin', 'office', 'field'];
+  var KEY_RE = /^[A-Za-z0-9_.:\/?=&#%~-]{1,200}$/;
+  /* 表の列。段の列（区分なし）と区分の列 */
+  var COLS = [{ id: 'office', nm: ROLE.office, sub: '区分なし', tier: 'office', grp: null }]
+    .concat(G.GROUPS.filter(function (g) { return g.tier === 'office'; }).map(function (g) { return { id: g.key, nm: g.nm, sub: ROLE.office, tier: 'office', grp: g.key }; }))
+    .concat([{ id: 'field', nm: ROLE.field, sub: '区分なし', tier: 'field', grp: null }])
+    .concat(G.GROUPS.filter(function (g) { return g.tier === 'field'; }).map(function (g) { return { id: g.key, nm: g.nm, sub: ROLE.field, tier: 'field', grp: g.key }; }));
 
   var me = null;
-  var accounts = [];        // [{email, label, role, is_active}]
-  var cfg = null;           // 画面で動かしている設定 {role:{}, acct:{}}
-  var baseline = '';        // 読んだ時（保存した時）の設定の JSON
-  var baseCfg = null;       // 読んだ時の設定（未保存の印を付けるため）
+  var accounts = [];        // [{email, label, role, is_active, allow_password}]
+  var cfg = null;           // 画面で動かしている設定 {role, grp, who, acct}
+  var roleEdit = {};        // {メールアドレス: 新しい段}（保存の時に使える人の一覧へ書く）
+  var baseFlat = null;      // 読んだ時（保存した時）の設定を平らにしたもの
   var updatedAt = null;
+  var secs = [];            // 表の行 [{title, rows:[{key, href, nm, app, officeOnly, adminOnly, same}]}]
   var menuHide = {};        // {role: {href: true}}（メニューの設定で隠しているボタン）
-  var canWrite = false;     // 0033 があり、全部を読めた時だけ
+  var canWrite = false;     // 全部を読めた時だけ
   var busy = false;
-  var filter = 'all';
-  var picking = null;       // 開いている選びの窓の対象 {kind:'role'|'acct', key, role?, email?}
+  var sel = null;           // 左で選んでいる人のメールアドレス
 
   function msg(text, kind) {
     var m = $('msg');
     m.className = 'msg ' + (kind || 'ng');
     m.textContent = text || '';
-    if (text) m.scrollIntoView({ block: 'nearest' });
+    if (text && m.scrollIntoView) m.scrollIntoView({ block: 'nearest' });
   }
   function view(name) {
     $('v-loading').hidden = name !== 'loading';
@@ -50,6 +58,7 @@
     var m = String(err && err.message || err || '');
     if (code === '42501' || /permission denied/i.test(m)) return 'この操作をする権限がありません。管理者として2段階認証まで済んでいるか確かめてください。';
     if (/failed to fetch|network|load failed/i.test(m)) return '通信できませんでした。電波・Wi-Fi を確かめてから、もう一度試してください。';
+    if (/last admin|最後の管理者/i.test(m)) return '管理者が1人もいなくなる変更はできません。';
     return m || 'うまくいきませんでした。';
   }
   function missingFn(err) {
@@ -60,53 +69,126 @@
     conflict: 'ほかの画面で先に保存されていました。ページを読み込み直してから、もう一度変えてください（いまの変更は消えます）。',
     badshape: '設定の形が正しくありません。', badver: '設定の形が正しくありません。',
     badrole: '役割の決まりの形が正しくありません。', badacct: '人ごとの決まりの形が正しくありません。',
+    badgrp: '区分の決まりの形が正しくありません。', badwho: '人の区分の形が正しくありません。',
     noacct: '使える人の一覧に無いアカウントの決まりが入っています。画面を読み直してから、もう一度変えてください。',
     toolarge: '決まりが多すぎて保存できません。'
   };
+  // Google のアカウントが無い現場の職員の代わりの住所は札と見分けの印にする（accounts-noemail.js・2026-12-12）
+  function mail(e) { return window.SUNoEmail ? window.SUNoEmail.show(e) : (e == null ? '' : String(e)); }
+  function noMail(e) { return !!(window.SUNoEmail && window.SUNoEmail.is(e)); }
+  function acctOf(email) { for (var i = 0; i < accounts.length; i++) if (accounts[i].email === email) return accounts[i]; return null; }
+  /* その人の、保存した後の段と区分 */
+  function roleOf(a) { return roleEdit[a.email] || a.role; }
+  function grpOf(a) { var g = cfg && cfg.who[a.email]; return G.grpOk(g, roleOf(a)) ? g : null; }
+  function grpName(k) { for (var i = 0; i < G.GROUPS.length; i++) if (G.GROUPS[i].key === k) return G.GROUPS[i].nm; return ''; }
 
-  // ── 設定の掃除（形の違う所は捨てる・一覧に無いアプリ・人は捨てる）──
+  // ── 設定の掃除（形の違う所は捨てる）──
   function cleanCfg(c) {
-    var out = { role: {}, acct: {} };
-    if (!isObj(c) || c.ver !== 1) return out;
+    var out = { role: {}, grp: {}, who: {}, acct: {} };
+    if (!isObj(c) || (c.ver !== 1 && c.ver !== 2)) return out;
     var known = {}; G.APPS.forEach(function (a) { known[a.key] = 1; });
-    /* 管理者の人の決まりは持たない（表で変えられない＝見えないまま効かせない。2段階認証の前は事務所として扱われるため・反証レビューの指摘） */
+    var colIds = COLS.map(function (x) { return x.id; });
+    /* 管理者の人の決まり・区分は持たない（表で変えられない＝見えないまま効かせない。2段階認証の前は事務所として扱われるため・反証レビューの指摘） */
     var emails = {}; accounts.forEach(function (a) { if (a.role !== 'admin') emails[a.email] = 1; });
     if (isObj(c.role)) Object.keys(c.role).forEach(function (k) {
       if (!known[k] || !isObj(c.role[k])) return;
-      EDIT_ROLES.forEach(function (r) { if (isBool(c.role[k][r])) { out.role[k] = out.role[k] || {}; out.role[k][r] = c.role[k][r]; } });
+      ['office', 'field'].forEach(function (r) { if (isBool(c.role[k][r])) { out.role[k] = out.role[k] || {}; out.role[k][r] = c.role[k][r]; } });
+    });
+    if (isObj(c.grp)) Object.keys(c.grp).forEach(function (k) {
+      if (!KEY_RE.test(k) || !isObj(c.grp[k])) return;
+      colIds.forEach(function (g) { if (isBool(c.grp[k][g])) { out.grp[k] = out.grp[k] || {}; out.grp[k][g] = c.grp[k][g]; } });
+    });
+    if (isObj(c.who)) Object.keys(c.who).forEach(function (e) {
+      if (emails[e] && G.grpOk(c.who[e], acctOf(e).role)) out.who[e] = c.who[e];
     });
     if (isObj(c.acct)) Object.keys(c.acct).forEach(function (e) {
       if (!emails[e] || !isObj(c.acct[e])) return;
       Object.keys(c.acct[e]).forEach(function (k) {
-        if (known[k] && isBool(c.acct[e][k])) { out.acct[e] = out.acct[e] || {}; out.acct[e][k] = c.acct[e][k]; }
+        if (KEY_RE.test(k) && isBool(c.acct[e][k])) { out.acct[e] = out.acct[e] || {}; out.acct[e][k] = c.acct[e][k]; }
       });
     });
     return out;
   }
   function toSave(c) {
-    var o = { ver: 1 };
-    if (Object.keys(c.role).length) o.role = c.role;
-    var acct = {};
-    Object.keys(c.acct).forEach(function (e) { if (Object.keys(c.acct[e]).length) acct[e] = c.acct[e]; });
+    var o = { ver: 2 };
+    function nonEmpty(m) { var r = {}; Object.keys(m).forEach(function (k) { if (Object.keys(m[k]).length) r[k] = m[k]; }); return r; }
+    var role = nonEmpty(c.role), grp = nonEmpty(c.grp), acct = {}, who = {};
+    /* 管理者にする人の決まり・区分は書かない。段と合わない区分も書かない */
+    Object.keys(c.acct).forEach(function (e) { var a = acctOf(e); if (a && roleOf(a) !== 'admin' && Object.keys(c.acct[e]).length) acct[e] = c.acct[e]; });
+    Object.keys(c.who).forEach(function (e) { var a = acctOf(e); if (a && G.grpOk(c.who[e], roleOf(a))) who[e] = c.who[e]; });
+    if (Object.keys(role).length) o.role = role;
+    if (Object.keys(grp).length) o.grp = grp;
+    if (Object.keys(who).length) o.who = who;
     if (Object.keys(acct).length) o.acct = acct;
     return o;
   }
-  function stable(o) {
-    if (Array.isArray(o)) return '[' + o.map(stable).join(',') + ']';
-    if (isObj(o)) return '{' + Object.keys(o).sort().map(function (k) { return JSON.stringify(k) + ':' + stable(o[k]); }).join(',') + '}';
-    return JSON.stringify(o);
+  /* 変更を数えるために平らにする（{種類|鍵|列: 値}） */
+  function flat() {
+    var f = {}, s = toSave(cfg);
+    ['role', 'grp', 'acct'].forEach(function (kind) {
+      Object.keys(s[kind] || {}).forEach(function (k) { Object.keys(s[kind][k]).forEach(function (c) { f[kind + '|' + k + '|' + c] = s[kind][k][c]; }); });
+    });
+    Object.keys(s.who || {}).forEach(function (e) { f['who|' + e] = s.who[e]; });
+    Object.keys(roleEdit).forEach(function (e) { f['tier|' + e] = roleEdit[e]; });
+    return f;
   }
-  function dirty() { return !!cfg && stable(toSave(cfg)) !== baseline; }
-  function roleRule(c, key, role) { return c && isObj(c.role[key]) && isBool(c.role[key][role]) ? c.role[key][role] : null; }
-  function acctRule(c, email, key) { return c && isObj(c.acct[email]) && isBool(c.acct[email][key]) ? c.acct[email][key] : null; }
-  function cellChanged(kind, key, who) {
-    if (!baseCfg) return false;
-    return kind === 'role' ? roleRule(cfg, key, who) !== roleRule(baseCfg, key, who) : acctRule(cfg, who, key) !== acctRule(baseCfg, who, key);
+  function changes() {
+    if (!cfg || !baseFlat) return 0;
+    var now = flat(), n = 0, seen = {};
+    Object.keys(now).concat(Object.keys(baseFlat)).forEach(function (k) {
+      if (seen[k]) return; seen[k] = 1;
+      if (now[k] !== baseFlat[k]) n++;
+    });
+    return n;
   }
+  function dirty() { return changes() > 0; }
 
   // ── 読む ──
+  /* 表の行をメニューから作る。読めない時は確かめのあるアプリだけ（メニューの名前は出せるが、メニューだけのボタンは出せない） */
+  async function loadRows(menuCfg) {
+    var out = [], used = {};
+    var exact = {};   // リンク先がアプリの href と一字一句同じボタンがあるアプリ（その行を主にする・並べ替えで ? つきのボタンが先に来ても変わらない）
+    function rowOf(t, sec) {
+      var app = G.appOfHref(t.href);
+      if (app && exact[app.key] && t.href !== app.href) {
+        return { href: t.href, nm: String(t.nm || t.href), app: app, key: app.key, officeOnly: true, adminOnly: false, same: exact[app.key] };
+      }
+      var r = { href: t.href, nm: String(t.nm || t.href), app: app, key: app ? app.key : t.href,
+        officeOnly: !!(t.officeOnly || sec.officeOnly), adminOnly: !!t.adminOnly, same: null };
+      if (app) { if (used[app.key]) r.same = used[app.key]; else used[app.key] = r.nm; }
+      return r;
+    }
+    try {
+      var res = await fetch('index.html', { cache: 'no-store' });
+      if (!res.ok) throw new Error('menu');
+      var doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      var def = JSON.parse(doc.getElementById('menuDef').textContent);
+      var lay = SUMenu.layout(def, menuCfg || SUMenu.clean({ ver: 1 }));
+      lay.forEach(function (s) {
+        (s && Array.isArray(s.tiles) ? s.tiles : []).forEach(function (t) {
+          var a = t && typeof t.href === 'string' ? G.appOfHref(t.href) : null;
+          if (a && t.href === a.href && !exact[a.key]) exact[a.key] = String(t.nm || t.href);
+        });
+      });
+      lay.forEach(function (s) {
+        if (!s || !Array.isArray(s.tiles)) return;
+        var rows = s.tiles.filter(function (t) { return t && typeof t.href === 'string' && KEY_RE.test(t.href) && t.href !== 'help.html'; })
+          .map(function (t) { return rowOf(t, s); });
+        if (rows.length) out.push({ title: String(s.title || '').replace(/\{\{(.+?)\}\}/g, '$1'), rows: rows });
+      });
+    } catch (e) {
+      out = [];
+      used = {}; exact = {};
+    }
+    /* メニューに無い、確かめのあるアプリ・操作の許可 */
+    var rest = G.APPS.filter(function (a) { return !used[a.key]; }).map(function (a) {
+      return { href: a.href, nm: a.nm, app: a, key: a.key, officeOnly: false, adminOnly: false, same: null, noMenu: true };
+    });
+    if (rest.length) out.push({ title: out.length ? 'メニューに無いアプリ・操作の許可' : 'アプリ（メニューを読めなかったので、開く前に確かめるアプリだけを出しています）', rows: rest });
+    return out;
+  }
   async function load() {
-    var ra = await SUAuth.client().from('allowed_accounts').select('email,role,is_active,label')
+    var ra = await SUAuth.client().from('allowed_accounts').select('email,role,is_active,label,allow_password')
       .order('role', { ascending: true }).order('email', { ascending: true });
     if (ra.error) throw ra.error;
     accounts = (ra.data || []).filter(function (a) { return a && typeof a.email === 'string' && ROLE[a.role]; });
@@ -122,253 +204,248 @@
     } else {
       c = rg.data.config; updatedAt = rg.data.updatedAt || null;
     }
+    roleEdit = {};
     cfg = cleanCfg(c);
-    baseCfg = JSON.parse(JSON.stringify(cfg));
-    baseline = stable(toSave(cfg));
+    baseFlat = flat();
 
     menuHide = {};
+    var mc = null;
     try {
       var rm = await SUAuth.client().rpc('menu_get');
-      var mc = !rm.error && rm.data && rm.data.ok ? SUMenu.clean(rm.data.config) : null;
+      mc = !rm.error && rm.data && rm.data.ok ? SUMenu.clean(rm.data.config) : null;
       if (mc && mc.hide) Object.keys(mc.hide).forEach(function (r) {
         menuHide[r] = {}; mc.hide[r].forEach(function (h) { menuHide[r][h] = true; });
       });
-    } catch (e) { /* メニューの印が出せないだけ（表は出す） */ }
+    } catch (e) { mc = null; /* メニューの印が出せないだけ（表は出す） */ }
+    secs = await loadRows(mc);
   }
 
-  // ── 表 ──
-  function stateOf(kind, key, who) {
-    // who: 役割の行なら役割、人の行ならアカウント
-    if (kind === 'role') return G.effective(key, who, cfg.role, null);
-    var a = who;
-    var acct = cfg.acct[a.email] || null;
-    return G.effective(key, a.role, cfg.role, acct);
+  // ── 計算 ──
+  /* 列（段か区分）の今の答え。grp を抜いた答え（inh）は、区分の列で「段の決まりどおりか」を見るのに使う */
+  function colState(row, col, withGrp) {
+    var acc = { rules: cfg.role, mine: null, grp: withGrp === false ? null : col.grp, grpRules: cfg.grp };
+    return row.app ? G.effective(row.app.key, col.tier, acc.rules, null, acc.grp, acc.grpRules) : G.tileAllowed(row.href, col.tier, acc);
   }
-  function countAllowed(key) {
-    var n = 0, all = 0;
-    accounts.forEach(function (a) {
-      if (!a.is_active) return;
-      all++;
-      if (stateOf('acct', key, a).allow) n++;
+  function personState(row, a, withMine) {
+    var acc = { rules: cfg.role, mine: withMine === false ? null : (cfg.acct[a.email] || null), grp: grpOf(a), grpRules: cfg.grp };
+    var r = roleOf(a);
+    return row.app ? G.effective(row.app.key, r, acc.rules, acc.mine, acc.grp, acc.grpRules) : G.tileAllowed(row.href, r, acc);
+  }
+  /* 変えられない理由（無ければ ''）。tier はその列・その人の段 */
+  /* has = そのます目に決まりが残っている（前の画面で付けた・段を変える前に付けた）。残っている時は止めずに見せて、押して外せるようにする（反証レビュー 2026-12-29）。
+     管理者だけのアプリのうち、開く前の確かめのあるもの（給与）は、事務所の人ごとの列でだけ決められる */
+  function lockWhy(row, tier, person, has) {
+    if (row.same) return '「' + row.same + '」と同じ';
+    if (has) return '';
+    if (tier === 'field' && (row.officeOnly || row.adminOnly || (row.app && row.app.op))) return '不可';
+    if (row.adminOnly && !(person && row.app)) return '管理者だけ';
+    return '';
+  }
+  function colHas(row, col) {
+    var m = col.grp || !row.app ? cfg.grp[row.key] : cfg.role[row.key];
+    return isObj(m) && isBool(m[col.grp || col.tier]);
+  }
+  function setIn(map, k, c, v) {
+    if (v === null) { if (map[k]) { delete map[k][c]; if (!Object.keys(map[k]).length) delete map[k]; } return; }
+    map[k] = map[k] || {}; map[k][c] = v;
+  }
+  /* ます目を押した時: 今の答えの逆にする。逆が「決めていない時の答え」と同じなら、決まりを外す（＝上の決まりに従う） */
+  function toggleCol(row, col) {
+    var next = !colState(row, col).allow;
+    if (col.grp) { setIn(cfg.grp, row.key, col.grp, next === colState(row, col, false).allow ? null : next); return; }
+    if (row.app) { setIn(cfg.role, row.key, col.tier, next === !!row.app.def[col.tier] ? null : next); return; }
+    setIn(cfg.grp, row.key, col.tier, next === true ? null : next);
+  }
+  function togglePerson(row, a) {
+    var has = isObj(cfg.acct[a.email]) && isBool(cfg.acct[a.email][row.key]);
+    setIn(cfg.acct, a.email, row.key, has ? null : !personState(row, a, false).allow);
+  }
+
+  // ── 左: 人と区分 ──
+  var PICKS = [{ v: 'admin', role: 'admin', grp: null, t: ROLE.admin }]
+    .concat(COLS.map(function (c) { return { v: c.id, role: c.tier, grp: c.grp, t: c.grp ? c.nm : c.nm + '（区分なし）' }; }));
+  function pickOf(a) { var g = grpOf(a); return g || roleOf(a); }
+  function setPick(a, v) {
+    var p = null; PICKS.forEach(function (x) { if (x.v === v) p = x; });
+    if (!p) return;
+    if (p.role === a.role) delete roleEdit[a.email]; else roleEdit[a.email] = p.role;
+    if (p.grp) cfg.who[a.email] = p.grp; else delete cfg.who[a.email];
+  }
+  function countIn(col) {
+    return accounts.filter(function (a) { return a.is_active && roleOf(a) === col.tier && grpOf(a) === col.grp; }).length;
+  }
+  function renderPeople() {
+    var ul = $('people'); ul.textContent = '';
+    var act = accounts.filter(function (a) { return a.is_active; }), off = accounts.filter(function (a) { return !a.is_active; });
+    $('pp-n').textContent = '（' + act.length + '）';
+    var order = { admin: 0, office: 1, field: 2 };
+    act.slice().sort(function (x, y) { return order[x.role] - order[y.role]; }).forEach(function (a) {
+      var isMe = !!me && a.email === me.email;
+      var li = el('li', 'pp' + (sel === a.email ? ' sel' : ''));
+      var b = el('button', 'pp-who'); b.type = 'button';
+      b.appendChild(el('span', 'nm', a.label || '（名前なし）'));
+      b.appendChild(el('span', 'em', mail(a.email) + (isMe ? '（自分）' : '')));
+      b.setAttribute('aria-pressed', sel === a.email ? 'true' : 'false');
+      b.setAttribute('aria-label', (a.label || mail(a.email)) + ' を選ぶ（表にこの人の列を出す）');
+      b.addEventListener('click', function () { sel = sel === a.email ? null : a.email; render(); });
+      li.appendChild(b);
+      var s = el('select', 'pp-sel');
+      s.setAttribute('aria-label', (a.label || mail(a.email)) + ' の区分');
+      PICKS.forEach(function (p) {
+        var o = el('option', null, p.t); o.value = p.v;
+        // パスワード可の行（施設共有）は管理者にできない（データベースの約束）。Google なしの行は現場だけ（事務所・管理者は Google で入るため）
+        if (p.role === 'admin' && a.allow_password) o.disabled = true;
+        if (p.role !== 'field' && noMail(a.email)) o.disabled = true;
+        s.appendChild(o);
+      });
+      s.value = pickOf(a);
+      // 自分の行はここでは変えられない（自分を締め出さない）
+      if (isMe || !canWrite || busy) s.disabled = true;
+      if (roleEdit[a.email] || (cfg.who[a.email] || '') !== (baseFlat['who|' + a.email] || '')) s.classList.add('chg');
+      s.addEventListener('change', function () { setPick(a, s.value); render(); });
+      li.appendChild(s);
+      ul.appendChild(li);
     });
-    return { n: n, all: all };
+    if (off.length) {
+      var lo = el('li', 'pp off');
+      lo.appendChild(el('span', 'nm', '停止中 ' + off.length + '人（ログインしても何も開けません）'));
+      ul.appendChild(lo);
+    }
   }
-  function cellBtn(kind, app, who) {
-    var st, locked = false, label, changed;
-    if (kind === 'role') { st = stateOf('role', app.key, who); locked = who === 'admin'; changed = !locked && cellChanged('role', app.key, who); }
-    else { st = stateOf('acct', app.key, who); locked = who.role === 'admin'; changed = !locked && cellChanged('acct', app.key, who.email); }
-    /* 操作の許可（op・2026-11-11 薬の見直し）は「押せる／押せない」と書き、現場には許せない（サーバーが現場を断るため・図と動きをそろえる） */
-    var fieldNo = !!app.op && (kind === 'role' ? who === 'field' : who.role === 'field');
-    if (fieldNo) { st = { allow: false, src: 'default' }; changed = false; }
-    var yes = app.op ? '押せる' : '開ける', no = app.op ? '押せない' : '開けない';
-    var b = el('button', 'cell ' + (st.allow ? 'ok' : 'ng') + (locked || fieldNo ? ' lock' : '') + (changed ? ' chg' : '') + (st.src === 'acct' ? ' own' : ''));
+
+  // ── 右: アプリ × 区分 ──
+  function cell(row, st, why, changed, own, label, onClick) {
+    var td = el('td');
+    if (why) { td.className = 'na'; td.textContent = why; return td; }
+    var b = el('button', 'cell ' + (st.allow ? 'ok' : 'ng') + (changed ? ' chg' : '') + (own ? ' own' : ''));
     b.type = 'button';
-    b.appendChild(el('span', 'mk', locked || fieldNo ? '🔒' : (st.allow ? '✓' : '✕')));
-    b.appendChild(el('span', 't', st.allow ? yes : no));
-    var tags = [];
-    if (st.src === 'acct') tags.push(['own', 'この人だけ']);
-    if (kind === 'role' && st.src === 'default' && !locked) tags.push(['dflt', '既定']);
-    if (kind === 'role' && menuHide[who] && menuHide[who][app.href]) tags.push(['menu', 'メニューに出ない']);
-    if (changed) tags.push(['chg', '未保存']);
-    tags.forEach(function (t) { b.appendChild(el('span', 'bdg ' + t[0], t[1])); });
-    var whoName = kind === 'role' ? ROLE[who] + 'の決まり' : (who.label || mail(who.email)) + '（' + ROLE[who.role] + '）';
-    label = whoName + '・' + app.nm + '：' + (st.allow ? yes : no) +
-      (fieldNo ? '（現場は押せない・変えられない）' : locked ? '（管理者は常に' + yes + '・変えられない）' : (st.src === 'acct' ? '（この人だけの決まり）' : (st.src === 'default' ? '（既定）' : (kind === 'role' ? '' : '（役割の決まりどおり）')))) +
-      (changed ? '・未保存' : '');
-    b.setAttribute('aria-label', label);
-    if (locked || fieldNo || !canWrite) { b.disabled = true; if (!locked) b.title = '移行 0033 の適用の後に変えられます'; }
-    else b.addEventListener('click', function () { openPick(kind, app, who); });
-    return b;
+    var yes = row.app && row.app.op ? '押せる' : '使える';
+    b.appendChild(el('span', 't', st.allow ? yes : '―'));
+    if (own) b.appendChild(el('span', 'bdg own', 'この人だけ'));
+    b.setAttribute('aria-pressed', st.allow ? 'true' : 'false');
+    b.setAttribute('aria-label', label + '：' + (st.allow ? yes : (row.app && row.app.op ? '押せない' : '使えない')) + (own ? '（この人だけの決まり）' : '') + (changed ? '・未保存' : ''));
+    if (!canWrite || busy) b.disabled = true;
+    else b.addEventListener('click', function () { onClick(); render(); });
+    td.appendChild(b);
+    return td;
   }
-  function render() {
+  function colChanged(row, col) {
+    var k = col.grp ? 'grp|' + row.key + '|' + col.grp : (row.app ? 'role|' + row.key + '|' + col.tier : 'grp|' + row.key + '|' + col.tier);
+    var now = col.grp ? (cfg.grp[row.key] || {})[col.grp] : (row.app ? (cfg.role[row.key] || {})[col.tier] : (cfg.grp[row.key] || {})[col.tier]);
+    return now !== baseFlat[k];
+  }
+  function renderTable() {
     var t = $('mx');
     t.textContent = '';
-    if (!cfg) { paintState(); return; }   // 決まりを読めなかった時は表を描かない（ボタンだけ止める・2026-12-03）
+    var person = sel ? acctOf(sel) : null;
+    if (person && (!person.is_active || roleOf(person) === 'admin')) person = null;
+    var pcol = person ? pickOf(person) : null;
     var thead = el('thead'), hr = el('tr');
-    var corner = el('th', 'whoc', '人 ＼ アプリ'); corner.scope = 'col';
-    hr.appendChild(corner);
-    G.APPS.forEach(function (a) {
-      var th = el('th', 'app'); th.scope = 'col';
-      th.appendChild(el('span', 'ic', a.ic));
-      th.appendChild(el('span', 'nm', a.nm));
-      var c = countAllowed(a.key);
-      var cnt = el('span', 'cnt', '開ける ' + c.n + '／' + c.all + '人');
-      cnt.setAttribute('aria-label', '使える人 ' + c.all + '人のうち ' + c.n + '人が開ける');
-      th.appendChild(cnt);
+    var c0 = el('th', 'appc', 'アプリ'); c0.scope = 'col'; hr.appendChild(c0);
+    var ca = el('th', 'col adm', ROLE.admin); ca.scope = 'col'; hr.appendChild(ca);
+    COLS.forEach(function (c) {
+      var th = el('th', 'col' + (pcol === c.id ? ' hl' : '') + (c.grp ? '' : ' tier')); th.scope = 'col';
+      th.appendChild(el('span', 'nm', c.nm));
+      th.appendChild(el('span', 'sub', c.sub + ' ' + countIn(c) + '人'));
       hr.appendChild(th);
     });
-    thead.appendChild(hr);
-    t.appendChild(thead);
-
-    // 役割の決まり
-    var tb = el('tbody', 'grp-role');
-    tb.appendChild(groupRow('役割の決まり（その役割の人の基本）', 'g-role'));
-    ['admin', 'office', 'field'].forEach(function (r) {
-      if (filter !== 'all' && filter !== r) return;
-      var tr = el('tr', 'r-role');
-      var th = el('th', 'whoc'); th.scope = 'row';
-      th.appendChild(el('span', 'pill ' + r, ROLE[r]));
-      th.appendChild(el('span', 'sub', r === 'admin' ? '2段階認証を済ませると常に開ける' : 'の人の基本'));
-      tr.appendChild(th);
-      G.APPS.forEach(function (a) { var td = el('td'); td.appendChild(cellBtn('role', a, r)); tr.appendChild(td); });
-      tb.appendChild(tr);
-    });
-    t.appendChild(tb);
-
-    // 人（役割ごと）
-    ['admin', 'office', 'field'].forEach(function (r) {
-      if (filter !== 'all' && filter !== r) return;
-      var list = accounts.filter(function (a) { return a.is_active && a.role === r; });
-      var b = el('tbody', 'grp-acct');
-      b.appendChild(groupRow(ROLE[r] + '　' + list.length + '人', 'g-' + r));
-      if (!list.length) {
-        var er = el('tr', 'r-empty'); var td0 = el('td', 'muted', 'この役割の人はいません。'); td0.colSpan = G.APPS.length + 1; er.appendChild(td0); b.appendChild(er);
-      }
-      list.forEach(function (a) { b.appendChild(personRow(a)); });
-      t.appendChild(b);
-    });
-
-    // 止めた人
-    var off = accounts.filter(function (a) { return !a.is_active && (filter === 'all' || filter === a.role); });
-    if (off.length) {
-      var bo = el('tbody', 'grp-off');
-      bo.appendChild(groupRow('停止中　' + off.length + '人（ログインしても何も開けません）', 'g-off'));
-      off.forEach(function (a) {
-        var tr = el('tr', 'r-off');
-        tr.appendChild(whoCell(a));
-        G.APPS.forEach(function () { var td = el('td'); td.appendChild(el('span', 'cell off', '停止中')); tr.appendChild(td); });
-        bo.appendChild(tr);
-      });
-      t.appendChild(bo);
+    if (person) {
+      var tp = el('th', 'col pcol'); tp.scope = 'col';
+      tp.appendChild(el('span', 'nm', person.label || mail(person.email)));
+      tp.appendChild(el('span', 'sub', 'この人だけの決まり'));
+      hr.appendChild(tp);
     }
-    paintState();
-  }
-  function groupRow(text, cls) {
-    var tr = el('tr', 'gh ' + cls);
-    var th = el('th', null, text); th.scope = 'colgroup'; th.colSpan = G.APPS.length + 1;
-    tr.appendChild(th);
-    return tr;
-  }
-  // Google のアカウントが無い現場の職員の代わりの住所は札と見分けの印にする（accounts-noemail.js・2026-12-12）
-  function mail(e) { return window.SUNoEmail ? window.SUNoEmail.show(e) : (e == null ? '' : String(e)); }
-  function whoCell(a) {
-    var th = el('th', 'whoc'); th.scope = 'row';
-    th.appendChild(el('span', 'nm', a.label || '（名前なし）'));
-    th.appendChild(el('span', 'em', mail(a.email)));
-    if (me && a.email === me.email) th.appendChild(el('span', 'tag me', '自分'));
-    return th;
-  }
-  function personRow(a) {
-    var tr = el('tr', 'r-acct');
-    tr.appendChild(whoCell(a));
-    G.APPS.forEach(function (app) { var td = el('td'); td.appendChild(cellBtn('acct', app, a)); tr.appendChild(td); });
-    return tr;
+    thead.appendChild(hr); t.appendChild(thead);
+    var span = COLS.length + 2 + (person ? 1 : 0);
+    secs.forEach(function (s) {
+      var tb = el('tbody');
+      var gr = el('tr', 'gh'), gh = el('th', null, s.title); gh.scope = 'colgroup'; gh.colSpan = span; gr.appendChild(gh); tb.appendChild(gr);
+      s.rows.forEach(function (row) {
+        var tr = el('tr');
+        var th = el('th', 'appc'); th.scope = 'row';
+        th.appendChild(el('span', 'nm', row.nm));
+        var tags = [];
+        if (!row.app && !row.adminOnly) tags.push('メニューに出すかだけ');
+        ['office', 'field'].forEach(function (r) { if (menuHide[r] && menuHide[r][row.href]) tags.push('メニューの設定で' + ROLE[r] + 'に非表示'); });
+        if (tags.length) th.appendChild(el('span', 'sub', tags.join('・')));
+        tr.appendChild(th);
+        tr.appendChild(el('td', 'adm', '常に'));
+        COLS.forEach(function (c) {
+          var why = lockWhy(row, c.tier, false, colHas(row, c));
+          var td = cell(row, why ? null : colState(row, c), why, !why && colChanged(row, c), false, c.nm + (c.grp ? '' : '（区分なし）') + '・' + row.nm, function () { toggleCol(row, c); });
+          if (pcol === c.id) td.classList.add('hl');
+          tr.appendChild(td);
+        });
+        if (person) {
+          var own = isObj(cfg.acct[person.email]) && isBool(cfg.acct[person.email][row.key]);
+          var w = lockWhy(row, roleOf(person), true, own);
+          own = own && !w;
+          var chg = !w && (cfg.acct[person.email] || {})[row.key] !== baseFlat['acct|' + person.email + '|' + row.key];
+          var tdp = cell(row, w ? null : personState(row, person), w, chg, own, (person.label || mail(person.email)) + '・' + row.nm, function () { togglePerson(row, person); });
+          tdp.classList.add('pcol');
+          tr.appendChild(tdp);
+        }
+        tb.appendChild(tr);
+      });
+      t.appendChild(tb);
+    });
   }
   function renderFixed() {
     var ul = $('fixed'); ul.textContent = '';
     G.FIXED.forEach(function (f) {
       var li = el('li');
-      li.appendChild(el('span', 'ic', f.ic));
       li.appendChild(el('span', 'nm', f.nm));
-      li.appendChild(el('span', 'tag', '🔒 管理者＋2段階認証だけ'));
+      li.appendChild(el('span', 'tag', '管理者＋2段階認証だけ'));
       ul.appendChild(li);
     });
   }
   function paintState() {
-    var d = dirty();
-    var n = 0;
-    if (d && baseCfg) {
-      G.APPS.forEach(function (a) {
-        EDIT_ROLES.forEach(function (r) { if (cellChanged('role', a.key, r)) n++; });
-        accounts.forEach(function (x) { if (x.role !== 'admin' && cellChanged('acct', a.key, x.email)) n++; });
-      });
-    }
+    var n = changes();
     $('state').textContent = !cfg ? '決まりを読めなかったので、変える・保存するはできません。ページを読み込み直してください。'
       : !canWrite ? '移行 0033 の適用の後に、変える・保存するができます。'
-      : (d ? '保存していない変更が ' + n + ' か所あります。「保存する」を押すまで、各アプリには効きません。' : 'まだ保存していない変更はありません。');
-    $('b-save').disabled = busy || !canWrite || !d;
-    $('b-undo').disabled = busy || !d;
+      : (n ? '保存していない変更が ' + n + ' か所あります。「保存する」を押すまで、メニューと各アプリには効きません。' : 'まだ保存していない変更はありません。');
+    $('b-save').disabled = busy || !canWrite || !n;
+    $('b-undo').disabled = busy || !n;
     $('b-reset').disabled = busy || !canWrite;
   }
-
-  // ── 選びの窓 ──
-  function opt(text, sub, on, fn) {
-    var b = el('button', 'btn opt' + (on ? ' cur' : ''));
-    b.type = 'button';
-    b.appendChild(el('span', 'o-t', text));
-    if (sub) b.appendChild(el('span', 'o-s', sub));
-    if (on) b.setAttribute('aria-current', 'true');
-    b.addEventListener('click', function () { fn(); closePick(); render(); });
-    return b;
-  }
-  function openPick(kind, app, who) {
-    picking = { kind: kind, key: app.key };
-    var box = $('pick-opts'); box.textContent = '';
-    $('pick-app').textContent = app.ic + ' ' + app.nm;
-    if (kind === 'role') {
-      var rr = roleRule(cfg, app.key, who), def = G.effective(app.key, who, null, null).allow;
-      $('pick-h').textContent = ROLE[who] + 'の人の基本';
-      $('pick-now').textContent = 'いまは「' + (G.effective(app.key, who, cfg.role, null).allow ? '開ける' : '開けない') + '」' + (rr === null ? '（既定）' : '') + 'です。この人だけの決まりがある人は、そちらが優先されます。';
-      box.appendChild(opt('✓ 開ける', ROLE[who] + 'の人は開ける', rr === true, function () { setRole(app.key, who, true); }));
-      box.appendChild(opt('✕ 開けない', ROLE[who] + 'の人は開けない', rr === false, function () { setRole(app.key, who, false); }));
-      box.appendChild(opt('既定に戻す', '既定は「' + (def ? '開ける' : '開けない') + '」', rr === null, function () { setRole(app.key, who, null); }));
-    } else {
-      var ar = acctRule(cfg, who.email, app.key);
-      var base = G.effective(app.key, who.role, cfg.role, null).allow;
-      $('pick-h').textContent = (who.label || mail(who.email)) + '（' + ROLE[who.role] + '）';
-      $('pick-now').textContent = 'いまは「' + (G.effective(app.key, who.role, cfg.role, cfg.acct[who.email] || null).allow ? '開ける' : '開けない') + '」' + (ar === null ? '（' + ROLE[who.role] + 'の決まりどおり）' : '（この人だけの決まり）') + 'です。';
-      box.appendChild(opt(ROLE[who.role] + 'の決まりどおり', 'いまの' + ROLE[who.role] + 'の決まりは「' + (base ? '開ける' : '開けない') + '」', ar === null, function () { setAcct(who.email, app.key, null); }));
-      box.appendChild(opt('✓ この人は開ける', '役割の決まりより優先', ar === true, function () { setAcct(who.email, app.key, true); }));
-      box.appendChild(opt('✕ この人は開けない', '役割の決まりより優先', ar === false, function () { setAcct(who.email, app.key, false); }));
-    }
-    var d = $('pick');
-    if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
-    var cur = box.querySelector('.cur') || box.firstChild;
-    try { cur.focus(); } catch (e) { /* 何もしない */ }
-  }
-  function closePick() {
-    var d = $('pick');
-    if (d.open) { if (typeof d.close === 'function') d.close(); else d.removeAttribute('open'); }
-    picking = null;
-  }
-  function setRole(key, role, v) {
-    if (v === null) { if (cfg.role[key]) { delete cfg.role[key][role]; if (!Object.keys(cfg.role[key]).length) delete cfg.role[key]; } return; }
-    cfg.role[key] = cfg.role[key] || {}; cfg.role[key][role] = v;
-  }
-  function setAcct(email, key, v) {
-    if (v === null) { if (cfg.acct[email]) { delete cfg.acct[email][key]; if (!Object.keys(cfg.acct[email]).length) delete cfg.acct[email]; } return; }
-    cfg.acct[email] = cfg.acct[email] || {}; cfg.acct[email][key] = v;
+  function render() {
+    if (!cfg) { $('mx').textContent = ''; $('people').textContent = ''; paintState(); return; }   // 決まりを読めなかった時は表を描かない（ボタンだけ止める・2026-12-03）
+    renderPeople();
+    renderTable();
+    paintState();
   }
 
   // ── 保存 ──
+  function movedNote(n) { return n ? '（' + n + '人の役割は変わっています。区分の決まりは保存できていません。ページを読み込み直してから、続きを変えてください）' : ''; }
   async function save(reset) {
     if (busy || !canWrite || !cfg) return;
-    if (reset && !window.confirm('役割の決まりと、人ごとの決まりを全部消して、既定（管理者・事務所は開ける・現場は開けない）に戻します。よろしいですか？')) return;
-    busy = true; paintState(); msg('');
+    if (reset && !window.confirm('区分の決まり・役割の決まり・人の区分・人ごとの決まりを全部消して、既定（管理者・事務所は開ける・現場は開けない）に戻します。人の役割（管理者・事務所・現場）は変えません。よろしいですか？')) return;
+    var ups = reset ? [] : Object.keys(roleEdit).map(function (e) { return { email: e, to: roleEdit[e], a: acctOf(e) }; });
+    var toAdmin = ups.filter(function (u) { return u.to === 'admin'; });
+    if (toAdmin.length && !window.confirm('次の人を管理者にします。管理者は、すべてのアプリと、この画面・使える人の管理を使えます。よろしいですか？\n' +
+      toAdmin.map(function (u) { return '・' + (u.a.label || mail(u.email)); }).join('\n'))) return;
+    busy = true; render(); msg('');
+    var moved = 0;
     try {
+      /* 先に段（使える人の一覧の役割）を変える。途中で断られたら、決まりは保存せずに読み直す（変わった分を画面に合わせる） */
+      for (var i = 0; i < ups.length; i++) {
+        var r0 = await SUAuth.client().from('allowed_accounts').update({ role: ups[i].to }).eq('email', ups[i].email).select('email');
+        if (r0.error) throw r0.error;
+        if (!r0.data || !r0.data.length) throw new Error('役割を変えられませんでした（' + (ups[i].a.label || mail(ups[i].email)) + '）。');
+        ups[i].a.role = ups[i].to; delete roleEdit[ups[i].email]; moved++;
+      }
       var r = await SUAuth.client().rpc('app_access_put', { p_config: reset ? null : toSave(cfg), p_prev: updatedAt });
       if (r.error) throw r.error;
-      if (!r.data || r.data.ok !== true) { msg(ERR[r.data && r.data.error] || '保存できませんでした。', 'ng'); return; }
+      if (!r.data || r.data.ok !== true) { msg((ERR[r.data && r.data.error] || '保存できませんでした。') + movedNote(moved), 'ng'); return; }
       updatedAt = r.data.updatedAt || null;
-      if (reset) cfg = cleanCfg(null);
-      baseCfg = JSON.parse(JSON.stringify(cfg));
-      baseline = stable(toSave(cfg));
-      msg(reset ? '既定に戻しました。各アプリを次に開いた時から効きます。' : '保存しました。各アプリを次に開いた時から効きます。', 'ok');
+      if (reset) { cfg = cleanCfg(null); roleEdit = {}; }
+      baseFlat = flat();
+      msg(reset ? '既定に戻しました。メニューと各アプリを次に開いた時から効きます。' : '保存しました。メニューと各アプリを次に開いた時から効きます。', 'ok');
     } catch (e) {
-      msg(friendly(e), 'ng');
+      msg(friendly(e) + movedNote(moved), 'ng');
     } finally {
       busy = false; render();
     }
-  }
-
-  function setFilter(f) {
-    filter = FILTERS.indexOf(f) >= 0 ? f : 'all';
-    try { localStorage.setItem(FILTER_KEY, filter); } catch (e) { /* 覚えられない端末は毎回「全員」 */ }
-    Array.prototype.forEach.call(document.querySelectorAll('.seg-b'), function (b) {
-      var on = b.getAttribute('data-f') === filter;
-      b.setAttribute('aria-checked', on ? 'true' : 'false');
-      b.classList.toggle('on', on);
-    });
   }
 
   async function start() {
@@ -386,25 +463,20 @@
       return;
     }
     // 読めなかった時は、変える・保存する・既定に戻すを止めてから知らせる（押すと読めていない決まりで書きに行くため・2026-12-03）
-    try { await load(); } catch (e) { canWrite = false; view('admin'); msg(friendly(e), 'ng'); paintState(); return; }
-    var f0 = 'all'; try { f0 = localStorage.getItem(FILTER_KEY) || 'all'; } catch (e) { /* 既定 */ }
-    setFilter(f0);
+    try { await load(); } catch (e) { cfg = null; canWrite = false; view('admin'); msg(friendly(e), 'ng'); paintState(); return; }
     renderFixed();
     render();
     view('admin');
   }
 
-  Array.prototype.forEach.call(document.querySelectorAll('.seg-b'), function (b) {
-    b.addEventListener('click', function () { setFilter(b.getAttribute('data-f')); render(); });
-  });
   $('b-save').addEventListener('click', function () { save(false); });
   $('b-reset').addEventListener('click', function () { save(true); });
   $('b-undo').addEventListener('click', function () {
-    if (!baseCfg) return;
-    cfg = JSON.parse(JSON.stringify(baseCfg)); msg(''); render();
+    if (!cfg || busy) return;
+    /* 読んだ時の形へ戻す（読み直す＝ほかの画面の保存も拾う） */
+    msg(''); busy = true; render();
+    load().then(function () { busy = false; render(); }, function (e) { busy = false; cfg = null; canWrite = false; msg(friendly(e), 'ng'); render(); });
   });
-  $('pick').addEventListener('close', function () { picking = null; });
-  $('pick').addEventListener('click', function (e) { if (e.target === $('pick')) closePick(); });   // 窓の外を押したら閉じる
   window.addEventListener('beforeunload', function (e) { if (dirty()) { e.preventDefault(); e.returnValue = ''; return ''; } });
   start();
 })();

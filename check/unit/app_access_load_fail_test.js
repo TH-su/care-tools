@@ -3,7 +3,7 @@
    対象を差し替える: AAC_JS=/tmp/変異版.js AAD_JS=/tmp/変異版2.js node check/unit/app_access_load_fail_test.js
    守ること:
      7 決まりを読めなかった後は「全部を既定に戻す」「保存する」を押せない。押しても書きに行かず、例外を出さない。
-       絞り込み（全員・管理者…）を押しても例外を出さない
+       「変更を取り消す」を押しても例外を出さない
      8 端末の用途の保存が通った後に一覧の読み直しだけ失敗しても「うまくいきませんでした」と言わず、
        「保存しました（一覧は読み直せませんでした）」と出す。手元の行は保存した用途・呼び名にする。
        用途を外した（データベースの行が消えた）後に読み直せなかった時は、次の保存を「先に保存されていました」で断らせない
@@ -53,7 +53,10 @@ function makeEnv(db) {
     SUMenu: { clean: () => null },
     SUAppGate: {
       ROLE_LABEL: { admin: '管理者', office: '事務所', field: '現場' },
-      APPS: [{ key: 'mihon', nm: '見本のアプリ', ic: '', href: 'mihon.html' }], FIXED: [],
+      APPS: [{ key: 'mihon', nm: '見本のアプリ', ic: '', href: 'mihon.html', def: { office: true, field: false } }], FIXED: [],
+      GROUPS: [{ key: 'soumu', nm: '総務', tier: 'office' }, { key: 'shisetsu', nm: '施設', tier: 'field' }],
+      grpOk: (g, r) => (g === 'soumu' && r === 'office') || (g === 'shisetsu' && r === 'field'),
+      appOfHref: () => null, tileAllowed: () => true,
       effective: () => ({ allow: true, src: 'default' })
     },
     SUAuth: {
@@ -96,9 +99,9 @@ const unhandled = [];
     await settle();
     t('7c（' + label + '）押しても書きに行かない', !env.rpcCalls.some((c) => c.name === 'app_access_put'), env.rpcCalls.map((c) => c.name));
     let threw = null;
-    try { env.segs[1].click(); } catch (e) { threw = String(e && e.message || e); }
+    try { env.els('b-undo').click(); } catch (e) { threw = String(e && e.message || e); }
     await settle();
-    t('7d（' + label + '）絞り込みを押しても例外を出さない', threw === null && unhandled.length === 0, [threw, unhandled]);
+    t('7d（' + label + '）「変更を取り消す」を押しても例外を出さない', threw === null && unhandled.length === 0, [threw, unhandled]);
     t('7e（' + label + '）知らせの帯は読めなかったことを出す', /読み込み直して|通信できませんでした|読めませんでした/.test(env.els('state').textContent + env.els('msg').textContent), [env.els('state').textContent, env.els('msg').textContent]);
   }
   {
