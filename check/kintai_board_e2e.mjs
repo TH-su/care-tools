@@ -83,7 +83,7 @@ function selfFake(mode) {
   const st = { bodies: [], xr: [] };
   st.handle = (b) => {
     if (b.key !== KEY) return { ok: false, error: 'nokey' };
-    if (b.op === 'pin') return { ok: true, open: OPEN, name: '表示 架空', until: new Date(Date.now() + 300000).toISOString() };
+    if (b.op === 'pin') return { ok: true, open: OPEN, name: '表示 架空', until: new Date(Date.now() + 300000).toISOString(), req: true };
     if (b.open !== OPEN) return { ok: false, error: 'closed' };
     if (b.op === 'month') return selfMonth(b.ym);
     if (b.op === 'leave') return { ok: true, staff_id: SID, hire_date: null, profile: null, grants: [], uses: [], months: [], schedule: [] };
@@ -245,6 +245,7 @@ try {
     t('横にはみ出さない（390px）', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     const tap = await page.evaluate(() => [...document.querySelectorAll('#xr-sec button, #xr-sec input, #xr-sec select, #xr-sec textarea')].filter((e) => e.offsetParent).map((e) => { const r = e.getBoundingClientRect(); return [e.id || e.className, Math.round(r.height)]; }).filter((x) => x[1] < 44));
     t('押す所・入れる所の高さは 44px 以上', tap.length === 0, tap);
+    if (await page.isVisible('#b-top-menu')) await page.click('#b-top-menu');   /* 「閉じる」はメニューの画面だけ（2026-12-30） */
     await page.click('#b-close');
     await page.waitForSelector('#v-pin:not([hidden])', { timeout: 5000 });
     t('閉じると帯と欄が隠れて中身も消える', (await page.$eval('#an-box', (e) => e.hidden && !e.firstChild)) && (await page.$eval('#xr-sec', (e) => e.hidden && !e.firstChild)));

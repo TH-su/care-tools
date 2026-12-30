@@ -1096,7 +1096,7 @@
     var rows = list.map(function (s) {
       return '<tr><td>' + esc(dispName(s)) + (s.display_name ? '<br><span class="raw">シフトの名前：' + esc(s.name) + '</span>' : '') + '</td><td>' + esc(officeName(s.office)) + '</td><td class="num">' + passCell(s) + '</td><td>' + esc(s.emp_code || '') + (s.emp_code ? '' : '<span class="tag rv">従業員コードなし</span>') + '</td><td>' + (s.active === false ? '<span class="tag">休止中</span>' : '') + '</td>' +
         staffMasterCells(s) +
-        '<td class="no-print">' + phoneBtn(s) + (canRecode(s) ? '<button type="button" class="btn sm" data-act="recode" data-sid="' + esc(s.staff_id) + '">番号を振り直す</button>' : '') + ((passOf(s) || {}).own ? '<button type="button" class="btn sm" data-act="pass-back" data-sid="' + esc(s.staff_id) + '">はじめのパスコードに戻す</button>' : '') + '<button type="button" class="btn sm" data-act="dname" data-sid="' + esc(s.staff_id) + '">表示名を変える</button><button type="button" class="btn sm" data-act="fx-open" data-sid="' + esc(s.staff_id) + '">前提の時間</button>' + staffMasterBtns(s) + selfBtns(s) + '</td></tr>';
+        '<td class="no-print">' + markBtn(s, 'punchOk') + markBtn(s, 'reqOk') + (canRecode(s) ? '<button type="button" class="btn sm" data-act="recode" data-sid="' + esc(s.staff_id) + '">番号を振り直す</button>' : '') + ((passOf(s) || {}).own ? '<button type="button" class="btn sm" data-act="pass-back" data-sid="' + esc(s.staff_id) + '">はじめのパスコードに戻す</button>' : '') + '<button type="button" class="btn sm" data-act="dname" data-sid="' + esc(s.staff_id) + '">表示名を変える</button><button type="button" class="btn sm" data-act="fx-open" data-sid="' + esc(s.staff_id) + '">前提の時間</button>' + staffMasterBtns(s) + selfBtns(s) + '</td></tr>';
     }).join('');
     var lks = shiftInfo && shiftInfo.ok && shiftInfo.leaks || [], WHY = lks.length ? window.KintaiShiftCheck.WHY : {};
     var lkw = lks.length ? '<div class="cd"><h2 style="font-size:16px;margin:0 0 8px">シフトから反映していない予定</h2><div class="tw"><table><thead><tr><th>職員</th><th>日</th><th>わけ</th></tr></thead><tbody>' +
@@ -1110,7 +1110,7 @@
       '<div class="cd no-print"><div class="row"><button type="button" class="btn sm" data-act="import">シフトから職員と予定を取り込む</button><button type="button" class="btn sm" data-act="print">番号の表を印刷（番号と名前だけ・休止中の人は出しません）</button></div>' +
       '<p class="help">' + (passSt && passSt.none ? '打刻の番号は、' : 'はじめの打刻の番号（パスコード）は、誕生日の月日4桁（4月5日なら 0405）です。職員マスタの誕生日から自動で決まり、職員マスタを直すとすぐ変わります。本人が「自分の勤怠」で英数字4〜6文字に変えると「本人が決めたパスコード」と出ます（中身は事務所にも分かりません。忘れた時は「はじめのパスコードに戻す」を押します）。「同じ番号の人あり」の人は、タブレットで名前を選んで打刻します（番号だけの打刻は使えません）。職員マスタに誕生日が無い人・結んでいない人だけは、この表に出ている今までの番号で打刻します。今までの番号は、') +
       '職員マスタと結んだ人は職員マスタの職員No の頭に 0 を付けた番号（職員No 001 なら 0001）です。結んでいない人・職員No の無い人には自動で番号を振ります。' + (passSt && passSt.none ? 'タブレットではこの番号を入れて打刻します。' : '') + '番号は本人にだけ伝えてください。従業員コードはシフトアプリの職員の設定（freee の従業員コード）から取り込み、頭の A を抜いた4桁（A001 なら 0001）にして給与への出力に使います。この表は従業員コードの順です。シフトアプリで退職・休職・非表示にした人は「休止中」になり、タブレットで番号を入れても見つかりません。</p>' +
-      '<p class="help">「スマホで打刻」をオンにした人だけが、自分のスマホの「自分の勤怠」で出勤・退勤を打刻できます（初めは全員オフ。先に「スマホを登録」が要ります）。押すとすぐ保存します。オフにしても、それまでの打刻は残ります。</p>' +
+      '<p class="help">「スマホで打刻」をオンにした人だけが、自分のスマホの「自分の勤怠」で出勤・退勤を打刻できます（初めは全員オフ。先に「スマホを登録」が要ります）。押すとすぐ保存します。オフにしても、それまでの打刻は残ります。「各種申請」を「表示」にした人だけ、「自分の勤怠」に打刻の直し・残業・休暇などの申請の画面が出ます（初めは全員「非表示」）。どちらも、本人が次に開いた時から変わります。</p>' +
       (passSt && passSt.err ? '<div class="band warn" role="status">打刻の番号が誕生日か今までの番号かを読めませんでした。<button type="button" class="btn sm" data-act="m-reload">もう一度読む</button></div>' : '') +
       '<div class="tw"><table class="kl-pin"><thead><tr><th>氏名</th><th>主事業所</th><th class="num">打刻の番号</th><th>従業員コード</th><th>状態</th><th>元</th><th>職員マスタ</th><th>打刻画面</th><th class="no-print"></th></tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="empty">まだ職員がいません。シフトから取り込んでください。</td></tr>') + '</tbody></table></div></div>' + (w ? '<div class="no-print">' + w + '</div>' : '') + (lkw ? '<div class="no-print">' + lkw + '</div>' : '');
   }
@@ -2856,6 +2856,7 @@
       if ($('als-h-' + i) && $('als-h-' + i).checked) o.noHayaoso = true;
       if ($('als-d-' + i) ? $('als-d-' + i).checked : !!(cur[sid] && cur[sid].distOk)) o.distOk = true;   /* 欄が無い時（補助項目の関数の無い DB）は今の印のまま */
       if (cur[sid] && cur[sid].punchOk) o.punchOk = true;   /* 「スマホで打刻」はこの表に出さず「職員と番号」で切り替える。今の印のまま残す */
+      if (cur[sid] && cur[sid].reqOk) o.reqOk = true;   /* 「各種申請」も同じ */
       if (AL.SUNDAY_MODES.indexOf(sun) >= 0) o.sunday = sun;
       if (km !== '') {
         if (!/^\d+(\.\d)?$/.test(km) || +km <= 0 || +km > AL.KM_MAX) bad.push(nameOf(sid) + ' さんの通勤の距離（0.1〜' + AL.KM_MAX + ' km・小数は1桁まで）');
@@ -4956,29 +4957,31 @@
     return (isAdmin() && s.active !== false ? '<button type="button" class="btn sm k5" data-act="sp-enroll" data-sid="' + esc(s.staff_id) + '">スマホを登録</button>' : '') +
       '<button type="button" class="btn sm k5" data-act="sp-list" data-sid="' + esc(s.staff_id) + '">スマホの一覧</button>';
   }
-  /* 「スマホで打刻」のオン・オフ（本人指示 2026-12-30・統合 0279）。オンの人だけが「自分の勤怠」で出勤・退勤を押せる。初めは全員オフ。
+  /* 本人のスマホの「自分の勤怠」の職員ごとのオン・オフ（本人指示 2026-12-30）。初めは全員オフ。設定 allowStaff の印で持つ。
+     punchOk＝「スマホで打刻」（統合 0279・オンの人だけが出勤・退勤を押せる）／reqOk＝「各種申請」（統合 0281・オンの人だけに申請の画面を出す）
      押せるのは設定を保存できる人（canSet）だけ。お休み中の人はオンの時だけ出す（オフにできるように） */
-  function phoneOn(sid) { var st = rawCfg().allowStaff, o = st && typeof st === 'object' ? st[sid] : null; return !!o && o.punchOk === true; }
-  function phoneBtn(s) {
-    var on = phoneOn(s.staff_id);
+  var MARKS = { punchOk: { name: 'スマホで打刻', on: 'オン', off: 'オフ' }, reqOk: { name: '各種申請', on: '表示', off: '非表示' } };
+  function markOn(sid, key) { var st = rawCfg().allowStaff, o = st && typeof st === 'object' ? st[sid] : null; return !!o && o[key] === true; }
+  function markBtn(s, key) {
+    var on = markOn(s.staff_id, key), m = MARKS[key];
     if (s.active === false && !on) return '';
-    return '<button type="button" class="btn sm k5' + (on ? ' pri' : '') + '" data-act="sp-punch" data-sid="' + esc(s.staff_id) + '" data-on="' + (on ? '0' : '1') + '" aria-pressed="' + on + '"' + (canSet() ? '' : ' disabled') + '>スマホで打刻：' + (on ? 'オン' : 'オフ') + '</button>';
+    return '<button type="button" class="btn sm k5' + (on ? ' pri' : '') + '" data-act="sp-mark" data-key="' + key + '" data-sid="' + esc(s.staff_id) + '" data-on="' + (on ? '0' : '1') + '" aria-pressed="' + on + '"' + (canSet() ? '' : ' disabled') + '>' + m.name + '：' + (on ? m.on : m.off) + '</button>';
   }
   /* 1人分の印だけを変え、ほかの設定は読んだ形のまま送る（ほかの人が先に変えていれば conflict で断られる） */
-  function setPhone(sid, on, btn) {
-    var s = staffById(sid);
-    if (busy || !s || !canSet()) return;
+  function setMark(sid, key, on, btn) {
+    var s = staffById(sid), m = Object.prototype.hasOwnProperty.call(MARKS, key) ? MARKS[key] : null;
+    if (busy || !s || !m || !canSet()) return;
     var cur = rawCfg(), out = {}, st = {}, o = {}, k, s0 = cur.allowStaff && typeof cur.allowStaff === 'object' && !Array.isArray(cur.allowStaff) ? cur.allowStaff : {};
     for (k in cur) out[k] = cur[k];
     for (k in s0) st[k] = s0[k];
-    for (k in (st[sid] || {})) if (k !== 'punchOk') o[k] = st[sid][k];
-    if (on) o.punchOk = true;
+    for (k in (st[sid] || {})) if (k !== key) o[k] = st[sid][k];
+    if (on) o[key] = true;
     if (Object.keys(o).length) st[sid] = o; else delete st[sid];
     out.allowStaff = st;
     busy = true; var restore = pressBusy(btn, '保存しています…');
     rpc('kintai_settings_put', { p_config: out, p_rev: (data.settings && data.settings.rev) || 0 }).then(okOr).then(function () {
-      busy = false; toast(dispName(s) + ' さんの「スマホで打刻」を' + (on ? 'オン' : 'オフ') + 'にしました'); return load(false);
-    })['catch'](function (e) { busy = false; restore(); if (!isNetErr(e)) note('スマホで打刻の切り替え', e); alert(msgOf(e)); });
+      busy = false; toast(dispName(s) + ' さんの「' + m.name + '」を' + (on ? m.on : m.off) + 'にしました'); return load(false);
+    })['catch'](function (e) { busy = false; restore(); if (!isNetErr(e)) note(m.name + 'の切り替え', e); alert(msgOf(e)); });
   }
   var SHORT_RE = /^[2-9A-HJKMNP-Z]{8}$/;   /* 登録の番号（0095 と同じ31字の8字） */
   var ENROLL_BODY = '<div class="kq no-print"><p>本人のスマホのカメラでこの QR を読むと「自分の勤怠」の画面が開き、登録が始まります。本人はそこで4桁の暗証番号を決めます（打刻の番号とは別の番号）。</p>' +
@@ -5411,7 +5414,7 @@
       else if (a === 'rq-go') saveReqDecide(b);
       else if (a === 'sp-enroll') openEnroll(b.getAttribute('data-sid'), b);
       else if (a === 'sp-list') openDevices(b.getAttribute('data-sid'));
-      else if (a === 'sp-punch') setPhone(b.getAttribute('data-sid'), b.getAttribute('data-on') === '1', b);
+      else if (a === 'sp-mark') setMark(b.getAttribute('data-sid'), b.getAttribute('data-key'), b.getAttribute('data-on') === '1', b);
       else if (a === 'sp-revoke') openRevoke(b.getAttribute('data-id'));
       else if (a === 'sp-revoke-go') saveRevoke(b);
     });

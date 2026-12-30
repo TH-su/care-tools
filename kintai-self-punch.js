@@ -13,7 +13,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var KIND = { 'in': '出勤', out: '退勤', break_start: '休憩', break_end: '戻り' };
   var WAIT = 20000, AGAIN = 1500;
-  var callFn = null, authFn = null, doneFn = null, gen = 0, data = null, busy = false, cids = {};
+  var callFn = null, authFn = null, doneFn = null, gen = 0, data = null, busy = false, cids = {}, reqOn = false;
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
   function clear(node) { while (node && node.firstChild) node.removeChild(node.firstChild); }
   function box() { return $('punch-box'); }
@@ -24,7 +24,7 @@
     return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
   }
   function hide() { var b = box(); if (b) { clear(b); b.hidden = true; } }
-  function reset() { gen++; callFn = null; authFn = null; doneFn = null; data = null; busy = false; cids = {}; hide(); }
+  function reset() { gen++; callFn = null; authFn = null; doneFn = null; data = null; busy = false; cids = {}; reqOn = false; hide(); }
   /* 20秒で待つのをやめる（返事が無いまま押せなくなるのを防ぐ） */
   function ask(op, payload) {
     var tm = null;
@@ -42,8 +42,8 @@
   }
   function good(r) { return !!r && r.ok === true && r.on === true && Array.isArray(r.today); }
   /* 開いた時に呼ばれる: 使えるかを聞き、使える人にだけ箱を出す。onDone は打刻が記録できた後に呼ぶ（タイムカードの控えを捨てる） */
-  async function start(call, auth, onDone) {
-    reset(); callFn = call; authFn = auth; doneFn = onDone;
+  async function start(call, auth, onDone, canReq) {
+    reset(); callFn = call; authFn = auth; doneFn = onDone; reqOn = canReq === true;
     var my = gen, r = await ask('punch_state', {});
     if (my === gen && r && r.ok !== true && r.error === 'net') { await wait(AGAIN); if (my !== gen) return; r = await ask('punch_state', {}); }
     if (my !== gen) return;
@@ -108,7 +108,7 @@
     b.appendChild(row);
     var m = el('div', 'msg'); m.id = 'punch-msg'; m.setAttribute('role', 'status'); m.hidden = true; b.appendChild(m);
     if (data.today.length) b.appendChild(el('p', 'pn-today', '今日の打刻: ' + data.today.map(function (x) { return (KIND[x.kind] || '') + ' ' + hm(x.at); }).join('・')));
-    b.appendChild(el('p', 'help', '押し忘れ・押し間違いは、下の「各種申請」の「打刻申請」で直せます。'));
+    b.appendChild(el('p', 'help', reqOn ? '押し忘れ・押し間違いは、下の「各種申請」の「打刻申請」で直せます。' : '押し忘れ・押し間違いは、事務所に伝えてください。'));
   }
   root.KintaiSelfPunch = { start: start, reset: reset };
 })(typeof window !== 'undefined' ? window : this);

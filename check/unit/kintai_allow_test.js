@@ -240,6 +240,7 @@ t('予定のある塊（実働120分）と予定の無い塊（丸めて360分�
 
 t('移動距離の申請の許可: 真偽の true だけ残し、書き戻しても残る', (() => { const c = A.cleanConfig({ allowStaff: { s1: { distOk: true }, s2: { distOk: 'true' }, s3: { distOk: false } } }); return c.staff.s1 && c.staff.s1.distOk === true && !c.staff.s2 && !c.staff.s3 && A.cleanConfig(A.toConfig(c)).staff.s1.distOk === true; })());
 t('スマホの打刻の許可: 真偽の true だけ残し、書き戻しても残る・移動距離の印とは別', (() => { const c = A.cleanConfig({ allowStaff: { s1: { punchOk: true }, s2: { punchOk: 'true' }, s3: { punchOk: false }, s4: { distOk: true } } }); return c.staff.s1 && c.staff.s1.punchOk === true && !c.staff.s1.distOk && !c.staff.s2 && !c.staff.s3 && !c.staff.s4.punchOk && A.cleanConfig(A.toConfig(c)).staff.s1.punchOk === true; })());
+t('各種申請の表示の印: 真偽の true だけ残し、書き戻しても残る・スマホの打刻の印とは別', (() => { const c = A.cleanConfig({ allowStaff: { s1: { reqOk: true }, s2: { reqOk: 'true' }, s3: { reqOk: false }, s4: { punchOk: true } } }); return c.staff.s1 && c.staff.s1.reqOk === true && !c.staff.s1.punchOk && !c.staff.s2 && !c.staff.s3 && !c.staff.s4.reqOk && A.cleanConfig(A.toConfig(c)).staff.s1.reqOk === true; })());
 
 console.log('\n合計: ' + pass + ' 件合格 / ' + fail + ' 件不合格');
 process.exit(fail ? 1 : 0);

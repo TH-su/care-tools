@@ -18,7 +18,7 @@ t('kintai_settings_put を呼ぶ所は4か所（休日・資格の種類の save
   && /saveConfig: function \(cfg, btn, msg, onOk\) \{\n        if \(busy \|\| !canSet\(\)\) return;/.test(K)
   && /function shExempt\(sid, on, btn\) \{\n    if \(busy \|\| !canSet\(\)/.test(fnSrc('shExempt'))
   && /if \(busy \|\| !canSet\(\)\) return;/.test(fnSrc('saveSettings'))
-  && /if \(busy \|\| !s \|\| !canSet\(\)\) return;/.test(fnSrc('setPhone')) && /canSet\(\) \? '' : ' disabled'/.test(fnSrc('phoneBtn')));
+  && /if \(busy \|\| !s \|\| !m \|\| !canSet\(\)\) return;/.test(fnSrc('setMark')) && /canSet\(\) \? '' : ' disabled'/.test(fnSrc('markBtn')));
 const ls = fnSrc('loadSetCan');
 t('事務所の時だけ kintai_set_can を聞き、can:true の時だけ任された扱い', /if \(role !== 'office'\) return null;/.test(ls) && /rpc\('kintai_set_can', \{\}\)/.test(ls) && /r\.ok === true && r\.can === true/.test(ls) && /setCan = false;\s*if \(role/.test(ls));
 t('聞けなかった時は任されていない扱い（例外を外に出さない）', /function \(e\) \{[^}]*setCan = false; \}/.test(ls));

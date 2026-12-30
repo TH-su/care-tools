@@ -33,7 +33,7 @@ const shot = async (page, name) => { if (shots) await page.screenshot({ path: pa
 function fake(opts = {}) {
   const st = { on: true, old: false, bodies: [], outside: [], rows: [], cids: {}, drop: 0, dead: false, ...opts };
   st.handle = (b) => {
-    if (b.op === 'pin') return { ok: true, open: OPEN, name: '架空 外回り', until: null };
+    if (b.op === 'pin') return { ok: true, open: OPEN, name: '架空 外回り', until: null, req: st.req !== false };
     if (b.op === 'notices' || b.op === 'announces') return { ok: true, on: false, rows: [] };
     if (b.op === 'extra_info') return { ok: true, on: false, items: [], rows: [] };
     if (b.op === 'visits') return { ok: true, on: false, ym: null, rows: [], open: null };
@@ -171,9 +171,9 @@ try {
       return { ctx, page, errs, alerts };
     };
     const { ctx, page, errs, alerts } = await openMain('staff');
-    const B = (sid) => '[data-act="sp-punch"][data-sid="' + sid + '"]';
+    const B = (sid) => '[data-act="sp-mark"][data-key="punchOk"][data-sid="' + sid + '"]';
     await page.waitForSelector(B('sK01'), { timeout: 20000 });
-    const texts = await page.$$eval('[data-act="sp-punch"]', (bs) => bs.map((b) => b.textContent));
+    const texts = await page.$$eval('[data-act="sp-mark"][data-key="punchOk"]', (bs) => bs.map((b) => b.textContent));
     t('G. 初めは全員オフ', texts.length > 1 && texts.every((x) => x === 'スマホで打刻：オフ'), texts);
     await page.click(B('sK01'));
     await page.waitForFunction((s) => { const b = document.querySelector(s); return b && /オン/.test(b.textContent) && !b.disabled; }, B('sK01'), { timeout: 20000 });

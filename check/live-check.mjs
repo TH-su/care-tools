@@ -150,7 +150,7 @@ const KEY = 'b'.repeat(64), OPEN = 'c'.repeat(64), D1 = '2026-01-01';
 const selfRoute = (seen) => ({ match: SB + '/functions/v1/kintai-self', handle: fake((b) => {
   seen.push(b.op);
   if (b.op === 'redeem') return { ok: true, key: KEY };
-  if (b.op === 'pin') return b.key === KEY && b.pin === '1357' ? { ok: true, open: OPEN, name: '見本 一郎', until: new Date(NOW.getTime() + 300000).toISOString() } : { ok: false, error: 'wrong', left: 3 };
+  if (b.op === 'pin') return b.key === KEY && b.pin === '1357' ? { ok: true, open: OPEN, name: '見本 一郎', until: new Date(NOW.getTime() + 300000).toISOString(), req: true } : { ok: false, error: 'wrong', left: 3 };
   if (b.op === 'requests' || b.op === 'notices') return { ok: true, rows: [] };
   if (b.op !== 'month') return { ok: false, error: 'format' };
   const at = (hm) => D1 + 'T' + hm + ':00+09:00', punch = (id, kind, hm) => ({ id, staff_id: 's1', kind, at: at(hm), source: 'tablet', created_at: at(hm), voided_at: null });

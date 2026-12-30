@@ -13,11 +13,11 @@
   var ENDPOINT = 'https://jhbernqawjrzqwrmqrih.supabase.co/functions/v1/kintai-self';
   var PUBLISHABLE = 'sb_publishable_D8mWQenb7E8q7q6On45HaQ_GKxAE_zI';   // su-auth.js と同じ公開用の鍵（これだけでは何も読めない）
   var KEY_LS = 'kintai_self_key', TAB_LS = 'kintai_self_tab';
-  var TABS = ['days', 'leave', 'req', 'slip', 'visit', 'pass'];   /* 'pass' は打刻のパスコード（統合 0256・2026-12-24） */   /* 'visit' は支援の時間（kintai-self-visit.js・統合 0193・2026-12-10・許可のある人だけボタンが出る） */   /* 'slip' は給与明細（kintai-self-slip.js・統合 0145・2026-11-28） */
+  var TABS = ['days', 'leave', 'req', 'slip', 'visit', 'pass', 'mypin'];   /* 'pass' は打刻のパスコード（統合 0256・2026-12-24） */   /* 'visit' は支援の時間（kintai-self-visit.js・統合 0193・2026-12-10・許可のある人だけボタンが出る） */   /* 'slip' は給与明細（kintai-self-slip.js・統合 0145・2026-11-28） */
   /* 2026-12-09 本人指示（freee勤怠管理Plus の従業員画面（スマホ）の型）: 開くとメニュー（全幅の青いボタンの縦並び）→ 各画面 →「メニューへ」。
      4つの画面（TABS）とメニューを合わせた並び。端末に残すタブの印もこの中の値だけ（それ以外はメニュー） */
   var PANES = ['menu'].concat(TABS);
-  var TITLE = { menu: 'メニュー', days: 'タイムカード', leave: '休暇残数', req: '申請種別選択', slip: '給与明細', visit: '支援の時間', pass: '打刻のパスコード' };
+  var TITLE = { menu: 'メニュー', days: 'タイムカード', leave: '休暇残数', req: '申請種別選択', slip: '給与明細', visit: '支援の時間', pass: '打刻のパスコード', mypin: '暗証番号・スマホの登録' };
   var RQ_TITLE = { punch: '打刻申請', overtime: '時間外勤務申請', leave: '休暇申請', month: '勤怠確認', xr: '補助項目申請', list: '申請確認' };
   var S = window.KintaiSelfCalc, C = window.KintaiCalc, L = window.KintaiLeave;
   var $ = function (id) { return document.getElementById(id); };
@@ -29,9 +29,11 @@
   var VIEWS = ['loading', 'broken', 'enroll', 'pin', 'app'];
   var VIEW_TITLE = { loading: '自分の勤怠', broken: '自分の勤怠', enroll: 'このスマホの登録', pin: '暗証番号' };
   function show(name) {
-    VIEWS.forEach(function (v) { $('v-' + v).hidden = v !== name; }); $('b-close').hidden = name !== 'app'; $('who').hidden = name !== 'app';
+    VIEWS.forEach(function (v) { $('v-' + v).hidden = v !== name; }); headBtns(name === 'app'); $('who').hidden = name !== 'app';
     if (VIEW_TITLE[name]) scr(VIEW_TITLE[name]);
   }
+  /* 見出しのボタン（2026-12-30 本人指示）: 開いている間、メニューの画面では「閉じる」、ほかの画面では「メニュー」だけを出す */
+  function headBtns(on) { $('b-close').hidden = !on || tab !== 'menu'; $('b-top-menu').hidden = !on || tab === 'menu'; }
   /* 見出しの下の「今の画面の名前」（2026-12-09） */
   function scr(t) { var s = $('scr'); if (s && s.textContent !== t) s.textContent = t; }
   function msg(id, text, kind) { var el = $(id); el.textContent = text || ''; el.hidden = !text; if (kind) el.className = 'msg ' + kind; }
@@ -50,6 +52,7 @@
   var open = null, months = {}, curYm = null, viewYm = null, leaveData = null, reqRows = null, gen = 0, busy = false;
   var notices = null;   /* v6: 知らせ（受け口の行・メモリだけ） */
   var tab = PANES.indexOf(lsGet(TAB_LS)) >= 0 ? lsGet(TAB_LS) : 'menu';
+  var reqOn = false;   /* 各種申請を出してよい人か（事務所が勤怠管理で職員ごとに決める・統合 0281・受け口が開く時の答えで返す・初めは出さない） */
   var rqv = 'menu';   /* 各種申請の中の画面（menu＝申請種別選択・form・xr・list）。画面の中だけ（端末に残さない） */
   var lastReq = null;   // 送り直しの印（同じ中身の送り直しは同じ client_id）
 
@@ -94,7 +97,7 @@
     $('nt-box').hidden = true; $('rq-lv-remain').textContent = '';
     $('who').textContent = '';
     $('f-req').reset(); kindChanged(); msg('rq-msg', ''); msg('app-msg', '');
-    $('in-pin').value = ''; clearPass();
+    $('in-pin').value = ''; clearPass(); clearMyPin(); setReqOn(false);
     if (window.KintaiSelfBoard) window.KintaiSelfBoard.reset();
     if (window.KintaiSelfSlip) window.KintaiSelfSlip.reset();
     if (window.KintaiSelfPunch) window.KintaiSelfPunch.reset();   /* 打刻の箱も隠して捨てる（2026-12-30） */
@@ -162,7 +165,7 @@
       msg('pin-msg', t, 'ng'); show('pin'); return;
     }
     if (typeof r.open !== 'string' || !/^[0-9a-f]{64}$/.test(r.open)) { msg('pin-msg', S.errorText('server'), 'ng'); show('pin'); return; }
-    open = r.open;
+    open = r.open; setReqOn(r.req === true);
     var nm = typeof r.name === 'string' ? r.name : '';
     $('who').textContent = nm ? nm + (/(さん|様)$/.test(nm) ? '' : ' さん') + 'の勤怠' : '';
     msg('pin-msg', '');
@@ -175,7 +178,7 @@
     if (window.KintaiSelfSlip) window.KintaiSelfSlip.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth);
     if (window.KintaiSelfSlip && tab === 'slip') window.KintaiSelfSlip.load();
     /* 打刻（統合 0279・許可した人だけ）: 記録できたら、読んであった月分の控えを捨て、打刻漏れの知らせを読み直す */
-    if (window.KintaiSelfPunch) window.KintaiSelfPunch.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth, function () { months = {}; monthWait = {}; curYm = null; monthGen++; loadNotices(); });
+    if (window.KintaiSelfPunch) window.KintaiSelfPunch.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth, function () { months = {}; monthWait = {}; curYm = null; monthGen++; loadNotices(); }, reqOn);
     if (window.KintaiSelfVisit) window.KintaiSelfVisit.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth).then(function () { if (tab === 'visit') window.KintaiSelfVisit.load(); });   /* 前に給与明細のタブで閉じていた時は、開いた後にここで読む（start の前の setTab では読めないため・反証レビュー 2026-11-28） */
   }
   $('f-pin').addEventListener('submit', function (e) {
@@ -202,26 +205,35 @@
 
   // ── 打刻のパスコード（統合 0256・2026-12-24 本人指示。入れた文字は送るまでの間だけ・値は受け口からも返らない）──
   var passBusy = false;
-  function clearPass() { $('f-pass').reset(); msg('pass-msg', ''); $('pass-now').textContent = ''; $('b-pass-back').hidden = true; }
+  function clearPass() { $('f-pass').reset(); msg('pass-msg', ''); msg('pass-now', ''); msg('pass-hint', ''); $('b-pass-back').hidden = true; }
   async function loadPass(done) {
     var my = gen;
-    $('pass-now').textContent = done || '読み込んでいます…';
+    msg('pass-now', done || '');
     var r = await call('pass_get', { key: key, open: open });
     if (my !== gen || tab !== 'pass') return;
-    if (r.ok !== true) { if (!handleAuth(r)) { if (!done) $('pass-now').textContent = ''; msg('pass-msg', S.errorText(r.error, 'pass'), 'ng'); } return; }
-    $('pass-now').textContent = (done || '') + S.passKindText(r.kind);
+    if (r.ok !== true) { if (!handleAuth(r)) { msg('pass-msg', S.errorText(r.error, 'pass'), 'ng'); } return; }
+    msg('pass-hint', S.passHint(r.kind));   /* はじめのパスコードの案内は、まだ変えていない人の「今のパスコード」の欄の下だけに出す（2026-12-30 本人指示） */
     $('b-pass-back').hidden = r.kind !== 'own';
+  }
+  /* 断りの文: 変わっていない事を先に言う。残りの回数・また入れられる時刻を添える（統合 0281） */
+  function changeErr(r, where) {
+    var t = S.errorText(r.error, where);
+    if ((r.error === 'wrongcur' || r.error === 'wrong') && typeof r.left === 'number') t += 'あと ' + r.left + ' 回間違えると、しばらく変えられなくなります。';
+    if (r.error === 'locked' && r.until) { var u = Date.parse(r.until); if (!isNaN(u)) t += '（' + S.hm(u) + ' ごろから入れられます）'; }
+    return 'まだ変わっていません。' + t;
   }
   async function savePass(v) {
     if (passBusy || !open) return;
+    var cur = $('in-pass0').value;
+    if (!/^[0-9A-Za-z]{4,6}$/.test(cur)) { msg('pass-msg', '今のパスコードを入れてください（数字か英字で4〜6文字）。', 'ng'); return; }
     var my = gen; passBusy = true; $('b-pass').disabled = true; $('b-pass-back').disabled = true;
     msg('pass-msg', '送っています…', 'warn');
-    var r = await call('pass_set', { key: key, open: open, pass: v });
+    var r = await call('pass_set', { key: key, open: open, cur: cur, pass: v });
     passBusy = false; $('b-pass').disabled = false; $('b-pass-back').disabled = false;
     if (my !== gen) return;
     if (r.ok !== true) {
       if (handleAuth(r)) return;
-      msg('pass-msg', r.error === 'net' ? '通信が途中で切れました。変わったかどうか分からないので、もう一度送ってください。' : S.errorText(r.error, 'pass'), 'ng'); return;
+      msg('pass-msg', r.error === 'net' ? '通信が途中で切れました。変わったかどうか分からないので、もう一度送ってください（「今のパスコードが違います」と出たら、もう変わっています）。' : changeErr(r, 'pass'), 'ng'); return;
     }
     if (tab !== 'pass') return;
     clearPass();
@@ -229,17 +241,43 @@
   }
   $('f-pass').addEventListener('submit', function (e) {
     e.preventDefault();
-    var a = $('in-pass1').value, why = S.passProblem(a, $('in-pass2').value);
+    var a = $('in-pass1').value, why = $('in-pass0').value ? S.passProblem(a, $('in-pass2').value) : '今のパスコードを入れてください。';
     if (why) { msg('pass-msg', why, 'ng'); return; }
     savePass(a);
   });
   $('b-pass-back').addEventListener('click', function () {
+    if (!$('in-pass0').value) { msg('pass-msg', '今のパスコードを入れてから押してください。', 'ng'); return; }
     if (window.confirm('打刻のパスコードを、はじめのパスコードに戻しますか？')) savePass(null);
   });
 
+  // ── 暗証番号（統合 0281・2026-12-30 本人指示。このスマホの分だけ・入れた番号は送るまでの間だけ）──
+  function clearMyPin() { $('f-mypin').reset(); msg('mypin-msg', ''); msg('mypin-now', ''); }
+  $('f-mypin').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    if (passBusy || !open) return;
+    var c0 = $('in-mypin0').value, p1 = $('in-mypin1').value;
+    var why = !/^[0-9]{4}$/.test(c0) ? '今の暗証番号を4桁の数字で入れてください。' : S.pinProblem(p1, $('in-mypin2').value) || (p1 === c0 ? '今と同じ番号です。別の4桁にしてください。' : '');
+    if (why) { msg('mypin-msg', why, 'ng'); return; }
+    var my = gen; passBusy = true; $('b-mypin').disabled = true;
+    msg('mypin-now', ''); msg('mypin-msg', '送っています…', 'warn');
+    var r = await call('pin_set', { key: key, open: open, cur: c0, pin: p1 });
+    passBusy = false; $('b-mypin').disabled = false;
+    if (my !== gen) return;
+    if (r.ok !== true) {
+      if (handleAuth(r)) return;
+      msg('mypin-msg', r.error === 'net' ? '通信が途中で切れました。変わったかどうか分からないので、もう一度送ってください（「暗証番号が違います」と出たら、もう変わっています）。' : changeErr(r, 'mypin'), 'ng'); return;
+    }
+    if (tab !== 'mypin') return;
+    clearMyPin();
+    msg('mypin-now', '変えました。次に開く時から、新しい暗証番号を入れてください。', 'ok');
+  });
+
+  // ── 各種申請を出すか（統合 0281・2026-12-30 本人指示・初めは全員出さない。出してよい人かは受け口も確かめる）──
+  function setReqOn(on) { reqOn = on; $('t-req').hidden = !on; $('tc-req').hidden = !on; }
+
   // ── 画面の切り替え（メニュー・タイムカード・休暇残数・各種申請・給与明細・打刻のパスコード）──
   function setTab(t) {
-    if (PANES.indexOf(t) < 0) t = 'menu';
+    if (PANES.indexOf(t) < 0 || (t === 'req' && !reqOn)) t = 'menu';
     tab = t; lsSet(TAB_LS, t);
     $('p-menu').hidden = t !== 'menu';
     TABS.forEach(function (x) {
@@ -247,10 +285,11 @@
       if (x === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
       $('p-' + x).hidden = x !== t;
     });
-    msg('app-msg', ''); clearPass();   /* 入れかけのパスコードは、画面を移ったら捨てる */
+    headBtns(!!open);
+    msg('app-msg', ''); clearPass(); clearMyPin();   /* 入れかけのパスコードは、画面を移ったら捨てる */
     scr(TITLE[t]);
     try { window.scrollTo(0, 0); } catch (e) { /* 古い端末はそのまま */ }
-    if (t === 'menu') return;   /* メニューは何も読まない */
+    if (t === 'menu' || t === 'mypin') return;   /* メニューは何も読まない */
     if (t === 'days') loadDays(viewYm);
     else if (t === 'pass') loadPass();
     else if (t === 'leave') loadLeave();
@@ -349,7 +388,7 @@
     head.appendChild(tb);
     head.appendChild(tw);
     if (ym === curYm) paintLeaveRemain(t, head);   /* 有給の残り（今日の時点）は今月分の箱だけに出す（仮置き・2026-11-27） */
-    head.appendChild(el('p', 'help', '「数えた時刻」は勤怠として数える時刻です（早出・残業は事務所が認めた分だけ数えます）。' + (h.locked ? '' : '違っていたら「詳」から打刻の申請を出してください。')));
+    head.appendChild(el('p', 'help', '「数えた時刻」は勤怠として数える時刻です（早出・残業は事務所が認めた分だけ数えます）。' + (h.locked ? '' : reqOn ? '違っていたら「詳」から打刻の申請を出してください。' : '違っていたら事務所に伝えてください。')));
     rows.forEach(function (r, i) {
       var err = !!needSet[r.date];
       var c = el('div', 'day' + (r.dow === 6 ? ' sat' : r.dow === 0 ? ' sun' : '') + (err ? ' err' : '')), top = el('div', 'd');
@@ -373,7 +412,7 @@
       dtl.appendChild(dl);
       r.absences.forEach(function (x) { dtl.appendChild(el('span', 'tag', x)); });   /* 休暇の種類の印（管理画面と同じ言い方） */
       if (!r.future) r.flags.forEach(function (f) { dtl.appendChild(el('span', 'flag', f)); });
-      if (!r.future && !h.locked) {   /* この日の打刻の申請（押し忘れ・押し間違い）。締めた月分は事務所に伝える */
+      if (reqOn && !r.future && !h.locked) {   /* この日の打刻の申請（押し忘れ・押し間違い）。締めた月分は事務所に伝える */
         var pb = el('button', 'btn sm wide', 'この日の打刻申請を出す'); pb.type = 'button';
         var night = (r.kinds || []).some(function (k) { return k.k === 'night'; });   /* 夜勤の入りの日の退勤は次の日の時刻（印を初めから入れる） */
         pb.addEventListener('click', function () { var pk = r.inAt && !r.outAt ? 'out' : 'in'; openPunchFix(r.date, pk, pk === 'out' && night); });
@@ -610,7 +649,7 @@
     if (offlineNow() && offJson !== j) { offJson = j; msg('rq-msg', S.errorText('offline'), 'ng'); return; }
     offJson = null;
     busy = true; $('b-req').disabled = true; msg('rq-msg', '送っています…', 'warn');
-    var navs = document.querySelectorAll('#rq-form-view .nav .btn');   /* 送っている間は、この画面の「戻る」「メニューへ」も止める（入れかけの別の申請を答えで消さないように） */
+    var navs = document.querySelectorAll('#rq-form-view .nav .btn, #b-top-menu');   /* 送っている間は、この画面の「戻る」「メニューへ」も止める（入れかけの別の申請を答えで消さないように） */
     Array.prototype.forEach.call(navs, function (x) { x.disabled = true; });
     var my = gen, q = b.req;
     var r = await call('request_add', { key: key, open: open, kind: q.kind, work_date: q.work_date, ym: q.ym, body: q.body, reason: q.reason, client_id: lastReq.cid });
@@ -676,7 +715,8 @@
     if (!list.length) return;
     box.appendChild(el('h2', null, '事務所からの知らせ'));
     list.forEach(function (x) {
-      box.appendChild(el('p', 'nt', x.text));
+      box.appendChild(el('p', 'nt', reqOn ? x.text : x.text.replace(S.NOTICE_TAIL, '事務所に伝えてください。')));
+      if (!reqOn) return;   /* 各種申請を出していない人には、申請のボタンを出さない（2026-12-30） */
       var b = el('button', 'btn sm', '打刻の直しを出す（' + S.dayLabel(x.n.work_date) + '）'); b.type = 'button';
       b.addEventListener('click', function () { openPunchFix(x.n.work_date, x.pk, x.next); });
       var a = el('div', 'acts'); a.appendChild(b); box.appendChild(a);
@@ -684,7 +724,7 @@
   }
   /* 帯・タイムカードの「詳」から: 各種申請を開き、打刻申請をその日付で出せる形にする */
   function openPunchFix(date, pk, nextDay) {
-    if (!open) return;
+    if (!open || !reqOn) return;
     setTab('req');
     openForm('punch', true);
     $('rq-date').value = date; $('rq-pk').value = pk === 'out' ? 'out' : 'in'; $('rq-next').checked = !!nextDay;
