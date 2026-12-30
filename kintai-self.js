@@ -53,6 +53,14 @@
   var rqv = 'menu';   /* 各種申請の中の画面（menu＝申請種別選択・form・xr・list）。画面の中だけ（端末に残さない） */
   var lastReq = null;   // 送り直しの印（同じ中身の送り直しは同じ client_id）
 
+  /* つながっていないと端末が知らせている時だけ true（su-net.js の SUNet・部品が無い・分からない時は false＝今までどおり送る） */
+  var offJson = null;   /* つながっていないので止めた時の申請の中身（メモリだけ・同じ中身の2回目を通すため） */
+  /* つながったら、出したままの「つながっていません」の文だけを消す（ほかの文は消さない） */
+  window.addEventListener('online', function () {
+    ['rq-msg', 'xr-msg', 'xr-msg2'].forEach(function (id) { var m = $(id); if (m && m.textContent === S.errorText('offline')) { m.textContent = ''; m.hidden = true; } });
+  });
+  function offlineNow() { try { return !!(window.SUNet && window.SUNet.isOffline()); } catch (e) { return false; } }
+
   async function call(op, payload) {
     var body = { op: op }, k;
     for (k in payload) body[k] = payload[k];
@@ -596,6 +604,11 @@
     if (!b.ok) { msg('rq-msg', b.msg, 'ng'); return; }
     var j = JSON.stringify(b.req);
     if (!lastReq || lastReq.json !== j) lastReq = { json: j, cid: newId() };
+    /* つながっていない時は送らない（2026-12-30）。入れた中身は欄に残したまま知らせ、つながってから同じ「送る」で送り直す（同じ中身なら同じ印＝二重にならない）。
+       通信切れの部品（su-net.js）が読めない端末は、今までどおり送って答えで知らせる */
+    /* 同じ中身で続けて押した2回目は送ってみる（端末が誤って「つながっていない」と知らせ続ける時に、申請が出せなくならないように。本当に圏外なら今までどおり通信の断りが出て欄は残る・印は同じ） */
+    if (offlineNow() && offJson !== j) { offJson = j; msg('rq-msg', S.errorText('offline'), 'ng'); return; }
+    offJson = null;
     busy = true; $('b-req').disabled = true; msg('rq-msg', '送っています…', 'warn');
     var navs = document.querySelectorAll('#rq-form-view .nav .btn');   /* 送っている間は、この画面の「戻る」「メニューへ」も止める（入れかけの別の申請を答えで消さないように） */
     Array.prototype.forEach.call(navs, function (x) { x.disabled = true; });
