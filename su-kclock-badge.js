@@ -1,21 +1,23 @@
 /*
  * su-kclock-badge.js — メニューの「勤怠管理」のタイルに、打刻のタブレットを置いた後の最初の3日だけ、
  *   「その日に押した人数／出勤の予定の人数」の札を出す（2026-12-30 本人指示・文は仮置き）
- * ★作りは共通の部品 su-tile-badge.js（読めない時は札を出さないだけ）。ここはタイル・役割・口・札の文だけを持つ。
+ * ★作りは共通の部品 su-tile-badge.js（読めない時は札を出さないだけ）。ここはタイル・役割・口・札の文と、置いた日の読み方だけを持つ。
  * ════════════════════════════════════════════════════════════════
  * 札の文の例: 「打刻 5／12人」（今日タブレットで出勤を押した人数／今日の出勤の予定の人数）。予定が0人で押した人がいる日は「打刻 5人」。
  *   4日目から・置いていない・読めない・形が違う時は出さない（今と同じ見た目）。
  * ★事務所の端末で、管理者としてログインしていると確かめられた時だけ、メニューを開いた時に共通 DB の数だけの口
- *   （kintai_clock_start_badge・統合 0277）を読む。答えは数だけで、氏名・職員の番号・端末の印は答えにも無い。
+ *   （kintai_clock_start_badge・統合 0277・0280）を読む。答えは数だけで、氏名・職員の番号・端末の印は答えにも無い。
  *   端末には何も残さない。現場の端末では聞かない。
- * ★「置いた日」は、端末の印ごとの、タブレットで押した最初の打刻の日（データベースが数える・端末の設定は増やさない）。
+ * ★「置いた日」は施設情報の kintaiClock.placedOn（YYYY-MM-DD・日本時間の日付・2026-12-30 本人指示）。書いてあれば、その日から3日目までだけ
+ *   その日付を口へ渡して聞き、4日目から・先の日は聞かない（端末を入れ替えても数え直さない）。
+ *   書いていない・崩れている・前の版の施設情報の控えの時は、今までどおり値なしで聞く（データベースが端末の印ごとの最初の打刻の日から数える）。
  * ★.due を付けない（札の付け直し・今日やることの帯に拾われない）。口が無い・断られた（勤怠の管理の名簿に無い）時は札を出さない。
  *   使い方（index.html）: SUKclockBadge.start(root) / SUKclockBadge.apply(root)（組み立て直した後に付け直すだけ・通信しない）
+ *   公開の前の確かめ（check/facility-secret-check.mjs）は、この部品の checkSection をそのまま使う。
  *   試験は check/unit/su_kclock_badge_test.js
  */
 (function () {
   'use strict';
-  if (window.SUKclockBadge) return;
 
   function count(v) { return (typeof v === 'number' && v >= 0 && v <= 100000 && Math.floor(v) === v) ? v : -1; }
   /* 札の文。形が違う・3日を過ぎた・数えられない時は ''（出さない） */
@@ -28,12 +30,48 @@
     return p > 0 ? '打刻 ' + p + '人' : '';
   }
 
+  function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  /* 暦にある日付（YYYY-MM-DD・2020〜2099年）なら、その日の通し番号（日）。違えば -1 */
+  function dayOf(s) {
+    var m = typeof s === 'string' ? s.match(/^(20[2-9]\d)-(\d\d)-(\d\d)$/) : null;
+    if (!m) return -1;
+    var y = +m[1], mo = +m[2], d = +m[3], t = Date.UTC(y, mo - 1, d), u = new Date(t);
+    if (u.getUTCFullYear() !== y || u.getUTCMonth() !== mo - 1 || u.getUTCDate() !== d) return -1;
+    return Math.round(t / 86400000);
+  }
+  /* 施設情報の kintaiClock {placedOn} の崩れた所の名前（公開の前の確かめと同じ物を使う）。無い（null）は崩れではない */
+  function checkSection(sec) {
+    if (sec == null) return [];
+    if (!isObj(sec)) return ['kintaiClock'];
+    var bad = [];
+    Object.keys(sec).forEach(function (k) { if (k !== 'placedOn' || dayOf(sec[k]) < 0) bad.push(k); });
+    return bad;
+  }
+  /* 置いた日（YYYY-MM-DD）。書いていない・崩れている時は '' */
+  function placedOf(sec) { return (isObj(sec) && dayOf(sec.placedOn) >= 0) ? sec.placedOn : ''; }
+  /* 口へ渡す値。置いた日が無ければ null（値なしで聞く）・3日の外なら false（聞かない）・3日の中なら { p_placed } 。今日は日本時間の日付 */
+  function argsOf(sec, nowMs) {
+    var placed = placedOf(sec);
+    if (!placed) return null;
+    var n = Math.floor((nowMs + 9 * 3600000) / 86400000) - dayOf(placed) + 1;
+    return (n >= 1 && n <= 3) ? { p_placed: placed } : false;
+  }
+
+  var pure = { text: text, checkSection: checkSection, placedOf: placedOf, argsOf: argsOf };
+  if (typeof module === 'object' && module && module.exports) module.exports = pure;
+  if (typeof window === 'undefined' || window.SUKclockBadge) return;
+
   var b = window.SUTileBadge ? window.SUTileBadge.make({
     href: 'kintai.html', cls: 'kclockdue',         /* .due を付けない。見た目は index.html の .tile .kclockdue */
     roles: ['admin'],                              /* 管理者だけ。現場の端末・現場のアカウントでは聞かない */
     rpc: 'kintai_clock_start_badge',
+    args: function () {
+      var sec = null;
+      try { if (window.SUFacility && typeof window.SUFacility.section === 'function') sec = window.SUFacility.section('kintaiClock'); } catch (e) { sec = null; }
+      return argsOf(sec, Date.now());
+    },
     text: text
   }) : null;
   if (!b) return;
-  window.SUKclockBadge = { start: b.start, apply: b.apply, text: text };
+  window.SUKclockBadge = { start: b.start, apply: b.apply, text: text, argsOf: argsOf };
 })();

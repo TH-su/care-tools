@@ -339,6 +339,17 @@ const leaks = (lines) => lines.filter(l => SECRET_WORDS.some(w => l.includes(w))
     t('書いていなければ何も言わない', !hasAp(check(JSON.stringify(good()), SAMPLE_SRC)));
   }
 
+  console.log('— L. 打刻のタブレットを置いた日 kintaiClock（2026-12-30 本人指示・読み方は su-kclock-badge.js の checkSection と同じ） —');
+  {
+    const withKc = (v) => { const p = good(); p.kintaiClock = v; return check(JSON.stringify(p), SAMPLE_SRC); };
+    const hasKc = (r) => r.errors.some((e) => /kintaiClock/.test(e));
+    t('正しい日付では止めない', !hasKc(withKc({ placedOn: '2026-12-30' })));
+    const bad = withKc({ placedOn: '2026-02-31', spaceship: 1 });
+    t('崩れた日付・知らない項目は止めて場所を出す・値は出さない', ['kintaiClock.placedOn', 'kintaiClock.spaceship'].every((w) => bad.errors.some((e) => e.indexOf(w) >= 0)) && !bad.errors.some((e) => /2026-02-31/.test(e)), bad.errors);
+    t('塊でない・null・一覧も止める', hasKc(withKc('2026-12-30')) && hasKc(withKc(null)) && hasKc(withKc([1])));
+    t('書いていなければ何も言わない', !hasKc(check(JSON.stringify(good()), SAMPLE_SRC)));
+  }
+
   console.log('— E. 公開の手順も同じ道具を呼ぶ —');
   const Y = read('.github/workflows/pages.yml');
   t('pages.yml は facility-secret-check.mjs を --github で呼び、別の判定を持たない', /node check\/facility-secret-check\.mjs --github facility-profile\.json/.test(Y) && !/json\.load\(open\('facility-profile\.json'/.test(Y));

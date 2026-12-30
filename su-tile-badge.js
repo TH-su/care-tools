@@ -14,6 +14,7 @@
  *     roles: 聞いてよい役割 / fieldOk: 現場の端末にも出す / ready(): 文を作る部品がそろっているか / rpc: 口の名前 / text(答え): 札の文（'' なら出さない）
  *     after(): 答えが届いて札を付けた・外した後に1回呼ぶ（今日やることの帯の組み直しなど・2026-12-26）
  *     read(): 口の代わりにこの端末の控えを返す（渡した時は rpc を呼ばない・2026-12-17）
+ *     args(): 口へ渡す値（塊）を返す。null なら値なしで聞き、false なら聞かずに札を出さない（2026-12-30）
  */
 (function () {
   'use strict';
@@ -56,7 +57,11 @@
           if (my !== gen || blocked()) return '';
           if (!(st && st.status === (A.STATUS && A.STATUS.OK) && roles.indexOf(st.role) >= 0)) return '';
           /* read を渡した札は口を呼ばず、この端末の控え（人数と日付だけ）を読む（入居者マスタの記録の完成度・2026-12-17）。役割の確かめは同じ */
-          var q = typeof o.read === 'function' ? Promise.resolve({ data: o.read() }) : A.client().rpc(o.rpc);
+          /* args を渡した札は、口へ渡す値をここで決める（null＝値なしで聞く・false＝聞かない・2026-12-30 打刻の置いた日） */
+          var ag = null;
+          if (typeof o.args === 'function') { try { ag = o.args(); } catch (e) { ag = null; } }
+          if (ag === false) return '';
+          var q = typeof o.read === 'function' ? Promise.resolve({ data: o.read() }) : (ag ? A.client().rpc(o.rpc, ag) : A.client().rpc(o.rpc));
           return q.then(function (res) {
             if (my !== gen || !res || res.error || blocked()) return '';
             return o.text(res.data);

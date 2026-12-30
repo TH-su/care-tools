@@ -53,7 +53,7 @@
 <link rel="preload" as="script" href="su-health-badge.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-six-calc.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-six.js?v=2026-12-25">
-<link rel="preload" as="script" href="su-tile-badge.js?v=2026-12-26">
+<link rel="preload" as="script" href="su-tile-badge.js?v=2026-12-30">
 <link rel="preload" as="script" href="patch-due-calc.js?v=2026-12-12">
 <link rel="preload" as="script" href="su-patch-due-badge.js?v=2026-12-16">
 <link rel="preload" as="script" href="fam-contact-calc.js?v=2026-12-13.2">
@@ -74,7 +74,7 @@
 <link rel="preload" as="script" href="res-paper-calc.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-paper-badge.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-anp-badge.js?v=2026-12-26">
-<link rel="preload" as="script" href="su-kclock-badge.js?v=2026-12-30">
+<link rel="preload" as="script" href="su-kclock-badge.js?v=2026-12-30.2">
 <link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
 <link rel="preload" as="script" href="su-event-badge.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-tile-alert.js?v=2026-12-25">
@@ -82,7 +82,7 @@
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-30">
-<link rel="preload" as="script" href="su-facility.js?v=2026-12-26">
+<link rel="preload" as="script" href="su-facility.js?v=2026-12-30">
 <link rel="preload" as="script" href="help-find-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-help-send.js?v=2026-12-08">
 <!-- 画面が黙って壊れないようにする共通モジュール。このツールのスクリプトより前に置く
@@ -102,7 +102,7 @@
 <!-- タイルに数だけの札を1つ出す4つの札（貼り薬・連絡の順番・受診の薬・見守り）の共通の作り（2026-12-16）。読めない時は4つとも札を出さないだけ -->
 <script src="su-six-calc.js?v=2026-12-25"></script>
 <script src="su-six.js?v=2026-12-25"></script>
-<script src="su-tile-badge.js?v=2026-12-26"></script>
+<script src="su-tile-badge.js?v=2026-12-30"></script>
 <!-- 貼り薬カレンダーの予定日を過ぎても印の無い方の人数の札（2026-12-12 本人指示・統合 0205 の patch_due_count・人数と日付だけ・現場の端末にも出す） -->
 <script src="patch-due-calc.js?v=2026-12-12"></script>
 <script src="su-patch-due-badge.js?v=2026-12-16"></script>
@@ -131,7 +131,7 @@
 <script src="su-paper-badge.js?v=2026-12-26"></script>
 <!-- 委員会・研修・訓練の、期限を過ぎて開いていない回・受けていない職員の数の札（2026-12-26 本人指示）。管理者だけ・数だけ -->
 <script src="su-anp-badge.js?v=2026-12-26"></script>
-<script src="su-kclock-badge.js?v=2026-12-30"></script>
+<script src="su-kclock-badge.js?v=2026-12-30.2"></script>
 <script src="res-event-calc.js?v=2026-12-23.5"></script>
 <script src="su-event-badge.js?v=2026-12-23"></script>
 <!-- ボタンの中の注意の札を、赤い星の印と小窓にまとめる（2026-12-25 本人指示）。読めない時は今までどおり札の文がボタンの中に出る -->
@@ -1809,7 +1809,7 @@ main {
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-report.js?v=2026-12-30" data-tool="介護ツール メニュー"></script>
 <!-- 事業所の呼び名は施設情報（facility-profile.json）から差し込む。読めない時は一般名のまま -->
-<script src="su-facility.js?v=2026-12-26"></script>
+<script src="su-facility.js?v=2026-12-30"></script>
 <!-- 使い方の「困っていることから探す」で数えた回数（当たった／見つからなかった・言葉のまとまりの印だけ・打った文字は無い）を、
      ログインしている時に共通 DB へ送る（2026-12-06 本人指示・統合 0166）。ログインの部品を自分では読まない・読めなくてもメニューは動く -->
 <script src="help-find-calc.js?v=2026-12-08"></script>
