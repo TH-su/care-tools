@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-/wyDR15a6O5EuwG0GE+o787JoBwJsqtuKZvYKZENVuE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-aAeFQuAJD+wqom+SbWtFard6Qea1Jh1d0l2zoyPFrVM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -3866,6 +3866,9 @@ function showScreen(id, opts) {
   if (SCREENS.indexOf(id) < 0) id = 'scr-list';
   if (id === 'scr-edit' && !curMasterId) id = 'scr-list';
   if (id === 'scr-print' && !curMasterId) id = 'scr-list';
+  /* 印刷プレビューを離れたら紙を捨てる。紙の置き場は、印刷ではどの画面を開いていても出るので、
+     残すと、ほかの方・直した後の画面からブラウザのメニューで刷った時に前の紙が出る（2026-12-30 本人指示） */
+  if (id !== 'scr-print') pvDrop_();
   tpHopSync(id);
   for (var i = 0; i < SCREENS.length; i++) $(SCREENS[i]).classList.toggle('on', SCREENS[i] === id);
   var btns = document.querySelectorAll('.bnav button');
@@ -9323,8 +9326,18 @@ function setPvKind(k) {
   renderPvKind();
   buildPreview();
 }
+/* 印刷プレビューの紙を捨てる（遅れて届く「1枚に収める調整」も世代で捨てる） */
+var PV_SEQ = 0;
+function pvDrop_() {
+  PV_SEQ++;
+  var host = $('sheetHost');
+  if (!host) return;
+  clear(host);
+  host.style.zoom = '';
+}
 function buildPreview() {
   var host = $('sheetHost'), warn = $('printWarn');
+  var pvSeq = ++PV_SEQ;
   clear(host); clear(warn);
   $('pvDateNote').textContent = '';
   host.style.zoom = '';
@@ -9342,6 +9355,7 @@ function buildPreview() {
   }
   var sheet = host.querySelector('.sheet') || host.firstElementChild;
   fontsReady().then(function () {
+    if (pvSeq !== PV_SEQ) return;   /* 待つ間にプレビューを離れた・組み直した */
     try { lastFit = sheet ? (TP_FORM.fitSheet(sheet) || null) : null; }
     catch (e2) { lastFit = null; banner(warn, 'warn', '1枚に収める調整ができませんでした。印刷前に見た目を確かめてください。'); }
     renderPrintWarn(warn, p);
@@ -9447,8 +9461,14 @@ function tpPrintStopOn_() {
   document.body.classList.remove('tp-print-stop');
   $('tpPrintStop').textContent = '';
   var pack = !!(PK && !$('packView').hidden), host = pack ? $('packHost') : $('sheetHost');
-  if (!host || !host.firstChild) return;
-  var why = tpPrintStopWhy_(host, pack);
+  var why = '';
+  if (!pack && curMasterId && !$('scr-print').classList.contains('on')) {
+    /* ある方を開いているが、印刷の画面ではない: 紙は捨ててあるので白紙になる。刷り方を紙と画面で知らせる（2026-12-30 本人指示） */
+    why = 'この画面は印刷できません。計画書・報告書は、下の「印刷」の画面を開いてから刷ってください';
+  } else {
+    if (!host || !host.firstChild) return;
+    why = tpPrintStopWhy_(host, pack);
+  }
   if (!why) return;
   $('tpPrintStop').textContent = why;
   document.body.classList.add('tp-print-stop');
