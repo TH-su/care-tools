@@ -68,6 +68,8 @@
 !/check/shift-direct-patch.py
 # オンコール手当の通しの試験（2026-12-22・架空データだけ・check/kintai_oncall_e2e.mjs）
 !/check/kintai_oncall_e2e.mjs
+# 個別機能訓練計画書の書類一式の通しの試験（2026-12-30・架空データだけ）
+!/check/tp_pack_e2e.mjs
 # freee と同じ形の帳票の通しの試験（2026-12-25・架空データだけ）
 !/check/payroll_forms_e2e.mjs
 !/check/payroll_net_e2e.mjs
@@ -415,6 +417,8 @@
 !/tp-kasan-calc.js
 # 個別機能訓練計画書の3か月ごとの評価の下書きの純関数（2026-12-17 本人指示）
 !/tp-eval-calc.js
+# 個別機能訓練計画書の書類一式の並びと「あり／無し」の純関数（2026-12-30 本人指示）
+!/tp-pack-calc.js
 !/tp-step-calc.js
 !/accident-hy.js
 # 勤怠管理の画面・打刻の画面・純関数（2026-11-18 本人指示）。コードのみ公開。職員・打刻の記録は共通ログインのデータベースにあり、
@@ -817,6 +821,8 @@ mailer/.DS_Store
 !/anp-calc.js
 !/anp.css
 !/su-anp-badge.js
+# 打刻のタブレットを置いた後の最初の3日の札（2026-12-30・管理者だけ・数だけ）
+!/su-kclock-badge.js
 # 業務の型の色・字・余白の名前（design-craft の tokens.css の写し・2026-12-26・編集しない）
 !/ds-tokens.css
 !/check/annual_plan_e2e.mjs

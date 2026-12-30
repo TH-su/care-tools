@@ -20,7 +20,11 @@
   var COLS = [{ id: 'office', nm: ROLE.office, sub: '区分なし', tier: 'office', grp: null }]
     .concat(G.GROUPS.filter(function (g) { return g.tier === 'office'; }).map(function (g) { return { id: g.key, nm: g.nm, sub: ROLE.office, tier: 'office', grp: g.key }; }))
     .concat([{ id: 'field', nm: ROLE.field, sub: '区分なし', tier: 'field', grp: null }])
-    .concat(G.GROUPS.filter(function (g) { return g.tier === 'field'; }).map(function (g) { return { id: g.key, nm: g.nm, sub: ROLE.field, tier: 'field', grp: g.key }; }));
+    .concat(G.GROUPS.filter(function (g) { return g.tier !== 'office'; }).map(function (g) {
+      /* 訪問・通所（any）は事務所の人にも現場の人にも付く。ます目は事務所の人の見え方で出す（現場の人に開けないアプリは、現場の人には今までどおり開けない） */
+      return g.tier === 'any' ? { id: g.key, nm: g.nm, sub: ROLE.office + '・' + ROLE.field, tier: 'office', any: true, grp: g.key }
+                              : { id: g.key, nm: g.nm, sub: ROLE.field, tier: 'field', grp: g.key };
+    }));
 
   var me = null;
   var accounts = [];        // [{email, label, role, is_active, allow_password}]
@@ -222,9 +226,9 @@
 
   // ── 計算 ──
   /* 列（段か区分）の今の答え。grp を抜いた答え（inh）は、区分の列で「段の決まりどおりか」を見るのに使う */
-  function colState(row, col, withGrp) {
-    var acc = { rules: cfg.role, mine: null, grp: withGrp === false ? null : col.grp, grpRules: cfg.grp };
-    return row.app ? G.effective(row.app.key, col.tier, acc.rules, null, acc.grp, acc.grpRules) : G.tileAllowed(row.href, col.tier, acc);
+  function colState(row, col, withGrp, asTier) {
+    var acc = { rules: cfg.role, mine: null, grp: withGrp === false ? null : col.grp, grpRules: cfg.grp }, tier = asTier || col.tier;
+    return row.app ? G.effective(row.app.key, tier, acc.rules, null, acc.grp, acc.grpRules) : G.tileAllowed(row.href, tier, acc);
   }
   function personState(row, a, withMine) {
     var acc = { rules: cfg.role, mine: withMine === false ? null : (cfg.acct[a.email] || null), grp: grpOf(a), grpRules: cfg.grp };
@@ -238,6 +242,7 @@
     if (row.same) return '「' + row.same + '」と同じ';
     if (has) return '';
     if (tier === 'field' && (row.officeOnly || row.adminOnly || (row.app && row.app.op))) return '不可';
+    if (tier === 'any' && row.app && row.app.op) return '不可';   // 操作の許可（薬の見直し）は受け口が区分を見ないので、訪問・通所の列では決めない（人ごとの列で決める）
     if (row.adminOnly && !(person && row.app)) return '管理者だけ';
     return '';
   }
@@ -252,7 +257,8 @@
   /* ます目を押した時: 今の答えの逆にする。逆が「決めていない時の答え」と同じなら、決まりを外す（＝上の決まりに従う） */
   function toggleCol(row, col) {
     var next = !colState(row, col).allow;
-    if (col.grp) { setIn(cfg.grp, row.key, col.grp, next === colState(row, col, false).allow ? null : next); return; }
+    /* 訪問・通所（事務所の人にも現場の人にも付く列）は、事務所の段と現場の段の両方で「決めていない時の答え」と同じ時だけ決まりを外す（片方だけ違う時は決まりを残す） */
+    if (col.grp) { setIn(cfg.grp, row.key, col.grp, next === colState(row, col, false).allow && (!col.any || next === colState(row, col, false, 'field').allow) ? null : next); return; }
     if (row.app) { setIn(cfg.role, row.key, col.tier, next === !!row.app.def[col.tier] ? null : next); return; }
     setIn(cfg.grp, row.key, col.tier, next === true ? null : next);
   }
@@ -263,16 +269,18 @@
 
   // ── 左: 人と区分 ──
   var PICKS = [{ v: 'admin', role: 'admin', grp: null, t: ROLE.admin }]
-    .concat(COLS.map(function (c) { return { v: c.id, role: c.tier, grp: c.grp, t: c.grp ? c.nm : c.nm + '（区分なし）' }; }));
+    .concat(COLS.map(function (c) { return { v: c.id, role: c.any ? 'any' : c.tier, grp: c.grp, t: c.grp ? c.nm : c.nm + '（区分なし）' }; }));
+  /* 事務所の人にも現場の人にも付く区分（訪問・通所）か。その人の行に今の段を添えて見分ける */
+  function anyGrp(k) { return G.GROUPS.some(function (g) { return g.key === k && g.tier === 'any'; }); }
   function pickOf(a) { var g = grpOf(a); return g || roleOf(a); }
   function setPick(a, v) {
     var p = null; PICKS.forEach(function (x) { if (x.v === v) p = x; });
     if (!p) return;
-    if (p.role === a.role) delete roleEdit[a.email]; else roleEdit[a.email] = p.role;
+    if (p.role === 'any') { /* 訪問・通所は段を変えない（保存してある段へ戻し、区分だけ付ける＝選び直しの途中の段を残さない）。管理者だった人は事務所の段にする */ if (a.role === 'admin') roleEdit[a.email] = 'office'; else delete roleEdit[a.email]; } else if (p.role === a.role) delete roleEdit[a.email]; else roleEdit[a.email] = p.role;
     if (p.grp) cfg.who[a.email] = p.grp; else delete cfg.who[a.email];
   }
   function countIn(col) {
-    return accounts.filter(function (a) { return a.is_active && roleOf(a) === col.tier && grpOf(a) === col.grp; }).length;
+    return accounts.filter(function (a) { return a.is_active && (col.any ? roleOf(a) !== 'admin' : roleOf(a) === col.tier) && grpOf(a) === col.grp; }).length;
   }
   function renderPeople() {
     var ul = $('people'); ul.textContent = '';
@@ -284,7 +292,7 @@
       var li = el('li', 'pp' + (sel === a.email ? ' sel' : ''));
       var b = el('button', 'pp-who'); b.type = 'button';
       b.appendChild(el('span', 'nm', a.label || '（名前なし）'));
-      b.appendChild(el('span', 'em', mail(a.email) + (isMe ? '（自分）' : '')));
+      b.appendChild(el('span', 'em', mail(a.email) + (isMe ? '（自分）' : '') + (anyGrp(grpOf(a)) ? '・' + ROLE[roleOf(a)] : '')));
       b.setAttribute('aria-pressed', sel === a.email ? 'true' : 'false');
       b.setAttribute('aria-label', (a.label || mail(a.email)) + ' を選ぶ（表にこの人の列を出す）');
       b.addEventListener('click', function () { sel = sel === a.email ? null : a.email; render(); });
@@ -295,7 +303,7 @@
         var o = el('option', null, p.t); o.value = p.v;
         // パスワード可の行（施設共有）は管理者にできない（データベースの約束）。Google なしの行は現場だけ（事務所・管理者は Google で入るため）
         if (p.role === 'admin' && a.allow_password) o.disabled = true;
-        if (p.role !== 'field' && noMail(a.email)) o.disabled = true;
+        if (p.role !== 'field' && p.role !== 'any' && noMail(a.email)) o.disabled = true;
         s.appendChild(o);
       });
       s.value = pickOf(a);
@@ -371,7 +379,7 @@
         tr.appendChild(th);
         tr.appendChild(el('td', 'adm', '常に'));
         COLS.forEach(function (c) {
-          var why = lockWhy(row, c.tier, false, colHas(row, c));
+          var why = lockWhy(row, c.any ? 'any' : c.tier, false, colHas(row, c));
           var td = cell(row, why ? null : colState(row, c), why, !why && colChanged(row, c), false, c.nm + (c.grp ? '' : '（区分なし）') + '・' + row.nm, function () { toggleCol(row, c); });
           if (pcol === c.id) td.classList.add('hl');
           tr.appendChild(td);
