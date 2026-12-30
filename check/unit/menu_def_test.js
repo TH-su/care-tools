@@ -58,7 +58,7 @@ t('help.html のコードに電話番号・メールアドレスを書かない�
 t('help.html は「不具合を報告」の案内と、氏名・居室番号・病名を書かない注意を載せる', /不具合を報告/.test(hp) && /氏名、居室番号、病名は書かないでください/.test(hp), '');
 t('★送り先が無い端末（「この内容をコピー」だけ）の時の案内もある', /この内容をコピー<\/span> だけが出ます/.test(hp), '');
 t('help.html の CSP は管理者のログイン確認（Supabase）を止めない', /connect-src[^;]*https:\/\/jhbernqawjrzqwrmqrih\.supabase\.co/.test(hp), '');
-t('help.html は不具合報告の部品を読み込む', /<script src="su-report\.js\?v=[^"]+" data-tool="使い方・困った時"><\/script>/.test(hp), '');
+t('help.html は不具合報告の部品を読み込む', /<script defer src="su-report\.js\?v=[^"]+" data-tool="使い方・困った時"><\/script>/.test(hp), '');
 t('help.html が公開の許可リストに載っている', /^!\/help\.html$/m.test(read('.gitignore')), '');
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');

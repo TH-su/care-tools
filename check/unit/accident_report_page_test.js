@@ -136,7 +136,7 @@ t('死亡年月日の入力は「死亡」を選んだ時だけ出す', /<div da
 console.log('7. 見出し・共通の部品');
 t('見出しに「← メニュー」と役割の札の場所', /<header class="hdr su-shell-hdr">\s*<a class="hdr-btn" href="index\.html">← メニュー<\/a>\s*<h1>事故報告書<\/h1>[\s\S]*<span class="su-shell-role" hidden><\/span>/.test(H));
 t('su-shell.js の使い方の表に事故報告書', /'accident-report\.html': 'accident-report'/.test(SHELL));
-t('不具合を報告（su-report.js）を </body> の直前に置く', /<script src="su-report\.js\?v=[^"]+" data-tool="事故報告書"><\/script>\s*<\/body>/.test(H));
+t('不具合を報告（su-report.js）を </body> の直前に置く', /<script defer src="su-report\.js\?v=[^"]+" data-tool="事故報告書"><\/script>\s*<\/body>/.test(H));
 t('見た目の共通の型（su-theme.css）を当てる', /<html lang="ja" data-su-theme>/.test(H) && /su-theme\.css\?v=/.test(H));
 t('保存していない変更は離れる前に確かめる（beforeunload・別の方・一覧へ・新しい報告）', /window\.addEventListener\('beforeunload'/.test(JS) && (JS.match(/保存していない書きかけがあります/g) || []).length >= 3);
 t('innerHTML へ入れる値は esc を通す（紙は計算の部品の中で esc）', !/innerHTML=[^;]*\+\s*r\.(name|room|resident_name)\b/.test(JS));

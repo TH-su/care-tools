@@ -87,7 +87,7 @@ const cut = (s, a, b) => { if (!s.includes(a)) throw new Error('試験の差し�
 if (want('combo')) {
   console.log('■ 組み合わせ（幅390px・使えるのは必ず片方だけ）');
   const P = 'unsent.html', H = read(P);
-  const A = /<script src="su-appnav\.js[^>]*><\/script>/.exec(H)[0], R = /<script src="su-report\.js[^>]*><\/script>/.exec(H)[0];
+  const A = /<script src="su-appnav\.js[^>]*><\/script>/.exec(H)[0], R = /<script defer src="su-report\.js[^>]*><\/script>/.exec(H)[0];
   const list = [
     ['そろっている', P, {}, isRow, '行'],
     ['ログインしていない', P, { login: false }, isRow, '行'],
@@ -101,7 +101,7 @@ if (want('combo')) {
     ['行を置く所で失敗', P, { over: { 'su-appnav.js': cut(APN, 'dlg.firstChild.appendChild(repRow)', "(function(){throw new Error('x');})()") } }, isFab, 'ボタン'],
     ['su-report.css が読めない', P, { over: { 'su-report.css': null } }, isRow, '行'],
     ['su-report.css が古い（空）', P, { over: { 'su-report.css': '.sur-fab{position:fixed}' } }, isRow, '行'],
-    ['読む順番が逆（su-report.js が先）', P, { over: { [P]: H.replace(A, '@@').replace(R, A).replace('@@', R) } }, isRow, '行'],
+    ['読む順番が逆（su-report.js が先・後読みの印を外して同期で読む＝別の正本から配る画面の形）', P, { over: { [P]: H.replace(A, '@@').replace(R, A).replace('@@', R.replace(' defer', '')) } }, isRow, '行'],
     ['su-appnav.css が4秒遅れて届く', P, { over: { 'su-appnav.css': 4000 }, after: 2600, until: 'domcontentloaded' }, isFab, 'ボタン', isRow],
     ['<dialog> を出せないブラウザ', P, { init: () => { delete HTMLDialogElement.prototype.showModal; } }, isFab, 'ボタン'],
     ['丸だけを画面が消している', P, { init: () => { setInterval(() => { const e = document.getElementById('su-apn'); if (e && e.style.display !== 'none') e.style.setProperty('display', 'none', 'important'); }, 20); } }, isFab, 'ボタン'],
@@ -235,7 +235,7 @@ if (want('gap')) {
 if (want('pages')) {
   console.log('■ su-report.js を読む全部の画面（幅390・320px）');
   const NO_BALL = ['index.html', 'kintai-self.html'];
-  const all = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && /<script src="su-report\.js\?v=/.test(read(f))).sort(), moved = new Set();
+  const all = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && /<script(?: defer)? src="su-report\.js\?v=/.test(read(f))).sort(), moved = new Set();
   t('丸の無い画面はメニューと自分の勤怠だけ（' + all.length + '画面）', JSON.stringify(all.filter((f) => !/<script src="su-appnav\.js\?v=/.test(read(f)))) === JSON.stringify(NO_BALL));
   for (const f of all) for (const w of [390, 320]) {
     const { ctx, page } = await open(f, { vp: { width: w, height: w === 320 ? 568 : 844 }, after: 1800 }), no = NO_BALL.includes(f);
