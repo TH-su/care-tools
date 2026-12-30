@@ -14,6 +14,8 @@
  *   I. 暗い表示でも開ける・印刷には中身を出さない
  *   J. v6（統合 0125）: 事務所からの打刻漏れの知らせの帯（打刻がそろった日は出さない・帯から打刻の直しをその日付で開く）・
  *      休暇の申請（種類・時間単位は設定が true の時だけ・特別休暇の種類・送る形）・有給の残りから時間単位の有休を引く
+ *   R. 2026-12-30: つながっていない時は申請を送らず「つながったら送り直してください」と出し、書きかけを欄に残す（端末には残さない）・つながったら同じボタンで1件だけ送る・
+ *      通信切れの部品が読めなくても送れる・明るい表示は共通の型の色・暗い表示は今までの色
  * --shots を付けると、各画面を <保存先>/kintai-self-*.png に撮る（目で確かめる用・架空データ）。
  */
 import fs from 'node:fs';
@@ -616,6 +618,104 @@ try {
     await page.fill('#in-pin', '1357'); await page.click('#b-pin');
     await page.waitForFunction(() => /まだ使えません/.test(document.getElementById('pass-msg').textContent), null, { timeout: 10000 }).catch(() => {});
     t('O. 古い受け口では「まだ使えません」', /まだ使えません/.test(await page.textContent('#pass-msg')) && errors.length === 0, errors);
+    await context.close();
+  }
+
+  say('— R. 通信の切れ目（su-net.js）・エラーの記録（su-errors.js）・共通の型（2026-12-30） —');
+  {
+    const stR = fake();
+    ({ context, page, errors } = await openPage(stR, '/kintai-self.html'));
+    await page.evaluate((k) => { localStorage.setItem('kintai_self_key', k); localStorage.setItem('kintai_self_tab', 'req'); }, KEY);
+    await page.reload();
+    await page.fill('#in-pin', '1357'); await page.click('#b-pin');
+    await page.waitForSelector('#rq-menu', { state: 'visible', timeout: 10000 });
+    t('R. 部品がつながっている（エラーの記録・通信の切れ目）・型の印が付く', await page.evaluate(() => !!window.SUErrors && !!window.SUNet && document.documentElement.hasAttribute('data-su-theme')));
+    t('R. 明るい表示は型の藍のボタン・生成りの見出し', await page.evaluate(() => getComputedStyle(document.querySelector('#rk-punch')).backgroundColor === 'rgb(31, 42, 68)'
+      && getComputedStyle(document.querySelector('.hdr')).backgroundColor === 'rgb(251, 248, 242)'));
+    await page.click('#rk-punch');
+    await page.waitForFunction(() => document.querySelector('#req-list p:not(.loading), #req-list .day'), null, { timeout: 10000 });
+    await page.fill('#rq-date', YM + '-02'); await page.selectOption('#rq-pk', 'out'); await page.fill('#rq-time', '18:30'); await page.fill('#rq-reason', '架空の理由（圏外の試し）');
+    await context.setOffline(true);
+    await page.waitForFunction(() => { const b = document.querySelector('.su-net-band'); return b && !b.hidden; }, null, { timeout: 10000 });
+    await page.click('#b-req');
+    await page.waitForFunction(() => /つながったら送り直してください/.test(document.getElementById('rq-msg').textContent), null, { timeout: 10000 }).catch(() => {});
+    t('R. 圏外: 申請を送らず「つながったら送り直してください」と出す', !stR.bodies.some((b) => b.op === 'request_add') && /つながったら送り直してください/.test(await page.textContent('#rq-msg')), await page.textContent('#rq-msg'));
+    t('R. 圏外: 書きかけは欄に残り、ボタンも押せるまま・入力の画面のまま', (await page.inputValue('#rq-date')) === YM + '-02' && (await page.inputValue('#rq-time')) === '18:30' && (await page.inputValue('#rq-reason')) === '架空の理由（圏外の試し）'
+      && (await page.inputValue('#rq-pk')) === 'out' && !(await page.isDisabled('#b-req')) && (await vis(page, '#rq-form-view')));
+    t('R. 圏外: 札「インターネットにつながっていません」が出る・書きかけを端末に残さない', /インターネットにつながっていません/.test(await page.textContent('.su-net-band'))
+      && await page.evaluate(() => Object.keys(localStorage).sort().join() === 'kintai_self_key,kintai_self_tab' && sessionStorage.length === 0));
+    await shot(page, 'offline');
+    /* 札は下の中央で折り返し、見出しの「閉じる」・題に重ならず、文が切れない（幅390・320px） */
+    const bandOk = () => page.evaluate(() => { const r = (el) => el.getBoundingClientRect(); const b = document.querySelector('.su-net-band'), c = r(document.getElementById('b-close')), h = r(document.querySelector('.hdr')), x = r(b);
+      return x.top >= h.bottom && !(x.left < c.right && x.right > c.left && x.top < c.bottom && x.bottom > c.top) && b.scrollWidth <= b.clientWidth + 1 && x.left >= 0 && x.right <= window.innerWidth; });
+    const band390 = await bandOk();
+    await page.setViewportSize({ width: 320, height: 700 });
+    t('R. 圏外の札は見出しの「閉じる」・題に重ならず、文が切れない（幅390・320px）', band390 && await bandOk());
+    await page.setViewportSize({ width: 390, height: 844 });
+    await context.setOffline(false);
+    await page.waitForFunction(() => document.getElementById('rq-msg').hidden, null, { timeout: 10000 }).catch(() => {});
+    t('R. つながったら「つながっていません」の文が消える（欄はそのまま）', await page.evaluate(() => document.getElementById('rq-msg').hidden && document.getElementById('rq-msg').textContent === '') && (await page.inputValue('#rq-reason')) === '架空の理由（圏外の試し）');
+    await page.waitForFunction(() => { const b = document.querySelector('.su-net-band'); return b && b.hidden; }, null, { timeout: 10000 });
+    await page.click('#b-req');
+    await page.waitForSelector('#req-list .day', { timeout: 10000 });
+    const addR = stR.bodies.filter((b) => b.op === 'request_add');
+    t('R. つながったら同じ「送る」で送れる（1件だけ・書いた中身のまま）', addR.length === 1 && addR[0].work_date === YM + '-02' && addR[0].reason === '架空の理由（圏外の試し）' && JSON.stringify(addR[0].body) === JSON.stringify({ kind: 'out', at: YM + '-02T18:30:00+09:00' }), addR);
+    /* 同じ中身で続けて押した2回目は送ってみる（端末が誤って「つながっていない」と知らせ続ける時に申請が出せなくならないように。この試験の受け口は圏外でも答えるので、届いて1件入る） */
+    await page.click('#rq-list-view .nav .btn').catch(() => {});
+    await goTab(page, 'req'); await page.click('#rk-punch');
+    await page.fill('#rq-date', YM + '-04'); await page.selectOption('#rq-pk', 'in'); await page.fill('#rq-time', '08:45'); await page.fill('#rq-reason', '架空の理由（2回目の試し）');
+    await context.setOffline(true);
+    await page.waitForFunction(() => { const b = document.querySelector('.su-net-band'); return b && !b.hidden; }, null, { timeout: 10000 });
+    await page.click('#b-req');
+    await page.waitForFunction(() => /つながったら送り直してください/.test(document.getElementById('rq-msg').textContent), null, { timeout: 10000 }).catch(() => {});
+    const n1 = stR.bodies.filter((x) => x.op === 'request_add').length;
+    await page.click('#b-req');
+    await page.waitForFunction(() => /申請しました/.test(document.getElementById('rq-lmsg').textContent), null, { timeout: 10000 }).catch(() => {});
+    const addR2 = stR.bodies.filter((x) => x.op === 'request_add');
+    t('R. 「つながっていない」のまま同じ中身で続けて押した2回目は送ってみる（1回目は送らない・2回目で1件）', n1 === 1 && addR2.length === 2 && addR2[1].work_date === YM + '-04' && addR2[1].reason === '架空の理由（2回目の試し）', [n1, addR2.length]);
+    await context.setOffline(false);
+    t('R. 外へ出ていない・画面のエラーなし', stR.outside.length === 0 && errors.length === 0, [stR.outside, errors]);
+    await context.close();
+    /* 共通ログインの控えがある端末でエラーが起きても、共通ログインの部品を読み込まず、端末に控えを増やさない（不具合報告の自動報告は行わない印・反証レビュー 2026-12-30） */
+    const stU = fake();
+    ({ context, page, errors } = await openPage(stU, '/kintai-self.html'));
+    await page.evaluate((k) => { localStorage.setItem('kintai_self_key', k); localStorage.setItem('kintai_self_tab', 'days'); localStorage.setItem('sb-jhbernqawjrzqwrmqrih-auth-token', '{"access_token":"kakuu","refresh_token":"kakuu"}'); }, KEY);
+    await page.reload();
+    await page.fill('#in-pin', '1357'); await page.click('#b-pin');
+    await page.waitForSelector('#days-list .day', { timeout: 10000 });
+    await page.evaluate(() => { setTimeout(() => { throw new Error('kakuu no error'); }, 0); });
+    await page.waitForSelector('[data-su-err]', { timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    t('R. ログインの控えがある端末でエラーが起きても: 知らせの帯は出る・共通ログインの部品を読み込まない・端末の鍵は増えない・外へ出ない',
+      (await page.isVisible('[data-su-err]').catch(() => false)) && await page.evaluate(() => !window.SUAuth && !window.supabase && Object.keys(localStorage).sort().join() === 'kintai_self_key,kintai_self_tab,sb-jhbernqawjrzqwrmqrih-auth-token' && sessionStorage.length === 0)
+      && stU.outside.length === 0, { outside: stU.outside, keys: await page.evaluate(() => Object.keys(localStorage)) });
+    await context.close();
+    /* 通信切れの部品が読めない端末は、今までどおり送って答えで知らせる（部品が読めなくても画面は動く） */
+    const stS = fake();
+    const ctxS = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctxS.route('**/su-net.js*', (r) => r.abort());
+    await ctxS.route(SB + EP, async (route) => { if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204 }); const b = JSON.parse(route.request().postData() || '{}'); stS.bodies.push(b); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(await stS.handle(b)) }); });
+    const pS = await ctxS.newPage();
+    await pS.goto(srv.url + '/kintai-self.html');
+    await pS.evaluate((k) => { localStorage.setItem('kintai_self_key', k); localStorage.setItem('kintai_self_tab', 'req'); }, KEY);
+    await pS.reload();
+    await pS.fill('#in-pin', '1357'); await pS.click('#b-pin');
+    await pS.waitForSelector('#rq-menu', { state: 'visible', timeout: 10000 });
+    await pS.click('#rk-punch');
+    await pS.fill('#rq-date', YM + '-03'); await pS.selectOption('#rq-pk', 'out'); await pS.fill('#rq-time', '18:00'); await pS.fill('#rq-reason', '架空の理由');
+    await pS.click('#b-req');
+    await pS.waitForFunction(() => /申請しました/.test(document.getElementById('rq-lmsg').textContent), null, { timeout: 10000 }).catch(() => {});
+    t('R. 通信切れの部品が読めなくても申請は今までどおり送れる', await pS.evaluate(() => !window.SUNet) && stS.bodies.filter((b) => b.op === 'request_add').length === 1);
+    await ctxS.close();
+    /* 暗い表示は、型を当てる前のこの画面の暗い色のまま */
+    const stT = fake();
+    ({ context, page, errors } = await openPage(stT, '/kintai-self.html', { colorScheme: 'dark' }));
+    await page.evaluate((k) => { localStorage.setItem('kintai_self_key', k); localStorage.setItem('kintai_self_tab', 'req'); }, KEY);
+    await page.reload();
+    await page.fill('#in-pin', '1357'); await page.click('#b-pin');
+    await page.waitForSelector('#rq-menu', { state: 'visible', timeout: 10000 });
+    t('R. 暗い表示: ボタンと見出しは今までの暗い色（型の藍・生成りにしない）', await page.evaluate(() => getComputedStyle(document.querySelector('#rk-punch')).backgroundColor === 'rgb(122, 162, 255)'
+      && getComputedStyle(document.querySelector('.hdr')).backgroundColor === 'rgb(28, 31, 37)' && getComputedStyle(document.querySelector('.hdr')).boxShadow === 'none'));
     await context.close();
   }
 } finally {

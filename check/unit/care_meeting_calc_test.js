@@ -733,5 +733,31 @@ console.log('\n— 10. 確定に足りない欄・手順・紙の2段組み・�
   t('11-20 認定期間の形が違う時も今までどおり', C.menuDueSummary(rs, sum, D, []).cand === undefined && C.menuDueSummary(rs, sum, D, 'x').cand === undefined);
 }
 
+/* 12 認定の申請の記録（入居者マスタの「認定の申請」・統合 0278）を候補日に反映する（本人指示 2026-12-30）。★架空の番号と日付だけ */
+{
+  const T = '2027-04-10', base = { today: T, lastHeld: '2027-03-01', careCertStart: '2026-06-01', careCertEnd: '2027-05-31' };
+  const nc = (o) => C.nextCandidates(Object.assign({}, base, o));
+  const plain = JSON.stringify(nc({}));
+  t('12-1 記録を渡さない・空・形の違う記録は、前と同じ結果', [undefined, null, [], 'x', [{ kind: 'x', applied: '2027-04-01' }], [{ kind: 'renew', applied: 'x' }], [null]].every((a) => JSON.stringify(nc({ certApps: a })) === plain) && JSON.stringify(nc({ certTodo: false })) === plain);
+  const cert = (o) => nc(o).list.find((c) => c.kind === 'cert');
+  t('12-2 更新の候補の日付は変えず、注記に「申請がまだ」「申請中」「結果が届いています」を足す', cert({}).date === '2027-05-31' && cert({ certTodo: true }).date === '2027-05-31' && /2027-06-01 から・更新の申請がまだ/.test(cert({ certTodo: true }).label)
+    && /・更新を申請中/.test(cert({ certApps: [{ kind: 'renew', applied: '2027-04-01', result: '', inHist: false }] }).label)
+    && /・結果が届いています/.test(cert({ certApps: [{ kind: 'renew', applied: '2027-04-01', result: '2027-04-08', inHist: false }] }).label)
+    && cert({ certApps: [{ kind: 'renew', applied: '2027-04-01', result: '2027-04-08', inHist: true }] }).label === cert({}).label, cert({ certTodo: true }));
+  const ch = (o) => nc(o).list.filter((c) => c.kind === 'change');
+  t('12-3 区分変更を申請中の時は、日付なしの知らせを出す', ch({ certApps: [{ kind: 'change', applied: '2027-04-01', result: '' }] }).length === 1 && ch({ certApps: [{ kind: 'change', applied: '2027-04-01', result: '' }] })[0].date === '' && /申請中/.test(ch({ certApps: [{ kind: 'change', applied: '2027-04-01', result: '' }] })[0].label));
+  const got = ch({ certApps: [{ kind: 'change', applied: '2027-03-20', result: '2027-04-05', inHist: false }] });
+  t('12-4 区分変更の結果が届き、履歴にまだ無い時は、結果が届いた日を候補に出す', got.length === 1 && got[0].date === '2027-04-05' && /結果が届いた/.test(got[0].label), got);
+  t('12-5 履歴に入った後は、申請の記録からは出さない（履歴の記録を読む）', ch({ certApps: [{ kind: 'change', applied: '2027-03-20', result: '2027-04-05', inHist: true }] }).length === 0);
+  t('12-6 結果の後に会議を開いていれば出さない', ch({ lastHeld: '2027-04-07', certApps: [{ kind: 'change', applied: '2027-03-20', result: '2027-04-05', inHist: false }] }).length === 0);
+  const M = C.certAppsMap({ ok: true, ver: 1, today: T, rows: [{ rid: 'a', kind: 'change', applied: '2027-04-01', result: null, start: null, inHist: false }, { rid: 'a', kind: 'renew', applied: '2027-03-01', result: '2027-04-01', start: '2027-06-01', inHist: true }, { rid: '', kind: 'renew', applied: '2027-03-01' }, { rid: 'b', kind: 'zz', applied: '2027-03-01' }, { rid: 'c', kind: 'renew', applied: '2027-03-01', name: '出さない' }], todo: ['d', '', 5] });
+  t('12-7 共通 DB の答えを番号ごとに分ける（形の違う行は捨てる・氏名などほかの項目は持たない）', M.a.apps.length === 2 && M.a.todo === false && !M.b && M.d.todo === true && M.d.apps.length === 0 && JSON.stringify(Object.keys(M.c.apps[0]).sort()) === '["applied","inHist","kind","result"]', M);
+  t('12-8 読めない答えは null', [null, {}, { ok: false }, { ok: true, ver: 2, rows: [], todo: [] }, { ok: true, ver: 1, rows: [] }].every((d) => C.certAppsMap(d) === null));
+  const rs = [{ masterId: 'a', name: '架空 一', hospitalized: false }], sum = { a: { lastHeld: '2027-03-01' } }, certs = { a: { careCertStart: '2026-06-01', careCertEnd: '2027-05-31' } };
+  const s0 = JSON.stringify(C.menuDueSummary(rs, sum, T, certs));
+  certs.a.apps = []; certs.a.todo = false;
+  t('12-9 メニューの札の数え方は、記録が空なら前と同じ', JSON.stringify(C.menuDueSummary(rs, sum, T, certs)) === s0);
+}
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

@@ -24,6 +24,29 @@
     --ok: #7fd69b; --ok-l: #173322; --ng: #ff9c94; --ng-l: #3a1d1b; --warn: #ffcf70; --warn-l: #3a2d10;
   }
 }
+/* 見た目の共通の型（su-theme.css・2026-12-30）: 明るい表示では、型がボタンと見出しの字を藍に・見出しの地を生成りに・できた／できないの色を型の濃さにそろえる。
+   型は明るい表示の色だけを持つので、暗い表示では、型が置き換える色の名前と見出しを、同じ強さの指定で後から置いてこの画面の暗い色へ戻す（打刻・勤怠管理と同じやり方） */
+@media screen and (prefers-color-scheme: dark) {
+  :root[data-su-theme]:not([data-ds="ops"]) {
+    --pri: #7aa2ff; --pri-d: #9dbbff; --pri-l: #24324d;
+    --ok: #7fd69b; --ok-l: #173322; --ng: #ff9c94; --ng-l: #3a1d1b;
+  }
+  :root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .hdr { background: var(--card); color: var(--tx); box-shadow: none; }
+}
+/* 型の「押す所 44px・入力の字 16px」（幅 899px 以下と指で押す端末）は、この画面がそれより大きく決めた所まで 44px・16px に縮めてしまうので、
+   型より強い指定でこの画面の大きさへ戻す（メニューのボタン 52px・支援の大きいボタン 64px・入力の字は端末の文字の大きさに合わせる・暗証番号の欄 20px） */
+@media screen {
+  :root[data-su-theme] .mbtn, :root[data-su-theme] .menu .tab, :root[data-su-theme] .slip-row { min-height: 52px; }
+  :root[data-su-theme] .vs-big { min-height: 64px; }
+  /* この画面の欄（main の中）だけ。不具合報告の窓の欄は型のまま */
+  :root[data-su-theme] main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+  :root[data-su-theme] main select,
+  :root[data-su-theme] main textarea { font-size: max(16px, 1rem); }
+  :root[data-su-theme] main input.pin:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) { font-size: 20px; }
+  :root[data-su-theme] main .vs-add input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) { font-size: 16px; }
+}
+/* 通信の切れ目の札（su-net.js・上の中央）は、この画面では見出しの「閉じる」と題に重なり、幅320px で文が切れるので、下の中央へ移して折り返す（この画面だけ・押す所はふさがない） */
+.su-net-band { top: auto !important; bottom: calc(72px + env(safe-area-inset-bottom)) !important; white-space: normal !important; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--tx); }

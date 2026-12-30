@@ -33,6 +33,7 @@ function applyDeviceGuard(){
     if(typeof RmEvent!=='undefined'&&RmEvent) RmEvent.purge();   /* 出来事の窓（氏名と出来事を持つ）も捨てる（2026-12-23） */
     if(typeof RmSvc!=='undefined'&&RmSvc) RmSvc.purge();   /* 自費サービス（氏名と使用・額を持つ）も捨てる（2026-12-26） */
     if(typeof RmPaper!=='undefined'&&RmPaper) RmPaper.purge();   /* 書類の台帳（氏名と居宅・書類の日付を持つ）も捨てる（2026-12-26） */
+    if(typeof RmCert!=='undefined'&&RmCert) RmCert.purge();   /* 認定の申請（氏名と申請の日付を持つ）も捨てる（2026-12-30） */
     if(typeof RmIns!=='undefined'&&RmIns) RmIns.purge();   /* 証の期限（氏名と証の期限・割合を持つ）も捨てる（2026-12-20） */
     /* 取得中の印も下ろす。応答側は世代（devGen）で捨てるので、ここで下ろさないと
        事務所PCへ戻した時に「取得中」のまま二度と取りに行かない（fullLoading と同じ）（2026-10-01）。
@@ -109,6 +110,7 @@ function loadData(){
   if(typeof RmEvent!=='undefined'&&RmEvent) RmEvent.gate();   // 出来事を入れる（rm-event.js・入口と件数は rm-lazy.js・事務所・管理者だけ・現場端末では出さない）（2026-12-23）
   if(typeof RmIns!=='undefined'&&RmIns) RmIns.gate();   // 証の期限（rm-ins.js・入口と件数は rm-lazy.js・事務所・管理者だけ・現場端末では出さない）（2026-12-20）
   if(typeof RmPaper!=='undefined'&&RmPaper) RmPaper.gate();   // 書類の台帳（rm-paper.js・入口と件数は rm-lazy.js・事務所・管理者だけ・現場端末では出さない）（2026-12-26）
+  if(typeof RmCert!=='undefined'&&RmCert) RmCert.gate();   // 認定の申請（rm-cert.js・入口と件数は rm-lazy.js・事務所・管理者だけ・現場端末では出さない）（2026-12-30）
   if(typeof RmSvc!=='undefined'&&RmSvc) RmSvc.gate();   // 自費サービス（rm-svc.js・入口と人数は rm-lazy.js・事務所・管理者だけ・現場端末では出さない）（2026-12-26）
 }
 
@@ -1521,6 +1523,6 @@ document.addEventListener('visibilitychange',function(){ if(!document.hidden){ t
 window.addEventListener('storage',function(e){ if(rmGateOk_&&(e.key===null||/^sb-[a-z0-9]+-auth-token$/.test(e.key||''))){ try{ revGate_(true,true); }catch(e2){ rmNote_('収支の見通しの確かめ直し', e2); } } });
 document.addEventListener('visibilitychange',function(){ if(rmGateOk_&&!document.hidden){ try{ revGate_(true); }catch(e){ rmNote_('収支の見通しの確かめ直し', e); } } });
 /* 自費サービスの窓も、ログインが替わった時・画面に戻った時に確かめ直す（事務所・管理者でなくなったら中身を捨てる・通信で確かめられなかっただけの時はそのまま）（2026-12-26） */
-function svcRecheck_(){ if(rmGateOk_&&!document.hidden&&typeof RmSvc!=='undefined'&&RmSvc&&RmSvc.refresh) RmSvc.refresh(); if(rmGateOk_&&!document.hidden&&typeof RmPaper!=='undefined'&&RmPaper&&RmPaper.refresh) RmPaper.refresh(); }   /* 書類の台帳も同じ条件で確かめ直す（2026-12-26） */
+function svcRecheck_(){ if(rmGateOk_&&!document.hidden&&typeof RmSvc!=='undefined'&&RmSvc&&RmSvc.refresh) RmSvc.refresh(); if(rmGateOk_&&!document.hidden&&typeof RmPaper!=='undefined'&&RmPaper&&RmPaper.refresh) RmPaper.refresh(); if(rmGateOk_&&!document.hidden&&typeof RmCert!=='undefined'&&RmCert&&RmCert.refresh) RmCert.refresh(); }   /* 書類の台帳・認定の申請も同じ条件で確かめ直す（2026-12-26・2026-12-30） */
 window.addEventListener('storage',function(e){ if(e.key===null||/^sb-[a-z0-9]+-auth-token$/.test(e.key||'')) svcRecheck_(); });
 document.addEventListener('visibilitychange',svcRecheck_);

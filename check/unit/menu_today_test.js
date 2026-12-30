@@ -53,6 +53,7 @@ function match(n, q) {
   if (q === '.td-more') return n.className === 'td-more';
   if (q === '.due') return /(^| )due( |$)/.test(n.className);
   if (q === '.paperdue') return n.className === 'paperdue';
+  if (q === '.certdue') return n.className === 'certdue';
   if (q === '.nm') return n.className === 'nm';
   if (q === '.sec-freq') return /sec-freq/.test(n.className);
   if (q === '[data-office-only]') return 'data-office-only' in n.attrs;

@@ -189,7 +189,8 @@ function supabaseBox() {
     const pick = (re) => (R.match(re) || [''])[0];
     const code = [
       "var TOOL = '見本の画面', FILE = 'kintai.html';",
-      pick(/var NOTE_KIND = '[^']*';/), pick(/var AUTO_NOTE_MAX = \d+;/), pick(/var QUIET_KIND = '[^']*';/), pick(/var AUTO_MAX_PER_LOAD = \d+;/),
+      pick(/var NOTE_KIND = '[^']*';/), pick(/var AUTO_NOTE_MAX = \d+;/), pick(/var QUIET_KIND = '[^']*';/), pick(/var AUTO_MAX_PER_LOAD = \d+;/), pick(/var AUTO_OFF = false;/),   /* 自動報告を行わない印（data-auto="off"・2026-12-30）。印の無い画面は false のまま */
+     
       'var ERRORS = [], NOTES = [], autoSent = 0, autoNoteSent = 0, autoNoteWhere = {};',
       pick(/var HINT_CLS = \[[^\]]*\];/),
       'function canSend() { return true; } function autoThrottled() { return false; }',

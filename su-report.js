@@ -364,6 +364,11 @@
     if (isNote) { autoNoteSent++; autoNoteWhere[w] = 1; }
     send(composeAuto(type, w, hint)).then(null, function () { /* 送れなくても画面には何も出さない */ });
   }
+  /* 読み込みの行に data-auto="off" がある画面では、自動報告だけを行わない（2026-12-30・自分の勤怠）。共通ログインに乗らず、CSP でつなぐ先が受け口1つだけの画面は
+     自動報告が届くことが無く、ログインの控えがある端末でエラーが起きると、共通ログインの部品を読み込み、端末に間引きの控えを書くだけになるため。
+     エラーの行を手の報告に添えること・ボタン・報告の枠は今までどおり。印の無い画面の動きは変えない */
+  var AUTO_OFF = false;
+  try { AUTO_OFF = !!(document.currentScript && document.currentScript.getAttribute('data-auto') === 'off'); } catch (e) { AUTO_OFF = false; }
   try {
     if (window.SUErrors && typeof window.SUErrors.onReport === 'function') {
       window.SUErrors.onReport(function (kind, brief, where, from, hint) {
@@ -372,6 +377,7 @@
           var line = String(kind || 'エラー') + '：' + errType(brief) + (cleanWhere(where) ? ' @' + cleanWhere(where) : '');
           if (String(kind) === NOTE_KIND) pushErr(line, NOTES, 3); else pushErr(line);
         } catch (e) { /* 何もしない */ }
+        if (AUTO_OFF) return;
         try { autoSend(kind, brief, where, hint); } catch (e) { /* 何もしない */ }
       });
     }
