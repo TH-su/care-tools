@@ -1743,7 +1743,8 @@
     managers_set_on: '設定の保存を任せた', managers_set_off: '設定の保存を任せるのをやめた',   /* 統合 0227 */
     absence_add: '休暇を入れた', absence_void: '休暇を取り消した',   /* v5 段4（統合 0113） */
     leave_term_add: '休業の期間を入れた', leave_term_void: '休業の期間を取り消した',   /* 段B（統合 0265） */
-    month_import: 'freee の月の集計を取り込んだ', month_import_void: 'freee の取り込みを取り消した' };   /* 統合 0123（2026-11-23） */
+    month_import: 'freee の月の集計を取り込んだ', month_import_void: 'freee の取り込みを取り消した',
+    punch_void_self: '打刻を本人が取り消した' };   /* 統合 0277（2026-12-30・打刻の画面で本人が直後の打刻を取り消した） */   /* 統合 0123（2026-11-23） */
   /* v5 段4: 休暇の種類の言い方（直しの履歴・有給の窓の一覧・個人の月の印） */
   var ABS_JA = { hourly_paid: '時間単位の有休', special: '特別休暇', comp: '代休', swap: '振替休日' };
   if (typeof LK !== 'undefined' && LK) LK.KINDS.forEach(function (k) { ABS_JA[k.code] = k.name; });   /* 段B: 足した8種類の名前（直しの履歴・有給の窓の一覧） */
@@ -1790,6 +1791,8 @@
     var when = function (v) { if (!v) return ''; var dd = C.jstDate(Date.parse(v)); return (e.work_date && dd !== e.work_date ? md(dd) + ' ' : '') + hm(v); };
     if (e.action === 'punch_add') return kindJa(a.kind) + ' ' + when(a.at) + ' を足した';
     if (e.action === 'punch_void') return kindJa(b.kind || a.kind) + ' ' + when(b.at || a.at) + ' を取り消した';
+    /* 統合 0277（2026-12-30）: 打刻の画面で、本人がパスコードを入れ直して直後の打刻を取り消した */
+    if (e.action === 'punch_void_self') return kindJa(b.kind || a.kind) + ' ' + when(b.at || a.at) + ' を本人が取り消した（打刻の画面）';
     var sedTxt = function (x) { return x.off ? '休み' : when(x.start_at) + '〜' + when(x.end_at) + '・休憩 ' + (x.break_min || 0) + ' 分'; };
     if (e.action === 'sched_set' || e.action === 'sched_off') return '予定を「' + sedTxt(a) + '」にした' + (e.before ? '（前の手直し: ' + sedTxt(b) + '）' : '');
     if (e.action === 'sched_clear') return '予定の手直し（' + sedTxt(b) + '）を外した（シフト・前提の予定に戻した）';
@@ -3144,7 +3147,7 @@
     b += '<fieldset><legend>打刻（前日〜翌日・太字はこの日に数えた打刻）</legend>' + (ps.length ? '<div class="tw"><table class="plist"><tbody>' + ps.map(function (x) {
       var v = !!x.voided_at, pd = C.jstDate(Date.parse(x.at)), cls = counted[x.id] && !v ? 'p-cnt' : (pd !== date ? 'p-oth' : '');
       var side = pd < date ? '<span class="tag">前日</span>' : pd > date ? '<span class="tag">翌日</span>' : '';
-      return '<tr class="' + cls + '"><td class="' + (v ? 'void' : '') + '">' + esc(md(pd)) + ' ' + hm(x.at) + ' ' + side + '</td><td class="' + (v ? 'void' : '') + '">' + (x.kind === 'in' ? '出勤' : x.kind === 'break_start' ? '休憩' : x.kind === 'break_end' ? '戻り' : '退勤') + '</td><td class="raw">' + (x.source === 'office' ? '事務所が足した' : x.source === 'offline' ? '控え（端末の時刻）' : 'タブレット') + (v ? '・取り消し: ' + esc(x.void_reason || '') : '') + '</td><td>' +
+      return '<tr class="' + cls + '"><td class="' + (v ? 'void' : '') + '">' + esc(md(pd)) + ' ' + hm(x.at) + ' ' + side + '</td><td class="' + (v ? 'void' : '') + '">' + (x.kind === 'in' ? '出勤' : x.kind === 'break_start' ? '休憩' : x.kind === 'break_end' ? '戻り' : '退勤') + '</td><td class="raw">' + (x.source === 'office' ? '事務所が足した' : x.source === 'offline' ? '控え（端末の時刻）' : 'タブレット') + (v ? (x.voided_by === 'self' ? '・<span class="tag">本人が取り消した</span>' : '・取り消し: ' + esc(x.void_reason || '')) : '') + '</td><td>' +
         (v || lk ? '' : '<label><input type="checkbox" data-void="' + esc(x.id) + '"> 取り消す</label>') + '</td></tr>';
     }).join('') + '</tbody></table></div>' : '<p class="empty">打刻はありません</p>') + '</fieldset>';
     /* v6: 休憩を打刻で数える設定（今の設定）の時だけ、足す打刻の種類に休憩の2つを出す */
@@ -3213,7 +3216,7 @@
       box = $('e-hist'); box.textContent = '';
       var mine = list.filter(function (e) {
         if (e.staff_id !== ctx.sid) return false;
-        if (e.action === 'punch_add' || e.action === 'punch_void') { var pr = e.after || e.before || {}; return !!ids[pr.id] || e.work_date === ctx.date; }
+        if (e.action === 'punch_add' || e.action === 'punch_void' || e.action === 'punch_void_self') { var pr = e.after || e.before || {}; return !!ids[pr.id] || e.work_date === ctx.date; }
         return e.work_date === ctx.date;
       });
       if (!mine.length) { box.appendChild(mk('p', 'empty', 'この日の直しはまだありません。')); return; }

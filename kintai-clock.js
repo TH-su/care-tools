@@ -28,7 +28,10 @@
  *   端末の印（su_device_key・メニューと同じ作り方の、ただの乱数）は、無ければここで作る（どの端末の打刻か・番号の間違いの上限を端末ごとに数えるため）
  * ・現場の端末でも開く（打刻のための画面）。ログインの役割は su-app-gate.js で確かめる（APPS の kintai-clock）
  * ・データベースが現場に許すのは kintai_clock_lookup（番号→名前）・kintai_clock_roster（名簿）・kintai_clock_check（氏名と番号の照合）・
- *   kintai_clock_punch（打刻）の4つだけ
+ *   kintai_clock_punch（打刻）の4つと、本人の直後の取り消し（kintai_clock_undo・統合 0277）だけ
+ * ・本人の取り消し（2026-12-30）: 記録できた打刻は、完了の画面と、その後1分の待受で、本人がパスコードを入れ直して取り消せる。
+ *   覚えるのはメモリだけ（端末に残さない）。打刻の行は消さず、取り消しの印と履歴が残り、事務所の画面に「本人が取り消した」と出る
+ * ・画面は HTML の文字列を組まず、部品を1つずつ作って入れる（el・btn・put・2026-12-30）
  * ・v6（2026-11-24・ROOT-v6-break-nudge-leave.md の 1）: 名簿の答えの break_punch が true の時だけ、待受に「休憩に入る」「休憩から戻る」を足す
  *   （出勤・退勤と違う色・音。名前を選ぶ→パスコードの流れは同じ）。break_punch はメモリだけに持ち、端末に残さない。名簿が読めない時は前に読めた値のまま
  *   （一度も読めていなければ出さない）。false か無い時は画面も動きも今と同じ。控えは4種類を受ける（設定が切でも、控えた休憩を捨てない）
@@ -66,8 +69,23 @@
   var $ = function (id) { return document.getElementById(id); };
 
   function note(where, e) { try { if (window.SUErrors && window.SUErrors.note) window.SUErrors.note('出勤・退勤の打刻', e, 'clock:' + where); } catch (_) {} }
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function say(t) { try { $('k-sr').textContent = t; } catch (_) {} }
+  /* 部品の組み立て（2026-12-30・本人指示）: 画面は HTML の文字列を組まず、部品を1つずつ作って入れる。
+     文字は textContent、属性は setAttribute だけ（名前・番号などの外から来た値が、部品や属性として読まれる道を無くす） */
+  function el(tag, at, kids) {
+    var n = document.createElement(tag), k;
+    for (k in (at || {})) {
+      if (at[k] == null || at[k] === false || at[k] === '') continue;
+      if (k === 'text') n.textContent = at[k]; else if (k === 'cls') n.className = at[k]; else n.setAttribute(k, at[k] === true ? '' : at[k]);
+    }
+    (kids || []).forEach(function (c) { if (c) n.appendChild(c); });
+    return n;
+  }
+  function btn(cls, text, at) { var a = { type: 'button', cls: cls, text: text }, k; for (k in (at || {})) a[k] = at[k]; return el('button', a); }
+  function put(box, kids) { box.textContent = ''; (kids || []).forEach(function (c) { if (c) box.appendChild(c); }); }
+  /* 知らせの1行（warn＝注意・ng＝断り）。文が無ければ何も作らない */
+  function msgP(m, cls) { return m ? el('p', { cls: 'msg ' + (cls || 'ng'), role: 'alert', text: m }) : null; }
+  function lblOnly(t) { put($('k-panel'), [el('p', { cls: 'lbl', text: t })]); }
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
   function hm(ms) { return KintaiCalc.jstHM(ms); }
   function uuid() {
@@ -255,20 +273,20 @@
   function armIdle() { clearTimeout(idleT); if (view !== 'home') idleT = setTimeout(reset, IDLE_MS); }
   function reset() {
     if (view === 'sending') return;   /* 送信中は戻さない（打刻を落とさない・反証レビュー指摘1） */
-    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; who = null; busyPunch = false; pickKind = null; pickSt = null; passFails = 0; sortBy = 'hire'; abc = false;
+    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; who = null; busyPunch = false; pickKind = null; pickSt = null; passFails = 0; sortBy = 'hire'; abc = false; undoIt = null; undoFails = 0;
     paintHome('');
     if (Date.now() - rosterTry >= ROSTER_STALE_MS) loadRoster();   /* 待受へ戻った時、最後に読みに行ってから1分以上なら名簿を読み直す */
   }
   /* 知らせを出して待受へ（パスコード違い3回・止め・名前の流れで送れなかった時） */
   function homeWith(m) { reset(); if (view === 'home') paintHome(m); }
   /* 番号の流れの最初（番号のテンキー）へ。待受の「番号で打刻」・名簿が読めない時・「番号を入れ直す」 */
-  function toCode(msg) {
+  function toCode(msg, cls) {
     if (view === 'sending') return;
-    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; who = null; busyPunch = false; pickKind = null; pickSt = null; passFails = 0; abc = false;
-    paintCode(msg);
+    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; who = null; busyPunch = false; pickKind = null; pickSt = null; passFails = 0; abc = false; undoIt = null; undoFails = 0;
+    paintCode(msg, cls);
   }
   /* 枠の塗り（完了の時だけ出勤＝緑・退勤＝橙などで枠全体を塗る）。待受・氏名は幅を広く使う */
-  function panelTone(t) { $('k-panel').className = 'panel' + (t ? ' tone-' + t : '') + (view === 'home' ? ' wide bare' : view === 'pick' ? ' wide' : view === 'pass' || view === 'code' ? ' pad' : ''); }
+  function panelTone(t) { $('k-panel').className = 'panel' + (t ? ' tone-' + t : '') + (view === 'home' ? ' wide bare' : view === 'pick' ? ' wide' : view === 'pass' || view === 'code' || view === 'undo' ? ' pad' : ''); }
   /* 画面の種類を main の印にする（氏名の画面では時計を隠し、パスコードの画面では時計を小さくする） */
   function mark() { if ($('k-main').getAttribute('data-v') !== view) paintAt = Date.now(); $('k-main').setAttribute('data-v', view); paintKinds(); }
   /* v3.1: 出勤（青・左）・退勤（赤・右）のボタン。待受は同じ大きさ、氏名・パスコードの間は押した方を大きく（押された印）、
@@ -306,14 +324,16 @@
   /* ── v3: 待受（特大の「出勤」「退勤」） ── */
   function paintHome(msg) {
     view = 'home'; mark();
-    var p = $('k-panel'); p.hidden = false; panelTone('');
-    p.innerHTML = (msg ? '<p class="msg warn" role="alert">' + esc(msg) + '</p>' : '') +
-      '<button type="button" class="h-code" data-k="bycode">名前が出ない時は 番号で打刻</button>';
+    $('k-panel').hidden = false; panelTone('');
+    homeMsg = msg || ''; homeBody();
     if (msg) say(msg);
     paintFoot();
     armIdle();
     if (msg) idleT = setTimeout(reset, IDLE_MS);   /* 知らせは30秒で消す（次の人に前の人の知らせを見せ続けない） */
   }
+  /* 待受の中身（知らせ・直後の打刻の取り消し・番号で打刻）。取り消しの期限が来た時は、ここだけを描き直す */
+  var homeMsg = '';
+  function homeBody() { put($('k-panel'), [msgP(homeMsg, 'warn'), undoBar(), btn('h-code', '名前が出ない時は 番号で打刻', { 'data-k': 'bycode' })]); }
   /* 待受の「出勤」「退勤」→ 名簿が使えれば氏名の画面、まだ読んでいる途中なら読み終わるまで待つ、読めなければ番号の流れへ */
   function startPick(kind) {
     if (!canPick(kind)) return;
@@ -321,7 +341,7 @@
     if (rosterP) {
       var my = ++gen;
       pickKind = kind; view = 'wait'; mark(); panelTone('');
-      $('k-panel').innerHTML = '<p class="lbl">名簿を読んでいます…</p>';
+      lblOnly('名簿を読んでいます…');
       armIdle();
       rosterP.then(function () { if (my === gen) startPick2(kind); });
       return;
@@ -331,7 +351,7 @@
   function startPick2(kind) {
     if (roster && roster.length) { pickKind = kind; passFails = 0; paintPick(); return; }
     var m = '名簿を読めません。番号で打刻してください。';
-    toCode('<p class="msg warn" role="alert">' + esc(m) + '</p>'); say(m);
+    toCode(m, 'warn'); say(m);
   }
 
   /* ── v3: 名簿（画面を開いた時・5分ごと・待受へ戻った時に読む。読めない時は前に読めた名簿をそのまま使う） ── */
@@ -360,28 +380,33 @@
   }
 
   /* ── v3: 氏名を選ぶ ── */
-  function nmBtn(s) { return '<button type="button" class="nm" data-sid="' + esc(s.id) + '">' + esc(s.name) + '</button>'; }
+  function nmBtn(s) { return btn('nm', s.name, { 'data-sid': s.id }); }
   /* 五十音順: 行ごとに見出しを付けて分ける（いない行は出さない・ふりがなの分からない人は最後の「その他」） */
-  function kanaHtml(list) {
+  function kanaBox(list) {
     var by = list.slice().sort(function (a, b) { return a.kana - b.kana; });
-    return '<div class="kana" role="group" aria-labelledby="k-pkq">' + ROWS.concat(['その他']).map(function (label, i) {
+    return el('div', { cls: 'kana', role: 'group', 'aria-labelledby': 'k-pkq' }, ROWS.concat(['その他']).map(function (label, i) {
       var row = i < ROWS.length ? i : -1, g = by.filter(function (s) { return s.row === row; });
-      return g.length ? '<div class="kr" role="group" aria-labelledby="k-kr' + i + '"><p class="kr-h" id="k-kr' + i + '">' + label + '</p><div class="names">' + g.map(nmBtn).join('') + '</div></div>' : '';
-    }).join('') + '</div>';
+      return g.length ? el('div', { cls: 'kr', role: 'group', 'aria-labelledby': 'k-kr' + i }, [el('p', { cls: 'kr-h', id: 'k-kr' + i, text: label }), el('div', { cls: 'names' }, g.map(nmBtn))]) : null;
+    }));
+  }
+  /* 切り替えのボタンの並び（事業所・名前の並び）。押してある方に on と aria-pressed を付ける */
+  function tabs(cls, label, list, now, key, bcls) {
+    return el('div', { cls: cls, role: 'group', 'aria-label': label }, list.map(function (o) {
+      var a = { 'aria-pressed': o[0] === now ? 'true' : 'false' }; a[key] = o[0];
+      return btn(bcls + (o[0] === now ? ' on' : ''), o[1], a);
+    }));
   }
   function paintPick() {
     view = 'pick'; mark(); panelTone('');
     var kd = KINDS[pickKind] || KINDS['in'], q = kq(KINDS[pickKind] ? pickKind : 'in');
     var list = (roster || []).filter(function (s) { return office === 'all' || s.office === office; });
-    $('k-panel').innerHTML = '<div class="pk-top"><p class="pk-q q-' + kd.cls + '" id="k-pkq">' + esc(q) + '</p>' +
-      '<button type="button" class="pk-no" data-k="home">やめる</button></div>' +
-      (ordered ? '<div class="pk-bar">' : '') + '<div class="offs" role="group" aria-label="事業所">' + OFFICES.map(function (o) {
-        return '<button type="button" class="off' + (o[0] === office ? ' on' : '') + '" data-o="' + o[0] + '" aria-pressed="' + (o[0] === office ? 'true' : 'false') + '">' + o[1] + '</button>';
-      }).join('') + '</div>' +
-      (ordered ? '<div class="srt" role="group" aria-label="名前の並び">' + SORTS.map(function (o) {
-        return '<button type="button" class="so' + (o[0] === sortBy ? ' on' : '') + '" data-s="' + o[0] + '" aria-pressed="' + (o[0] === sortBy ? 'true' : 'false') + '">' + o[1] + '</button>';
-      }).join('') + '</div></div>' : '') +
-      (list.length ? (ordered && sortBy === 'kana' ? kanaHtml(list) : '<div class="names" role="group" aria-labelledby="k-pkq">' + list.map(nmBtn).join('') + '</div>') : '<p class="state">この事業所の人は名簿にいません。「全部」を押してください。</p>');
+    var offs = tabs('offs', '事業所', OFFICES, office, 'data-o', 'off');
+    put($('k-panel'), [
+      el('div', { cls: 'pk-top' }, [el('p', { cls: 'pk-q q-' + kd.cls, id: 'k-pkq', text: q }), btn('pk-no', 'やめる', { 'data-k': 'home' })]),
+      ordered ? el('div', { cls: 'pk-bar' }, [offs, tabs('srt', '名前の並び', SORTS, sortBy, 'data-s', 'so')]) : offs,
+      list.length ? (ordered && sortBy === 'kana' ? kanaBox(list) : el('div', { cls: 'names', role: 'group', 'aria-labelledby': 'k-pkq' }, list.map(nmBtn)))
+        : el('p', { cls: 'state', text: 'この事業所の人は名簿にいません。「全部」を押してください。' })
+    ]);
     say(q);
     armIdle();
   }
@@ -395,23 +420,29 @@
   /* パスコードの案内（本人指示 2026-12-24: 欄は「4〜6桁の番号」・誕生日の案内は出さない） */
   var CODE_HINT = '4〜6桁の番号', MANY_MSG = '同じ番号の人が2人以上います。最初の画面へ戻り、名前を選んで打刻してください。名前が出ない時は事務所へ知らせてください。';
   /* 入力のボタン。いつもは数字だけ。「英字も入れる」を押すと、数字と A〜Z を並べる（位置と文は仮置き） */
-  function abcHtml() { return '<button type="button" class="k-abc" data-k="abc" aria-pressed="' + (abc ? 'true' : 'false') + '">' + (abc ? '数字だけにする' : '英字も入れる') + '</button>'; }
-  function keyBtn(n) { return '<button type="button" data-k="' + n + '">' + n + '</button>'; }
-  function keysHtml() {
-    var clr = '<button type="button" class="k-clr" data-k="clr">消す</button>', ok = '<button type="button" class="k-ok" data-k="ok"' + (isPass(code) ? '' : ' disabled') + '>決定</button>';
+  function abcBtn() { return btn('k-abc', abc ? '数字だけにする' : '英字も入れる', { 'data-k': 'abc', 'aria-pressed': abc ? 'true' : 'false' }); }
+  function keyBtn(n) { return btn('', n, { 'data-k': n }); }
+  function keysBox() {
+    var clr = btn('k-clr', '消す', { 'data-k': 'clr' }), ok = btn('k-ok', '決定', { 'data-k': 'ok', disabled: !isPass(code) });
     return abc
-      ? '<div class="keys abc" role="group" aria-label="番号と英字のボタン">' + '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(keyBtn).join('') + clr + ok + '</div>'
-      : '<div class="keys" role="group" aria-label="番号のボタン">' + '123456789'.split('').map(keyBtn).join('') + clr + keyBtn('0') + ok + '</div>';
+      ? el('div', { cls: 'keys abc', role: 'group', 'aria-label': '番号と英字のボタン' }, '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(keyBtn).concat([clr, ok]))
+      : el('div', { cls: 'keys', role: 'group', 'aria-label': '番号のボタン' }, '123456789'.split('').map(keyBtn).concat([clr, keyBtn('0'), ok]));
   }
+  /* 入れた番号の見せ方: 番号の流れは最後の1桁だけ見せ、パスコード（名前の流れ・取り消し）は全部●で隠す */
+  function shownCode() { return !code ? CODE_HINT : view === 'code' ? code.replace(/./g, '●').slice(0, -1) + code.slice(-1) : code.replace(/./g, '●'); }
+  function codeBox() { return el('div', { cls: 'code' + (code ? '' : ' ph'), id: 'k-code', 'aria-labelledby': 'k-lbl', text: shownCode() }); }
+  /* テンキーのある画面を描き直す（英字の切り替え・部品が見つからない時） */
+  function repaintKeys() { if (view === 'pass') paintPass(); else if (view === 'undo') paintUndo(); else paintCode(); }
 
   /* ── v3: パスコード（●で隠す） ── */
   function paintPass(msg) {
     view = 'pass'; mark(); panelTone('');
     var kd = KINDS[pickKind] || KINDS['in'];
-    $('k-panel').innerHTML = '<p class="who"><span class="q-' + kd.cls + '">' + kd.label + '</span> ' + esc(pickSt.name) + ' さん</p>' +
-      '<p class="lbl" id="k-lbl">パスコードを入れてください</p>' + (msg || '') +
-      '<div class="code' + (code ? '' : ' ph') + '" id="k-code" aria-labelledby="k-lbl">' + (code ? code.replace(/./g, '●') : CODE_HINT) + '</div>' + abcHtml() + keysHtml() +
-      '<button type="button" class="back" data-k="home">やめる</button>';
+    put($('k-panel'), [
+      el('p', { cls: 'who' }, [el('span', { cls: 'q-' + kd.cls, text: kd.label }), document.createTextNode(' ' + pickSt.name + ' さん')]),
+      el('p', { cls: 'lbl', id: 'k-lbl', text: 'パスコードを入れてください' }), msgP(msg),
+      codeBox(), abcBtn(), keysBox(), btn('back', 'やめる', { 'data-k': 'home' })
+    ]);
     armIdle();
   }
 
@@ -421,7 +452,7 @@
     /* 確かめられない時は控える（照合は送る時にデータベースが選んだ人と番号で行う）。名前は選んだ名前を出すだけ。時刻は「決定」を押した時（照合の途中で本体が眠っても、点いた時刻にしない） */
     var hold = function (why) { who = { code: c, name: null, label: st.name, sid: st.id, state: null, why: why, flow: 'name', at: t0 }; view = 'who'; punch(kind); };
     view = 'wait'; mark(); panelTone('');
-    $('k-panel').innerHTML = '<p class="lbl">確かめています…</p>';
+    lblOnly('確かめています…');
     /* 照合も打ち切る（返事が来ない時は通信の失敗として、下の catch で控える・審査の指摘2） */
     withTimeout(rpc('kintai_clock_check', { p_staff_id: st.id, p_code: c }), PUNCH_TIMEOUT_MS).then(function (r) {
       if (my !== gen) return;
@@ -436,7 +467,7 @@
       passFails++; code = '';
       if (passFails >= PASS_TRIES) { homeWith('パスコードが' + PASS_TRIES + '回違いました。もう一度、名前から選んでください。'); return; }
       var m = 'パスコードが違います。もう一度入れてください（あと ' + (PASS_TRIES - passFails) + ' 回）。';
-      paintPass('<p class="msg ng" role="alert">' + esc(m) + '</p>'); say(m);
+      paintPass(m); say(m);
     })['catch'](function (e) {
       if (my !== gen) return;
       var w = whyOf(e);
@@ -455,25 +486,24 @@
     return w;
   }
 
-  function paintCode(msg) {
+  function paintCode(msg, cls) {
     view = 'code'; mark();
     var p = $('k-panel'); p.hidden = false; panelTone('');
-    p.innerHTML = '<p class="lbl" id="k-lbl">打刻の番号を入れてください</p>' + (msg || '') +
-      '<div class="code' + (code ? '' : ' ph') + '" id="k-code" aria-labelledby="k-lbl">' + (code ? esc(code.replace(/./g, '●').slice(0, -1) + code.slice(-1)) : CODE_HINT) + '</div>' + abcHtml() + keysHtml() +
-      '<button type="button" class="back" data-k="home">最初の画面へ戻る</button>';
+    put(p, [el('p', { cls: 'lbl', id: 'k-lbl', text: '打刻の番号を入れてください' }), msgP(msg, cls),
+      codeBox(), abcBtn(), keysBox(), btn('back', '最初の画面へ戻る', { 'data-k': 'home' })]);
     paintFoot();
     armIdle();
   }
   function press(k) {
-    if (view !== 'code' && view !== 'pass') return;
+    if (view !== 'code' && view !== 'pass' && view !== 'undo') return;
     if (k === 'clr') code = code.slice(0, -1);
     else if (k === 'abc') {
-      abc = !abc; if (view === 'pass') paintPass(); else paintCode();
+      abc = !abc; repaintKeys();
       say(abc ? '英字のボタンを出しました' : '数字だけのボタンに戻しました');
       try { $('k-panel').querySelector('.k-abc').focus(); } catch (_) {}   /* 描き直しで焦点を失わない */
       return;
     }
-    else if (k === 'ok') { if (isPass(code)) { if (view === 'pass') { armAudio(); check(); } else lookup(); } return; }
+    else if (k === 'ok') { if (isPass(code)) { if (view === 'pass') { armAudio(); check(); } else if (view === 'undo') undoSend(); else lookup(); } return; }
     else if (/^[0-9A-Z]$/.test(k) && code.length < MAX_LEN) code += k;
     updCode();
   }
@@ -481,9 +511,9 @@
      速い連打で押した瞬間にボタンが入れ替わり1回分が数えられない）。番号の流れは最後の1桁だけ見せ、パスコードは全部●で隠す */
   function updCode() {
     var box = $('k-code'), ok = $('k-panel').querySelector('.k-ok');
-    if (!box || !ok) { if (view === 'pass') paintPass(); else paintCode(); return; }
+    if (!box || !ok) { repaintKeys(); return; }
     box.className = 'code' + (code ? '' : ' ph');
-    box.textContent = code ? (view === 'pass' ? code.replace(/./g, '●') : code.replace(/./g, '●').slice(0, -1) + code.slice(-1)) : CODE_HINT;
+    box.textContent = shownCode();
     ok.disabled = !isPass(code);
     armIdle();
   }
@@ -491,14 +521,14 @@
   function lookup() {
     var my = ++gen, c = code;
     view = 'wait'; mark();
-    $('k-panel').innerHTML = '<p class="lbl">確かめています…</p>';
+    lblOnly('確かめています…');
     withTimeout(rpc('kintai_clock_lookup', { p_code: c }), PUNCH_TIMEOUT_MS).then(function (r) {
       if (my !== gen) return;
       /* 番号の止め（busy）の時も打刻は控えて、止めが解けたら送る（名前は出せない＝通信できない時と同じ画面） */
       if (r && r.error === 'busy') { who = { code: c, name: null, state: null, why: 'busy' }; paintWho(true); return; }
       if (!r || r.ok !== true) {
         var m = r && r.error === 'many' ? MANY_MSG : 'その番号は見つかりませんでした。番号を確かめて入れ直してください。';
-        code = ''; paintCode('<p class="msg ng" role="alert">' + esc(m) + '</p>'); say(m); return;
+        code = ''; paintCode(m); say(m); return;
       }
       who = whoOf(c, r.staff);
       paintWho(false);
@@ -532,14 +562,12 @@
       : who.why === 'deny' ? 'この端末のログインでは番号を確かめられません。事務所に知らせてください。打刻は端末に控えます。'
       : 'サーバーの調子が悪く、番号を確かめられません。打刻を端末に控え、あとで自動で送ります。';
     offMsg += '同じ番号の人がほかにいる時は記録されません。名前が出る人は、最初の画面へ戻って名前を選んでください。';
-    $('k-panel').innerHTML =
-      (offline ? '<p class="msg warn" role="alert">' + esc(offMsg) + '</p>' :
-        '<p class="who">' + esc(who.name) + ' さん</p><p class="' + stCls + '">' + esc(stTxt || 'どちらかを押してください') + '</p>') +
-      '<div class="acts"><button type="button" class="b-in' + (sug === 'in' ? ' sug' : '') + '" data-p="in">出勤</button>' +
-      '<button type="button" class="b-out' + (sug === 'out' ? ' sug' : '') + '" data-p="out">退勤</button></div>' +
-      (brkOn ? '<div class="acts brk"><button type="button" class="b-brk' + (sug === 'break_start' ? ' sug' : '') + '" data-p="break_start">休憩に入る</button>' +
-        '<button type="button" class="b-ret' + (sug === 'break_end' ? ' sug' : '') + '" data-p="break_end">休憩から戻る</button></div>' : '') +
-      '<button type="button" class="back" data-k="back">番号を入れ直す</button>';
+    var pb = function (k) { return btn('b-' + KINDS[k].cls + (sug === k ? ' sug' : ''), KINDS[k].label, { 'data-p': k }); };
+    put($('k-panel'), (offline ? [msgP(offMsg, 'warn')] : [el('p', { cls: 'who', text: who.name + ' さん' }), el('p', { cls: stCls, text: stTxt || 'どちらかを押してください' })]).concat([
+      el('div', { cls: 'acts' }, [pb('in'), pb('out')]),
+      brkOn ? el('div', { cls: 'acts brk' }, [pb('break_start'), pb('break_end')]) : null,
+      btn('back', '番号を入れ直す', { 'data-k': 'back' })
+    ]));
     say(offline ? (who.why === 'busy' ? '少しの間 番号の確かめを止めています。' : who.why === 'net' ? '通信できません。' : '番号を確かめられません。') + '出勤か退勤を押すと控えます' : who.name + 'さん。' + (stTxt ? stTxt + '。' : '') + '出勤か退勤を押してください');
     armIdle();
     try { $('k-panel').querySelector('.b-' + KINDS[sug].cls).focus(); } catch (_) {}
@@ -568,9 +596,8 @@
   function paintAsk(kind) {
     view = 'confirm'; mark(); panelTone('');
     var q = askText(kind);
-    $('k-panel').innerHTML = '<p class="who">' + esc(who.name) + ' さん</p><p class="msg warn ask" role="alert">' + esc(q) + '</p>' +
-      '<div class="acts"><button type="button" class="b-' + KINDS[kind].cls + '" data-p="' + kind + '" data-sure="1">はい</button>' +
-      '<button type="button" class="b-no" data-k="no">やめる</button></div>';
+    put($('k-panel'), [el('p', { cls: 'who', text: who.name + ' さん' }), el('p', { cls: 'msg warn ask', role: 'alert', text: q }),
+      el('div', { cls: 'acts' }, [btn('b-' + KINDS[kind].cls, 'はい', { 'data-p': kind, 'data-sure': '1' }), btn('b-no', 'やめる', { 'data-k': 'no' })])]);
     say(q);
     askAt = Date.now();
     armIdle();
@@ -587,7 +614,7 @@
     if (who.flow === 'name' && isSid(who.sid)) item.sid = who.sid;
     var label = KINDS[kind].noun, byName = who.flow === 'name', shown = who.label || who.name;
     /* 送れなかった時の戻り先: 名前の流れは待受へ（知らせを出す）、番号の流れは v2 と同じく番号の画面へ */
-    var back = function (m) { busyPunch = false; code = ''; if (byName) homeWith(m); else paintCode('<p class="msg ng" role="alert">' + esc(m) + '</p>'); };
+    var back = function (m) { busyPunch = false; code = ''; if (byName) homeWith(m); else paintCode(m); };
     var save = function (because) {
       var okQ = enqueue(item);   /* 控えは画面の世代に関わらず必ず書く（client_id で二重にはならない） */
       if (view === 'sending') view = 'who';
@@ -610,14 +637,16 @@
     enqueue(item); inflight[item.id] = 1;
     var settle = function (keep) { delete inflight[item.id]; if (!keep) dequeue(item.id); };
     view = 'sending'; mark(); clearTimeout(idleT);
-    $('k-panel').innerHTML = '<p class="lbl">記録しています…</p>';
+    lblOnly('記録しています…');
     withTimeout(sendPunch(item, false), PUNCH_TIMEOUT_MS).then(function (r) {
       if (r && r.error === 'busy') { settle(true); save('busy'); return; }   /* 番号の止めの間も控えて後で送る（D-5） */
       settle(false);   /* 届いた（記録した・断られた）ので控えから消す。断られた時は画面で知らせて押し直してもらう */
       if (view === 'sending') view = 'who';
       if (my !== gen) return;
       if (r && r.ok === true) {
-        showDone({ tone: KINDS[kind].cls, kind: kind, name: (r.name || name) + ' さん', big: KINDS[kind].big, time: hm(Date.parse(r.at)),
+        /* いま記録できた打刻だけ、本人が直後に取り消せるように覚える（メモリだけ・少し前の同じ打刻をそのままにした時は出さない） */
+        var un = !r.dup && addUndo({ cid: item.id, kind: kind, name: r.name || name, at: Date.parse(r.at), until: Date.now() + DONE_MS + UNDO_MS });
+        showDone({ tone: KINDS[kind].cls, kind: kind, name: (r.name || name) + ' さん', big: KINDS[kind].big, time: hm(Date.parse(r.at)), undo: un ? item.id : '',
           sub: r.dup ? '少し前に同じ打刻があったので、その時刻のままにしました。' : (kind === 'in' ? 'おはようございます。今日もよろしくお願いします。' : kind === 'break_start' ? 'ゆっくり休んでください。' : kind === 'break_end' ? 'おかえりなさい。' : 'おつかれさまでした。') });
         return;
       }
@@ -636,17 +665,116 @@
     view = 'done'; mark();
     clearTimeout(idleT); clearTimeout(doneT);
     panelTone(o.tone);
-    $('k-panel').innerHTML = '<div class="done" role="alert">' +
-      (o.name ? '<p class="d-name">' + esc(o.name) + '</p>' : '') +
-      '<p class="d-kind">' + esc(o.big) + '</p>' + (o.time ? '<p class="d-time">' + esc(o.time) + '</p>' : '') +
-      '<p class="d-sub">' + esc(o.sub) + '</p>' + (o.small ? '<p class="d-small">' + esc(o.small) + '</p>' : '') + '<p class="d-tap">画面を押すと、すぐ次の人へ</p>' +
-      '<div class="d-bar" aria-hidden="true"><i></i></div></div>';
+    put($('k-panel'), [el('div', { cls: 'done', role: 'alert' }, [
+      o.name ? el('p', { cls: 'd-name', text: o.name }) : null,
+      el('p', { cls: 'd-kind', text: o.big }), o.time ? el('p', { cls: 'd-time', text: o.time }) : null,
+      el('p', { cls: 'd-sub', text: o.sub }), o.small ? el('p', { cls: 'd-small', text: o.small }) : null,
+      el('p', { cls: 'd-tap', text: '画面を押すと、すぐ次の人へ' }),
+      o.undo ? btn('d-undo', 'いまの打刻を取り消す', { 'data-k': 'undo', 'data-u': o.undo }) : null,
+      el('div', { cls: 'd-bar', 'aria-hidden': 'true' }, [el('i')])
+    ])]);
     say([o.name, o.big, o.time, o.sub, o.small].filter(Boolean).join('。'));
     if (o.tone === 'in' || o.tone === 'out' || o.tone === 'brk' || o.tone === 'ret') { chime(o.tone); loadRecent(); }   /* 打刻が終わったら履歴を読み直す */
     paintFoot();
     doneAt = Date.now();
     doneT = setTimeout(reset, DONE_MS);
   }
+
+  /* ── 本人の取り消し（2026-12-30・本人指示・統合 0277）。いま記録できた打刻を、完了の画面と、その後1分の待受で、本人がパスコードを入れ直して取り消す。
+     覚えるのはメモリだけ（控えの番号・種類・名前・時刻・期限）。端末には残さず、新しい順に3つまで。控えただけ（まだ届いていない）の打刻には出さない。
+     本人かどうか・間に合うか（記録から3分）・締めた月かは、データベースが決める。打刻の行は消さず、取り消しの印と履歴が残り、事務所の画面に「本人が取り消した」と出る。
+     口がまだ無い時（0277 の前）は、押して送った時に分かるので、その時に事務所へ案内し、読み込み直すまでボタンを出さない（データベースを先に流してから画面を公開する） ── */
+  var UNDO_MS = 60000, UNDO_KEEP = 3, undoList = [], undoOn = true, undoIt = null, undoFails = 0, undoT = null;
+  var UNDO_ASK = '取り消しは事務所に頼んでください。';
+  function liveUndos() {
+    var now = Date.now();
+    undoList = undoList.filter(function (u) { return u.until > now; });
+    return undoOn ? undoList : [];
+  }
+  function armUndoT() {
+    clearTimeout(undoT);
+    var l = liveUndos(); if (!l.length) return;
+    var next = Math.min.apply(null, l.map(function (u) { return u.until; }));
+    undoT = setTimeout(function () { liveUndos(); if (view === 'home') homeBody(); armUndoT(); }, Math.max(50, next - Date.now() + 50));
+  }
+  function addUndo(u) {
+    if (!undoOn || !u || typeof u.cid !== 'string' || !KINDS[u.kind] || isNaN(u.at)) return false;
+    undoList = [u].concat(undoList.filter(function (x) { return x.cid !== u.cid; })).slice(0, UNDO_KEEP);
+    armUndoT();
+    return true;
+  }
+  function dropUndo(cid) { undoList = undoList.filter(function (x) { return x.cid !== cid; }); }
+  /* 待受に出す「いまの打刻を取り消す」（だれの・どの打刻かを添える。出すのは打刻した本人の名前だけ） */
+  function undoBar() {
+    var l = liveUndos(); if (!l.length) return null;
+    return el('div', { cls: 'undos', role: 'group', 'aria-label': 'いまの打刻の取り消し' }, l.map(function (u) {
+      return btn('undo', 'いまの打刻を取り消す（' + u.name + ' さん・' + KINDS[u.kind].label + ' ' + hm(u.at) + '）', { 'data-k': 'undo', 'data-u': u.cid });
+    }));
+  }
+  function startUndo(cid) {
+    if (busyView() || (view !== 'done' && view !== 'home')) return;
+    var u = liveUndos().filter(function (x) { return x.cid === cid; })[0];
+    if (!u) { homeWith('時間が過ぎたため、ここでは取り消せません。' + UNDO_ASK); return; }
+    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; abc = false; who = null; busyPunch = false; undoIt = u; undoFails = 0;
+    paintUndo();
+  }
+  function paintUndo(msg) {
+    if (!undoIt) { reset(); return; }
+    view = 'undo'; mark(); panelTone('');
+    var u = undoIt, kd = KINDS[u.kind], q = u.name + ' さんの ' + hm(u.at) + ' の' + kd.label + 'を取り消します。本人のパスコードを入れてください';
+    put($('k-panel'), [
+      el('p', { cls: 'who' }, [el('span', { cls: 'q-' + kd.cls, text: kd.label + ' ' + hm(u.at) }), document.createTextNode(' ' + u.name + ' さん')]),
+      el('p', { cls: 'lbl', id: 'k-lbl', text: 'この打刻を取り消します。本人のパスコードを入れてください' }), msgP(msg),
+      codeBox(), abcBtn(), keysBox(), btn('back', 'やめる（取り消さない）', { 'data-k': 'home' })
+    ]);
+    if (!msg) say(q);
+    armIdle();
+  }
+  function undoSend() {
+    var my = ++gen, u = undoIt, c = code;
+    if (!u) { reset(); return; }
+    clearTimeout(idleT);   /* 送っている間に30秒の戻りで結果を出しそこねない */
+    view = 'wait'; mark(); panelTone('');
+    lblOnly('取り消しています…');
+    withTimeout(rpc('kintai_clock_undo', { p_client_id: u.cid, p_code: c, p_device: deviceKey() }), PUNCH_TIMEOUT_MS).then(function (r) {
+      if (r && r.ok === true) dropUndo(u.cid);   /* 取り消せた打刻は、画面が先へ進んでいても一覧から外す */
+      if (my !== gen) return;
+      if (r && r.ok === true) {
+        undoIt = null;
+        showDone({ tone: 'undo', name: u.name + ' さん', big: kLabel(u.kind) + 'を取り消しました', sub: hm(u.at) + ' の打刻です。事務所の画面に「本人が取り消した」と残ります。押し直す時は、もう一度打刻してください。' });
+        loadRecent();
+        return;
+      }
+      var er = r && r.error;
+      if (er === 'mismatch') {
+        undoFails++; code = '';
+        if (undoFails >= PASS_TRIES) { dropUndo(u.cid); homeWith('パスコードが' + PASS_TRIES + '回違いました。' + UNDO_ASK); return; }
+        var m = 'パスコードが違います。もう一度入れてください（あと ' + (PASS_TRIES - undoFails) + ' 回）。';
+        view = 'undo'; paintUndo(m); say(m); return;
+      }
+      if (er === 'wait') { keepUndo(u); homeWith('事務所が締めの作業をしているため、いまは取り消せません。少し待ってから、もう一度押してください。'); return; }
+      if (er !== 'busy') dropUndo(u.cid);
+      homeWith(er === 'busy' ? '番号の間違いが続いたため、少しの間 確かめを止めています。' + UNDO_ASK
+        : er === 'late' ? '時間が過ぎたため、ここでは取り消せません。' + UNDO_ASK
+        : er === 'already' ? 'この打刻は、もう取り消されています。'
+        : er === 'locked' ? 'この月は締めてあるため、ここでは取り消せません。事務所に知らせてください。'
+        : er === 'notfound' ? 'この打刻は見つかりませんでした。事務所に知らせてください。'
+        : 'うまくいきませんでした。' + UNDO_ASK);
+    })['catch'](function (e) {
+      var cd = e && e.code, gone = cd === 'PGRST202' || cd === '42883';
+      if (gone) { undoOn = false; undoList = []; }   /* 口がまだ無い: 以後はボタンを出さない */
+      if (my !== gen) return;
+      if (gone) { homeWith('この端末では、まだ取り消しを使えません。' + UNDO_ASK); return; }
+      /* 取り消しは控えない（後から自動で取り消すと、押し直した打刻と取り違える）。つながってから本人がもう一度押す */
+      /* 打ち切り・通信切れでは、届いて取り消せていることがある。もう一度押せば同じ答え（取り消し済み）が返るので、ボタンを1分残して確かめてもらう */
+      if (isNet(e)) { keepUndo(u); homeWith('通信できないため、取り消せたか確かめられませんでした。もう一度「いまの打刻を取り消す」を押して確かめるか、事務所に頼んでください。'); return; }
+      note('打刻の取り消し', e);
+      homeWith('うまくいきませんでした。' + UNDO_ASK);
+    });
+  }
+  /* 結果が分からなかった・待たされた取り消しは、ボタンをもう1分残す（データベースの3分を過ぎれば、そこで断られる） */
+  function keepUndo(u) { u.until = Date.now() + UNDO_MS; armUndoT(); }
+  function kLabel(k) { return KINDS[k] ? KINDS[k].label : ''; }
 
   /* ── v3.1: 今日の打刻（右の履歴）。開いた時・30秒ごと・打刻が終わった時に読む。メモリにも持たず画面に出すだけ。
      読めない時は「履歴を読めません」と出し、前に出した一覧は残す（打刻はできる） ── */
@@ -666,23 +794,24 @@
   function paintRecent(items) {
     $('k-hist-msg').className = 'h-msg'; $('k-hist-msg').textContent = items.length ? '' : 'まだ打刻はありません';
     $('k-hist-msg').hidden = items.length > 0;
-    $('k-hist').innerHTML = items.map(function (x) {
+    put($('k-hist'), items.map(function (x) {
       var k = x.kind === 'in' ? 'in' : 'out';
       if (isBrk(x.kind)) k = x.kind;   /* v6: 休憩の行（「休憩」「戻り」） */
       var ms0 = Date.parse(x.at), d0 = new Date(ms0 + 9 * 3600000);
       var day = jstDayNo(ms0) === jstDayNo(Date.now()) ? '' : (d0.getUTCMonth() + 1) + '/' + d0.getUTCDate() + ' ';   /* 今日でない打刻は日付を添える（総点検 2026-11-20） */
-      return '<li class="h-' + KINDS[k].cls + '"><span class="t">' + day + hm(ms0) + '</span><span class="k">' + (k === 'in' ? '出勤' : k === 'out' ? '退勤' : KINDS[k].big) + '</span><span class="n">' + esc(x.name) + '</span></li>';
-    }).join('');
+      return el('li', { cls: 'h-' + KINDS[k].cls }, [el('span', { cls: 't', text: day + hm(ms0) }), el('span', { cls: 'k', text: k === 'in' ? '出勤' : k === 'out' ? '退勤' : KINDS[k].big }), el('span', { cls: 'n', text: x.name })]);
+    }));
   }
 
   /* ── 控えの件数と、送れなかった控え ── */
   var LATE_MS = 60 * 60000;
   function paintFoot() {
-    var q = readList(Q_KEY).filter(function (x) { return !inflight[x.id]; }).length, f = readList(F_KEY).length, h = '';   /* 今送っている最中の打刻は数えない */
+    var q = readList(Q_KEY).filter(function (x) { return !inflight[x.id]; }).length, f = readList(F_KEY).length;   /* 今送っている最中の打刻は数えない */
     var late = readList(Q_KEY).some(function (x) { return Date.now() - x.at >= LATE_MS; });   /* 長く送れていない控えは、色を替えて事務所へ知らせてもらう */
-    if (q) h += '<span class="chip' + (late ? ' ng' : '') + '" role="status">送信待ちの打刻 ' + q + ' 件' + (late ? '（1時間以上 送れていません。事務所へ知らせてください）' : '（自動で送ります）') + '</span>';
-    if (f) h += '<button type="button" class="chip ng" data-k="failed"' + (busyView() ? ' disabled aria-disabled="true"' : '') + '>送れなかった打刻 ' + f + ' 件（事務所へ）</button>';
-    $('k-foot').innerHTML = h;
+    put($('k-foot'), [
+      q ? el('span', { cls: 'chip' + (late ? ' ng' : ''), role: 'status', text: '送信待ちの打刻 ' + q + ' 件' + (late ? '（1時間以上 送れていません。事務所へ知らせてください）' : '（自動で送ります）') }) : null,
+      f ? btn('chip ng', '送れなかった打刻 ' + f + ' 件（事務所へ）', { 'data-k': 'failed', disabled: busyView(), 'aria-disabled': busyView() ? 'true' : null }) : null
+    ]);
   }
   function paintFailed() {
     clearTimeout(doneT);
@@ -690,15 +819,16 @@
     panelTone('');
     var f = readList(F_KEY);
     shownFail = f.map(function (x) { return x.id; });   /* 「消す」で消すのは、ここに出した控えだけ（出した後に増えた分は残す） */
-    $('k-panel').innerHTML = '<p class="lbl">送れなかった打刻</p><p class="msg warn">事務所の勤怠管理にも同じ知らせが出ます。事務所で打刻を足したら「消す」を押します。</p>' +
-      '<table class="qlist"><tbody>' + f.map(function (x) {
+    var td = function (t) { return el('td', { text: t }); };
+    put($('k-panel'), [el('p', { cls: 'lbl', text: '送れなかった打刻' }), el('p', { cls: 'msg warn', text: '事務所の勤怠管理にも同じ知らせが出ます。事務所で打刻を足したら「消す」を押します。' }),
+      el('table', { cls: 'qlist' }, [el('tbody', null, f.map(function (x) {
         var d = new Date(x.at + 9 * 3600000);
         /* 名前で選んだ控え（sid あり）は、●で隠して入れたパスコードを出さず、選んだ名前（名簿から引く・控えには名前を入れない）を出す */
         var st = x.sid ? (roster || []).filter(function (s) { return s.id === x.sid; })[0] : null;
-        var who1 = x.sid ? (st ? '選んだ名前 ' + esc(st.name) : '名前で選んだ打刻（今の名簿にいない人・職員ID ' + esc(x.sid) + '）') : '番号 ' + esc(maskCode(x.code));   /* 名簿に居ない人（休止など）は誰の分か分かるように職員ID を出す（番号は出さない） */
-        return '<tr><td>' + who1 + '</td><td>' + (KINDS[x.kind] ? KINDS[x.kind].label : '') + '</td><td>' + (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + hm(x.at) + '</td><td>' + esc(x.why || '') + '</td></tr>';
-      }).join('') + '</tbody></table>' +
-      '<button type="button" class="back" data-k="clearfail">事務所へ伝えたので消す</button><button type="button" class="back" data-k="back">戻る</button>';
+        var who1 = x.sid ? (st ? '選んだ名前 ' + st.name : '名前で選んだ打刻（今の名簿にいない人・職員ID ' + x.sid + '）') : '番号 ' + maskCode(x.code);   /* 名簿に居ない人（休止など）は誰の分か分かるように職員ID を出す（番号は出さない） */
+        return el('tr', null, [td(who1), td(KINDS[x.kind] ? KINDS[x.kind].label : ''), td((d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + hm(x.at)), td(x.why || '')]);
+      }))]),
+      btn('back', '事務所へ伝えたので消す', { 'data-k': 'clearfail' }), btn('back', '戻る', { 'data-k': 'back' })]);
     armIdle();
   }
 
@@ -762,6 +892,8 @@
       keepAwake();
       var b = e.target.closest ? e.target.closest('button') : null;
       /* 完了の画面は枠のどこを押しても次の人へ（出した直後の重ね押しは無視する） */
+      /* 「いまの打刻を取り消す」（完了の画面・待受）。出した直後の重ね押しでは開かない */
+      if (b && b.getAttribute('data-k') === 'undo') { if (view === 'done' ? Date.now() - doneAt >= TAP_GUARD_MS : !tooSoon()) startUndo(b.getAttribute('data-u')); return; }
       if (view === 'done' && e.target.closest && e.target.closest('#k-panel')) { if (Date.now() - doneAt >= TAP_GUARD_MS) reset(); return; }
       if (!b) return;
       armIdle();
@@ -801,12 +933,15 @@
         }
         return;
       }
-      if (view === 'pass' && tooSoon()) return;   /* 氏名を押した指がそのままテンキーに当たらないように */
+      if ((view === 'pass' || view === 'undo') && tooSoon()) return;   /* 氏名・取り消しを押した指がそのままテンキーに当たらないように */
       press(k);
     });
     document.addEventListener('keydown', function (e) {
-      if (view === 'done' && (e.key === 'Enter' || e.key === ' ')) { if (Date.now() - doneAt >= TAP_GUARD_MS) reset(); e.preventDefault(); return; }
-      if (view === 'code' || view === 'pass') {
+      if (view === 'done' && (e.key === 'Enter' || e.key === ' ')) {
+        if (e.target && e.target.getAttribute && e.target.getAttribute('data-k') === 'undo') return;   /* 取り消すボタンに焦点がある時は、そのボタンを押す */
+        if (Date.now() - doneAt >= TAP_GUARD_MS) reset(); e.preventDefault(); return;
+      }
+      if (view === 'code' || view === 'pass' || view === 'undo') {
         if (e.metaKey || e.ctrlKey || e.altKey) return;   /* 読み込み直しなどの近道のキーは横取りしない */
         if (/^[0-9A-Za-z]$/.test(e.key)) { press(e.key.toUpperCase()); e.preventDefault(); }
         else if (e.key === 'Backspace') { press('clr'); e.preventDefault(); }
@@ -863,7 +998,7 @@
   function start() {
     clearTimeout(gateT); gateWait = false;
     window.SUAppGate.run('kintai-clock', {
-      dirty: function () { return view === 'who' || view === 'confirm' || view === 'wait' || view === 'sending'; },
+      dirty: function () { return view === 'who' || view === 'confirm' || view === 'wait' || view === 'sending' || view === 'undo'; },
       onDeny: function (d) { if (d && d.why === 'error' && !started) { gateWait = true; gateT = setTimeout(start, 20000); } return false; }
     }).then(function (ok) {
       if (!ok) { if (!started) view = 'gate'; return; }
