@@ -37,6 +37,13 @@ export const routes = [
     if (/\/rest\/v1\/rpc\/my_account/.test(u)) return json({ role: 'office', mfa: false });
     if (/\/rest\/v1\/allowed_accounts/.test(u)) return json({ role: 'office', label: '' });
     if (/\/rest\/v1\/rpc\/app_access_mine/.test(u)) return json({ ok: true, role: 'office', rules: null, mine: null, updatedAt: null });
+    /* 書類一式の「訓練の実施の記録の月ごとの回数」（2026-12-30）。聞かれた期間の中の架空の記録だけを返す（日付と結果だけ） */
+    if (/\/rest\/v1\/rpc\/tp_eval_src/.test(u)) {
+      let q = {};
+      try { q = JSON.parse(route.request().postData() || '{}'); } catch (e) { q = {}; }
+      const ses = SESSIONS.filter((x) => x.d >= String(q.p_from) && x.d <= String(q.p_to));
+      return json({ ok: true, sessions: ses, notes: [], att: { in: ses.length, absent: 0 } });
+    }
     return route.fulfill({ status: 404, contentType: 'application/json', headers: cors, body: JSON.stringify({ code: 'PGRST202', message: 'check fixture: not served' }) });
   } },
 ];
@@ -64,6 +71,22 @@ const PLAN = {
   homeExercise: '架空の自宅での体操', remarks: '架空の特記事項', changes: '', issues: '',
 };
 
+/* 書類一式の材料（T02・2026-12-30）。3つの期（最初の期だけ評価・同意・居宅訪問がそろい、2つ目は欠けが多く、3つ目は評価の時期の前）と、
+   その間の計画書が無い期（2025-06-01 の予定日）が1つ。訓練の実施の記録は月によって有る・無い。すべて架空 */
+const PLAN2 = (id, seq, date, prev, o) => ({ ...JSON.parse(JSON.stringify(PLAN)), planId: id, seq, planDate: date, prevPlanDate: prev, firstPlanDate: '2025-03-01',
+  period: { from: date, to: '' }, nextDue: '', visitDate: '', explained: { date: '', explainer: '' }, signature: { receivedOn: '', by: '' }, status: 'reviewed',
+  basic: { name: '見本 花子', kana: 'ミホン ハナコ', gender: '女', birthDate: '1942-09-12', careLevel: '要介護1', dementiaRank: '自立', bedriddenRank: 'J2' }, ...o });
+const PACK_PLANS = [
+  PLAN2('P-T02-1', 1, '2025-03-01', '', { visitDate: '2025-02-26', explained: { date: '2025-03-01', explainer: '見本 職員' }, signature: { receivedOn: '2025-03-04', by: '長男' }, status: 'signed',
+    shortAchievement: '達成', longAchievement: '一部', changes: '架空の変化（立ち上がりが安定した）', issues: '架空の課題（屋外の歩行）' }),
+  PLAN2('P-T02-2', 2, '2025-09-01', '2025-03-01', {}),
+  PLAN2('P-T02-3', 3, '2025-12-01', '2025-09-01', { visitDate: '2025-11-28', explained: { date: '2025-12-01', explainer: '見本 職員' } }),
+];
+const SESSIONS = [
+  ['2025-03-06', 'done'], ['2025-03-13', 'done'], ['2025-03-20', 'partial'], ['2025-04-03', 'done'], ['2025-04-10', 'cancelled'],
+  ['2025-05-08', 'done'], ['2025-09-04', 'done'], ['2025-09-11', 'done'], ['2025-10-02', 'partial'], ['2025-12-04', 'done'], ['2025-12-11', 'done'], ['2026-01-08', 'done'],
+].map(([d, res]) => ({ d, res, min: res === 'cancelled' ? null : 20, why: res === 'cancelled' ? 'condition' : '', prog: '歩行' }));
+
 export const sheets = [
   { key: 'plan', arg: 'T01', ready: '#sheetHost .tp-sheet',
     /* ページの中で動く。名簿が出るのを待ち、その方の「開く」を押し、下の「印刷」タブで印刷プレビューを組む。保存はしない */
@@ -79,6 +102,23 @@ export const sheets = [
       tab.click();
       return !!(await wait(() => document.querySelector('#sheetHost .tp-sheet')));
     } },
+  { key: 'pack', arg: 'T02', ready: '#packHost .pk-page',
+    /* 書類一式（2026-12-30）。下の「加算」タブで利用者を選び、「書類一式を作る」を押して、目次・計画書・評価・一覧が並ぶのを待つ。
+       用紙の指定は画面が印刷の直前にだけ入れるので、撮る間はここで同じ指定（TP_FORM.PAGE_CSS）を入れる。保存はしない */
+    prepare: async (id) => {
+      const wait = async (fn) => { for (let i = 0; i < 150; i++) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 100)); } return null; };
+      if (!(await wait(() => document.querySelector('button[data-id="' + id + '"]')))) return false;
+      const tab = document.querySelector('.bnav button[data-scr="scr-kasan"]');
+      if (!tab) return false;
+      tab.click();
+      const who = await wait(() => { const s = document.getElementById('pkWho'); return s && s.querySelector('option[value="' + id + '"]') ? s : null; });
+      if (!who) return false;
+      who.value = id;
+      document.getElementById('btnPkMake').click();
+      if (!(await wait(() => document.querySelectorAll('#packHost .pk-page').length >= 7))) return false;
+      const st = document.createElement('style'); st.textContent = window.TP_FORM.PAGE_CSS; document.head.appendChild(st);
+      return true;
+    } },
 ];
 
 /* 画面が送る要求に返す応答。紙に要らない要求には「中身なし」を返す（失敗にはしない） */
@@ -92,6 +132,7 @@ export function respond(body) {
   if (a === 'get') {
     const k = String(body.key || '');
     if (k === 'training_plan:T01') return { ok: true, rev: 1, data: { v: 1, subject: { masterId: 'T01', nameNorm: '架空一郎', kana: 'カクウ イチロウ' }, plans: [JSON.parse(JSON.stringify(PLAN))], trash: [] } };
+    if (k === 'training_plan:T02') return { ok: true, rev: 1, data: { v: 1, subject: { masterId: 'T02', nameNorm: '見本花子', kana: 'ミホン ハナコ' }, plans: JSON.parse(JSON.stringify(PACK_PLANS)), trash: [] } };
     if (k === 'training_plan:index') return { ok: true, rev: 1, data: { v: 1, rows: [{ masterId: 'T01', nextDue: PLAN.nextDue, lastPlanDate: PLAN.planDate, planCount: 1 }] } };
     return { ok: true, rev: 0, data: null };
   }

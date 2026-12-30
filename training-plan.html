@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-Fx1TvuX9nPLKdkvuJLcOWMcuK66xFwV4IKR0zBPjNJA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-hDDAb1NB5zksPtHszNzq3xku+47NDqz8UtrT6mnUweA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -14,7 +14,7 @@
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-login-band.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-25">
-<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-29.3">
+<link rel="preload" as="script" href="su-app-gate.js?v=2026-12-30">
 <link rel="preload" as="script" href="su-data.js?v=2026-12-07">
 <link rel="preload" as="script" href="su-data-gas.js?v=2026-10-29">
 <link rel="preload" as="script" href="su-data-supabase.js?v=2026-12-07">
@@ -24,11 +24,12 @@
 <link rel="preload" as="script" href="tp-ai-diff-calc.js?v=2026-12-07">
 <link rel="preload" as="script" href="tp-kasan-calc.js?v=2026-12-16">
 <link rel="preload" as="script" href="tp-eval-calc.js?v=2026-12-17">
+<link rel="preload" as="script" href="tp-pack-calc.js?v=2026-12-30">
 <link rel="preload" as="script" href="tp-step-calc.js?v=2026-12-22">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
-<link rel="preload" as="script" href="su-appnav.js?v=2026-12-29">
+<link rel="preload" as="script" href="su-appnav.js?v=2026-12-30">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-28">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -435,6 +436,42 @@ textarea#fpCur{background:var(--c-surface);resize:none;width:100%}
 .ev-foot{margin-top:var(--sp-3);border-top:1px solid var(--c-border);padding-top:var(--sp-2)}
 @media screen and (max-width:700px){.ev-goal{grid-template-columns:1fr}.ev-text{font-size:16px}}
 @media print{#evalPop,#evalDraftBox,.due-ev{display:none !important}}
+/* ── 書類一式（2026-12-30 本人指示）。画面では紙の形で並べ、印刷では1つずつ改ページする ── */
+#packView[hidden]{display:none !important}
+#packView{padding:var(--sp-3);max-width:1180px;margin:0 auto}
+body.pk-open .scr{display:none !important}
+#packHost{overflow:auto;background:var(--c-surface);padding:var(--sp-2);border-radius:var(--r-md);box-shadow:var(--shadow-1)}
+.pk-page{background:#fff;color:#000;margin:0 auto var(--sp-4);border-bottom:1px dashed var(--c-border)}
+.pk-page>.tp-sheet{margin-left:auto;margin-right:auto}
+.pk-doc{width:194mm;box-sizing:border-box;padding:6mm 7mm;font-size:11pt;line-height:1.5}
+.pk-doc .pk-top{display:flex;justify-content:space-between;gap:6mm;font-size:9.5pt}
+.pk-doc h1{font-size:15pt;margin:3mm 0 4mm;text-align:center;font-weight:700}
+.pk-doc h2{font-size:11.5pt;margin:5mm 0 2mm;font-weight:700}
+.pk-doc .pk-who{margin:0 0 1mm}
+.pk-doc .pk-who b{font-size:12.5pt}
+.pk-tbl{width:100%;border-collapse:collapse;font-size:10pt;line-height:1.35}
+.pk-tbl th,.pk-tbl td{border:1px solid #000;padding:1.2mm 1.6mm;text-align:left;vertical-align:top;word-break:break-word}
+.pk-tbl th{font-weight:700;background:#fff}
+.pk-tbl tr{break-inside:avoid;page-break-inside:avoid}
+.pk-tbl td.pk-none{font-weight:700}
+.pk-tbl td.pk-num{text-align:right}
+.pk-tbl td.pk-d{white-space:nowrap}
+.pk-toc th{white-space:nowrap}
+.pk-toc{font-size:9.5pt}
+.pk-doc ol{margin:0;padding-left:1.6em}
+.pk-doc .pk-note{font-size:9.5pt;margin:3mm 0 0}
+#pkWarn .tp-warn{margin-bottom:var(--sp-2)}
+@media print{
+  #pkCard{display:none !important}
+  body.pk-open #scr-print{display:none !important}
+  #packView{display:block;padding:0;margin:0;max-width:none}
+  #packView[hidden]{display:none !important}
+  #packView .pv-bar,#pkWarn{display:none !important}
+  #packHost{display:block;padding:0;margin:0;box-shadow:none;background:#fff;overflow:visible;border-radius:0}
+  .pk-page{margin:0;border:0;break-after:page;page-break-after:always}
+  .pk-page:last-child{break-after:auto;page-break-after:auto}
+  .pk-doc{margin:0 auto}
+}
 /* 1つのセルに3欄が入っている所（病名・発症日・直近の入院日）は、窓の中で欄ごとに縦に並べる */
 .fp-multi{margin-top:var(--sp-3);flex:1;min-height:0;overflow:auto;
   display:flex;flex-direction:column;gap:var(--sp-3)}
@@ -1035,6 +1072,23 @@ body.blocked .sui-band{display:none}
     <div id="dueBox"></div>
     <p class="muted">CSV は Google カレンダーの「設定 → インポート」で担当の方のカレンダーへ取り込めます。中身は日付と人数だけで、氏名は入りません（この画面で確かめてください）。評価の日は次回の期限（今の期の居宅訪問日が入っていない時は作成日）、説明と同意の期限は作成日から14日目（今の期に説明日か家族の署名が無い時）か、評価の日に次の計画を作った時の14日目です。どちらも月をまたぐ時はその月の末日までです（説明日がその月に入っていないと、その月が×になるため）。</p>
   </div>
+  <!-- 書類一式（運営指導で出す順にまとめて刷る・2026-12-30 本人指示）。氏名は画面と紙の中だけ・端末に残さない・外部の AI へ送らない -->
+  <div class="cd" id="pkCard">
+    <h3 style="margin:0 0 var(--sp-2)">書類一式（運営指導で出す順にまとめて刷る）</h3>
+    <div class="stack">
+      <div>
+        <label for="pkWho">利用者</label>
+        <select id="pkWho"></select>
+      </div>
+      <div>
+        <label for="pkRange">期間</label>
+        <select id="pkRange"></select>
+      </div>
+      <button id="btnPkMake" class="btn" type="button">書類一式を作る</button>
+    </div>
+    <p class="muted" style="margin-top:var(--sp-2)" id="pkState" role="status" aria-live="polite"></p>
+    <p class="muted">選んだ方の、期間に掛かる計画書・3か月ごとの評価（報告書）と、説明と同意の日・居宅訪問の記録の一覧、訓練の実施の記録の月ごとの回数を、この順に並べます。1枚目は目次で、欠けている書類は「無し」と出ます。訓練の実施の記録は、事務所・管理者としてログインしている時だけ読めます（読めない時は「読めませんでした」と出し、「無し」とは書きません）。</p>
+  </div>
   <!-- ×から○へ戻せた実績（月ごと・2026-12-16 本人指示）。人数と金額だけ・締めた値は書き換えない -->
   <div class="cd">
     <h3 style="margin:0 0 var(--sp-2)">×から○へ戻せた実績（月ごと）</h3>
@@ -1046,6 +1100,17 @@ body.blocked .sui-band{display:none}
     <h3 style="margin:0 0 var(--sp-2)">要件と出典</h3>
     <div id="kzReqs"></div>
   </div>
+</section>
+
+<!-- ══════════ 書類一式（加算の「書類一式を作る」で開く・下のナビの画面ではない・2026-12-30 本人指示） ══════════ -->
+<section id="packView" aria-label="書類一式" hidden>
+  <div class="pv-bar no-print">
+    <button id="btnPkPrint" class="btn pri" type="button">印刷</button>
+    <button id="btnPkClose" class="btn" type="button">閉じる</button>
+  </div>
+  <p id="pkInfo" class="muted no-print" role="status" aria-live="polite"></p>
+  <div id="pkWarn"></div>
+  <div id="packHost"></div>
 </section>
 
 </main>
@@ -1232,7 +1297,7 @@ body.blocked .sui-band{display:none}
 <script src="su-perf.js?v=2026-12-06.2"></script>
 <script src="su-login-band.js?v=2026-12-06.2"></script>
 <script src="su-resident-hop.js?v=2026-12-25"></script>
-<script src="su-app-gate.js?v=2026-12-29.3"></script>
+<script src="su-app-gate.js?v=2026-12-30"></script>
 <script src="su-data.js?v=2026-12-07"></script>
 <script src="su-data-gas.js?v=2026-10-29"></script>
 <script src="su-data-supabase.js?v=2026-12-07"></script>
@@ -1246,6 +1311,7 @@ body.blocked .sui-band{display:none}
 <script src="tp-kasan-calc.js?v=2026-12-16"></script>
 <!-- 3か月ごとの評価の下書き（実施の記録と目標を並べ、見立ての欄を空けて出す）の純関数（2026-12-17 本人指示） -->
 <script src="tp-eval-calc.js?v=2026-12-17"></script>
+<script src="tp-pack-calc.js?v=2026-12-30"></script>
 <script src="tp-step-calc.js?v=2026-12-22"></script>
 <script>
 /* ═══════════════════════════════════════════════════════════════
@@ -3292,6 +3358,7 @@ function renderKasan() {
   renderKasanMain();
   try { renderDue(); } catch (e) { tpNote_('tp-due', e); }
   try { renderKasanLog(); } catch (e2) { tpNote_('tp-kzlog', e2); }
+  try { renderPackCard(); } catch (e3) { tpNote_('tp-pack', e3); }
 }
 function renderKasanMain() {
   var box = $('kzBox'), bn = $('kzBanners'), rq = $('kzReqs'), sumEl = $('kzSummary'), sel = $('kzMonth');
@@ -3788,6 +3855,7 @@ function tpHopSync(id) {
   if (n) box.appendChild(n);
 }
 function showScreen(id, opts) {
+  pkClose_();   /* 書類一式を開いたままほかの画面へ移らない（紙の中の氏名を残さない・2026-12-30） */
   if (SCREENS.indexOf(id) < 0) id = 'scr-list';
   if (id === 'scr-edit' && !curMasterId) id = 'scr-list';
   if (id === 'scr-print' && !curMasterId) id = 'scr-list';
@@ -9392,6 +9460,308 @@ function doPrintGo_(host) {
   }, 60);
 }
 
+/* ═══════════ 書類一式（2026-12-30 本人指示）═══════════
+   利用者と期間を選んで、個別機能訓練加算の書類（計画書・3か月ごとの評価・説明と同意の日・居宅訪問の記録・
+   訓練の実施の記録の月ごとの回数）を、運営指導で出す順に並べて刷る。1枚目は目次で、欠けている書類は「無し」と出す。
+   ・並びと「あり／無し」は tp-pack-calc.js（TPPack）が決める。読むだけで、計画・一覧の情報・端末には何も書かない
+   ・開いている方は画面の今の中身（保存していない編集を含む）で、ほかの方は保存されている計画を読んで作る
+   ・訓練の実施の記録は評価の下書きと同じ口（tp_eval_src・番号と期間だけを送る）を180日ずつ読み、日付と結果だけを数える
+   ・氏名は画面と紙にだけ textContent で出す。端末・URL に残さない。外部の AI へは送らない
+   ・別の方・作り直した後に届いた答えは捨てる（PK_SEQ） */
+var PK = null, PK_SEQ = 0;
+function pkReady_() { return !!window.TPPack && !isFieldDevice(); }
+function pkDate_(ymd) {
+  var w = (window.TP_FORM && typeof TP_FORM.toWareki === 'function') ? TP_FORM.toWareki : null;
+  return (w ? s_(w(ymd)) : '') || TPPack.ymdText(ymd);
+}
+/* 月の書き方も紙の日付（和暦）にそろえる。和暦にできない時は 2026年1月 の形 */
+function pkMonth_(r) {
+  var w = pkDate_(r.ym + '-01'), m = /^(.+月)1日$/.exec(w);
+  return TPPack.monthLabel(r, m ? m[1] : '');
+}
+/* 選べる方: 在籍のデイ利用者と、計画が1つでも残っている方（デイ利用者を先に・かなの順） */
+function pkWhoRows_() {
+  var rows = baseRows().filter(function (r) { return r.count > 0 || (r.active && r.isDaycare); });
+  rows.sort(function (a, b) {
+    var da = (a.active && a.isDaycare) ? 0 : 1, db = (b.active && b.isDaycare) ? 0 : 1;
+    if (da !== db) return da - db;
+    var ka = s_(a.kana || a.name), kb = s_(b.kana || b.name);
+    return ka === kb ? 0 : (ka < kb ? -1 : 1);
+  });
+  return rows;
+}
+function pkWhoLabel_(r) {
+  return s_(r.name) + (r.offRoster ? '（名簿に無い方）' : (!r.active ? '（退去）' : (!r.isDaycare ? '（デイ利用者でない方）' : '')));
+}
+function renderPackCard() {
+  var sel = $('pkWho'), rg = $('pkRange'), st = $('pkState'), btn = $('btnPkMake');
+  if (!pkReady_()) { st.textContent = '書類一式の部品を読み込めていません。ページを再読み込みしてください。'; btn.disabled = true; return; }
+  var keepWho = s_(sel.value) || s_(curMasterId), keepRg = s_(rg.value);
+  clear(sel); clear(rg);
+  var o0 = el('option', null, '選んでください'); o0.value = ''; sel.appendChild(o0);
+  var rows = pkWhoRows_();
+  for (var i = 0; i < rows.length; i++) {
+    var o = el('option', null, pkWhoLabel_(rows[i]));
+    o.value = rows[i].masterId;
+    if (rows[i].masterId === keepWho) o.selected = true;
+    sel.appendChild(o);
+  }
+  for (var k = 0; k < TPPack.RANGES.length; k++) {
+    var r = el('option', null, TPPack.RANGES[k].label);
+    r.value = TPPack.RANGES[k].k;
+    if (TPPack.RANGES[k].k === keepRg) r.selected = true;
+    rg.appendChild(r);
+  }
+  btn.disabled = false;
+  if (!rows.length) st.textContent = '選べる方がいません（名簿か一覧の情報を読み込めていないか、計画がまだありません）。';
+  else if (/選べる方がいません/.test(st.textContent)) st.textContent = '';
+}
+/* その方の計画（開いている方は画面の今の中身の写し・ほかの方は保存されている計画） */
+function pkDocOf_(mid) {
+  if (mid === curMasterId && DOC) return Promise.resolve(JSON.parse(JSON.stringify(DOC)));
+  if (!tpOn_()) return Promise.reject(new Error('計画書の接続先がありません'));
+  return tpGet(docKey(mid)).then(function (j) {
+    if (!j || !j.ok) throw new Error(s_((j && j.error) || '応答エラー'));
+    return normServerDoc(j.data, mid);
+  });
+}
+/* 訓練の実施の記録を区切りごとに順に読む。読めなかった区切りは ok:false で残す（0件と取り違えない）。
+   ログインなし・断り・口が無い時は、残りの区切りも同じ理由で読めないので送らない */
+function pkReadChunks_(mid, chunks, my) {
+  var out = [], i = 0, stopWhy = '';
+  if (!evReady_()) stopWhy = 'EV_NET';
+  function next() {
+    if (my !== PK_SEQ) return Promise.resolve(null);
+    if (i >= chunks.length) return Promise.resolve(out);
+    var c = chunks[i++];
+    if (stopWhy) { out.push({ from: c.from, to: c.to, ok: false, why: stopWhy }); return next(); }
+    return evRead_(mid, c).then(function (d) {
+      /* 形の違う行を捨てた答えは、回数が少なく出るので「読めた」にしない */
+      if (d.bad) { out.push({ from: c.from, to: c.to, ok: false, why: 'EV_SHAPE' }); return; }
+      out.push({ from: c.from, to: c.to, ok: true, sessions: d.sessions });
+    }, function (e) {
+      var m = s_(e && e.message);
+      out.push({ from: c.from, to: c.to, ok: false, why: m });
+      if (m === 'EV_LOGIN' || m === 'EV_FORBIDDEN' || m === 'EV_NOFN') stopWhy = m;
+    }).then(next);
+  }
+  return next();
+}
+function pkMake() {
+  var st = $('pkState'), btn = $('btnPkMake');
+  if (!pkReady_()) return;
+  if (batchBusy()) { toast('一括作成の実行中です。終わるまでお待ちください'); return; }
+  var mid = s_($('pkWho').value), today = todayYmd();
+  var range = TPPack.rangeOf(s_($('pkRange').value), today);
+  if (!TP.ID_RE.test(mid)) { st.textContent = '利用者を選んでください。'; return; }
+  if (!range) { st.textContent = '期間を選んでください。'; return; }
+  if (!FORM_READY) { st.textContent = '印刷様式の部品を読み込めていないため、書類一式を作れません。ページを再読み込みしてください。'; return; }
+  var my = ++PK_SEQ, got = null;
+  btn.disabled = true;
+  st.textContent = '計画書を読み込んでいます…';
+  pkDocOf_(mid).then(function (doc) {
+    if (my !== PK_SEQ) return null;
+    got = doc;
+    st.textContent = '訓練の実施の記録を読んでいます…';
+    return pkReadChunks_(mid, TPPack.chunksOf(range), my);
+  }).then(function (chunks) {
+    if (my !== PK_SEQ || !chunks) return;
+    st.textContent = '';
+    pkShow_(mid, range, got, chunks, today);
+  }).catch(function (e) {
+    if (my !== PK_SEQ) return;
+    st.textContent = '計画書を読み込めませんでした（' + errText(e) + '）。書類一式は作っていません。';
+  }).then(function () { if (my === PK_SEQ) btn.disabled = false; });
+}
+function pkTd_(tr, text, cls) {
+  var none = s_(text).indexOf(TPPack.NONE) === 0 || s_(text) === TPPack.UNREAD;
+  var td = el('td', (cls ? cls + ' ' : '') + (none ? 'pk-none' : ''), text);
+  tr.appendChild(td);
+  return td;
+}
+function pkTable_(heads) {
+  var t = el('table', 'pk-tbl'), th = el('thead'), tr = el('tr');
+  for (var i = 0; i < heads.length; i++) { var h = el('th', null, heads[i]); h.setAttribute('scope', 'col'); tr.appendChild(h); }
+  th.appendChild(tr); t.appendChild(th);
+  var tb = el('tbody'); t.appendChild(tb);
+  return { table: t, body: tb };
+}
+/* 紙の頭（事業所名と印刷日）・題・氏名と期間。氏名は textContent だけ */
+function pkDocPage_(title) {
+  var pg = el('div', 'pk-page pk-doc');
+  var top = el('div', 'pk-top');
+  top.appendChild(el('span', null, PK.office));
+  top.appendChild(el('span', null, '印刷日 ' + pkDate_(PK.today)));
+  pg.appendChild(top);
+  pg.appendChild(el('h1', null, title));
+  var who = el('p', 'pk-who');
+  who.appendChild(el('span', null, '利用者氏名　'));
+  who.appendChild(el('b', null, PK.name));
+  who.appendChild(el('span', null, '　様'));
+  pg.appendChild(who);
+  pg.appendChild(el('p', 'pk-who', '期間　' + pkDate_(PK.range.from) + ' 〜 ' + pkDate_(PK.range.to) + '（' + PK.range.label + '）'));
+  return pg;
+}
+function pkWhyText_() {
+  for (var i = 0; i < PK.chunks.length; i++) if (!PK.chunks[i].ok) return EV_ERR[PK.chunks[i].why] || EV_ERR.EV_NET;
+  return '';
+}
+function pkTocEl_() {
+  var pg = pkDocPage_('個別機能訓練加算　書類一式（目次）');
+  pg.appendChild(el('h2', null, '1　期ごとの書類'));
+  var t = pkTable_(['期（計画書の作成日）', '計画書', '3か月ごとの評価', '説明の日', '同意（家族の署名）', '居宅訪問の記録']);
+  t.table.className += ' pk-toc';
+  var i, tr, c;
+  for (i = 0; i < PK.rows.length; i++) {
+    c = TPPack.cellsOf(PK.rows[i], pkDate_);
+    tr = el('tr');
+    pkTd_(tr, c.period); pkTd_(tr, c.plan); pkTd_(tr, c.eval); pkTd_(tr, c.explained, 'pk-d'); pkTd_(tr, c.signed, 'pk-d'); pkTd_(tr, c.visit, 'pk-d');
+    t.body.appendChild(tr);
+  }
+  if (!PK.rows.length) {
+    tr = el('tr');
+    pkTd_(tr, 'この期間に掛かる計画書');
+    for (i = 0; i < 5; i++) pkTd_(tr, TPPack.NONE);
+    t.body.appendChild(tr);
+  }
+  pg.appendChild(t.table);
+  pg.appendChild(el('h2', null, '2　訓練の実施の記録（月ごとの回数）'));
+  var m = pkTable_(['月', '回数', '月', '回数']), half = Math.ceil(PK.months.length / 2);
+  for (i = 0; i < half; i++) {
+    tr = el('tr');
+    pkTd_(tr, pkMonth_(PK.months[i])); pkTd_(tr, TPPack.monthText(PK.months[i]));
+    var r2 = PK.months[i + half];
+    pkTd_(tr, r2 ? pkMonth_(r2) : ''); pkTd_(tr, r2 ? TPPack.monthText(r2) : '');
+    m.body.appendChild(tr);
+  }
+  pg.appendChild(m.table);
+  pg.appendChild(el('p', 'pk-note', TPPack.lackText(PK.lack, PK.undated) + '。'));
+  pg.appendChild(el('h2', null, '3　綴じている順'));
+  var ol = el('ol'), nP = 0, nE = 0;
+  for (i = 0; i < PK.order.length; i++) { if (PK.order[i].t === 'plan') nP++; else if (PK.order[i].t === 'eval') nE++; }
+  ol.appendChild(el('li', null, '目次（この紙）'));
+  ol.appendChild(el('li', null, '計画書と、その期の3か月ごとの評価（報告書）を、期の古い順に（計画書 ' + nP + '枚・評価 ' + nE + '枚）'));
+  ol.appendChild(el('li', null, '説明と同意の日・居宅訪問の記録（一覧）'));
+  ol.appendChild(el('li', null, '訓練の実施の記録の月ごとの回数（一覧）'));
+  pg.appendChild(ol);
+  pg.appendChild(el('p', 'pk-note', '「' + TPPack.NONE + '」は、個別機能訓練計画書の画面にその記録が入っていないことを示します。説明の日・同意・居宅訪問は、計画書に保存されている日付です。'));
+  return pg;
+}
+function pkDatesEl_() {
+  var pg = pkDocPage_('説明と同意の日・居宅訪問の記録');
+  var t = pkTable_(['期（計画書の作成日）', '説明の日', '説明者', '同意（家族の署名を受け取った日）', '署名者（続柄など）', '居宅訪問の日']);
+  for (var i = 0; i < PK.rows.length; i++) {
+    var c = TPPack.cellsOf(PK.rows[i], pkDate_), tr = el('tr');
+    pkTd_(tr, c.period); pkTd_(tr, c.explained, 'pk-d'); pkTd_(tr, c.explainer); pkTd_(tr, c.signed, 'pk-d'); pkTd_(tr, c.signedBy); pkTd_(tr, c.visit, 'pk-d');
+    t.body.appendChild(tr);
+  }
+  if (!PK.rows.length) {
+    var tr0 = el('tr');
+    pkTd_(tr0, 'この期間に掛かる計画書'); pkTd_(tr0, TPPack.NONE); pkTd_(tr0, ''); pkTd_(tr0, TPPack.NONE); pkTd_(tr0, ''); pkTd_(tr0, TPPack.NONE);
+    t.body.appendChild(tr0);
+  }
+  pg.appendChild(t.table);
+  pg.appendChild(el('p', 'pk-note', '計画書に保存されている日付です（計画書の紙の説明日の欄は、作成した日に説明する運用のため作成日で刷っています）。'));
+  return pg;
+}
+function pkMonthsEl_() {
+  var pg = pkDocPage_('訓練の実施の記録（月ごとの回数）');
+  var t = pkTable_(['月', '実施した回数', 'うち完了', 'うち一部', '中止']);
+  for (var i = 0; i < PK.months.length; i++) {
+    var r = PK.months[i], tr = el('tr');
+    pkTd_(tr, pkMonth_(r));
+    if (r.state === 'has') { pkTd_(tr, r.n + '回', 'pk-num'); pkTd_(tr, r.done + '回', 'pk-num'); pkTd_(tr, r.partial + '回', 'pk-num'); pkTd_(tr, r.cancelled + '回', 'pk-num'); }
+    else { var td = pkTd_(tr, TPPack.monthText(r)); td.setAttribute('colspan', '4'); }
+    t.body.appendChild(tr);
+  }
+  pg.appendChild(t.table);
+  var why = pkWhyText_();
+  pg.appendChild(el('p', 'pk-note', 'デイの機能訓練の実施の記録を、日ごとに1回として数えました（実施した回数＝完了＋一部）。1回ごとの内容は記録の綴りで確かめてください。' +
+    (why ? '「' + TPPack.UNREAD + '」の月は、記録を読めなかった月です（' + why + '）。記録が無いという意味ではありません。' : '')));
+  return pg;
+}
+function pkShow_(mid, range, doc, chunks, today) {
+  var plans = (doc && doc.plans ? doc.plans : []).slice();
+  plans.sort(function (a, b) { return TP.cmpYmd(a && a.planDate, b && b.planDate); });
+  var st = settings(), row = rosterOf(mid);
+  var stopEnd = TP.stopLimitYmd(doc && doc.stop), first = '';
+  for (var f = 0; f < plans.length; f++) if (plans[f] && TPPack.isYmd(plans[f].planDate)) { first = s_(plans[f].planDate); break; }
+  var ent = TPPack.entriesOf(plans, timelineOf(plans, doc && doc.stop), range, today, function (d) { return TP.nextDueOf(d, st.dueRule); }, stopEnd);
+  var months = TPPack.monthTable(range, chunks, { first: first, stopEnd: stopEnd });
+  var last = plans.length ? plans[plans.length - 1] : null;
+  var office = '';
+  try { office = (window.SUFacility && SUFacility.ready()) ? (function (o) { return s_(o.formalName) || s_(o.name); })(SUFacility.office('通所')) : ''; } catch (e) { office = ''; }
+  PK = {
+    mid: mid, range: range, today: today, rows: ent.rows, undated: ent.undated, months: months, chunks: chunks,
+    order: TPPack.orderOf(ent.rows), lack: TPPack.lackOf(ent.rows, months), office: office,
+    name: s_(row && row.name) || s_(last && last.basic && last.basic.name) || s_(doc && doc.subject && doc.subject.nameNorm)
+  };
+  var host = $('packHost'), warn = $('pkWarn'), sheets = [], broken = 0;
+  clear(host); clear(warn);
+  for (var i = 0; i < PK.order.length; i++) {
+    var it = PK.order[i];
+    if (it.t === 'toc') { host.appendChild(pkTocEl_()); continue; }
+    if (it.t === 'dates') { host.appendChild(pkDatesEl_()); continue; }
+    if (it.t === 'months') { host.appendChild(pkMonthsEl_()); continue; }
+    var p = PK.rows[it.i].plan, pg = el('div', 'pk-page');
+    try {
+      var np = plans[plans.indexOf(p) + 1] || null;
+      mountSheet(pg, TP_FORM.buildSheet(planForSheet(p, it.t === 'eval' ? { kind: 'report', nextPlan: np } : { kind: 'plan' }), { signature: true }));
+    } catch (e2) {
+      warn.appendChild(el('div', 'tp-warn', '⚠ ' + pkDate_(p.planDate) + ' 作成の' + (it.t === 'eval' ? '評価（報告書）' : '計画書') + 'の様式を組み立てられませんでした（' + errText(e2) + '）。この1枚は入っていません。'));
+      broken++;
+      continue;
+    }
+    host.appendChild(pg);
+    sheets.push({ pg: pg, date: s_(p.planDate), t: it.t });
+  }
+  /* 組み立てられなかった紙は、目次（紙）にも書く（目次が「あり」のまま黙って抜けないように） */
+  if (broken && host.firstChild) host.firstChild.appendChild(el('p', 'pk-note', '様式を組み立てられなかった書類が ' + broken + '枚あり、この綴りに入っていません。'));
+  var info = PK.name + ' 様・' + TPPack.ymdText(range.from) + '〜' + TPPack.ymdText(range.to) + '（' + range.label + '）・全 ' + host.children.length + '点（目次が長い時は、刷ると1枚増えます）。' + TPPack.lackText(PK.lack, PK.undated) + '。';
+  $('pkInfo').textContent = info;
+  document.body.classList.add('pk-open');
+  $('packView').hidden = false;
+  window.scrollTo(0, 0);
+  var my = PK_SEQ;
+  fontsReady().then(function () {
+    if (my !== PK_SEQ || !PK) return;
+    for (var k = 0; k < sheets.length; k++) {
+      var sh = sheets[k].pg.querySelector('.sheet') || sheets[k].pg.firstElementChild, fit = null;
+      try { fit = sh ? (TP_FORM.fitSheet(sh) || null) : null; } catch (e3) { fit = null; }
+      if (!fit || fit.measured === false || fit.fits === false || (fit.floorHit && fit.floorHit.length)) {
+        warn.appendChild(el('div', 'tp-warn', '▲ ' + pkDate_(sheets[k].date) + ' 作成の' + (sheets[k].t === 'eval' ? '評価（報告書）' : '計画書') +
+          'は、A4縦1枚に収まっていないか、文字が切れている恐れがあります。「印刷」の画面でその期を開いて確かめてください。　※この注意書きは紙には出ません'));
+      }
+    }
+  });
+}
+function pkClose_() {
+  /* 読んでいる途中（まだ紙が無い）でも世代を進める。進めないと、ほかの画面へ移った後に届いた答えで紙が出る */
+  PK_SEQ++;
+  if (!PK && $('packView').hidden) {
+    if ($('btnPkMake').disabled) { $('btnPkMake').disabled = false; $('pkState').textContent = ''; }
+    return;
+  }
+  PK = null;
+  clear($('packHost')); clear($('pkWarn'));
+  $('pkInfo').textContent = '';
+  $('packView').hidden = true;
+  document.body.classList.remove('pk-open');
+  $('btnPkMake').disabled = false;
+}
+function pkPrint() {
+  var host = $('packHost');
+  if (!PK || !host.firstChild || isFieldDevice()) { toast('印刷する内容がありません'); return; }
+  /* 計画書の様式の下端と目次の頭は施設情報から組む。読めていない時に組んだ紙を出さない（計画書の印刷と同じ守り） */
+  var dayOffice = (window.SUFacility && SUFacility.ready()) ? SUFacility.office('通所') : null;
+  var hasSheet = !!host.querySelector('.tp-sheet');
+  if (!dayOffice || !dayOffice.officeNo || !PK.office || (hasSheet && host.textContent.indexOf(dayOffice.officeNo) < 0)) {
+    toast('施設情報（事業所名・事業所番号）を読み込めていないため印刷できません。画面を開き直してから作り直してください');
+    return;
+  }
+  doPrintGo_(host);
+}
+
 /* ═══════════ JSON取込（原本の転記・AI生成結果の取り込み） ═══════════ */
 var IMPORT_STATE = null;
 function onImportFile(file) {
@@ -10409,6 +10779,9 @@ function bindUI() {
   $('evRebuild').addEventListener('click', function () { evRebuild_(); $('evProblems').textContent = ''; });
   $('evText').addEventListener('input', function () { if (EV) { EV.touched = true; evCount_(); } });
   $('evalPop').addEventListener('keydown', evTrapTab);
+  $('btnPkMake').addEventListener('click', pkMake);
+  $('btnPkPrint').addEventListener('click', pkPrint);
+  $('btnPkClose').addEventListener('click', pkClose_);
   $('editView').addEventListener('change', function () { lsSet(LS.view, this.value); applyEditView(this.value); });
   $('cmpSel').addEventListener('change', function () {
     lsSet(LS.cmpOffset, s_(this.value) || '1');
@@ -10719,7 +11092,7 @@ else boot();
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
-<script src="su-appnav.js?v=2026-12-29"></script>
+<script src="su-appnav.js?v=2026-12-30"></script>
 <script src="su-report.js?v=2026-12-28" data-tool="個別機能訓練計画書"></script>
 </body>
 </html>
