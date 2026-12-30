@@ -156,10 +156,11 @@ const undoCalls = (L) => L.calls.filter((c) => c.name === 'kintai_clock_undo');
       t('答えを待つ間に待受へ戻っても、違えた回数は数える（3回で取り消しの帯を出さない）', L3.C.undos().length === 0 && undoCalls(L3).length === 3 && !L3.panel().querySelector('[data-k="undo"]'), [L3.C.undos().length, undoCalls(L3).length]);
     }
     t('期限が来て帯を描き直した直後は、枠の中の押し（取り消し・番号で打刻）だけを重ね押しとして無視する形になっている',
-      /if \(view === 'home'\) \{ homeBody\(\); bandAt = Date\.now\(\); \} armUndoT\(\);/.test(SRC)
+      /var before = scrollPos\(\);\s+homeBody\(\); bandAt = Date\.now\(\);\s+if \(scrollPos\(\) !== before\) paintAt = bandAt;/.test(SRC)
       && /: !tooSoon\(\) && !bandSoon\(\)\) startUndo\(/.test(SRC) && /if \(k === 'bycode'\) \{ if \(!tooSoon\(\) && !bandSoon\(\)\) toCode\(\); return; \}/.test(SRC));
     t('帯が消えた直後でも「出勤」「退勤」の押しは止めない（帯の印 bandAt を見るのは枠の中の2つと、狭い幅で一緒に上へ詰まる「送れなかった打刻」だけ・画面の入れ替わりの印 paintAt は動かさない）',
       (SRC.match(/bandSoon\(\)/g) || []).length === 4 && /if \(!busyView\(\) && !bandSoon\(\)\) paintFailed\(\);/.test(SRC) && (SRC.match(/bandAt = /g) || []).length === 2 && !/homeBody\(\); paintAt = /.test(SRC));
+    t('下へ送ってある時に帯が消えて送りの位置が詰まった時だけ、全部の押しを無視する（左の区画と頁全体の位置を見る）', /function scrollPos\(\) \{[\s\S]{0,260}querySelector\('\.k-left'\)[\s\S]{0,200}scrollingElement/.test(SRC));
   }
   for (const [er, re, keep] of [['late', /時間が過ぎたため、ここでは取り消せません。取り消しは事務所に頼んでください。/, 0], ['already', /この打刻は、もう取り消されています。/, 0],
     ['locked', /この月は締めてあるため、ここでは取り消せません。事務所に知らせてください。/, 0], ['notfound', /この打刻は見つかりませんでした。事務所に知らせてください。/, 0],

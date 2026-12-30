@@ -697,7 +697,24 @@
     var next = Math.min.apply(null, l.map(function (u) { return u.until; }));
     /* 期限が来て帯が消えると、枠の中の下のボタン（残りの取り消し・番号で打刻）が上へ詰まるので、描き直した直後は枠の中の押しだけを重ね押しとして無視する。
        枠の上の「出勤」「退勤」は動かないので止めない（反証レビュー 2026-12-30） */
-    undoT = setTimeout(function () { liveUndos(); if (view === 'home') { homeBody(); bandAt = Date.now(); } armUndoT(); }, Math.max(50, next - Date.now() + 50));
+    undoT = setTimeout(function () {
+      liveUndos();
+      if (view === 'home') {
+        /* 下へ送ってある時に帯が消えると、送りの位置が詰まって枠の上の「出勤」「退勤」・休憩のボタンもずれる。
+           描き直しの前後で送りの位置が変わった時だけ、全部の押しを重ね押しとして無視する（本人指示 2026-12-31） */
+        var before = scrollPos();
+        homeBody(); bandAt = Date.now();
+        if (scrollPos() !== before) paintAt = bandAt;
+      }
+      armUndoT();
+    }, Math.max(50, next - Date.now() + 50));
+  }
+  /* 左の区画（900px 以上は区画の中で送る）と頁全体の、いまの送りの位置。読めない時は '' */
+  function scrollPos() {
+    try {
+      var l = document.querySelector('.k-left'), d = document.scrollingElement || document.documentElement;
+      return (l ? l.scrollTop : 0) + '/' + (d ? d.scrollTop : 0);
+    } catch (e) { return ''; }
   }
   function bandSoon() { return Date.now() - bandAt < TAP_GUARD_MS; }
   function addUndo(u) {

@@ -718,6 +718,25 @@ try {
     t('U ' + vn + ': 画面の例外 0', o.errors.length === 0, o.errors);
     await o.ctx.close();
   }
+  for (const down of [true, false]) {
+    /* 帯が消えた直後の押し（本人指示 2026-12-31）: 下へ送ってある時は、送りの位置が詰まって上のボタンもずれるので「出勤」も無視する。
+       送っていない時は「出勤」は動かないので、そのまま受ける */
+    const o = await open({ width: 390, height: 430 });
+    await nameIn(o.page, 'out', 's1', '1234');
+    await o.page.clock.fastForward(4200); await o.page.waitForSelector('#k-panel .undo', { timeout: 10000 });
+    const y0 = await o.page.evaluate((d) => { window.scrollTo(0, d ? 99999 : 0); return document.scrollingElement.scrollTop; }, down);
+    await o.page.clock.fastForward(61000);
+    const r = await o.page.evaluate(() => { const y = document.scrollingElement.scrollTop, gone = !document.querySelector('#k-panel [data-k="undo"]'); document.querySelector('#k-kinds [data-g="in"]').click(); return { y, gone, v: document.querySelector('main').getAttribute('data-v') }; });
+    if (down) {
+      t('U 送り: 下へ送ってある時に帯が消えると送りの位置が詰まり、直後の「出勤」の押しは無視する', y0 > 0 && r.gone && r.y < y0 && r.v === 'home', { y0, r });
+      await tap(o.page, '#k-kinds [data-g="in"]'); await o.page.waitForTimeout(200);
+      t('U 送り: 少し待てば「出勤」は今までどおり押せる', (await o.page.getAttribute('main', 'data-v')) !== 'home');
+    } else {
+      t('U 送り: 送っていない時は、帯が消えた直後でも「出勤」の押しを受ける', r.gone && r.y === y0 && r.v !== 'home', { y0, r });
+    }
+    t('U 送り: 画面の例外 0', o.errors.length === 0, o.errors);
+    await o.ctx.close();
+  }
   {
     /* 口がまだ無い時（統合 0277 を流す前に画面だけ新しくなった時）: 事務所へ案内し、以後は出さない（今までの画面のまま） */
     const o = await open({ width: 1024, height: 768 }, { noUndo: true });
