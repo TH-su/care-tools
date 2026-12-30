@@ -130,9 +130,9 @@ const cntOf = (src, re) => (src.match(re) || []).length;
 {
   const ms = grabFn(TP, 'mountSheet');
   t('Z 機能訓練計画書：parseFromString は mountSheet の中の1か所だけ', cntOf(ms, /parseFromString/g) === 1 && cntOf(TP, /parseFromString/g) === 1, '');
-  const calls = TP.match(/mountSheet\(/g).length - 1;                        /* 定義の1つを除く */
+  const calls = TP.match(/mountSheet\(/g).length - 1;                        /* 定義の1つを除く（5つ目は書類一式・2026-12-30） */
   const viaBuild = (TP.match(/mountSheet\([A-Za-z_$][\w$]*, TP_FORM\.buildSheet\(/g) || []).length;
-  t('Z 機能訓練計画書：mountSheet の呼び出し' + calls + 'か所は全部 TP_FORM.buildSheet(…) の戻り値を渡す', calls === 4 && viaBuild === calls, calls + '/' + viaBuild);
+  t('Z 機能訓練計画書：mountSheet の呼び出し' + calls + 'か所は全部 TP_FORM.buildSheet(…) の戻り値を渡す', calls === 5 && viaBuild === calls, calls + '/' + viaBuild);
   t('Z 様式の部品：buildSheet は createElement で作った要素を返す・innerHTML 等を使わない',
     /var sheet = doc\.createElement\('div'\);[\s\S]*return sheet;\n  \}/.test(grabFn('\n' + TPF.replace(/\n  function /g, '\nfunction '), 'buildSheet')) &&
     cntOf(TPF, INNER) === 0 && cntOf(TPF, OTHER) === 0, '');
