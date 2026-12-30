@@ -98,6 +98,12 @@ main { max-width: 1120px; }
 .hs-more summary:focus-visible, .hs-back:focus-visible, .hs-fig a:focus-visible { outline: 3px solid #ffbf47; outline-offset: 2px; }
 .hs-more[open] summary { margin-bottom: 4px; }
 .hs-more ul, .hs-more dl { margin-bottom: 8px; }
+.hs-setup { margin: 12px 0 8px; padding: 12px 0 0; border-top: 1px dashed var(--g3); }
+.hs-setup-g { display: grid; gap: 12px; }
+.hs-setup ol { margin: 0; padding-left: 1.4em; }
+.hs-setup li { margin-bottom: 6px; }
+@media (min-width: 900px) { .hs-setup-g { grid-template-columns: minmax(0, 1fr) 280px; align-items: start; } }
+@media print { .hs-setup .fs-fig { display: none !important; } .hs-setup-g { display: block; } }
 .hs-fig { margin: 0; max-width: 480px; }
 .hs-fig a { display: block; border-radius: 8px; }
 .hs-fig img { display: block; width: 100%; height: auto; border: 1px solid var(--g3); border-radius: 8px; background: var(--g0); }
@@ -2065,7 +2071,24 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
           <li>名前は入職順（左から右・上から下）に並びます。<span class="key">五十音順</span> を押すと、あ行・か行…に分かれて出ます。最初の画面へ戻ると入職順に戻ります。</li>
           <li>名前が出ない時は、最初の画面の <span class="key">名前が出ない時は 番号で打刻</span> を押し、番号を入れて <span class="key">決定</span>、名前を確かめて <span class="key">出勤</span> か <span class="key">退勤</span> を押します。名前を出す人は、事務所が勤怠管理の <span class="key">打刻画面の名前</span> で決めます。</li>
           <li>通信できない時・サーバーの調子が悪い時は、タブレットに番号と時刻を控え、直ったら自動で送ります（画面の隅に「送信待ち」の件数が出ます）。1時間たっても送れない時は赤い札になるので、事務所へ知らせてください。</li>
+          <li>押し間違えた時は、色の付いた完了の画面か、その後1分の間だけ最初の画面に出る <span class="key">いまの打刻を取り消す</span> を押し、本人のパスコードを入れて <span class="key">決定</span> を押します。取り消した打刻は消えずに、事務所の勤怠管理に「本人が取り消した」と残ります。押し直す時は、もう一度打刻します。1分を過ぎた時・ボタンが出ない時（通信できずに控えた打刻・少し前と同じ打刻）は、事務所に頼んでください。</li>
         </ul>
+        <!-- タブレットを置く時の手引き（2026-12-30 本人指示・文と位置は仮置き） -->
+        <div class="hs-setup" id="kclock-setup">
+          <p class="hs-h">タブレットを置く時の手引き（管理者・事務所）</p>
+          <div class="hs-setup-g">
+            <ol>
+              <li><strong>置き場所</strong>：職員の出入口のそばで、立ったまま押せる高さ（床から 110〜120cm ほど）に、倒れない台か壁の金具で置きます。入居者の方やお客様の通り道からは画面が見えにくい向きにし、窓のそば・水回りは避けます。Wi-Fi が届くことを、その場所で画面を開いて確かめます。</li>
+              <li><strong>充電</strong>：充電器につないだままにします。コードは足に掛からないよう壁に沿わせます。月に1回は、本体が熱くなっていないか・ふくらんでいないかを見ます。</li>
+              <li><strong>端末の登録</strong>：管理者が事務所PCの <span class="key">使える人の管理</span> で端末登録の QR を出し、タブレットのカメラで読みます。「この端末を登録しました」と出たら、メニューの <span class="key">出勤・退勤の打刻</span> を開きます。事業所を選ぶ欄が出る時は、置く場所の事業所を選びます。</li>
+              <li><strong>画面を打刻のまま固定する</strong>：タブレットの設定の、自動で画面を消す時間（自動ロック）は「なし」にせず、2分などの短い時間のままにします（打刻の画面は、使っている間は画面を消さず、5分触らないと暗くなって、その後に本体の画面も消えます。1回押すか、点かない時は電源ボタンを押すと戻ります）。ほかの画面へ移れないよう、iPad は「設定 → アクセシビリティ → アクセスガイド」を入にして、打刻の画面で上のボタン（ホームボタンのある物はホームボタン）を3回続けて押して始めます。Android は「設定 → セキュリティ → アプリ固定（画面の固定）」を入にして、打刻の画面を固定します。外す時の暗証番号は管理者が持ち、紙に書いて端末に貼りません。</li>
+              <li><strong>朝の確かめ</strong>：朝いちばんに来た人が、絵と同じ <span class="key">出勤</span> と <span class="key">退勤</span> の画面が出ていること・時計が合っていること・隅に赤い「送信待ち」の札が無いこと・充電の印が出ていることを見ます。画面が真っ黒の時は1回押します。違う画面の時や赤い札の時は、事務所へ知らせてください。</li>
+            </ol>
+            <figure class="fs-fig"><img src="help-img/kintai-clock-setup.webp" width="800" height="500" loading="lazy" decoding="async" alt="置いたタブレットの朝の画面の例（架空のデータ）">
+              <figcaption>朝、この画面が出ていれば使えます（架空のデータ）</figcaption></figure>
+          </div>
+          <p>置いた日から3日の間は、管理者のメニューの <span class="key">勤怠管理</span> のボタンの右上に赤い星が付きます。星に合わせる（指で使う端末では星を押す）と「打刻 5／12人」のように、その日にタブレットで出勤を押した人数と、出勤の予定の人数が出ます（数だけで、名前は出ません）。少ない日は、押し忘れの声かけに使ってください。</p>
+        </div>
         <dl class="sup">
           <dt>画面が真っ黒になっている</dt>
           <dd>5分触らないと画面が消えます。画面を1回押すと戻るので、それから <span class="key">出勤</span> か <span class="key">退勤</span> を押します。押しても点かない時は、タブレットの電源ボタン（ホームボタンのある物はホームボタン）を1回押します。</dd>
@@ -2073,6 +2096,8 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
           <dd>打刻はタブレットに控えてあり、あとで自動で送ります。同じ打刻をもう一度入れないでください（2回になります）。</dd>
           <dt>「同じ番号の人が2人以上います」と出た</dt>
           <dd>パスコードが同じ人がいます。最初の画面へ戻り、<span class="key">出勤</span> か <span class="key">退勤</span> を押して名前を選んで打刻してください。</dd>
+          <dt>「時間が過ぎたため、ここでは取り消せません。取り消しは事務所に頼んでください。」と出た</dt>
+          <dd>タブレットで取り消せるのは、打刻のすぐ後だけです。事務所PCの勤怠管理の <span class="key">月の一覧</span> でその日を開き、打刻を取り消してもらいます。</dd>
           <dt>「控えました」と出た</dt>
           <dd>すぐに確かめられなかった打刻を、タブレットに残した印です。あとで自動で送るので、同じ打刻をもう一度入れなくて大丈夫です。パスコードが合っていなかった時は、事務所の勤怠管理に知らせが出ます。</dd>
         </dl>
