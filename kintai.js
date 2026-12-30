@@ -1240,9 +1240,25 @@
   }
   function loadLeaveMonths(my, lg) {
     var cur = todayYm(), out = [], floor = leaveFloorYm(lg);
-    var get = function (y) { return rpc('kintai_month_get', { p_ym: y }).then(okOr); };
+    /* 月分の読み出しは重いので、走らせるのは同時に2本まで（LEAVE_CONC・残りは順番を待つ）。4本を一度に投げると、データベースの時間切れ（8秒・57014）に掛かることがあった（2026-12-29 実測・本数と待ちは仮置き）。
+       時間切れで断られた時は、少し待って1回だけ読み直す（通信の失敗の読み直しは rpc が持つ）。読み直しても駄目なら今までどおり「読めませんでした」を出し、待っている分は投げない */
+    var LEAVE_CONC = 2, live = 0, waits = [], dead = false;
+    /* 読み込みがやり直しになった（月分を替えた等）・もう失敗と決まった後は、待っていた分も読み直しも投げずに失敗として返す（約束を残したままにしない） */
+    var ask = function (y, e0) { return my !== leaveGen || dead ? Promise.reject(e0 || { message: 'stale', code: '' }) : rpc('kintai_month_get', { p_ym: y }).then(okOr); };
+    var pump = function () { while (live < LEAVE_CONC && waits.length && !dead) { live++; waits.shift()(); } };
+    var get = function (y) {
+      return new Promise(function (ok, ng) {
+        waits.push(function () {
+          ask(y)['catch'](function (e) {
+            if (!(e && e.code === '57014')) throw e;
+            return new Promise(function (go) { setTimeout(go, 1500); }).then(function () { return ask(y, e); });
+          }).then(function (d) { live--; ok(d); pump(); }, function (e) { live--; dead = true; ng(e); });
+        });
+        pump();
+      });
+    };
     /* 今月分と前の月分は必ず読み、その後は下限の月まで（最大24か月分）。予定も手入力の使用も無い月分が3つ続いたら止める（仮置き）。
-       速さのため、来月分と前へさかのぼる月分を同時に読む（2026-11-20 総点検）。一度に読む数は「あと何か月分の空で止まるか」（3−続いた空の数）までにするので、
+       速さのため、来月分と前へさかのぼる月分を並べて読む（2026-11-20 総点検）。一度に頼む数は「あと何か月分の空で止まるか」（3−続いた空の数）までにするので、
        読む月分・止まる所・結果は1本ずつ順に読んだ時とまったく同じ（空が3つ続く所の先は読まない）。止める決まり（上の2つ）は前と同じ順で当てる */
     var ys = [], y0 = cur, n0;
     for (n0 = 0; n0 <= 24; n0++) { ys.push(y0); var p0 = C.prevYm(y0); if (n0 >= 24 || p0 < floor) break; y0 = p0; }
