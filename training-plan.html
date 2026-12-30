@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-s3EAz2ENqVT6rSjDaTBl4Sx0wO2igtedsC6dlOqgI90='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-/wyDR15a6O5EuwG0GE+o787JoBwJsqtuKZvYKZENVuE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -9443,6 +9443,9 @@ function tpPrintStopWhy_(host, pack) {
 /* ブラウザのメニュー（印刷）から刷る時: 今から紙に出る置き場（書類一式を開いていれば書類一式・ほかは計画書の印刷プレビュー）を同じ判定に通し、
    だめなら紙を隠して理由の文だけを刷る（印刷そのものは止められないため）。終わったら必ず外す */
 function tpPrintStopOn_() {
+  /* 前の印刷の印が残っていたら先に外す（「印刷の後」の出来事を出さないブラウザで、次の正しい紙まで隠さないように） */
+  document.body.classList.remove('tp-print-stop');
+  $('tpPrintStop').textContent = '';
   var pack = !!(PK && !$('packView').hidden), host = pack ? $('packHost') : $('sheetHost');
   if (!host || !host.firstChild) return;
   var why = tpPrintStopWhy_(host, pack);
