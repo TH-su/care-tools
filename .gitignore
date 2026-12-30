@@ -66,6 +66,8 @@
 !/check/kintai_oncall_e2e.mjs
 # 個別機能訓練計画書の書類一式の通しの試験（2026-12-30・架空データだけ）
 !/check/tp_pack_e2e.mjs
+# 個別機能訓練計画書をブラウザのメニューから刷る時の止めの通しの試験（2026-12-30・架空データだけ）
+!/check/tp_print_stop_e2e.mjs
 # freee と同じ形の帳票の通しの試験（2026-12-25・架空データだけ）
 !/check/payroll_forms_e2e.mjs
 !/check/payroll_net_e2e.mjs
