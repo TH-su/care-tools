@@ -284,7 +284,7 @@ const ver = (src, f) => (new RegExp(f.replace('.', '\\.') + '\\?v=([^"]+)"').exe
 const adm = read('kintai.html');
 t('共通の部品の版は勤怠の管理画面と同じ', ['shift-symbols.js', 'kintai-calc.js', 'kintai-leave.js', 'su-report.js'].every((f) => ver(noComment, f) && ver(noComment, f) === ver(adm, f)),
   ['shift-symbols.js', 'kintai-calc.js', 'kintai-leave.js', 'su-report.js'].map((f) => [f, ver(noComment, f), ver(adm, f)]));
-t('不具合の報告ボタンを </body> の直前に置く', /<script src="su-report\.js\?v=[^"]+" data-tool="[^"]+"(?: data-auto="off")?><\/script>\s*<\/body>/.test(html));
+t('不具合の報告ボタンを </body> の直前に置く', /<script defer src="su-report\.js\?v=[^"]+" data-tool="[^"]+"(?: data-auto="off")?><\/script>\s*<\/body>/.test(html));
 const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1');
 t('HTML の代入（innerHTML・outerHTML・insertAdjacentHTML・document.write）を使わない', !/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(code(js) + code(calc)));
 t('console・eval を使わない', !/\bconsole\.|\beval\(|new Function/.test(code(js) + code(calc)));
@@ -469,7 +469,7 @@ group('6. 通信の切れ目・エラーの記録・見た目の共通の型（2
   t('明るい表示: 型の色でも字と地の差は 4.5:1 以上（ボタンの白い字・白地の藍・できた／できないの文）', ratio('#ffffff', th.pri) >= 4.5 && ratio(th.pri, '#ffffff') >= 4.5 && ratio(th.ok, th['ok-l']) >= 4.5 && ratio(th.ng, th['ng-l']) >= 4.5);
   t('型に縮められる大きさを戻す（メニュー 52px・支援の大きいボタン 64px・入力の字は端末の文字に合わせる）', /:root\[data-su-theme\] \.mbtn, :root\[data-su-theme\] \.menu \.tab, :root\[data-su-theme\] \.slip-row \{ min-height: 52px; \}/.test(C6)
     && /:root\[data-su-theme\] \.vs-big \{ min-height: 64px; \}/.test(C6) && /:root\[data-su-theme\] main textarea \{ font-size: max\(16px, 1rem\); \}/.test(C6));
-  t('不具合報告の自動報告は行わない印（data-auto="off"）がこの画面の行にだけあり、部品は印のある時だけ自動報告を止める', /<script src="su-report\.js\?v=[^"]+" data-tool="自分の勤怠" data-auto="off"><\/script>/.test(H6)
+  t('不具合報告の自動報告は行わない印（data-auto="off"）がこの画面の行にだけあり、部品は印のある時だけ自動報告を止める', /<script defer src="su-report\.js\?v=[^"]+" data-tool="自分の勤怠" data-auto="off"><\/script>/.test(H6)
     && /getAttribute\('data-auto'\) === 'off'/.test(read('su-report.js')) && /if \(AUTO_OFF\) return;\s*try \{ autoSend\(/.test(read('su-report.js'))
     && fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && /data-auto="off"/.test(read(f))).join() === 'kintai-self.html');
   t('つながったら「つながっていません」の文だけを消す・断りの文は2分で消えることを言う', /window\.addEventListener\('online', function \(\) \{/.test(J6) && /m\.textContent === S\.errorText\('offline'\)/.test(J6) && /2分さわらずにいるまで残ります/.test(S.ERR.offline));

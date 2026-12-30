@@ -221,7 +221,7 @@ const BODY = () => ({ action: 'addMoves', token: 'tok-supplies', by: '見本', a
     t('S 断りの種類を職員向けの言葉にする（入りきらない・ログイン・切り替えた後 など）', ['toolarge', 'login', 'role', 'noauth', 'mode', 'db', 'sup_switched', 'badrow'].every(k => new RegExp('\\b' + k + ': \'').test(errText)));
     t('S 新しい保存先で確定できたか分からない（db）時も、明細に「古い」印を付ける', /\(d\.error === 'flush_fail' \|\| d\.error === 'db'\) && MOVE_WRITERS\.indexOf\(action\) >= 0\) markBillStale\(\)/.test(PAGE));
     t('S 2段階認証の断りの言葉がある', /\bmfa: '2段階認証が済んでいません'/.test(PAGE));
-    t('S 不具合を報告のボタンは今までどおり', /<script src="su-report\.js\?v=[^"]+" data-tool="消耗品管理"><\/script>\s*<\/body>/.test(PAGE));
+    t('S 不具合を報告のボタンは今までどおり', /<script defer src="su-report\.js\?v=[^"]+" data-tool="消耗品管理"><\/script>\s*<\/body>/.test(PAGE));
   }
   console.log('L ログインだけで使える（接続先・合言葉の無い端末・2026-11-08 代表者「端末ごとの設定を極限までなくす」）');
   {
