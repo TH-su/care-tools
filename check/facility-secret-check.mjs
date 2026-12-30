@@ -285,6 +285,14 @@ export function checkFacilityProfile(text, sampleText) {
     if (!ap) ng('annualPlan', '確かめる決まり（委員会・研修・訓練の回数の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
     else ap.forEach((k) => ng(k, k === 'annualPlan' ? '塊（{ }）ではありません' : '使えない値か、知らない項目です（回数は 0・1・2・3・4・6・12 のどれか・事業所は facility・visit・day・委員会の周期は職員マスタで直す・lateDays は 1〜180・hireDays は 1〜365 の整数。崩れた欄はひな形の回数になります）'));
   }
+  /* 打刻のタブレットを置いた日（2026-12-30 本人指示）。決まり（su-kclock-badge.js の checkSection）をそのまま使い、崩れた欄は止める
+     （画面は崩れた日付を読まずに、端末の最初の打刻の日から数えるため・値は出さない） */
+  if ('kintaiClock' in p) {
+    let kc = null;
+    try { kc = p.kintaiClock === null ? ['kintaiClock'] : createRequire(import.meta.url)(path.join(ROOT, 'su-kclock-badge.js')).checkSection(p.kintaiClock); } catch (e) { kc = null; }
+    if (!kc) ng('kintaiClock', '確かめる決まり（打刻のタブレットを置いた日の読み方）を読めませんでした。道具の不具合なので管理者に知らせてください');
+    else kc.forEach((k) => ng(k === 'kintaiClock' ? 'kintaiClock' : 'kintaiClock.' + k, k === 'kintaiClock' ? '塊（{ }）ではありません' : '使えない値か、知らない項目です（placedOn は 2026-12-30 の形の、暦にある日付。崩れた時は端末の最初の打刻の日から数えます）'));
+  }
   if ('visitingClinics' in p) {
     if (!Array.isArray(p.visitingClinics)) ng('visitingClinics', '一覧（[ ]）ではありません');
     else p.visitingClinics.forEach((c, i) => { if (!isObj(c) || !filled(c.name)) ng(`visitingClinics[${i}].name`, '文字が入っていません'); });
