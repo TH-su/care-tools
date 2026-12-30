@@ -30,21 +30,16 @@ const CODE = SRC.slice(0, SRC.lastIndexOf(TAIL)) + HOOK + SRC.slice(SRC.lastInde
 
 const deferred = () => { let ok, ng; const p = new Promise((a, b) => { ok = a; ng = b; }); return { p, ok, ng }; };
 
-function fakeEl(id) {
-  const attrs = {};
-  const e = { id, innerHTML: '', textContent: '', className: '', hidden: false, disabled: false, value: '',
-    classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } },
-    setAttribute(k, v) { attrs[k] = String(v); }, getAttribute(k) { return k in attrs ? attrs[k] : null; }, removeAttribute(k) { delete attrs[k]; },
-    querySelector() { return fakeEl('q'); }, querySelectorAll() { return []; }, focus() {}, addEventListener() {} };
-  return e;
-}
+/* 偽の画面（部品の組み立てをそのまま通す・innerHTML への代入は例外にする）は check/unit/kc-dom.js */
+const { makeDoc } = require('./kc-dom.js');
 /* 時計は進められる（10分休む控えの再開を待たずに確かめる）。ふだんは本物と同じ */
 let SKEW = 0;
 class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(Date.now() + SKEW); } static now() { return Date.now() + SKEW; } }
 /* rpc の答えは手で決める（送っている最中を作るため、打刻の答えは pending のまま止めておける） */
 function load(o) {
   o = o || {};
-  const store = new Map(), els = {}, calls = [], timers = [], gates = [], reloads = [], ss = new Map(), win = {};
+  const dom = makeDoc(), els = new Proxy({}, { get: (_, id) => dom.getElementById(id) });
+  const store = new Map(), calls = [], timers = [], gates = [], reloads = [], ss = new Map(), win = {};
   const ls = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   let gateOpt = null;
   const answers = {};   /* name → 関数（args）→ Promise */
@@ -55,7 +50,7 @@ function load(o) {
     crypto: require('crypto').webcrypto,
     localStorage: ls,
     navigator: { onLine: true },
-    document: { getElementById: (id) => (els[id] = els[id] || fakeEl(id)), querySelector() { return null; }, querySelectorAll() { return (o.scripts || []).map((x) => ({ getAttribute: () => x })); }, addEventListener() {}, visibilityState: 'visible' },
+    document: { getElementById: dom.getElementById, createElement: dom.createElement, createTextNode: dom.createTextNode, querySelector: dom.querySelector, querySelectorAll() { return (o.scripts || []).map((x) => ({ getAttribute: () => x })); }, addEventListener() {}, visibilityState: 'visible' },
     addEventListener(n, f) { win[n] = f; }, location: { pathname: '/kintai-clock.html', reload() { reloads.push(1); } },
     sessionStorage: { getItem: (k) => (ss.has(k) ? ss.get(k) : null), setItem: (k, v) => ss.set(k, String(v)) }, fetch: (u) => o.fetch(u),
     KintaiCalc: CALC,
