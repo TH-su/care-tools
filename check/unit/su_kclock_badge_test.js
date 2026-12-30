@@ -55,6 +55,22 @@ console.log('\n— 2b. 置いた日は施設情報の日付で決める（2026-1
   const w3 = { SUTileBadge: { make: (o) => { o2 = o; return { start() {}, apply() {} }; } }, SUFacility: { section: () => { throw new Error('x'); } } };
   vm.runInNewContext(BADGE, { window: w3, Date: fakeDate(at('2026-12-31')) });
   t('施設情報を読めない・部品が無い時は値なしで聞く（札を止めない）', o2.args() === null && (() => { const w = { SUTileBadge: { make: (o) => { o2 = o; return { start() {}, apply() {} }; } } }; vm.runInNewContext(BADGE, { window: w, Date: fakeDate(0) }); return o2.args() === null; })());
+  /* 聞き始めるのは、施設情報を読み終えた後か3秒後 */
+  const boot = (fac, state) => {
+    const log = [], timers = [], onload = []; let ready = null;
+    const w = { SUTileBadge: { make: () => ({ start: (r) => log.push(r), apply() {} }) }, addEventListener: (n, fn) => { if (n === 'load') onload.push(fn); } };
+    if (fac) w.SUFacility = { section: () => null, onReady: (fn) => { ready = fn; } };
+    vm.runInNewContext(BADGE, { window: w, document: { readyState: state || 'complete' }, setTimeout: (fn, ms) => timers.push([fn, ms]), Date });
+    return { w, log, timers, onload, fire: () => ready && ready() };
+  };
+  const b1 = boot(true); b1.w.SUKclockBadge.start('R'); const before = b1.log.length; b1.fire(); b1.fire(); b1.timers.forEach((x) => x[0]());
+  t('施設情報を読み終えるまで聞き始めない・読み終えたら1回だけ始める', before === 0 && b1.log.join() === 'R' && b1.timers.length === 1 && b1.timers[0][1] === 3000);
+  const b2 = boot(true); b2.w.SUKclockBadge.start('R'); b2.timers[0][0](); b2.fire();
+  t('3秒待っても読み終えない時は始める（後から読み終えても2回目は始めない）', b2.log.join() === 'R');
+  const b3 = boot(false); b3.w.SUKclockBadge.start('R');
+  t('施設情報の部品が無い時はすぐ始める', b3.log.join() === 'R' && b3.timers.length === 0);
+  const b4 = boot(true, 'loading'); b4.w.SUKclockBadge.start('R'); const b4a = b4.log.length; b4.onload.forEach((fn) => fn()); const b4b = b4.log.length; b4.fire();
+  t('画面を読み終える前に呼ばれた時は、読み終えてから施設情報を待つ', b4a === 0 && b4b === 0 && b4.log.join() === 'R');
   /* 共通の作り: args の答えで口の呼び方を変える */
   const TB = read('su-tile-badge.js');
   const runTile = (args) => new Promise((done) => {

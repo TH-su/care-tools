@@ -11,6 +11,7 @@
  * ★「置いた日」は施設情報の kintaiClock.placedOn（YYYY-MM-DD・日本時間の日付・2026-12-30 本人指示）。書いてあれば、その日から3日目までだけ
  *   その日付を口へ渡して聞き、4日目から・先の日は聞かない（端末を入れ替えても数え直さない）。
  *   書いていない・崩れている・前の版の施設情報の控えの時は、今までどおり値なしで聞く（データベースが端末の印ごとの最初の打刻の日から数える）。
+ * ★聞き始めるのは、施設情報を読み終えた後（読めないと分かった後・3秒で打ち切り）。古い控えの日付で聞かないため。
  * ★.due を付けない（札の付け直し・今日やることの帯に拾われない）。口が無い・断られた（勤怠の管理の名簿に無い）時は札を出さない。
  *   使い方（index.html）: SUKclockBadge.start(root) / SUKclockBadge.apply(root)（組み立て直した後に付け直すだけ・通信しない）
  *   公開の前の確かめ（check/facility-secret-check.mjs）は、この部品の checkSection をそのまま使う。
@@ -73,5 +74,24 @@
     text: text
   }) : null;
   if (!b) return;
-  window.SUKclockBadge = { start: b.start, apply: b.apply, text: text, argsOf: argsOf };
+  /* 聞き始めるのは、施設情報を読み終えた後（読めないと分かった後）か、3秒待っても終わらない時。
+     端末の古い控えのまま聞いて、置いた日を読み違えないため（反証レビュー 2026-12-30）。施設情報の部品が無い時はすぐ始める */
+  var WAIT_MS = 3000;
+  function start(root) {
+    var done = false;
+    function go() { if (done) return; done = true; b.start(root); }
+    function wait() {
+      try {
+        var F = window.SUFacility;
+        if (!F || typeof F.onReady !== 'function') return go();
+        setTimeout(go, WAIT_MS);
+        F.onReady(go);
+      } catch (e) { go(); }
+    }
+    try {
+      if (document.readyState === 'complete') wait();
+      else window.addEventListener('load', wait);
+    } catch (e) { go(); }
+  }
+  window.SUKclockBadge = { start: start, apply: b.apply, text: text, argsOf: argsOf };
 })();
