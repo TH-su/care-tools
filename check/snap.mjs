@@ -144,6 +144,16 @@ async function open(context, page, file) {
   await p.waitForTimeout(SETTLE_MS);
   /* CSP が style-src 'self' だけの画面（未送信の一覧など）では上の差し込みが効かないので、アプリ切替の丸は要素への直接の指定でも消す（2026-12-26） */
   if (hideReport) await p.evaluate(() => document.querySelectorAll('.su-apn,.su-apn-panel').forEach((n) => n.style.setProperty('display', 'none', 'important'))).catch(() => {});
+  /* 撮影の揺れを抑える: 見えていない所の並びの計算を後にする指定（content-visibility: auto）を、撮る時だけ外す。
+     付いたままだと、見えていない節は仮の高さで置かれ、撮る瞬間に並べ終わっているかで画面の高さが回ごとに変わる
+     （使い方の画面で、直す前・後とも12回中4回ほど高さが違った・2026-12-30 実測）。CSP で直書きの style を禁じる画面でも効くよう、要素への直接の指定で外す。
+     画面のファイルは変えない（職員の画面の速さはそのまま）。外した後に並び直すのを1回待つ */
+  await p.evaluate(() => {
+    let n = 0;
+    document.querySelectorAll('body *').forEach((e) => { if (getComputedStyle(e).contentVisibility === 'auto') { e.style.setProperty('content-visibility', 'visible', 'important'); n++; } });
+    /* 並び直しを待つのは長くて1秒（描く番が来ない時に、撮影を止めたままにしない） */
+    return n ? Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise((r) => setTimeout(r, 1000))]) : null;
+  }).catch(() => {});
   /* 撮影の揺れを抑える: フォントの読み込みを待つ・入力欄のフォーカス（カーソル・枠）を外す */
   await p.evaluate(() => Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 3000))])
     .then(() => { try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) { /* 何もしない */ } })).catch(() => {});
