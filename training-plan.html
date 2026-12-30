@@ -2,7 +2,7 @@
 <html lang="ja" data-ds="ops" data-su-theme="keep-hdr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-hDDAb1NB5zksPtHszNzq3xku+47NDqz8UtrT6mnUweA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-+fTgaoEsBnP79Pu1f5ZBFhmNRgkP9OFInwP4WtEMA6w=' 'sha256-s3EAz2ENqVT6rSjDaTBl4Sx0wO2igtedsC6dlOqgI90='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -274,6 +274,12 @@ textarea{resize:vertical;min-height:5.5rem}
 .tp-warn{border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2);
   background:var(--c-warn-bg);color:var(--c-warn);font-size:var(--fs-2xs);font-weight:var(--fw-bold)}
 @media print{.tp-warn{display:none !important}}
+/* ブラウザのメニューから刷った時に、施設情報を読めていない紙を出さない（2026-12-30 本人指示）。画面では出さない */
+#tpPrintStop{display:none}
+@media print{
+  body.tp-print-stop #sheetHost,body.tp-print-stop #packHost{display:none !important}
+  body.tp-print-stop #tpPrintStop{display:block !important;font-size:14pt;line-height:1.8;padding:20mm 10mm;color:#000}
+}
 /* 計画書の写し（自動）で違い・止まった時だけ出す帯（画面だけ・印刷しない・統合 0037） */
 .tpf-band{margin:var(--sp-2) var(--sp-3);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);
   background:var(--c-warn-bg);color:var(--c-warn);font-size:var(--fs-2xs);font-weight:var(--fw-bold)}
@@ -1103,6 +1109,7 @@ body.blocked .sui-band{display:none}
 </section>
 
 <!-- ══════════ 書類一式（加算の「書類一式を作る」で開く・下のナビの画面ではない・2026-12-30 本人指示） ══════════ -->
+<div id="tpPrintStop" aria-hidden="true"></div>
 <section id="packView" aria-label="書類一式" hidden>
   <div class="pv-bar no-print">
     <button id="btnPkPrint" class="btn pri" type="button">印刷</button>
@@ -9417,21 +9424,47 @@ function applyZoom() {
 function pageCss() {
   return (FORM_READY && window.TP_FORM.PAGE_CSS) ? String(window.TP_FORM.PAGE_CSS) : '@page{size:A4 portrait;margin:5mm}';
 }
+/* 紙を刷ってよいか（施設情報の止め）。刷ってよければ ''、だめなら職員に出す理由の文を返す。
+   「印刷」のボタン（doPrint・pkPrint）と、ブラウザのメニューから刷った時（beforeprint）が同じこの判定を使う（2026-12-30 本人指示）。
+   様式の下端（事業所名・番号・住所・電話）と書類一式の頭は施設情報から組むので、読めていない時に組んだ紙を出さない */
+function tpPrintStopWhy_(host, pack) {
+  var dayOffice = null;
+  try { dayOffice = (window.SUFacility && SUFacility.ready()) ? SUFacility.office('通所') : null; } catch (e) { dayOffice = null; }
+  var hasSheet = !!host.querySelector('.tp-sheet');
+  var ok = !!(dayOffice && dayOffice.officeNo) && (pack ? (!!(PK && PK.office) && (!hasSheet || host.textContent.indexOf(dayOffice.officeNo) >= 0)) : host.textContent.indexOf(dayOffice.officeNo) >= 0);
+  if (ok) return '';
+  if (pack) return '施設情報（事業所名・事業所番号）を読み込めていないため印刷できません。画面を開き直してから作り直してください';
+  /* 施設情報に通所の事業所が無い施設では、開き直しても直らないのでそう知らせる（2026-12-13） */
+  var noDc = false;
+  try { noDc = !!(window.SUFacility && typeof SUFacility.has === 'function' && SUFacility.has('通所') === false); } catch (e2) { noDc = false; }
+  if (noDc) return 'この施設の施設情報には通所の事業所が無いため、計画書を印刷できません';
+  return '施設情報（事業所名・事業所番号）を読み込めていないため印刷できません。画面を開き直してから印刷してください';
+}
+/* ブラウザのメニュー（印刷）から刷る時: 今から紙に出る置き場（書類一式を開いていれば書類一式・ほかは計画書の印刷プレビュー）を同じ判定に通し、
+   だめなら紙を隠して理由の文だけを刷る（印刷そのものは止められないため）。終わったら必ず外す */
+function tpPrintStopOn_() {
+  var pack = !!(PK && !$('packView').hidden), host = pack ? $('packHost') : $('sheetHost');
+  if (!host || !host.firstChild) return;
+  var why = tpPrintStopWhy_(host, pack);
+  if (!why) return;
+  $('tpPrintStop').textContent = why;
+  document.body.classList.add('tp-print-stop');
+}
+function tpPrintStopOff_() {
+  if (!document.body.classList.contains('tp-print-stop')) return;
+  var why = $('tpPrintStop').textContent;
+  document.body.classList.remove('tp-print-stop');
+  $('tpPrintStop').textContent = '';
+  if (why) toast(why);
+}
 /* 用紙は印刷の直前にだけ固定する（既存ツールと同じ作法。終わったら必ず外す） */
 function doPrint() {
   if (!FORM_READY) { toast('印刷様式を読み込めていないため印刷できません'); return; }
   var host = $('sheetHost');
   if (!host.firstChild) { toast('印刷する内容がありません'); return; }
   /* 様式の下端（事業所名・番号・住所・電話）は施設情報から組む。読めていない時に組んだシートを紙に出さない */
-  var dayOffice = (window.SUFacility && SUFacility.ready()) ? SUFacility.office('通所') : null;
-  if (!dayOffice || !dayOffice.officeNo || host.textContent.indexOf(dayOffice.officeNo) < 0) {
-    /* 施設情報に通所の事業所が無い施設では、開き直しても直らないのでそう知らせる（2026-12-13） */
-    var noDc = false;
-    try { noDc = !!(window.SUFacility && typeof SUFacility.has === 'function' && SUFacility.has('通所') === false); } catch (e) { noDc = false; }
-    if (noDc) { toast('この施設の施設情報には通所の事業所が無いため、計画書を印刷できません'); return; }
-    toast('施設情報（事業所名・事業所番号）を読み込めていないため印刷できません。画面を開き直してから印刷してください');
-    return;
-  }
+  var stopWhy = tpPrintStopWhy_(host, false);
+  if (stopWhy) { toast(stopWhy); return; }
   /* 未確定のAIの案がある期は、進めてよいかを先に確かめる（案は紙に出ない） */
   var p0 = curPlan();
   if (p0 && tpdPendingOf_(p0)) { tpdPendingOk_(p0).then(function (ok) { if (ok) doPrintGo_(host); }); return; }
@@ -9753,12 +9786,8 @@ function pkPrint() {
   var host = $('packHost');
   if (!PK || !host.firstChild || isFieldDevice()) { toast('印刷する内容がありません'); return; }
   /* 計画書の様式の下端と目次の頭は施設情報から組む。読めていない時に組んだ紙を出さない（計画書の印刷と同じ守り） */
-  var dayOffice = (window.SUFacility && SUFacility.ready()) ? SUFacility.office('通所') : null;
-  var hasSheet = !!host.querySelector('.tp-sheet');
-  if (!dayOffice || !dayOffice.officeNo || !PK.office || (hasSheet && host.textContent.indexOf(dayOffice.officeNo) < 0)) {
-    toast('施設情報（事業所名・事業所番号）を読み込めていないため印刷できません。画面を開き直してから作り直してください');
-    return;
-  }
+  var stopWhy = tpPrintStopWhy_(host, true);
+  if (stopWhy) { toast(stopWhy); return; }
   doPrintGo_(host);
 }
 
@@ -10976,6 +11005,7 @@ function bindUI() {
   });
   /* ブラウザのメニューから印刷された時も、用紙の指定だけは効かせる（終わったら外す） */
   window.addEventListener('beforeprint', function () {
+    try { tpPrintStopOn_(); } catch (e) { tpNote_('tp-print-stop', e); }
     if (document.getElementById('tpPageStyle')) return;
     var st = document.createElement('style');
     st.id = 'tpPageStyle';
@@ -10983,6 +11013,7 @@ function bindUI() {
     document.head.appendChild(st);
   });
   window.addEventListener('afterprint', function () {
+    try { tpPrintStopOff_(); } catch (e) { tpNote_('tp-print-stop', e); }
     var n = document.getElementById('tpPageStyle');
     if (n && n.parentNode) n.parentNode.removeChild(n);
   });
