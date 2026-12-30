@@ -8,6 +8,7 @@ paths:
   - "check/appnav_e2e.mjs"
   - "check/report_nav_e2e.mjs"
   - "check/unit/su_report_css_test.js"
+  - "check/gate_print_e2e.mjs"
 ---
 # 共通部品（su-*.js・su-*.css）のそれぞれの役目と決まり の決まり（CLAUDE.md から移した・文は一字一句そのまま・2026-12-11）
 
