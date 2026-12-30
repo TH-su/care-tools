@@ -68,7 +68,7 @@ function fake(opts = {}) {
     if (b.op === 'redeem') return b.code === CODE && /^[0-9]{4}$/.test(b.pin) ? { ok: true, key: KEY } : { ok: false, error: 'invalid' };
     if (b.op === 'forget') return { ok: true };
     if (b.key !== KEY || opts.nokey) return { ok: false, error: 'nokey' };
-    if (b.op === 'pin') return b.pin === '1357' ? { ok: true, open: OPEN, name: '表示 架空', until: new Date(Date.now() + 300000).toISOString() } : { ok: false, error: 'wrong', left: 3 };
+    if (b.op === 'pin') return b.pin === '1357' ? { ok: true, open: OPEN, name: '表示 架空', until: new Date(Date.now() + 300000).toISOString(), req: st.req !== false } : { ok: false, error: 'wrong', left: 3 };
     if (b.open !== OPEN) return { ok: false, error: 'closed' };
     if (b.op === 'month') return opts.month ? opts.month(b.ym) : monthOf(b.ym);
     if (b.op === 'leave') return opts.leave || LEAVE;
@@ -112,6 +112,7 @@ async function openPage(st, start, ctxOpts = {}) {
 }
 const vis = (page, sel) => page.isVisible(sel).catch(() => false);
 /* 2026-12-09（freee勤怠管理Plus の型・本人指示）: 上のタブはメニューに変えた。今の画面の「メニューへ」を押してから、メニューのボタンを押す */
+const closeApp = async (page) => { if (!(await page.isVisible('#p-menu').catch(() => false))) await page.click('#b-top-menu'); await page.click('#b-close'); };   /* 「閉じる」はメニューの画面だけ（2026-12-30） */
 const goTab = async (page, x) => { if (!(await page.isVisible('#p-menu').catch(() => false))) await page.locator('.b-menu:visible').first().click(); await page.click('#t-' + x); };
 const shot = async (page, name) => { if (shots) await page.screenshot({ path: path.join(shots, 'kintai-self-' + name + '.png'), fullPage: true }); };
 
@@ -133,7 +134,7 @@ try {
   t('表示名が出る（「さん」を重ねない）', (await page.textContent('#who')) === '表示 架空 さんの勤怠', await page.textContent('#who'));
   t('タブの印が無い時はメニューで開く（画面の名前「メニュー」・何も読まない）', (await vis(page, '#p-menu')) && (await page.textContent('#scr')) === 'メニュー' && !st.bodies.some((b) => b.op === 'month'));
   const mb = await page.evaluate(() => Array.from(document.querySelectorAll('#p-menu .tab:not([hidden])')).map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.height) + 'x' + Math.round(r.width); }));
-  t('メニューは全幅のボタン5つ（高さ 52px 以上・許可の無い人に支援の時間は隠れている）', mb.length === 5 && mb.every((x) => +x.split('x')[0] >= 52 && +x.split('x')[1] >= 300), mb);
+  t('メニューは全幅のボタン6つ（高さ 52px 以上・許可の無い人に支援の時間は隠れている）', mb.length === 6 && mb.every((x) => +x.split('x')[0] >= 52 && +x.split('x')[1] >= 300), mb);
   await shot(page, 'menu');
   await goTab(page, 'days');
 
@@ -214,7 +215,7 @@ try {
   t('取り下げられる（rev つき）', st.bodies.some((b) => b.op === 'withdraw' && b.rev === 1));
 
   say('— E. 閉じる —');
-  await page.click('#b-close');
+  await page.evaluate(() => document.getElementById('b-close').click());   /* 開いている画面のまま閉じる（2分さわらない時と同じ・タブの印は残る） */
   await page.waitForSelector('#v-pin:not([hidden])');
   const cleared = await page.evaluate(() => ({ who: document.querySelector('#who').textContent, days: document.querySelector('#days-list').childElementCount,
     leave: document.querySelector('#leave-box').childElementCount, req: document.querySelector('#req-list').childElementCount, ls: Object.assign({}, localStorage), ss: sessionStorage.length }));
@@ -558,11 +559,11 @@ try {
     t('N. 端末に残すのは鍵とタブの印だけ', JSON.stringify(await page.evaluate(() => Object.keys(localStorage).sort())) === JSON.stringify(['kintai_self_key', 'kintai_self_tab']));
     await shot(page, 'slip');
     /* 給与明細のタブのまま閉じて開き直すと、押さなくても一覧が出る（反証レビュー 2026-11-28） */
-    await page.click('#b-close');
+    await page.evaluate(() => document.getElementById('b-close').click());   /* 2分さわらない時と同じく、タブの印を残したまま閉じる */
     await page.fill('#in-pin', '1357'); await page.click('#b-pin');
     await page.waitForSelector('#slip-box .slip-row', { timeout: 10000 }).catch(() => {});
     t('N. 給与明細のタブで閉じて開き直すと、押さなくても一覧が出る', (await page.locator('#slip-box .slip-row').count()) === 2);
-    await page.click('#b-close');
+    await closeApp(page);
     t('N. 閉じると明細を画面から捨てる', (await page.evaluate(() => document.getElementById('slip-box').textContent)) === '');
     t('N. 画面のエラーなし', errors.length === 0, errors);
     await context.close();
@@ -583,7 +584,7 @@ try {
     const stP = fake(), baseP = stP.handle; let own = null;
     stP.handle = (b) => {
       if (b.key === KEY && b.open === OPEN && b.op === 'pass_get') return { ok: true, kind: own ? 'own' : 'birthday' };
-      if (b.key === KEY && b.open === OPEN && b.op === 'pass_set') { if (b.pass === '1357') return { ok: false, error: 'samepin' }; own = b.pass; return { ok: true }; }
+      if (b.key === KEY && b.open === OPEN && b.op === 'pass_set') { if (b.cur === 'zzzz') return { ok: false, error: 'locked', until: new Date(Date.now() + 900000).toISOString() }; if (b.cur !== (own || '0405')) return { ok: false, error: 'wrongcur', left: 4 }; if (b.pass === '1357') return { ok: false, error: 'samepin' }; own = b.pass; return { ok: true }; }
       return baseP(b);
     };
     ({ context, page, errors } = await openPage(stP, '/kintai-self.html'));
@@ -592,23 +593,37 @@ try {
     await page.fill('#in-pin', '1357'); await page.click('#b-pin');
     await page.waitForSelector('#t-pass', { timeout: 10000 }); await shot(page, 'pass-menu');
     await goTab(page, 'pass');
-    await page.waitForFunction(() => /はじめのパスコード/.test(document.getElementById('pass-now').textContent), null, { timeout: 10000 });
-    t('O. 今の種類が出る・「戻す」は出ない', /誕生日の月日4桁/.test(await page.textContent('#pass-now')) && await page.isHidden('#b-pass-back'));
+    await page.waitForFunction(() => /はじめのパスコード/.test(document.getElementById('pass-hint').textContent), null, { timeout: 10000 });
+    t('O. まだ変えていない人には「今のパスコード」の欄の下に案内が出る・「戻す」は出ない', /誕生日の月日4桁/.test(await page.textContent('#pass-hint')) && await page.isHidden('#pass-now') && await page.isHidden('#b-pass-back'));
     await shot(page, 'pass');
     const sets = () => stP.bodies.filter((b) => b.op === 'pass_set');
-    const put = async (a, b) => { await page.fill('#in-pass1', a); await page.fill('#in-pass2', b); await page.click('#b-pass'); await page.waitForTimeout(150); return page.textContent('#pass-msg'); };
+    const put = async (a, b, cur = own || '0405') => { await page.fill('#in-pass0', cur); await page.fill('#in-pass1', a); await page.fill('#in-pass2', b); await page.click('#b-pass'); await page.waitForTimeout(150); return page.textContent('#pass-msg'); };
     const m1 = await put('123', '123'), m2 = await put('12-4', '12-4'), m3 = await put('ab12', 'ab13');
     t('O. 3文字・記号・2回が違う時は送らずに知らせる', /4〜6文字/.test(m1) && /4〜6文字/.test(m2) && /2つのパスコードが違います/.test(m3) && sets().length === 0, [m1, m2, m3]);
+    const m4 = await put('Ab12cD', 'Ab12cD', ''), n4 = sets().length;
+    t('O. 今のパスコードが空の時は送らずに知らせる', /今のパスコードを入れて/.test(m4) && n4 === 0, m4);
+    const m5 = await put('Ab12cD', 'Ab12cD', '9999');
+    t('O. 今のパスコードが違うと変わらない・残りの回数を出す', /まだ変わっていません。今のパスコードが違います。あと 4 回/.test(m5) && own === null, m5);
+    const m6 = await put('Ab12cD', 'Ab12cD', 'zzzz');
+    t('O. 続けて間違えた時は、また入れられる時刻を出す', /しばらく変えられません。（\d+:\d\d ごろから入れられます）/.test(m6), m6);
     t('O. 暗証番号と同じ物は断りの文', /暗証番号と同じ物は使えません/.test(await put('1357', '1357')));
     await put('Ab12cD', 'Ab12cD');
-    await page.waitForFunction(() => /自分で決めた/.test(document.getElementById('pass-now').textContent), null, { timeout: 10000 });
-    t('O. 英字まじりの6文字に変えられる・送るのは key・open・pass だけ・欄は空に戻る', JSON.stringify(sets().pop()) === JSON.stringify({ op: 'pass_set', key: KEY, open: OPEN, pass: 'Ab12cD' }) && /変えました/.test(await page.textContent('#pass-now')) && (await page.inputValue('#in-pass1')) === '' && (await page.inputValue('#in-pass2')) === '');
+    await page.waitForFunction(() => /変えました/.test(document.getElementById('pass-now').textContent) && !document.getElementById('b-pass-back').hidden, null, { timeout: 10000 });
+    t('O. 変えた後は「はじめのパスコード」の案内を出さない（開き直しても）', await page.isHidden('#pass-hint') && !/はじめのパスコード（/.test(await page.innerText('#p-pass')));
+    await page.click('#b-top-menu'); await goTab(page, 'pass'); await page.waitForSelector('#b-pass-back:not([hidden])', { timeout: 10000 });
+    t('O. 開き直しても案内は出ない', await page.isHidden('#pass-hint') && await page.isHidden('#pass-now'));
+    await put('Zz34', 'Zz34'); await put('Ab12cD', 'Ab12cD', 'Zz34');
+    await page.waitForFunction(() => /変えました/.test(document.getElementById('pass-now').textContent), null, { timeout: 10000 });
+    t('O. 英字まじりの6文字に変えられる・送るのは key・open・cur・pass だけ・欄は空に戻る', JSON.stringify(sets().pop()) === JSON.stringify({ op: 'pass_set', key: KEY, open: OPEN, cur: 'Zz34', pass: 'Ab12cD' }) && /変えました/.test(await page.textContent('#pass-now')) && (await page.inputValue('#in-pass1')) === '' && (await page.inputValue('#in-pass2')) === '');
     await shot(page, 'pass-done');
     t('O. 横にはみ出さない（390px）・端末に残すのは鍵とタブの印だけ', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && await page.evaluate(() => Object.keys(localStorage).sort().join() === 'kintai_self_key,kintai_self_tab' && !/Ab12cD/.test(JSON.stringify(localStorage))));
+    const nb = sets().length; await page.click('#b-pass-back');
+    t('O. 「戻す」も今のパスコードが要る（空なら送らない）', /今のパスコードを入れてから/.test(await page.textContent('#pass-msg')) && sets().length === nb);
+    await page.fill('#in-pass0', 'Ab12cD');
     page.once('dialog', (d) => d.accept()); await page.click('#b-pass-back');
     await page.waitForFunction(() => /戻しました/.test(document.getElementById('pass-now').textContent), null, { timeout: 10000 });
     t('O. 「はじめのパスコードに戻す」は確かめてから null を送る', sets().pop().pass === null && own === null);
-    await page.fill('#in-pass1', 'zz99'); await page.click('#b-close');
+    await page.fill('#in-pass1', 'zz99'); await page.evaluate(() => document.getElementById('b-close').click());
     t('O. 閉じると入れかけの文字を捨てる・画面のエラーなし', (await page.inputValue('#in-pass1')) === '' && (await page.textContent('#pass-now')) === '' && errors.length === 0, errors);
     await context.close();
     const stQ = fake();
@@ -618,6 +633,57 @@ try {
     await page.fill('#in-pin', '1357'); await page.click('#b-pin');
     await page.waitForFunction(() => /まだ使えません/.test(document.getElementById('pass-msg').textContent), null, { timeout: 10000 }).catch(() => {});
     t('O. 古い受け口では「まだ使えません」', /まだ使えません/.test(await page.textContent('#pass-msg')) && errors.length === 0, errors);
+    await context.close();
+  }
+
+  {
+    say('— P. 暗証番号の変更・「メニュー」の位置・登録を外す場所・各種申請を出さない人（統合 0281・2026-12-30） —');
+    const stM = fake(), baseM = stM.handle; stM.req = false; let mine = '1357';
+    stM.handle = (b) => {
+      if (b.op === 'pin' && b.pin === mine) return { ok: true, open: OPEN, name: '表示 架空', until: null, req: false };
+      if (b.op === 'pin') return { ok: false, error: 'wrong', left: 4 };
+      if (b.op === 'pin_set') { if (b.cur !== mine) return { ok: false, error: 'wrong', left: 4 }; if (b.pin === '0405') return { ok: false, error: 'samecode' }; mine = b.pin; return { ok: true }; }
+      return baseM(b);
+    };
+    ({ context, page, errors } = await openPage(stM, '/kintai-self.html'));
+    await page.evaluate((k) => { localStorage.setItem('kintai_self_key', k); localStorage.setItem('kintai_self_tab', 'req'); }, KEY);
+    await page.reload();
+    t('P. 暗証番号の画面: 登録を外すボタンは「暗証番号を忘れた時」を開くまで見えない', await page.isHidden('#b-forget-pin') && await page.isHidden('#b-top-menu') && await page.isHidden('#b-close'));
+    await page.click('.fg summary'); t('P. 開くと押せる', await page.isVisible('#b-forget-pin'));
+    await page.fill('#in-pin', '1357'); await page.click('#b-pin');
+    await page.waitForSelector('#p-menu:not([hidden])', { timeout: 10000 });
+    t('P. 各種申請を出さない人: メニューにボタンが無く、前に開いていた申請の画面でも開かない', await page.isHidden('#t-req') && await page.isHidden('#p-req'));
+    t('P. メニューの画面: 「閉じる」だけ・「登録を外す」は無い', await page.isVisible('#b-close') && await page.isHidden('#b-top-menu') && await page.isHidden('#b-forget'));
+    await shot(page, 'menu-noreq');
+    await goTab(page, 'days'); await page.waitForSelector('#days-list .day', { timeout: 10000 });
+    await page.setViewportSize({ width: 390, height: 360 });   /* 送れる長さにする */
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(100);
+    const top = await page.evaluate(() => { const r = document.getElementById('b-top-menu').getBoundingClientRect(); return { t: r.top, l: r.left, h: r.height, y: window.scrollY, hit: document.elementFromPoint(r.left + 10, r.top + 10).id }; });
+    t('P. 下まで送っても「メニュー」が左上で押せる（44px 以上）・「閉じる」は出ない', top.y > 0 && top.t >= 0 && top.t < 60 && top.l < 40 && top.h >= 44 && top.hit === 'b-top-menu' && await page.isHidden('#b-close'), top);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await shot(page, 'top-menu');
+    t('P. タイムカードに申請の案内・ボタンが無い', !/申請/.test(await page.evaluate(() => document.getElementById('p-days').textContent.replace('（締める前の月分は、打刻の申請も出せます）', ''))) && await page.isHidden('#tc-req') && !/申請/.test(await page.textContent('#nt-box')));
+    await page.click('#b-top-menu'); t('P. 1回押すとメニューへ戻る', await page.isVisible('#p-menu'));
+    await goTab(page, 'mypin'); await shot(page, 'mypin');
+    const putM = async (c, a, b) => { await page.fill('#in-mypin0', c); await page.fill('#in-mypin1', a); await page.fill('#in-mypin2', b); await page.click('#b-mypin'); await page.waitForTimeout(150); return page.textContent('#mypin-msg'); };
+    const ns = () => stM.bodies.filter((b) => b.op === 'pin_set');
+    const q = [await putM('', '2468', '2468'), await putM('1357', '246', '246'), await putM('1357', '2468', '2469'), await putM('1357', '1357', '1357')];
+    t('P. 今の番号が空・形が違う・2回が違う・今と同じ時は送らない', /今の暗証番号/.test(q[0]) && /4桁の数字/.test(q[1]) && /1回目と違います/.test(q[2]) && /今と同じ/.test(q[3]) && ns().length === 0, q);
+    const w = await putM('9999', '2468', '2468'), sc = await putM('1357', '0405', '0405');
+    t('P. 今の番号が違う・打刻のパスコードと同じ時は変わらず、わけを出す', /まだ変わっていません。今の暗証番号が違います。あと 4 回/.test(w) && /打刻のパスコードと同じ/.test(sc) && mine === '1357', [w, sc]);
+    await putM('1357', '2468', '2468');
+    t('P. 変えられる・送るのは key・open・cur・pin だけ・欄は空に戻る・端末に残さない', JSON.stringify(ns().pop()) === JSON.stringify({ op: 'pin_set', key: KEY, open: OPEN, cur: '1357', pin: '2468' }) && /変えました/.test(await page.textContent('#mypin-now'))
+      && (await page.inputValue('#in-mypin0')) === '' && (await page.inputValue('#in-mypin1')) === '' && await page.evaluate(() => Object.keys(localStorage).sort().join() === 'kintai_self_key,kintai_self_tab' && !/2468/.test(JSON.stringify(localStorage))));
+    t('P. 横にはみ出さない（390px）・「登録を外す」はこの画面の下にある', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && await page.isVisible('#b-forget'));
+    await page.setViewportSize({ width: 320, height: 640 });
+    t('P. 幅320px: 見出しの「メニュー」と題が重ならない・はみ出さない', await page.evaluate(() => { const a = document.getElementById('b-top-menu').getBoundingClientRect(), h = document.querySelector('.hdr h1').getBoundingClientRect(); return a.right <= h.left + 1 && document.documentElement.scrollWidth <= 320; }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.fill('#in-mypin0', '2468'); await closeApp(page);
+    t('P. 移ると入れかけの番号を捨てる', (await page.inputValue('#in-mypin0')) === '');
+    await page.fill('#in-pin', '1357'); await page.click('#b-pin'); await page.waitForTimeout(200);
+    const oldNg = await page.isVisible('#v-pin');
+    await page.fill('#in-pin', '2468'); await page.click('#b-pin'); await page.waitForSelector('#p-menu:not([hidden])', { timeout: 10000 });
+    t('P. 次からは新しい番号だけで開く・画面のエラーなし', oldNg && errors.length === 0, errors);
     await context.close();
   }
 
@@ -646,7 +712,7 @@ try {
       && await page.evaluate(() => Object.keys(localStorage).sort().join() === 'kintai_self_key,kintai_self_tab' && sessionStorage.length === 0));
     await shot(page, 'offline');
     /* 札は下の中央で折り返し、見出しの「閉じる」・題に重ならず、文が切れない（幅390・320px） */
-    const bandOk = () => page.evaluate(() => { const r = (el) => el.getBoundingClientRect(); const b = document.querySelector('.su-net-band'), c = r(document.getElementById('b-close')), h = r(document.querySelector('.hdr')), x = r(b);
+    const bandOk = () => page.evaluate(() => { const r = (el) => el.getBoundingClientRect(); const b = document.querySelector('.su-net-band'), c = r(document.getElementById(document.getElementById('b-close').hidden ? 'b-top-menu' : 'b-close')), h = r(document.querySelector('.hdr')), x = r(b);
       return x.top >= h.bottom && !(x.left < c.right && x.right > c.left && x.top < c.bottom && x.bottom > c.top) && b.scrollWidth <= b.clientWidth + 1 && x.left >= 0 && x.right <= window.innerWidth; });
     const band390 = await bandOk();
     await page.setViewportSize({ width: 320, height: 700 });

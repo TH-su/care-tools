@@ -18,7 +18,7 @@ vm.runInNewContext(BADGE, { window: win });
 const T = win.SUKclockBadge.text;
 
 console.log('\n— 1. 役割と口 —');
-t('札は管理者だけ・数だけの口・勤怠管理のタイル・.due でない名前', !!opt && opt.href === 'kintai.html' && opt.cls === 'kclockdue' && JSON.stringify(opt.roles) === '["admin"]' && opt.rpc === 'kintai_clock_start_badge' && !opt.due && !opt.fieldOk && !opt.read);
+t('札は管理者だけ・数だけの口・勤怠管理のタイル・.due でない名前', !!opt && opt.href === 'kintai.html' && opt.cls === 'kclockdue' && JSON.stringify(opt.roles) === '["admin"]' && opt.rpc === 'kintai_clock_start_badge' && !opt.due && !opt.fieldOk && !opt.read && typeof opt.args === 'function');
 t('共通の作りが無ければ何もしない', (() => { const w = {}; vm.runInNewContext(BADGE, { window: w }); return !w.SUKclockBadge; })());
 t('部品は端末に何も残さない・通信を自分で持たない', !/localStorage|sessionStorage|fetch\(|XMLHttpRequest|innerHTML/.test(BADGE.replace(/\/\*[\s\S]*?\*\//g, '')));
 
@@ -32,6 +32,66 @@ const bad = [null, undefined, {}, 'x', { ok: false, show: true, day: 1, punched:
 t('3日を過ぎた・出さない印・形が違う・数でない時は出さない', bad.every((d) => T(d) === ''), bad.map((d) => T(d)));
 t('答えにほかの物（名前など）が混ざっても、札に出るのは数だけ', T({ ok: true, show: true, day: 1, punched: 2, planned: 3, name: '架空 一郎', staff: ['x'] }) === '打刻 2／3人');
 
+console.log('\n— 2b. 置いた日は施設情報の日付で決める（2026-12-30 本人指示） —');
+{
+  const K = require(path.join(ROOT, 'su-kclock-badge.js'));
+  const at = (ymd, h) => Date.parse(ymd + 'T' + (h || '12:00') + ':00+09:00');
+  const sec = { placedOn: '2026-12-30' };
+  const fakeDate = (ms) => { const D = function (v) { return new Date(v); }; D.UTC = Date.UTC; D.now = () => ms; return D; };
+  t('日付の読み方: 暦にある日付だけ・ほかは空', K.placedOf(sec) === '2026-12-30' && K.placedOf({ placedOn: '2026-02-30' }) === '' && K.placedOf({ placedOn: '2026/12/30' }) === ''
+    && K.placedOf({ placedOn: 20261230 }) === '' && K.placedOf(null) === '' && K.placedOf([]) === '' && K.placedOf('2026-12-30') === '' && K.placedOf({ placedOn: '1999-01-01' }) === '');
+  t('置いた日〜3日目は日付を渡して聞く（日本時間の日付で数える・年をまたいでも）', JSON.stringify(K.argsOf(sec, at('2026-12-30', '00:00'))) === '{"p_placed":"2026-12-30"}'
+    && JSON.stringify(K.argsOf(sec, at('2026-12-31'))) === '{"p_placed":"2026-12-30"}' && JSON.stringify(K.argsOf(sec, at('2027-01-01', '23:59'))) === '{"p_placed":"2026-12-30"}');
+  t('置く前の日・4日目からは聞かない', K.argsOf(sec, at('2026-12-29', '23:59')) === false && K.argsOf(sec, at('2027-01-02', '00:00')) === false && K.argsOf(sec, at('2027-06-01')) === false);
+  t('書いていない・崩れている時は値なしで聞く（今までどおり端末の最初の打刻の日）', K.argsOf(null, at('2026-12-30')) === null && K.argsOf({}, at('2026-12-30')) === null && K.argsOf({ placedOn: 'x' }, at('2026-12-30')) === null);
+  t('公開の前の確かめ: 正しい・無いは何も言わず、崩れた欄・知らない欄・塊でない物は場所を答える', K.checkSection(sec).length === 0 && K.checkSection(null).length === 0 && K.checkSection(undefined).length === 0
+    && K.checkSection({ placedOn: '2026-13-01' }).join() === 'placedOn' && K.checkSection({ placedOn: '2026-12-30', spaceship: 1 }).join() === 'spaceship' && K.checkSection('x').join() === 'kintaiClock' && K.checkSection([1]).join() === 'kintaiClock');
+  /* メニューの中: 施設情報の節を読んで口へ渡す値を決める */
+  let o2 = null; const secNow = { v: null };
+  const w2 = { SUTileBadge: { make: (o) => { o2 = o; return { start() {}, apply() {} }; } }, SUFacility: { section: (n) => (n === 'kintaiClock' ? secNow.v : { placedOn: '2000-01-01' }) } };
+  vm.runInNewContext(BADGE, { window: w2, Date: fakeDate(at('2026-12-31')) });
+  secNow.v = sec; const a1 = o2.args(); secNow.v = null; const a2 = o2.args(); secNow.v = { placedOn: '2026-12-01' }; const a3 = o2.args();
+  t('メニューは施設情報の kintaiClock だけを読み、日付があれば渡し・無ければ値なし・3日の外は聞かない', JSON.stringify(a1) === '{"p_placed":"2026-12-30"}' && a2 === null && a3 === false);
+  const w3 = { SUTileBadge: { make: (o) => { o2 = o; return { start() {}, apply() {} }; } }, SUFacility: { section: () => { throw new Error('x'); } } };
+  vm.runInNewContext(BADGE, { window: w3, Date: fakeDate(at('2026-12-31')) });
+  t('施設情報を読めない・部品が無い時は値なしで聞く（札を止めない）', o2.args() === null && (() => { const w = { SUTileBadge: { make: (o) => { o2 = o; return { start() {}, apply() {} }; } } }; vm.runInNewContext(BADGE, { window: w, Date: fakeDate(0) }); return o2.args() === null; })());
+  /* 聞き始めるのは、施設情報を読み終えた後か3秒後 */
+  const boot = (fac, state) => {
+    const log = [], timers = [], onload = []; let ready = null;
+    const w = { SUTileBadge: { make: () => ({ start: (r) => log.push(r), apply() {} }) }, addEventListener: (n, fn) => { if (n === 'load') onload.push(fn); } };
+    if (fac) w.SUFacility = { section: () => null, onReady: (fn) => { ready = fn; } };
+    vm.runInNewContext(BADGE, { window: w, document: { readyState: state || 'complete' }, setTimeout: (fn, ms) => timers.push([fn, ms]), Date });
+    return { w, log, timers, onload, fire: () => ready && ready() };
+  };
+  const b1 = boot(true); b1.w.SUKclockBadge.start('R'); const before = b1.log.length; b1.fire(); b1.fire(); b1.timers.forEach((x) => x[0]());
+  t('施設情報を読み終えるまで聞き始めない・読み終えたら1回だけ始める', before === 0 && b1.log.join() === 'R' && b1.timers.length === 1 && b1.timers[0][1] === 3000);
+  const b2 = boot(true); b2.w.SUKclockBadge.start('R'); b2.timers[0][0](); b2.fire();
+  t('3秒待っても読み終えない時は始める（後から読み終えても2回目は始めない）', b2.log.join() === 'R');
+  const b3 = boot(false); b3.w.SUKclockBadge.start('R');
+  t('施設情報の部品が無い時はすぐ始める', b3.log.join() === 'R' && b3.timers.length === 0);
+  const b4 = boot(true, 'loading'); b4.w.SUKclockBadge.start('R'); const b4a = b4.log.length; b4.onload.forEach((fn) => fn()); const b4b = b4.log.length; b4.fire();
+  t('画面を読み終える前に呼ばれた時は、読み終えてから施設情報を待つ', b4a === 0 && b4b === 0 && b4.log.join() === 'R');
+  /* 共通の作り: args の答えで口の呼び方を変える */
+  const TB = read('su-tile-badge.js');
+  const runTile = (args) => new Promise((done) => {
+    const calls = []; const el = { querySelectorAll: () => [] };
+    const w = { SUMenu: { hasLogin: () => true, loadAuth: () => Promise.resolve() }, addEventListener() {},
+      SUAuth: { STATUS: { OK: 'ok' }, check: () => Promise.resolve({ status: 'ok', role: 'admin' }), client: () => ({ rpc: function () { calls.push([].slice.call(arguments)); return Promise.resolve({ data: { n: 1 } }); } }) } };
+    const ctx = { window: w, document: { readyState: 'complete', addEventListener() {}, createElement: () => ({}) }, localStorage: { getItem: () => null }, setTimeout, Promise, Date };
+    vm.runInNewContext(TB, ctx);
+    const opt = { href: 'x.html', cls: 'c', roles: ['admin'], rpc: 'p', text: () => '', after: () => done(calls) };
+    if (args !== undefined) opt.args = args;
+    w.SUTileBadge.make(opt).start(el);
+  });
+  Promise.all([runTile(undefined), runTile(() => null), runTile(() => ({ p_placed: '2026-12-30' })), runTile(() => false), runTile(() => { throw new Error('x'); })]).then((r) => {
+    t('共通の作り: args が無い・null・例外なら今までどおり名前だけで聞く', JSON.stringify(r[0]) === '[["p"]]' && JSON.stringify(r[1]) === '[["p"]]' && JSON.stringify(r[4]) === '[["p"]]', r);
+    t('共通の作り: 値があれば添えて聞き、false なら聞かない', JSON.stringify(r[2]) === '[["p",{"p_placed":"2026-12-30"}]]' && r[3].length === 0, r);
+    finish();
+  }).catch((e) => { t('共通の作りの試験が動く', false, String(e)); finish(); });
+}
+t('施設情報の部品は節 kintaiClock を読める・メニューは札の部品より前に施設情報を読むとは限らないので、札は聞く時に読む', /kintaiClock: function \(p\) \{ return p\.kintaiClock; \}/.test(read('su-facility.js')) && /args: function \(\) \{/.test(BADGE));
+t('公開の前の確かめは部品の checkSection を使う・見本に書き方がある', /su-kclock-badge\.js'\)\)\.checkSection\(p\.kintaiClock\)/.test(read('check/facility-secret-check.mjs')) && /"_noteKintaiClock"/.test(read('facility-profile.sample.json')));
+
 console.log('\n— 3. メニューと公開 —');
 const ver = (s, f) => (s.match(new RegExp(f.replace('.', '\\.') + '\\?v=([0-9.-]+)', 'g')) || []);
 t('メニューは札の部品を、先読みと同じ版で読み、付け直しと開始を呼ぶ', ver(IDX, 'su-kclock-badge.js').length === 2 && new Set(ver(IDX, 'su-kclock-badge.js')).size === 1 && /SUKclockBadge\.apply\(main\)/.test(IDX) && /SUKclockBadge\.start\(main\)/.test(IDX));
@@ -39,5 +99,7 @@ t('共通の作り（su-tile-badge.js）より後に読む', IDX.indexOf('<scrip
 t('メニューの札の見た目は .tile .kclockdue（3か所）', (IDX.match(/\.tile \.kclockdue \{/g) || []).length === 3);
 t('公開の許可に部品がある', read('.gitignore').split('\n').indexOf('!/su-kclock-badge.js') >= 0);
 
-console.log('\n' + pass + ' 件合格 / ' + fail + ' 件不合格');
-process.exit(fail ? 1 : 0);
+function finish() {
+  console.log('\n' + pass + ' 件合格 / ' + fail + ' 件不合格');
+  process.exit(fail ? 1 : 0);
+}

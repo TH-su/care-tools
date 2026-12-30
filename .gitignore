@@ -132,6 +132,7 @@
 !/check/kintai_self_e2e.mjs
 !/check/kintai_self_guard_e2e.mjs
 !/check/kintai_visit_e2e.mjs
+!/check/kintai_self_punch_e2e.mjs
 # 勤怠の締めの前の要確認を1件ずつ決める通し試験（2026-11-21・統合 0120・通信は全部偽物・架空の職員）
 !/check/kintai_review_e2e.mjs
 !/check/kintai_otsep_e2e.mjs
@@ -473,6 +474,7 @@
 !/kintai-self-board.js
 !/kintai-self-slip.js
 !/kintai-self-visit.js
+!/kintai-self-punch.js
 !/kintai-visit-calc.js
 !/kintai-visits.js
 !/shift-symbols.js

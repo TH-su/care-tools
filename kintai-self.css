@@ -54,12 +54,15 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sa
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 
 /* ── 見出し: 上に名前（中央・青い字）、その下に今の画面の名前（中央）。閉じるは右上 ── */
-.hdr { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); padding: 6px 12px 4px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.hdr h1 { grid-column: 1; justify-self: center; min-width: 0; margin: 0; font-size: 1rem; font-weight: 700; color: var(--pri); letter-spacing: .04em; display: inline-flex; align-items: center; gap: 6px; }
+.hdr { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); padding: 6px 12px 4px; display: grid; grid-template-columns: minmax(88px, auto) minmax(0, 1fr) minmax(88px, auto); align-items: center; min-height: 0; }
+.hdr h1 { grid-column: 2; grid-row: 1; justify-self: center; min-width: 0; margin: 0; font-size: 1rem; font-weight: 700; color: var(--pri); letter-spacing: .04em; display: inline-flex; align-items: center; gap: 6px; }
 /* 自前の線の時計（ロゴの絵は使わない） */
 .hdr h1::before { content: ""; width: 16px; height: 16px; border: 2px solid currentColor; border-radius: 50%; box-sizing: border-box;
   background: linear-gradient(currentColor, currentColor) 50% 30% / 2px 6px no-repeat, linear-gradient(currentColor, currentColor) 62% 50% / 5px 2px no-repeat; }
-.hdr #b-close { grid-column: 2; justify-self: end; white-space: nowrap; }
+/* 「メニュー」は左上（塗り）、「閉じる」は右上（線の無い字だけ・メニューの画面だけ・2026-12-30 本人指示） */
+.hdr #b-top-menu { grid-column: 1; grid-row: 1; justify-self: start; white-space: nowrap; }
+.hdr #b-close { grid-column: 3; grid-row: 1; justify-self: end; white-space: nowrap; font-weight: 400; }
+.fg { margin: 20px 0 0; } .fg summary { min-height: 44px; display: flex; align-items: center; color: var(--pri); text-decoration: underline; cursor: pointer; }
 .tot-w > p { margin: 8px 10px 0; }
 .hdr .scr { grid-column: 1 / -1; margin: 2px 0 0; text-align: center; font-size: 1rem; font-weight: 700; border-top: 1px solid var(--line); padding-top: 4px; }
 main { max-width: 560px; margin: 0 auto; padding: 10px 8px 96px; }   /* 下は「不具合を報告」のボタンに重ならない余白 */
@@ -285,3 +288,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .vs-list .tag { margin: 0; }
 .vs-list .btn { margin-left: auto; min-height: 44px; }
 #visit-box .empty { color: var(--mut); text-align: center; padding: 12px 0; margin: 4px 0; }
+/* 打刻（kintai-self-punch.js・2026-12-30）: 出勤と退勤を横に並べる。狭い時・文字が大きい時は縦に並ぶ */
+.pn-box h2 { margin: 0 0 4px; }
+.pn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.pn-row .btn { flex: 1 1 8em; }
+.pn-today { margin: 8px 0 0; font-variant-numeric: tabular-nums; }
