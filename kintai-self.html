@@ -23,7 +23,7 @@
 <link rel="preload" as="script" href="kintai-self-slip.js?v=2026-11-28">
 <link rel="preload" as="script" href="kintai-visit-calc.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-self-visit.js?v=2026-12-10">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-28">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-30">
 <!-- /su-preload -->
 <title>自分の勤怠</title>
 <!--
@@ -37,7 +37,8 @@
   ★勤怠の数え方は管理画面と同じ部品（kintai-calc.js の computeMonth・kintai-leave.js）。画面だけで印刷しない。
   ★表示はすべて textContent と部品の組み立て（HTML の代入は使わない）。console は使わない。
   ★通信の切れ目・エラーの記録・見た目の共通の型（2026-12-30 本人指示）: つながっていない時（su-net.js の札が出ている間）は申請を送らず「つながったら送り直してください」と出し、
-    入れた中身は欄に残す（端末には書かない・閉じる・2分さわらない時は今までどおり捨てる）。エラーの記録（su-errors.js）は記録と知らせだけ。
+    入れた中身は欄に残す（端末には書かない・閉じる・2分さわらない時は今までどおり捨てる）。エラーの記録（su-errors.js）は記録と知らせだけ（部品が例外の種類と場所を console に出す・この画面のコードは console を使わない）。
+    不具合報告の自動報告は行わない（読み込みの行の data-auto="off"・共通ログインの部品を読み込まない・端末に控えを書かない）。
     見た目の共通の型（data-su-theme）は明るい表示に当て、暗い表示は kintai-self.css で今までの色へ戻す。
     職員のスマホで単独で開く画面なので、メニューへ戻るリンクと閉じる前の確かめは置かない（check/score-calc.mjs の STANDALONE）。
 -->
@@ -296,6 +297,6 @@
 <script src="kintai-self-slip.js?v=2026-11-28"></script>
 <script src="kintai-visit-calc.js?v=2026-12-10"></script>
 <script src="kintai-self-visit.js?v=2026-12-10"></script>
-<script src="su-report.js?v=2026-12-28" data-tool="自分の勤怠"></script>
+<script src="su-report.js?v=2026-12-30" data-tool="自分の勤怠" data-auto="off"></script>
 </body>
 </html>

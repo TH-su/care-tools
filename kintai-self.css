@@ -38,11 +38,15 @@
 @media screen {
   :root[data-su-theme] .mbtn, :root[data-su-theme] .menu .tab, :root[data-su-theme] .slip-row { min-height: 52px; }
   :root[data-su-theme] .vs-big { min-height: 64px; }
-  :root[data-su-theme] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
-  :root[data-su-theme] select,
-  :root[data-su-theme] textarea { font-size: max(16px, 1rem); }
-  :root[data-su-theme] input.pin:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) { font-size: 20px; }
+  /* この画面の欄（main の中）だけ。不具合報告の窓の欄は型のまま */
+  :root[data-su-theme] main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+  :root[data-su-theme] main select,
+  :root[data-su-theme] main textarea { font-size: max(16px, 1rem); }
+  :root[data-su-theme] main input.pin:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) { font-size: 20px; }
+  :root[data-su-theme] main .vs-add input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) { font-size: 16px; }
 }
+/* 通信の切れ目の札（su-net.js・上の中央）は、この画面では見出しの「閉じる」と題に重なり、幅320px で文が切れるので、下の中央へ移して折り返す（この画面だけ・押す所はふさがない） */
+.su-net-band { top: auto !important; bottom: calc(72px + env(safe-area-inset-bottom)) !important; white-space: normal !important; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--tx); }

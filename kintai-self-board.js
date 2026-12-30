@@ -13,13 +13,14 @@
   if (!B || !S || !window.KintaiExtras) return;
 
   var callFn = null, authFn = null, gen = 0, busy = false, items = [], rows = null, lastReq = null;
+  var offJson = null;   /* つながっていないので止めた時の申請の中身（メモリだけ） */
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
   function clear(node) { while (node && node.firstChild) node.removeChild(node.firstChild); }
   function today() { return S.todayOf(Date.now()); }
   function hideXr() { var x = $('xr-sec'); if (x) { clear(x); x.hidden = true; } }
   function hide() { var a = $('an-box'); if (a) { clear(a); a.hidden = true; } hideXr(); }
 
-  function reset() { gen++; callFn = null; authFn = null; busy = false; items = []; rows = null; lastReq = null; hide(); }
+  function reset() { gen++; callFn = null; authFn = null; busy = false; items = []; rows = null; lastReq = null; offJson = null; hide(); }
   /* 開いた時に呼ばれる。call(op, 項目) は鍵と開いている印を足して受け口へ送る。auth(r) は鍵の断り（nokey・closed・inactive）を扱えば true */
   function start(call, auth) {
     reset();
@@ -137,7 +138,8 @@
     q.client_id = lastReq.cid;
     /* つながっていない時は送らない（2026-12-30・kintai-self.js の申請と同じ）。入れた中身は欄に残し、つながってから同じボタンで送り直す（同じ中身なら同じ印） */
     var off = false; try { off = !!(window.SUNet && window.SUNet.isOffline()); } catch (e) { off = false; }
-    if (off) { say(S.errorText('offline'), 'ng'); return; }
+    if (off && offJson !== j) { offJson = j; say(S.errorText('offline'), 'ng'); return; }   /* 同じ中身の2回目は送ってみる（端末の知らせが誤っている時のため） */
+    offJson = null;
     busy = true; var btn = $('b-xr'); if (btn) btn.disabled = true; say('送っています…', 'warn');
     var r = await callFn('extra_add', q);
     busy = false; if (btn) btn.disabled = false;
