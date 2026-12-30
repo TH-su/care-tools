@@ -51,5 +51,16 @@ t('行を置く・外すを頼むのは navLook の中だけ（決める所は1�
 t('行の名前は浮いたボタンと同じ字', /fab\.textContent = '不具合を報告'/.test(R) && /'su-apn-rep', '不具合を報告'/.test(APN));
 t('行は 44px 以上・見た目は画面だけ（@media screen の中）', /\.su-apn-rep \{[^}]*min-height: 44px/.test(ACSS) && ACSS.indexOf('.su-apn-rep') > ACSS.indexOf('@media screen {'));
 
+console.log('— G 読み込みの行は後読み（defer・2026-12-30・別の正本から配る3画面は正本で直す） —');
+{
+  const SEIHON = ['work-schedule.html', 'shift-app.html', 'shift-analyzer.html'];
+  const pages = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && SEIHON.indexOf(f) < 0);
+  const tags = [];
+  pages.forEach((f) => { const h = read(f).replace(/<!--[\s\S]*?-->/g, ''); (h.match(/<script\b[^>]*\bsrc="su-report\.js[^>]*>/g) || []).forEach((x) => tags.push([f, x])); });
+  t('不具合を報告の部品を読む画面がある', tags.length >= 30, tags.length);
+  t('どの画面も defer を付けて読む（画面を描くのを待たせない）', tags.every((x) => /^<script defer src="su-report\.js\?v=/.test(x[1])), tags.filter((x) => !/^<script defer src=/.test(x[1])).map((x) => x[0]));
+  t('部品は document.write を使わず、画面名と印は読み込みの時の currentScript から読む（defer でも読める）', !/document\.write\(/.test(R) && /document\.currentScript && document\.currentScript\.dataset\.tool/.test(R));
+}
+
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

@@ -177,7 +177,7 @@ for (const p of PAGES.concat(SEP)) {
   const s = read(p), m = [...s.matchAll(/<script src="su-appnav\.js\?v=([0-9A-Za-z._-]+)"><\/script>/g)];
   /* 別の正本から配る3画面の版の文字は数えない: care-tools の PR では直せず、次に配る時に組み立てがほかの画面の版を読んで追い付く（数えると、部品の版を上げる PR が必ず落ちる） */
   if (SEP.indexOf(p) < 0) m.forEach((x) => vers.add(x[1]));
-  const at = m.length ? m[0].index : -1, rep = s.lastIndexOf('<script src="su-report.js');
+  const at = m.length ? m[0].index : -1, rep = Math.max(s.lastIndexOf('<script src="su-report.js'), s.lastIndexOf('<script defer src="su-report.js'));
   const csp = [...s.matchAll(/<meta\b[^>]*http-equiv="Content-Security-Policy"[^>]*>/g)].map((x) => x[0]);
   t(p + ': 1本だけ・su-report.js より前・CSP が全部 connect-src に \'self\' を持つ', m.length === 1 && (rep < 0 ? at < s.lastIndexOf('</body>') : at < rep) &&
     csp.length > 0 && csp.every((c) => /connect-src[^;"]*'self'/.test(c)), { n: m.length, at, rep, csp: csp.length });
