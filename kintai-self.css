@@ -24,6 +24,25 @@
     --ok: #7fd69b; --ok-l: #173322; --ng: #ff9c94; --ng-l: #3a1d1b; --warn: #ffcf70; --warn-l: #3a2d10;
   }
 }
+/* 見た目の共通の型（su-theme.css・2026-12-30）: 明るい表示では、型がボタンと見出しの字を藍に・見出しの地を生成りに・できた／できないの色を型の濃さにそろえる。
+   型は明るい表示の色だけを持つので、暗い表示では、型が置き換える色の名前と見出しを、同じ強さの指定で後から置いてこの画面の暗い色へ戻す（打刻・勤怠管理と同じやり方） */
+@media screen and (prefers-color-scheme: dark) {
+  :root[data-su-theme]:not([data-ds="ops"]) {
+    --pri: #7aa2ff; --pri-d: #9dbbff; --pri-l: #24324d;
+    --ok: #7fd69b; --ok-l: #173322; --ng: #ff9c94; --ng-l: #3a1d1b;
+  }
+  :root[data-su-theme]:not([data-su-theme~="keep-hdr"]) .hdr { background: var(--card); color: var(--tx); box-shadow: none; }
+}
+/* 型の「押す所 44px・入力の字 16px」（幅 899px 以下と指で押す端末）は、この画面がそれより大きく決めた所まで 44px・16px に縮めてしまうので、
+   型より強い指定でこの画面の大きさへ戻す（メニューのボタン 52px・支援の大きいボタン 64px・入力の字は端末の文字の大きさに合わせる・暗証番号の欄 20px） */
+@media screen {
+  :root[data-su-theme] .mbtn, :root[data-su-theme] .menu .tab, :root[data-su-theme] .slip-row { min-height: 52px; }
+  :root[data-su-theme] .vs-big { min-height: 64px; }
+  :root[data-su-theme] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+  :root[data-su-theme] select,
+  :root[data-su-theme] textarea { font-size: max(16px, 1rem); }
+  :root[data-su-theme] input.pin:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) { font-size: 20px; }
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--tx); }

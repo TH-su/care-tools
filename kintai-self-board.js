@@ -135,6 +135,9 @@
     var my = gen, q = {}, k;
     for (k in b.body) q[k] = b.body[k];
     q.client_id = lastReq.cid;
+    /* つながっていない時は送らない（2026-12-30・kintai-self.js の申請と同じ）。入れた中身は欄に残し、つながってから同じボタンで送り直す（同じ中身なら同じ印） */
+    var off = false; try { off = !!(window.SUNet && window.SUNet.isOffline()); } catch (e) { off = false; }
+    if (off) { say(S.errorText('offline'), 'ng'); return; }
     busy = true; var btn = $('b-xr'); if (btn) btn.disabled = true; say('送っています…', 'warn');
     var r = await callFn('extra_add', q);
     busy = false; if (btn) btn.disabled = false;
