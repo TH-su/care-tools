@@ -34,7 +34,8 @@
 
   /* アプリの一覧（正本）。key はデータベースの設定の鍵、def は 0033 の設定が無い時の既定 */
   var APPS = [
-    { key: 'resident-master', href: 'resident-master.html', ic: '🗂️', nm: '入居者マスタ', def: { office: true, field: false } },
+    /* fieldGrant: 既定は現場不可だが、管理者が現場の段・現場の区分に「使える」を付けられるアプリ（メニューで事務所専用の印の無い入居者マスタだけ） */
+    { key: 'resident-master', href: 'resident-master.html', ic: '🗂️', nm: '入居者マスタ', def: { office: true, field: false }, fieldGrant: true },
     /* 入居者一覧表（2026-12-28 本人指示）。歯科の記入表と、ご家族への連絡などのチェック表を部屋順で刷る。全員の氏名と居室が1枚に並ぶので事務所・管理者だけ */
     { key: 'resident-list', href: 'resident-list.html', ic: '📑', nm: '入居者一覧表', def: { office: true, field: false } },
     { key: 'staff-master', href: 'staff-master.html', ic: '🪪', nm: '職員マスタ', def: { office: true, field: false } },
@@ -86,18 +87,20 @@
   function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
 
   /* 区分（2026-12-29 本人指示・共通 DB 統合 0273）。役割（段）の下に付ける印で、総務・事務は事務所の段、施設・訪問・通所・調理は現場の段にだけ付く。
+     訪問・通所だけは事務所の段の人にも付けられる（tier: 'any'・責任者や事業所のアカウントのため・区分は増やさない・本人指示 2026-12-30・統合 0276）。
+     現場の段の人には、区分の「使える」で現場に開けないアプリ（既定で現場は不可・操作の許可。fieldGrant の入居者マスタは除く＝今までどおり付けられる）を開けない（同じ区分の事務所の人のための「使える」を現場の人に当てない）。
      個人情報を守る段（管理者・事務所・現場）は変えない。区分で決めるのは「メニューに出す・画面を開かせる」だけ */
   var GROUPS = [
     { key: 'soumu', nm: '総務', tier: 'office' },
     { key: 'jimu', nm: '事務', tier: 'office' },
     { key: 'shisetsu', nm: '施設', tier: 'field' },
-    { key: 'houmon', nm: '訪問', tier: 'field' },
-    { key: 'tsusho', nm: '通所', tier: 'field' },
+    { key: 'houmon', nm: '訪問', tier: 'any' },
+    { key: 'tsusho', nm: '通所', tier: 'any' },
     { key: 'chori', nm: '調理', tier: 'field' }
   ];
   /* その段に付けられる区分か（合わない区分・知らない区分は無いものとして扱う＝段の決まりで動く） */
   function grpOk(grp, role) {
-    for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].key === grp) return GROUPS[i].tier === role;
+    for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].key === grp) return GROUPS[i].tier === role || (GROUPS[i].tier === 'any' && (role === 'office' || role === 'field'));
     return false;
   }
 
@@ -112,7 +115,8 @@
     if (role === 'admin') return { allow: true, src: 'admin' };
     if (role !== 'office' && role !== 'field') return { allow: false, src: 'unknown' };
     if (isObj(acct) && isBool(acct[key])) return { allow: acct[key], src: 'acct' };
-    if (grpOk(grp, role) && isObj(grpRules) && isObj(grpRules[key]) && isBool(grpRules[key][grp])) return { allow: grpRules[key][grp], src: 'grp' };
+    if (grpOk(grp, role) && isObj(grpRules) && isObj(grpRules[key]) && isBool(grpRules[key][grp])
+        && !(role === 'field' && grpRules[key][grp] === true && !a.def.field && !a.fieldGrant)) return { allow: grpRules[key][grp], src: 'grp' };
     if (isObj(rules) && isObj(rules[key]) && isBool(rules[key][role])) return { allow: rules[key][role], src: 'role' };
     return { allow: !!a.def[role], src: 'default' };
   }

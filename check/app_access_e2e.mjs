@@ -120,6 +120,21 @@ console.log('\n— B アプリの使える人 —');
   const rows = await page.evaluate(() => document.querySelectorAll('#mx tbody tr:not(.gh)').length);
   t('B2 メニューのボタンが行に並ぶ（20行以上）', rows >= 20, rows);
   t('B3 開いた時は保存を押せない', await page.evaluate(() => document.getElementById('b-save').disabled));
+  await page.selectOption('select[aria-label="架空 事務 の区分"]', 'houmon');
+  const hm = await page.evaluate(() => ({ v: document.querySelector('select[aria-label="架空 事務 の区分"]').value,
+    sub: Array.from(document.querySelectorAll('#mx thead th')).filter((th) => th.querySelector('.nm') && th.querySelector('.nm').textContent === '訪問').map((th) => th.querySelector('.sub').textContent).join(),
+    ok: !!document.querySelector('button[aria-label^="訪問・職員マスタ"]') }));
+  t('B1b 事務所の人を訪問にできる（段は変わらず、訪問の列の人数に数える・事務所向けのアプリのます目も押せる）', hm.v === 'houmon' && /事務所・現場 1人/.test(hm.sub) && hm.ok, hm);
+  const who1 = await page.evaluate(() => document.querySelector('#people .pp:nth-child(2) .em').textContent);
+  t('B1d 訪問の人の行に、今の段（事務所）が出る', /・事務所$/.test(who1), who1);
+  t('B1e 訪問・通所の列では、薬の見直し（操作の許可）は決められない', await page.evaluate(() => !document.querySelector('button[aria-label^="訪問・薬の見直し"]') && !!document.querySelector('button[aria-label^="事務・薬の見直し"]')));
+  await page.selectOption('select[aria-label="架空 調理 の区分"]', 'jimu');
+  await page.selectOption('select[aria-label="架空 調理 の区分"]', 'tsusho');
+  const who2 = await page.evaluate(() => document.querySelector('#people .pp:nth-child(3) .em').textContent);
+  t('B1f 現場の人を「事務」にしてから「通所」に選び直しても、段は現場のまま（事務所の段が残らない）', /・現場$/.test(who2), who2);
+  await page.selectOption('select[aria-label="架空 調理 の区分"]', 'chori');
+  await page.selectOption('select[aria-label="架空 事務 の区分"]', 'office');
+  t('B1c 元の区分へ戻すと、保存は押せないまま', await page.evaluate(() => document.getElementById('b-save').disabled));
   await page.click('button[aria-label^="調理・体重"]');
   t('B4 ます目を押すと「―」になり、保存を押せる', await page.evaluate(() => /―/.test(document.querySelector('button[aria-label^="調理・体重"]').textContent) && !document.getElementById('b-save').disabled));
   await page.selectOption('select[aria-label="架空 事務 の区分"]', 'soumu');
