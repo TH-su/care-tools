@@ -25,7 +25,7 @@ jobs:
   flow:
     name: 業務の流れを通す試験
     runs-on: ubuntu-26.04
-    timeout-minutes: 30   # 給与・勤怠の8本を下の仕事（pay-kintai）へ分けたので、ふだんは15分ほど（2026-12-26・段ごとの確かめは変えない）
+    timeout-minutes: 30   # 給与・勤怠（pay-kintai・2026-12-26）と入居者マスタ・フェイスシート（resident・2026-12-30）を下の仕事へ分けたので、ふだんは10分ほど（段ごとの確かめは変えない）
     steps:
       - name: リポジトリを取り出す
         uses: actions/checkout@v7
@@ -49,90 +49,57 @@ jobs:
         if: success() || failure()
         run: node check/ws_catch_note_e2e.mjs
 
-      - name: 薬情の取り込みのまとめて反映を通す（check/yakujo_bulk_e2e.mjs・2026-11-04）
-        if: success() || failure()
-        run: node check/yakujo_bulk_e2e.mjs --shots check/out/flow
-      - name: 入居者マスタの支援経過（自由記載）と紙の薬剤情報の脚注を通す（check/support_free_e2e.mjs・2026-12-08）
-        if: success() || failure()
-        run: node check/support_free_e2e.mjs --shots check/out/flow
       - name: 貼り薬カレンダーの貼った印・印なしの帯・未実施の一覧の印刷・メニューの札を通す（check/patch_marks_e2e.mjs・2026-12-12）
         if: success() || failure()
         run: node check/patch_marks_e2e.mjs
+
       - name: メニューの写しが止まっている時の札と、ログインを確かめてよい部品の一覧（現場の端末では事務所だけの札が確かめない）を通す（check/menu_sync_stale_e2e.mjs・2026-12-14）
         if: success() || failure()
         run: node check/menu_sync_stale_e2e.mjs
-      - name: 薬情の取り込みの振り分けの画面を通す（check/yakujo_assign_e2e.mjs・2026-11-12）
-        if: success() || failure()
-        run: node check/yakujo_assign_e2e.mjs --shots check/out/flow
-      - name: 薬情の取り込みの一致率の注意を通す（check/yakujo_metric_e2e.mjs・2026-12-06）
-        if: success() || failure()
-        run: node check/yakujo_metric_e2e.mjs --shots check/out/flow
-      - name: 薬情よみとりの Mac の見張りの欄を通す（check/yakujo_mac_e2e.mjs・2026-12-07）
-        if: success() || failure()
-        run: node check/yakujo_mac_e2e.mjs
-      - name: 薬情の取り込みの手で入れる印を通す（check/yakujo_manual_e2e.mjs・2026-12-06）
-        if: success() || failure()
-        run: node check/yakujo_manual_e2e.mjs --shots check/out/flow
+
       - name: 使い方の「困っていることから探す」を通す（check/help_find_e2e.mjs・2026-12-06）
         if: success() || failure()
         run: node check/help_find_e2e.mjs
+
       - name: 事故報告書の再発防止策の実施の記録を通す（check/accident_measures_e2e.mjs・2026-12-07）
         if: success() || failure()
         run: node check/accident_measures_e2e.mjs
+
       - name: 事故報告書の画面のヒヤリハット（現場は自分の分だけ・事故報告書を読まない・事務所の確かめ・集計の比と重なり）を通す（check/accident_hiyari_e2e.mjs・2026-12-08）
         if: success() || failure()
         run: node check/accident_hiyari_e2e.mjs
+
       - name: 話して残す（偽のマイクで話す・送る・届く・直して確定する・消す・申送ビューアの帯）を通す（check/voice_note_e2e.mjs・2026-12-23）
         if: success() || failure()
         run: node check/voice_note_e2e.mjs
+
       - name: 事故報告書の期間のまとめ（期間を選ぶ・前の期間と比べる・再読み込みで戻る・氏名を出さない・iPhone の幅）を通す（check/accident_period_e2e.mjs・2026-12-09）
         if: success() || failure()
         run: node check/accident_period_e2e.mjs
+
       - name: 家族構成図の家族（入居者マスタの家族の欄を正本に読む・開いただけでは変えない・図で直した人を直しの候補として送る・連絡先を端末に残さない）を通す（check/genogram_fam_e2e.mjs・2026-12-12）
         if: success() || failure()
         run: node check/genogram_fam_e2e.mjs
+
       - name: 職員マスタの勤怠の実績（締めた月の兼務比率・常勤換算・差の印・押した時だけ欄へ入れる）を通す（check/staff_actual_e2e.mjs・2026-12-08）
         if: success() || failure()
         run: node check/staff_actual_e2e.mjs
+
       - name: メニューの「よく使う」の段（端末の中だけで数える・固定の並びに戻す・印刷に出さない）を通す（check/menu_freq_e2e.mjs・2026-12-08）
         if: success() || failure()
         run: node check/menu_freq_e2e.mjs --shots check/out/flow
+
       - name: 接続設定のログインだけで使える系統の1行と受け取っていない端末の一覧を通す（check/cs_live_collapse_e2e.mjs・2026-12-06）
         if: success() || failure()
         run: node check/cs_live_collapse_e2e.mjs
+
       - name: 接続設定の「接続を確かめる」（つながる・版・読む・書く・食い違いの文）を通す（check/cs_health_e2e.mjs・2026-12-12）
         if: success() || failure()
         run: node check/cs_health_e2e.mjs
+
       - name: 接続の確かめの毎朝の自動とメニューの札を通す（check/cs_health_auto_e2e.mjs・2026-12-13）
         if: success() || failure()
         run: node check/cs_health_auto_e2e.mjs
-      - name: 入居者マスタの顔写真と写真つき一覧を通す（check/res_photo_e2e.mjs・2026-12-02）
-        if: success() || failure()
-        run: node check/res_photo_e2e.mjs --shots check/out/flow
-      - name: 入居者マスタの窓の部品を開いた時だけ読む形を通す（check/rm_lazy_e2e.mjs・2026-12-13）
-        if: success() || failure()
-        run: node check/rm_lazy_e2e.mjs
-      - name: 入居者マスタのスマホの「表示」「帳票」のボタン（畳む・開く・幅をまたぐ・管理者だけの表示・字の拡大）を通す（check/rm_view_fold_e2e.mjs・2026-12-27）
-        if: success() || failure()
-        run: node check/rm_view_fold_e2e.mjs --shots check/out/flow
-      - name: 入居者マスタとフェイスシートの一覧の行（幅340px 以下は2段・長い氏名・入院中・字の拡大）を通す（check/roster_narrow_e2e.mjs・2026-12-27）
-        if: success() || failure()
-        run: node check/roster_narrow_e2e.mjs --shots check/out/flow
-      - name: 入居者マスタの詳細と編集が、幅の狭いスマホで横にはみ出さない・切れない・生年月日の和暦が隣に重ならない事を通す（check/rm_detail_narrow_e2e.mjs・2026-12-28）
-        if: success() || failure()
-        run: node check/rm_detail_narrow_e2e.mjs --shots check/out/flow
-      - name: 入居者マスタの詳細の家族情報・事業所が、狭いスマホで1人ずつの段に並び、別の人の段に入らない事を通す（check/rm_detail_family_e2e.mjs・2026-12-28）
-        if: success() || failure()
-        run: node check/rm_detail_family_e2e.mjs --shots check/out/flow
-      - name: 入居者マスタの編集の狭い欄（医療支援経過・病名など）が、スマホで前より狭くならず見切れが減り、保存の中身と打つ順が前と同じ事を通す（check/rm_edit_narrow_e2e.mjs・2026-12-28）
-        if: success() || failure()
-        run: node check/rm_edit_narrow_e2e.mjs --shots check/out/flow
-      - name: 入居者マスタの編集の残りの狭い欄（ふりがな・薬局・家族など）が、スマホで見切れず、保存の中身と打つ順が前と同じ事を通す（check/rm_edit_rest_e2e.mjs・2026-12-28）
-        if: success() || failure()
-        run: node check/rm_edit_rest_e2e.mjs --shots check/out/flow
-      - name: フェイスシートのスマホの「表示」のボタン（畳む・開く・幅をまたぐ・現場の端末・個票から戻る・字の拡大）を通す（check/fs_view_fold_e2e.mjs・2026-12-28）
-        if: success() || failure()
-        run: node check/fs_view_fold_e2e.mjs --shots check/out/flow
 
       - name: 出来事を入れる窓と、各画面の「出来事から届いた変更」の帯・確定・見送りを通す（check/res_event_e2e.mjs・2026-12-23）
         if: success() || failure()
@@ -158,6 +125,93 @@ jobs:
         if: success() || failure()
         run: node check/overview_hosp_e2e.mjs
 
+      - name: 画面の写し（架空データ）を成果物として残す
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flow-shots
+          path: check/out/flow/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # 入居者マスタ・フェイスシートの通し試験（2026-12-30 に上の仕事から分けた・本人指示）。
+  # 上の仕事が43段で24分ほどまで延び、GitHub の機械が遅い回に30分の上限で打ち切られたため（打ち切られた時は最後の段まで回らない）。
+  # 段の中身・回す試験は1つも変えていない（置き場所だけ）。上の仕事と同時に回る。
+  resident:
+    name: 業務の流れを通す試験（入居者マスタ・フェイスシート）
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: リポジトリを取り出す
+        uses: actions/checkout@v7
+
+      - name: Node を用意する
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: ブラウザの道具を入れる
+        run: bash check/ci-install.sh browser
+
+      - name: 薬情の取り込みのまとめて反映を通す（check/yakujo_bulk_e2e.mjs・2026-11-04）
+        run: node check/yakujo_bulk_e2e.mjs --shots check/out/flow
+
+      - name: 入居者マスタの支援経過（自由記載）と紙の薬剤情報の脚注を通す（check/support_free_e2e.mjs・2026-12-08）
+        if: success() || failure()
+        run: node check/support_free_e2e.mjs --shots check/out/flow
+
+      - name: 薬情の取り込みの振り分けの画面を通す（check/yakujo_assign_e2e.mjs・2026-11-12）
+        if: success() || failure()
+        run: node check/yakujo_assign_e2e.mjs --shots check/out/flow
+
+      - name: 薬情の取り込みの一致率の注意を通す（check/yakujo_metric_e2e.mjs・2026-12-06）
+        if: success() || failure()
+        run: node check/yakujo_metric_e2e.mjs --shots check/out/flow
+
+      - name: 薬情よみとりの Mac の見張りの欄を通す（check/yakujo_mac_e2e.mjs・2026-12-07）
+        if: success() || failure()
+        run: node check/yakujo_mac_e2e.mjs
+
+      - name: 薬情の取り込みの手で入れる印を通す（check/yakujo_manual_e2e.mjs・2026-12-06）
+        if: success() || failure()
+        run: node check/yakujo_manual_e2e.mjs --shots check/out/flow
+
+      - name: 入居者マスタの顔写真と写真つき一覧を通す（check/res_photo_e2e.mjs・2026-12-02）
+        if: success() || failure()
+        run: node check/res_photo_e2e.mjs --shots check/out/flow
+
+      - name: 入居者マスタの窓の部品を開いた時だけ読む形を通す（check/rm_lazy_e2e.mjs・2026-12-13）
+        if: success() || failure()
+        run: node check/rm_lazy_e2e.mjs
+
+      - name: 入居者マスタのスマホの「表示」「帳票」のボタン（畳む・開く・幅をまたぐ・管理者だけの表示・字の拡大）を通す（check/rm_view_fold_e2e.mjs・2026-12-27）
+        if: success() || failure()
+        run: node check/rm_view_fold_e2e.mjs --shots check/out/flow
+
+      - name: 入居者マスタとフェイスシートの一覧の行（幅340px 以下は2段・長い氏名・入院中・字の拡大）を通す（check/roster_narrow_e2e.mjs・2026-12-27）
+        if: success() || failure()
+        run: node check/roster_narrow_e2e.mjs --shots check/out/flow
+
+      - name: 入居者マスタの詳細と編集が、幅の狭いスマホで横にはみ出さない・切れない・生年月日の和暦が隣に重ならない事を通す（check/rm_detail_narrow_e2e.mjs・2026-12-28）
+        if: success() || failure()
+        run: node check/rm_detail_narrow_e2e.mjs --shots check/out/flow
+
+      - name: 入居者マスタの詳細の家族情報・事業所が、狭いスマホで1人ずつの段に並び、別の人の段に入らない事を通す（check/rm_detail_family_e2e.mjs・2026-12-28）
+        if: success() || failure()
+        run: node check/rm_detail_family_e2e.mjs --shots check/out/flow
+
+      - name: 入居者マスタの編集の狭い欄（医療支援経過・病名など）が、スマホで前より狭くならず見切れが減り、保存の中身と打つ順が前と同じ事を通す（check/rm_edit_narrow_e2e.mjs・2026-12-28）
+        if: success() || failure()
+        run: node check/rm_edit_narrow_e2e.mjs --shots check/out/flow
+
+      - name: 入居者マスタの編集の残りの狭い欄（ふりがな・薬局・家族など）が、スマホで見切れず、保存の中身と打つ順が前と同じ事を通す（check/rm_edit_rest_e2e.mjs・2026-12-28）
+        if: success() || failure()
+        run: node check/rm_edit_rest_e2e.mjs --shots check/out/flow
+
+      - name: フェイスシートのスマホの「表示」のボタン（畳む・開く・幅をまたぐ・現場の端末・個票から戻る・字の拡大）を通す（check/fs_view_fold_e2e.mjs・2026-12-28）
+        if: success() || failure()
+        run: node check/fs_view_fold_e2e.mjs --shots check/out/flow
+
       - name: 日本語の字形と、フェイスシートの本物の PDF の文字を読む道具（poppler-utils の pdftotext）を入れる
         if: success() || failure()
         run: bash check/ci-install.sh apt fonts-noto-cjk poppler-utils
@@ -174,7 +228,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: flow-shots
+          name: flow-shots-resident
           path: check/out/flow/
           retention-days: 14
           if-no-files-found: ignore
@@ -182,7 +236,7 @@ jobs:
   # 給与・勤怠の通し試験（2026-12-26 に上の仕事から分けた）。
   # 1つの仕事に44本を順に並べていて、2週間で15分→23分に延び、GitHub の機械が遅い回は30分の上限で打ち切られた
   # （打ち切られた時に回っていた段が「止まった」ように見えるだけで、試験は止まっていない）。上の仕事と同時に回る。
-  # ここへ通し試験を足す時も、この2つの仕事のどちらかの run: の行に書けば PR ごとの回になる（夜だけの回の道具は、このファイル全体の run: の行を読む）。
+  # ここへ通し試験を足す時も、この手順書の仕事のどれかの run: の行に書けば PR ごとの回になる（夜だけの回の道具は、このファイル全体の run: の行を読む）。
   pay-kintai:
     name: 業務の流れを通す試験（給与・勤怠）
     runs-on: ubuntu-26.04
@@ -291,7 +345,7 @@ jobs:
         if: success() || failure()
         run: node check/cs_version_reload_e2e.mjs
 
-      # 画面をまたぐ試験だが、上の「業務の流れを通す試験」は上限の30分に近いので、短いこの仕事で回す（2026-12-28）
+      # 画面をまたぐ試験だが、2026-12-28 の時点で上の「業務の流れを通す試験」が上限の30分に近かったので、短いこの仕事で回す
       - name: 狭い幅の「不具合を報告」が右上の丸の窓の行から開き、丸が使えない時は浮いたボタンのまま残る事を通す（check/report_nav_e2e.mjs・2026-12-28）
         if: success() || failure()
         run: node check/report_nav_e2e.mjs --shots check/out/care-plan
