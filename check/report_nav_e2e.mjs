@@ -101,7 +101,7 @@ if (want('combo')) {
     ['行を置く所で失敗', P, { over: { 'su-appnav.js': cut(APN, 'dlg.firstChild.appendChild(repRow)', "(function(){throw new Error('x');})()") } }, isFab, 'ボタン'],
     ['su-report.css が読めない', P, { over: { 'su-report.css': null } }, isRow, '行'],
     ['su-report.css が古い（空）', P, { over: { 'su-report.css': '.sur-fab{position:fixed}' } }, isRow, '行'],
-    ['読む順番が逆（su-report.js が先）', P, { over: { [P]: H.replace(A, '@@').replace(R, A).replace('@@', R) } }, isRow, '行'],
+    ['読む順番が逆（su-report.js が先・後読みの印を外して同期で読む＝別の正本から配る画面の形）', P, { over: { [P]: H.replace(A, '@@').replace(R, A).replace('@@', R.replace(' defer', '')) } }, isRow, '行'],
     ['su-appnav.css が4秒遅れて届く', P, { over: { 'su-appnav.css': 4000 }, after: 2600, until: 'domcontentloaded' }, isFab, 'ボタン', isRow],
     ['<dialog> を出せないブラウザ', P, { init: () => { delete HTMLDialogElement.prototype.showModal; } }, isFab, 'ボタン'],
     ['丸だけを画面が消している', P, { init: () => { setInterval(() => { const e = document.getElementById('su-apn'); if (e && e.style.display !== 'none') e.style.setProperty('display', 'none', 'important'); }, 20); } }, isFab, 'ボタン'],
