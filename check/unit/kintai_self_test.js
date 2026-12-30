@@ -284,7 +284,7 @@ const ver = (src, f) => (new RegExp(f.replace('.', '\\.') + '\\?v=([^"]+)"').exe
 const adm = read('kintai.html');
 t('共通の部品の版は勤怠の管理画面と同じ', ['shift-symbols.js', 'kintai-calc.js', 'kintai-leave.js', 'su-report.js'].every((f) => ver(noComment, f) && ver(noComment, f) === ver(adm, f)),
   ['shift-symbols.js', 'kintai-calc.js', 'kintai-leave.js', 'su-report.js'].map((f) => [f, ver(noComment, f), ver(adm, f)]));
-t('不具合の報告ボタンを </body> の直前に置く', /<script src="su-report\.js\?v=[^"]+" data-tool="[^"]+"><\/script>\s*<\/body>/.test(html));
+t('不具合の報告ボタンを </body> の直前に置く', /<script src="su-report\.js\?v=[^"]+" data-tool="[^"]+"(?: data-auto="off")?><\/script>\s*<\/body>/.test(html));
 const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1');
 t('HTML の代入（innerHTML・outerHTML・insertAdjacentHTML・document.write）を使わない', !/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(code(js) + code(calc)));
 t('console・eval を使わない', !/\bconsole\.|\beval\(|new Function/.test(code(js) + code(calc)));
@@ -428,6 +428,47 @@ say('— 2026-12-09: freee勤怠管理Plus の従業員画面（スマホ）の�
     const bad = [['bar-tx', 'bar'], ['err-tx', 'err'], ['tx', 'st-ok'], ['tx', 'st-ng'], ['sat', 'card'], ['sun', 'card'], ['mut', 'bar']].filter(([a, b]) => !(set[a] && set[b] && ratio(set[a], set[b]) >= 4.5)).map(([a, b]) => a + '/' + b);
     t(nm + ': 帯・桃色の日・状態の升・土日の字も 4.5:1 以上', bad.length === 0, bad);
   }
+}
+
+group('6. 通信の切れ目・エラーの記録・見た目の共通の型（2026-12-30 本人指示）');
+{
+  const H6 = read('kintai-self.html'), J6 = read('kintai-self.js'), B6 = read('kintai-self-board.js'), C6 = read('kintai-self.css');
+  const body6 = H6.slice(H6.indexOf('<body'));
+  const srcs = [...body6.matchAll(/<script src="([^"?]+)\?v=[^"]+"/g)].map((m) => m[1]);
+  t('エラーの記録（su-errors.js）は画面のどのスクリプトよりも前・通信の切れ目（su-net.js）は画面の部品より前に読む', srcs[0] === 'su-errors.js' && srcs.indexOf('su-net.js') > 0 && srcs.indexOf('su-net.js') < srcs.indexOf('kintai-self.js'), srcs);
+  t('型の印（data-su-theme）を付け、型の CSS をこの画面の CSS より前に読む', /<html lang="ja" data-su-theme>/.test(H6) && H6.indexOf('su-theme.css?v=') > 0 && H6.indexOf('su-theme.css?v=') < H6.indexOf('kintai-self.css?v='));
+  t('CSP は緩めない（つなぐ先は受け口1つ・直書きのスクリプトと style は無し）', /connect-src https:\/\/[a-z0-9]+\.supabase\.co\/functions\/v1\/kintai-self;/.test(H6) && /script-src 'self'; style-src 'self';/.test(H6));
+  t('断りの文は本人指示の文「つながったら送り直してください」を含み、技術の語が無い', /つながったら送り直してください/.test(S.ERR.offline) && !/[a-z_]{4,}/.test(S.ERR.offline) && S.errorText('offline') === S.ERR.offline);
+  const at = (src, a, b) => src.indexOf(a) >= 0 && src.indexOf(a) < src.indexOf(b);
+  t('申請: つながっていない時は「送っています…」・受け口より前に止め、欄を空にしない', at(J6, "if (offlineNow() && offJson !== j) { offJson = j; msg('rq-msg', S.errorText('offline'), 'ng'); return; }", "call('request_add'")
+    && /function offlineNow\(\) \{ try \{ return !!\(window\.SUNet && window\.SUNet\.isOffline\(\)\); \} catch \(e\) \{ return false; \} \}/.test(J6));
+  t('補助項目の申請も同じ（受け口より前に止める）', at(B6, "if (off && offJson !== j) { offJson = j; say(S.errorText('offline'), 'ng'); return; }", "callFn('extra_add'") && /window\.SUNet && window\.SUNet\.isOffline\(\)/.test(B6));
+  t('書きかけ・送り直しの印を端末に書かない（補助項目の部品は端末の保存に触れない・画面の部品は sessionStorage を使わない。残る鍵は通しの試験 R が確かめる）', !/sessionStorage/.test(J6 + B6) && !/localStorage/.test(B6));
+  t('メニューへ戻るリンク・閉じる前の確かめは置かない（単独で開く画面・点の道具の表 STANDALONE に理由）', !/href="(\.\/)?(index\.html)?"/.test(H6) && !/beforeunload/.test(J6 + B6)
+    && /page: 'kintai-self\.html', reason: '/.test(read('check/score-calc.mjs')));
+  /* 暗い表示: 型（明るい色だけ）が置き換える色の名前を、この画面の暗い色と同じ値へ戻している */
+  const dk = C6.slice(C6.indexOf('@media (prefers-color-scheme: dark)'));
+  const base = vars(dk.slice(dk.indexOf(':root {'), dk.indexOf('}', dk.indexOf(':root {'))));
+  const backAt = C6.indexOf(':root[data-su-theme]:not([data-ds="ops"]) {');
+  const back = vars(C6.slice(backAt, C6.indexOf('}', backAt)));
+  const names = ['pri', 'pri-d', 'pri-l', 'ok', 'ok-l', 'ng', 'ng-l'];
+  t('暗い表示: 型が置き換える7つの色をこの画面の暗い色へ戻す（同じ値）', backAt > 0 && /@media screen and \(prefers-color-scheme: dark\) \{\s*:root\[data-su-theme\]:not\(\[data-ds="ops"\]\) \{/.test(C6)
+    && names.every((n) => back[n] && back[n] === base[n]) && Object.keys(back).length === names.length, [back, base]);
+  /* 型がこの画面の色の名前のうち置き換えるのは上の7つだけ（型に同じ名前が増えたら、暗い表示の戻しにも足す） */
+  const TH = read('su-theme.css');
+  const thAt = TH.indexOf(':root[data-su-theme]:not([data-ds="ops"]) {');
+  const th = {}; for (const m6 of TH.slice(thAt, TH.indexOf('}', thAt)).matchAll(/--([a-z0-9-]+): (#[0-9a-fA-F]{6})/g)) th[m6[1]] = m6[2].toLowerCase();   /* 型は大文字の色も書く */
+  const lightAt = C6.indexOf(':root {');
+  const mine = Object.keys(vars(C6.slice(lightAt, C6.indexOf('}', lightAt))));
+  t('型が置き換えるこの画面の色の名前は、戻している7つとちょうど同じ', mine.filter((n) => th[n]).sort().join() === names.slice().sort().join(), mine.filter((n) => th[n]));
+  t('明るい表示: 型の色でも字と地の差は 4.5:1 以上（ボタンの白い字・白地の藍・できた／できないの文）', ratio('#ffffff', th.pri) >= 4.5 && ratio(th.pri, '#ffffff') >= 4.5 && ratio(th.ok, th['ok-l']) >= 4.5 && ratio(th.ng, th['ng-l']) >= 4.5);
+  t('型に縮められる大きさを戻す（メニュー 52px・支援の大きいボタン 64px・入力の字は端末の文字に合わせる）', /:root\[data-su-theme\] \.mbtn, :root\[data-su-theme\] \.menu \.tab, :root\[data-su-theme\] \.slip-row \{ min-height: 52px; \}/.test(C6)
+    && /:root\[data-su-theme\] \.vs-big \{ min-height: 64px; \}/.test(C6) && /:root\[data-su-theme\] main textarea \{ font-size: max\(16px, 1rem\); \}/.test(C6));
+  t('不具合報告の自動報告は行わない印（data-auto="off"）がこの画面の行にだけあり、部品は印のある時だけ自動報告を止める', /<script src="su-report\.js\?v=[^"]+" data-tool="自分の勤怠" data-auto="off"><\/script>/.test(H6)
+    && /getAttribute\('data-auto'\) === 'off'/.test(read('su-report.js')) && /if \(AUTO_OFF\) return;\s*try \{ autoSend\(/.test(read('su-report.js'))
+    && fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && /data-auto="off"/.test(read(f))).join() === 'kintai-self.html');
+  t('つながったら「つながっていません」の文だけを消す・断りの文は2分で消えることを言う', /window\.addEventListener\('online', function \(\) \{/.test(J6) && /m\.textContent === S\.errorText\('offline'\)/.test(J6) && /2分さわらずにいるまで残ります/.test(S.ERR.offline));
+  t('通信の切れ目の札は、この画面では下の中央へ移して折り返す（見出しの「閉じる」に重ねない）', /\.su-net-band \{ top: auto !important; bottom: calc\(72px \+ env\(safe-area-inset-bottom\)\) !important; white-space: normal !important; \}/.test(C6));
 }
 
 say('\n' + (ng ? '✗ 失敗 ' + ng + ' 件' : '✓ 全部合格') + '（' + ok + ' 件合格）');

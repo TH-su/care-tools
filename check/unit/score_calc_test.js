@@ -295,6 +295,23 @@ async function main() {
     t('共通部品・借りた部品の中身は数えない', item(rb, 'dialog').detail === '0件' && item(rb, 'engmsg').detail === '0件' && item(rb, 'hex').detail === '0件' && item(rb, 'leave').status === '対象外');
   }
 
+  // 単独で開く画面の表（STANDALONE）: メニューへ戻るリンクと閉じる前の確かめを課さない（2026-12-30 本人指示）。ほかの項目は今までどおり課す
+  {
+    const fsx = require('fs');
+    const root = path.join(__dirname, '..', '..');
+    const page = '<html><body><input id="k" aria-label="架空"><script>var a=1;</script></body></html>';
+    t('表に無い画面は今までどおり メニュー・閉じる前の確かめとも不合格', item(C.scorePage('kakuu-page.html', page), 'menu').status === '不合格' && item(C.scorePage('kakuu-page.html', page), 'leave').status === '不合格');
+    t('表の各行に理由が1行である', C.STANDALONE.length > 0 && C.STANDALONE.every((x) => x.page && x.reason && !/\n/.test(x.reason)));
+    for (const x of C.STANDALONE) {
+      const r = C.scorePage(x.page, page);
+      t(x.page + ' は メニューへ戻るリンク・閉じる前の確かめが対象外', item(r, 'menu').status === '対象外' && item(r, 'leave').status === '対象外' && item(r, 'menu').detail === '単独で開く画面');
+      t(x.page + ' でも 通信の切れ目・エラーの記録・共通の型は課す', item(r, 'net').status === '不合格' && item(r, 'errors').status === '不合格' && item(r, 'theme').status === '不合格');
+      const html = fsx.readFileSync(path.join(root, x.page), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+      t(x.page + ' はメニューへ戻るリンクを持たない（持ったら表から外して採点する）', !/href\s*=\s*["'](?:\.\/index\.html|index\.html|\.\/)(?:[?#][^"']*)?["']/i.test(html));
+      t(x.page + ' は採点しない画面・読むだけの画面の表と重ならない', !C.SCORE_EXCLUDE_PAGES.includes(x.page) && !C.LEAVE_READONLY_PAGES.includes(x.page) && x.page !== C.MENU_PAGE);
+    }
+  }
+
   // 読むだけの画面の表（LEAVE_READONLY）: 閉じる前の確かめを課さない。表の画面が文字を打つ欄・書き込みを持ったら落とす（2026-12-08）
   {
     const fsx = require('fs');
