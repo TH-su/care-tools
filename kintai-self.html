@@ -15,14 +15,15 @@
 <link rel="preload" as="script" href="shift-symbols.js?v=2026-12-01">
 <link rel="preload" as="script" href="kintai-calc.js?v=2026-12-26">
 <link rel="preload" as="script" href="kintai-leave.js?v=2026-12-24">
-<link rel="preload" as="script" href="kintai-self-calc.js?v=2026-12-30">
-<link rel="preload" as="script" href="kintai-self.js?v=2026-12-30">
+<link rel="preload" as="script" href="kintai-self-calc.js?v=2026-12-30.2">
+<link rel="preload" as="script" href="kintai-self.js?v=2026-12-30.3">
 <link rel="preload" as="script" href="kintai-extras.js?v=2026-11-25">
 <link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-self-board.js?v=2026-12-30">
 <link rel="preload" as="script" href="kintai-self-slip.js?v=2026-11-28">
 <link rel="preload" as="script" href="kintai-visit-calc.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-self-visit.js?v=2026-12-10">
+<link rel="preload" as="script" href="kintai-self-punch.js?v=2026-12-30.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-30">
 <!-- /su-preload -->
 <title>自分の勤怠</title>
@@ -44,12 +45,14 @@
 -->
 <!-- 見た目の共通の型（su-theme.css）を先に読み、この画面の見た目（暗い表示の色を含む）を後から置く（2026-12-30） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-26">
-<link rel="stylesheet" href="kintai-self.css?v=2026-12-30">
+<link rel="stylesheet" href="kintai-self.css?v=2026-12-30.3">
 </head>
 <body>
 <header class="hdr">
+  <!-- 「メニュー」は、どの画面でも左上でいつも押せる（送っても残る見出しの中）。「閉じる」はメニューの画面だけに小さく出す（押し間違えて閉じないように・2026-12-30 本人指示） -->
+  <button type="button" class="btn sm b-menu" id="b-top-menu" hidden>メニュー</button>
   <h1>自分の勤怠</h1>
-  <button type="button" class="btn sm sub" id="b-close" hidden>閉じる</button>
+  <button type="button" class="btn sm link" id="b-close" hidden>閉じる</button>
   <!-- 今の画面の名前（メニュー・タイムカード・休暇残数・各種申請・給与明細・打刻のパスコード・登録・暗証番号）。画面の切り替えで kintai-self.js が入れる（2026-12-09） -->
   <p class="scr" id="scr" aria-live="polite">自分の勤怠</p>
 </header>
@@ -99,7 +102,12 @@
       <div class="msg ng" id="pin-msg" role="alert" hidden></div>
       <div class="acts"><button type="submit" class="btn pri wide" id="b-pin">開く</button></div>
     </form>
-    <div class="acts sub"><button type="button" class="btn link" id="b-forget-pin">このスマホの登録を外す</button></div>
+    <!-- 登録を外すボタンは、番号を忘れた時だけ開く所へ移した（2026-12-30 本人指示） -->
+    <details class="fg">
+      <summary>暗証番号を忘れた時</summary>
+      <p class="help">事務所に新しい登録の番号（QR）を出してもらい、登録し直してください。8文字の番号で登録し直す時は、先に下のボタンで今の登録を外します。</p>
+      <div class="acts"><button type="button" class="btn sub wide" id="b-forget-pin">このスマホの登録を外す</button></div>
+    </details>
   </section>
 
   <!-- 本体（暗証番号で開いた後） -->
@@ -113,15 +121,17 @@
     <!-- メニュー（2026-12-09 本人指示で freee勤怠管理Plus の従業員画面（スマホ）の型に寄せた: 名前を中央に、全幅の青いボタンを縦に。各画面の下に「メニューへ」） -->
     <div id="p-menu">
       <div class="who-box"><p class="who" id="who" hidden></p></div>
+      <!-- 打刻（統合 0279・2026-12-30 本人指示・中身は kintai-self-punch.js が作る・勤怠管理で「スマホで打刻」をオンにした人だけ） -->
+      <div id="punch-box" class="vs-now pn-box" hidden></div>
       <nav class="menu" aria-label="メニュー">
         <button type="button" class="tab" id="t-days" data-tab="days" aria-controls="p-days">タイムカード（打刻の確認）</button>
         <button type="button" class="tab" id="t-leave" data-tab="leave" aria-controls="p-leave">休暇残数（有給）</button>
-        <button type="button" class="tab" id="t-req" data-tab="req" aria-controls="p-req">各種申請</button>
+        <button type="button" class="tab" id="t-req" data-tab="req" aria-controls="p-req" hidden>各種申請</button>
         <button type="button" class="tab" id="t-slip" data-tab="slip" aria-controls="p-slip">給与明細</button>
         <button type="button" class="tab" id="t-visit" data-tab="visit" aria-controls="p-visit" hidden>支援の時間（外の支援）</button>
-        <button type="button" class="tab" id="t-pass" data-tab="pass" aria-controls="p-pass">打刻のパスコード</button>
+        <button type="button" class="tab" id="t-pass" data-tab="pass" aria-controls="p-pass">打刻のパスコードを変える</button>
+        <button type="button" class="tab" id="t-mypin" data-tab="mypin" aria-controls="p-mypin">暗証番号・スマホの登録</button>
       </nav>
-      <div class="acts sub"><button type="button" class="btn link" id="b-forget">このスマホの登録を外す</button></div>
     </div>
 
     <div class="pane" id="p-days" hidden>
@@ -135,7 +145,7 @@
         <div class="tc-head" aria-hidden="true"><span>日付</span><span>出勤</span><span>退勤</span><span>実働</span><span>詳細</span></div>
         <div id="days-list" class="list"></div>
       </div>
-      <p class="tc-note"><span class="sw" aria-hidden="true"></span> 桃色で「！」の付いた日は、確かめが要る日です。「詳」で中身を開けます（締める前の月分は、打刻の申請も出せます）。</p>
+      <p class="tc-note"><span class="sw" aria-hidden="true"></span> 桃色で「！」の付いた日は、確かめが要る日です。「詳」で中身を開けます<span id="tc-req" hidden>（締める前の月分は、打刻の申請も出せます）</span>。</p>
       <div class="nav"><button type="button" class="btn b-menu">メニューへ</button></div>
     </div>
 
@@ -159,8 +169,14 @@
     <!-- 打刻のパスコード（統合 0256・2026-12-24 本人指示）: タブレットで打刻する時の英数字4〜6文字を本人が決める。入れた文字は送るまでの間だけ（端末に残さない） -->
     <div class="pane" id="p-pass" hidden>
       <div class="cd">
-        <p id="pass-now" role="status"></p>
+        <p>タブレットで打刻する時に入れるパスコードです。この画面を開く時の暗証番号とは別の物です。</p>
+        <p class="msg ok" id="pass-now" role="status" hidden></p>
         <form id="f-pass" novalidate>
+          <div class="fld">
+            <label for="in-pass0">今のパスコード</label>
+            <input id="in-pass0" class="mono pin" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="6" aria-describedby="pass-hint">
+            <p class="help" id="pass-hint" hidden></p>
+          </div>
           <div class="fld">
             <label for="in-pass1">新しいパスコード（数字か英字で4〜6文字）</label>
             <input id="in-pass1" class="mono pin" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="6">
@@ -169,11 +185,42 @@
             <label for="in-pass2">もう一度（確かめ）</label>
             <input id="in-pass2" class="mono pin" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="6">
           </div>
-          <p class="help">数字だけの4桁でも使えます。英字の大文字と小文字は同じ文字として扱います。この画面を開く時の暗証番号とは別の物にしてください。</p>
+          <p class="help">数字だけの4桁でも使えます。英字の大文字と小文字は同じ文字として扱います。今のパスコードを忘れた時は、事務所に「はじめのパスコードに戻す」を頼んでください。</p>
           <div class="msg ng" id="pass-msg" role="alert" hidden></div>
           <div class="acts"><button type="submit" class="btn pri wide" id="b-pass">この内容に変える</button></div>
         </form>
         <div class="acts sub"><button type="button" class="btn link" id="b-pass-back" hidden>はじめのパスコードに戻す</button></div>
+      </div>
+      <div class="nav"><button type="button" class="btn b-menu">メニューへ</button></div>
+    </div>
+
+    <!-- 暗証番号・スマホの登録（統合 0281・2026-12-30 本人指示）: この画面を開く4桁を、今の番号を入れて変える。入れた番号は送るまでの間だけ（端末に残さない）。登録を外すボタンもここに置く -->
+    <div class="pane" id="p-mypin" hidden>
+      <div class="cd">
+        <h2>暗証番号を変える</h2>
+        <p>このスマホで「自分の勤怠」を開く時に入れる4桁です。打刻のパスコードとは別の物です。</p>
+        <p class="msg ok" id="mypin-now" role="status" hidden></p>
+        <form id="f-mypin" novalidate>
+          <div class="fld">
+            <label for="in-mypin0">今の暗証番号（4桁の数字）</label>
+            <input id="in-mypin0" class="mono pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4">
+          </div>
+          <div class="fld">
+            <label for="in-mypin1">新しい暗証番号（4桁の数字）</label>
+            <input id="in-mypin1" class="mono pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4">
+          </div>
+          <div class="fld">
+            <label for="in-mypin2">もう一度（確かめ）</label>
+            <input id="in-mypin2" class="mono pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4">
+          </div>
+          <div class="msg ng" id="mypin-msg" role="alert" hidden></div>
+          <div class="acts"><button type="submit" class="btn pri wide" id="b-mypin">暗証番号を変える</button></div>
+        </form>
+      </div>
+      <div class="cd">
+        <h2>このスマホの登録</h2>
+        <p class="help">スマホを替える時・手放す時だけ使います。外すと、もう一度使う時に事務所の登録の番号が要ります。</p>
+        <div class="acts"><button type="button" class="btn sub wide" id="b-forget">このスマホの登録を外す</button></div>
       </div>
       <div class="nav"><button type="button" class="btn b-menu">メニューへ</button></div>
     </div>
@@ -289,14 +336,15 @@
 <script src="shift-symbols.js?v=2026-12-01"></script>
 <script src="kintai-calc.js?v=2026-12-26"></script>
 <script src="kintai-leave.js?v=2026-12-24"></script>
-<script src="kintai-self-calc.js?v=2026-12-30"></script>
-<script src="kintai-self.js?v=2026-12-30"></script>
+<script src="kintai-self-calc.js?v=2026-12-30.2"></script>
+<script src="kintai-self.js?v=2026-12-30.3"></script>
 <script src="kintai-extras.js?v=2026-11-25"></script>
 <script src="kintai-board-calc.js?v=2026-12-23"></script>
 <script src="kintai-self-board.js?v=2026-12-30"></script>
 <script src="kintai-self-slip.js?v=2026-11-28"></script>
 <script src="kintai-visit-calc.js?v=2026-12-10"></script>
 <script src="kintai-self-visit.js?v=2026-12-10"></script>
+<script src="kintai-self-punch.js?v=2026-12-30.2"></script>
 <script defer src="su-report.js?v=2026-12-30" data-tool="自分の勤怠" data-auto="off"></script>
 </body>
 </html>

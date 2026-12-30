@@ -406,20 +406,25 @@ say('— 2026-11-27: 今月の箱の夜勤の回数と有給の残り・日の�
 say('— 2026-12-09: freee勤怠管理Plus の従業員画面（スマホ）の型（本人指示） —');
 {
   const J = read('kintai-self.js'), CSS = read('kintai-self.css'), H = read('kintai-self.html');
-  t('タブの印は決まった値（メニューと4つの画面）だけを読み、知らない値はメニュー', /var PANES = \['menu'\]\.concat\(TABS\);/.test(J) && /PANES\.indexOf\(lsGet\(TAB_LS\)\) >= 0 \? lsGet\(TAB_LS\) : 'menu'/.test(J) && /if \(PANES\.indexOf\(t\) < 0\) t = 'menu';/.test(J));
-  t('メニューは何も読まない（通信しない）', /if \(t === 'menu'\) return;/.test(J));
+  t('タブの印は決まった値（メニューと4つの画面）だけを読み、知らない値はメニュー', /var PANES = \['menu'\]\.concat\(TABS\);/.test(J) && /PANES\.indexOf\(lsGet\(TAB_LS\)\) >= 0 \? lsGet\(TAB_LS\) : 'menu'/.test(J) && /if \(PANES\.indexOf\(t\) < 0 \|\| \(t === 'req' && !reqOn\)\) t = 'menu';/.test(J));
+  t('メニューは何も読まない（通信しない）', /if \(t === 'menu' \|\| t === 'mypin'\) return;/.test(J));
   t('閉じる時に各種申請を申請種別選択へ戻し、承認待ちの数・申請確認の知らせも捨てる', /rqView\('menu'\); setCount\(0\); msg\('rq-lmsg', ''\);/.test(J) && /\$\('f-req'\)\.reset\(\); kindChanged\(\);/.test(J));
   t('補助項目の申請のボタンは部品が中身を出した時だけ（#xr-sec の hidden を見張る）', /new MutationObserver\(syncXr\)\.observe\(\$\('xr-sec'\), \{ attributes: true, attributeFilter: \['hidden'\] \}\)/.test(J) && /<button type="button" class="mbtn" id="rk-xr" hidden>/.test(H));
   t('確かめが要る日は桃色の地に「！」と読み上げの文（色だけで伝えない）', /if \(err\) cd\.appendChild\(srText\('（確かめが要る日）'\)\);/.test(J) && /\.day\.err \.c-date::after \{ content: " ！";/.test(CSS));
   t('出勤・退勤の列は計算の部品の inAt・outAt（翌・前の印つき）をそのまま出す', /document\.createTextNode\(r\.future \? '' : r\.inAt\)/.test(J) && /document\.createTextNode\(r\.future \? '' : r\.outAt\)/.test(J));
   t('とても狭い幅では列の見出しを隠し、列の名前を見える文にする', /@media \(max-width: 340px\) \{\s*\.tc-head \{ display: none; \}/.test(CSS));
   t('画面の名前（#scr）は読み上げに知らせる', /<p class="scr" id="scr" aria-live="polite">/.test(H));
-  t('送っている間は入力の画面の「戻る」「メニューへ」も止め、答えの時に別の画面へ移っていたら欄を消さず画面も移さない', /querySelectorAll\('#rq-form-view \.nav \.btn'\)/.test(J) && /var here = tab === 'req' && rqv === 'form' && \$\('rq-kind'\)\.value === q\.kind;/.test(J) && /if \(!here\) \{ msg\('rq-msg', ''\); msg\('app-msg'/.test(J));
+  t('送っている間は入力の画面の「戻る」「メニューへ」も止め、答えの時に別の画面へ移っていたら欄を消さず画面も移さない', /querySelectorAll\('#rq-form-view \.nav \.btn, #b-top-menu'\)/.test(J) && /var here = tab === 'req' && rqv === 'form' && \$\('rq-kind'\)\.value === q\.kind;/.test(J) && /if \(!here\) \{ msg\('rq-msg', ''\); msg\('app-msg'/.test(J));
   t('申請の一覧は最後に出した読み込みの答えだけを描く', /var my = gen, seq = \+\+reqSeq;/.test(J) && /if \(my !== gen \|\| seq !== reqSeq\) return;/.test(J));
   t('夜勤の入りの日の退勤の申請は「次の日の時刻」を初めから入れる', /openPunchFix\(r\.date, pk, pk === 'out' && night\)/.test(J) && /\$\('rq-next'\)\.checked = !!nextDay;/.test(J));
   t('知らせの帯から夜勤の入りの日の退勤を開く時も「次の日の時刻」を入れる（反証レビュー 2026-12-09）', /next: pk === 'out' && night/.test(J) && /openPunchFix\(x\.n\.work_date, x\.pk, x\.next\)/.test(J));
   t('申請の画面はメニューから直に入っても今月分を決めてから月分の選び肢を作る', /if \(!curYm\) \{ await ensureCur\(my, S\.todayOf\(Date\.now\(\)\)\);/.test(J));
-  t('締めた月分では「詳」から申請するよう案内しない', /\(h\.locked \? '' : '違っていたら「詳」から打刻の申請を出してください。'\)/.test(J));
+  t('締めた月分では「詳」から申請するよう案内しない', /\(h\.locked \? '' : reqOn \? '違っていたら「詳」から打刻の申請を出してください。' : /.test(J));
+  /* 統合 0281（2026-12-30 本人指示） */
+  t('各種申請は受け口が req:true と答えた人だけ（初めと閉じた時は出さない・ボタンも初めは隠す）', /setReqOn\(r\.req === true\)/.test(J) && /setReqOn\(false\)/.test(J) && /id="t-req"[^>]* hidden/.test(H));
+  t('番号を変える時は今の番号を必ず添える', /call\('pass_set', \{[^}]*cur: /.test(J) && /call\('pin_set', \{[^}]*cur: /.test(J));
+  t('見出しの「メニュー」は常に上（sticky の見出しの中）・「閉じる」はメニューの画面だけ', /<header class="hdr">[\s\S]*id="b-top-menu"[\s\S]*<\/header>/.test(H) && /\.hdr \{[^}]*position: sticky/.test(CSS) && /\$\('b-close'\)\.hidden = !on \|\| tab !== 'menu'/.test(J));
+  t('はじめのパスコードの案内は、まだ変えていない人だけ', S.passHint('own') === '' && /はじめのパスコード/.test(S.passHint('birthday')) && /はじめのパスコード/.test(S.passHint('code')) && S.passHint('x') === '');
   t('直書きの style を置かない（CSP）', !/ style="/.test(H));
   t('色は変数だけ（:root の外に色コードを書かない）', !/#[0-9a-fA-F]{3,6}\b/.test(CSS.slice(CSS.indexOf('* { box-sizing'))));
   const L2 = vars(css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {'))));
