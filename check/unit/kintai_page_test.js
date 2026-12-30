@@ -110,7 +110,7 @@ t('印刷の時だけの見出し（.ph は画面で出さない）', /\.ph\{dis
 /* ★freee の月の集計の取り込み（2026-11-23・統合 0123）で kintai.js・kintai-calc.js を ?v=2026-11-23.1 に上げたので期待の版を改めた */
 /* ★v6（2026-11-24・打刻漏れの知らせと休暇の申請）で kintai.js だけを ?v=2026-11-24 に上げたので期待の版を改めた（kintai-calc.js は変えていない・23.1 のまま） */
 /* ★段A1（2026-11-25・日ごとの補助項目）で kintai.js を ?v=2026-11-25 に上げたので期待の版を改めた（この行と下の 311 行あたりの1つ） */
-t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-2…（kintai.js は 2026-11-25 に上げた・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-30/.test(H) && /kintai-calc\.js\?v=2026-12-26/.test(H) && /kintai-calc\.js\?v=2026-12-26/.test(HC));
+t('kintai.js・kintai-calc.js の読み込みは ?v=2026-11-2…（kintai.js は 2026-11-25 に上げた・社保の知らせで .3・資格の期限で .5（#679 が .4）・社保の説明文の esc で .6・給与との行き来で .7・見た目の仕上げで 2026-11-26・今日の出勤状況で 2026-11-27.3・保存の穴の直しで 2026-11-28・予定の手直しの休憩と打刻の2組以上の日で 2026-12-20・手当と別に支給する残業の印で 2026-12-21・freee の取り込みの別に支給する残業と時間単位の有休で 2026-12-21.2・取り込みの時間単位の有休の文で 2026-12-21.3・ホームのよく使う画面のボタンで .4）', /kintai\.js\?v=2026-12-30\.2/.test(H) && /kintai-calc\.js\?v=2026-12-26/.test(H) && /kintai-calc\.js\?v=2026-12-26/.test(HC));
 
 console.log('\n— 8. 打刻画面の v3（出勤を押す → 氏名 → パスコード） —');
 const pendClock = [];
@@ -446,6 +446,37 @@ ${tail}
       sim(['2019-04-01', null], '0000-00').then((a) => t('入職日が分からない人がいれば24か月前の月分まで（来月分＋今月分＋前の24か月分＝26件・最後は 2024/11）', a.length === 26 && a[a.length - 1] === '2024-11', [a.length, a[a.length - 1]]))
     ];
     await_pending.push(...pend);
+    /* 2026-12-30: 月分の読み出しは同時に2本まで・データベースの時間切れ（57014）だけ1回読み直す。偽の答えを1本ずつ遅らせて動かす */
+    const simBusy = (failOf, gone) => {
+      const st = { asked: [], live: 0, max: 0, waits: [] };
+      const f = new Function('C', 'L', 'ST', 'FAIL', 'GONE', 'setTimeout', `
+        var leaveGen = 1, data = { staff: [{ staff_id: 's0', active: true }] };
+        ST.stale = function () { leaveGen = 2; };
+        if (GONE === 3) setImmediate(ST.stale);
+        function masterOf() { return { hire_date: '2019-04-01' }; }
+        function todayYm() { return '2026-11'; }
+        function okOr(r) { return r; }
+        function monthFor(y) { return { ym: y }; }
+        function rpc(n, a) {
+          var y = a.p_ym; ST.asked.push(y); ST.live++; ST.max = Math.max(ST.max, ST.live);
+          var nth = ST.asked.filter(function (x) { return x === y; }).length;
+          return new Promise(function (ok, ng) { setImmediate(function () { ST.live--; var c = FAIL(y, nth); if (c) { if (GONE === 1) leaveGen = 2; ng({ code: c }); } else ok({ ok: true, schedule: y < '2026-10' ? [] : [{}], leave_uses: [] }); }); });
+        }
+        ${floorFn}
+        ${leaveMonthsFn}
+        return loadLeaveMonths(1, { profiles: [] });`);
+      return f(require(path.join(ROOT, 'kintai-calc.js')), require(path.join(ROOT, 'kintai-leave.js')), st, failOf, gone, (g, ms) => { st.waits.push(ms); if (gone === 2) st.stale(); setImmediate(g); })
+        .then((r) => { st.out = r.map((m) => m.ym).join(); return st; }, (e) => { st.err = e; return new Promise((ok) => setTimeout(() => ok(st), 30)); });
+    };
+    const ALL = '2026-12,2026-11,2026-10,2026-09,2026-08,2026-07';
+    await_pending.push(
+      simBusy(() => '').then((s) => t('有給の月分は同時に2本まで読む・読む月分と返す並びは前と同じ', s.max === 2 && s.asked.join() === ALL && s.out === ALL && !s.waits.length, s)),
+      simBusy((y, n) => y === '2026-10' && n === 1 ? '57014' : '').then((s) => t('データベースの時間切れ（57014）は少し待って1回だけ読み直し、並びも変わらない', !s.err && s.max === 2 && s.out === ALL && s.asked.filter((y) => y === '2026-10').length === 2 && s.waits.join() === '1500', s)),
+      simBusy((y) => y === '2026-12' ? '57014' : '').then((s) => t('読み直しても時間切れなら失敗として返し、3回目は読まない・その後は新しく読み始めない', s.err && s.err.code === '57014' && s.asked.filter((y) => y === '2026-12').length === 2 && s.asked.length < 7, s)),
+      simBusy((y) => y === '2026-11' ? '42501' : '').then((s) => t('時間切れ以外の断り（権限など）は読み直さず、待っている月分も読まない', s.err && s.err.code === '42501' && !s.waits.length && s.asked.join() === '2026-12,2026-11,2026-10', s)),
+      simBusy((y) => y === '2026-12' ? '57014' : '', 1).then((s) => t('読み込みがやり直しになった後（世代が違う）は、時間切れの読み直しをしない', s.err && s.asked.filter((y) => y === '2026-12').length === 1, s)),
+      simBusy((y) => y === '2026-12' ? '57014' : '', 2).then((s) => t('読み直しを待つ間に読み込みがやり直しになったら、読み直しを投げずに失敗として返す', s.err && s.waits.length === 1 && s.asked.filter((y) => y === '2026-12').length === 1, s)),
+      simBusy(() => '', 3).then((s) => t('順番を待つ間に読み込みがやり直しになったら、待っていた月分を投げずに失敗として返す（約束を残さない）', s.err && s.asked.join() === '2026-12,2026-11', s)));
   }
   t('勤務時間を手で入れる窓: 職員は全員（data.staff）から・日付はこの月分の中・理由は必ず', /staffSorted\(\)/.test(openWorkFn) && /min="' \+ ds\[0\] \+ '" max="' \+ ds\[ds\.length - 1\] \+ '"/.test(openWorkFn) && /if \(!reason\) \{ msg\.textContent = '理由を書いてください/.test(workFn) && /!inPer\(d\)/.test(workFn));
   t('勤務時間は今の関数で入れる（kintai_punch_add の出勤・退勤 → 休憩を入れた時だけ kintai_day_put）・終業が始業より前なら翌日', /\{ f: 'kintai_punch_add', a: \{ p_staff_id: sid, p_kind: 'in', p_at: inAt, p_reason: reason \} \}, \{ f: 'kintai_punch_add', a: \{ p_staff_id: sid, p_kind: 'out', p_at: outAt, p_reason: reason \} \}/.test(workFn) &&
