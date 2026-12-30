@@ -406,7 +406,7 @@
       if (useC) {
         var c = Object.prototype.hasOwnProperty.call(certs, id) && certs[id] && typeof certs[id] === 'object' ? certs[id] : {};
         var nx = nextCandidates({ today: today, lastHeld: last, careCertStart: c.careCertStart, careCertEnd: c.careCertEnd,
-          careLevelHistory: changeHist(c.careChange), hospitalized: r.hospitalized === true }).next;
+          careLevelHistory: changeHist(c.careChange), hospitalized: r.hospitalized === true, certApps: c.apps, certTodo: c.todo }).next;
         if (nx && nx.left != null) { if (nx.left < 0) cOver++; else if (nx.left <= 30) cSoon++; }
       }
       if (!last) return;
@@ -434,8 +434,32 @@
        discharge 退院。入院中で退院の予定日が入っている時はその日、入院中で予定日が無い時は日付なし（date ''）で知らせだけ。
                  退院した後（stateLog）で、入院した日から後に会議が無い時は退院した日（過ぎた日）
      戻り値 {list:[{kind, reason（開催の理由・KINDS の値）, label, date, left（今日からの日数・date が無い時は null）}], next（日付のある候補のいちばん早い1つ・無ければ null）}
-     list は日付の早い順（日付なしは最後）。today が日付でない時は {list:[], next:null} */
+     list は日付の早い順（日付なしは最後）。today が日付でない時は {list:[], next:null}
+     2026-12-30 本人指示: 認定の申請の記録（入居者マスタの「認定の申請」・共通 DB 統合 0278 の res_cert_app_meet → certAppsMap の1人分）を渡した時だけ、次を足す。
+       certApps [{kind 'renew'|'change', applied, result, start, inHist}]・certTodo（更新の申請がまだ）。渡さない・形が違う時は前と同じ結果
+       ・区分変更の結果が届き、まだ認定期間の履歴に入っていない時は、結果が届いた日を区分変更の日として候補に出す（履歴に入った後は履歴の記録を読む）
+       ・区分変更を申請中（結果がまだ）の時は、日付なしの知らせを出す
+       ・認定の更新の候補（次の認定期間）の注記に「結果が届いています」「更新を申請中」「更新の申請がまだ」を足す（日付は変えない） */
   var CAND_LABEL = { cert: '認定の更新', change: '区分変更', interval: '前回から6か月', discharge: '退院' };
+  /* 認定の申請の記録（1人分）の形を確かめる。形の違う行は捨てる（番号と日付と決まった語だけ・氏名は持たない） */
+  function certAppsOf(list) {
+    return (Array.isArray(list) ? list : []).filter(function (a) {
+      return !!a && typeof a === 'object' && (a.kind === 'renew' || a.kind === 'change') && ymdOk(String(a.applied || '')) && (!a.result || ymdOk(String(a.result)));
+    }).map(function (a) { return { kind: a.kind, applied: String(a.applied), result: a.result ? String(a.result) : '', inHist: a.inHist === true }; });
+  }
+  /* 共通 DB の答え（統合 0278 の res_cert_app_meet）→ 番号ごとの {apps, todo}。読めない・形が違う時は null */
+  function certAppsMap(d) {
+    if (!d || typeof d !== 'object' || d.ok !== true || d.ver !== 1 || !Array.isArray(d.rows) || !Array.isArray(d.todo)) return null;
+    var m = {};
+    function at(id) { if (!Object.prototype.hasOwnProperty.call(m, id)) m[id] = { apps: [], todo: false }; return m[id]; }
+    d.rows.forEach(function (r) {
+      if (!r || typeof r !== 'object' || typeof r.rid !== 'string' || !r.rid) return;
+      var one = certAppsOf([r]);
+      if (one.length) at(r.rid).apps.push(one[0]);
+    });
+    d.todo.forEach(function (id) { if (typeof id === 'string' && id) at(id).todo = true; });
+    return m;
+  }
   function nextCandidates(input) {
     input = input || {};
     var empty = { list: [], next: null };
@@ -451,7 +475,15 @@
     var inHospital = typeof input.hospitalized === 'boolean' ? input.hospitalized : hs.inHospital;
     var out = [];
     /* 区分変更: 画面の期限の知らせ（dueAlerts の careChange）と同じ条件の時は、今の認定期間の始まりを「認定の更新」と呼ばず「区分変更」として出す（反証レビュー 2026-12-09） */
-    var cc = lastCareChange(input.careLevelHistory);
+    var cc = lastCareChange(input.careLevelHistory), ccApp = false;
+    var apps = certAppsOf(input.certApps), chOpen = false, rnOpen = false, rnRes = false;
+    apps.forEach(function (a) {
+      if (a.kind === 'change') {
+        if (!a.result) chOpen = true;
+        else if (!a.inHist && a.result <= today && a.result > cc) { cc = a.result; ccApp = true; }
+      } else if (!a.result) rnOpen = true;
+      else if (!a.inHist) rnRes = true;
+    });
     var ccDue = !!(cc && cc <= today && !after(addDays(cc, -lead)));
     var add = function (kind, reason, date, note) {
       out.push({ kind: kind, reason: reason, label: CAND_LABEL[kind] + (note ? '（' + note + '）' : ''), date: date, left: date ? daysBetween(today, date) : null });
@@ -461,13 +493,15 @@
     var rs = [];
     if (start) rs.push(start);
     if (end && (!start || addDays(end, 1) > start)) rs.push(addDays(end, 1));
-    if (ccDue) add('change', '区分変更', cc, cc + ' に記録');
+    if (ccDue) add('change', '区分変更', cc, cc + (ccApp ? ' に結果が届いた' : ' に記録'));
+    else if (chOpen) add('change', '区分変更', '', '申請中・結果が届くと候補日を出します');
     for (var i = 0; i < rs.length; i++) {
       var R = rs[i];
-      if (ccDue && R === start) continue;
+      if (ccDue && !ccApp && R === start) continue;
       if (after(addDays(R, -lead))) continue;
       /* 今の認定期間の始まり（今日以前）で、次の認定期間がある時は、次の方を先に見ない（過ぎた方を出す） */
-      add('cert', '認定の更新', addDays(R, -1), R + ' から');
+      var nextTerm = !!end && R === addDays(end, 1);
+      add('cert', '認定の更新', addDays(R, -1), R + ' から' + (!nextTerm ? '' : rnRes ? '・結果が届いています' : rnOpen ? '・更新を申請中' : input.certTodo === true ? '・更新の申請がまだ' : ''));
       break;
     }
     if (last && !inHospital) add('interval', '', addMonths(last, months), '前回 ' + last);
@@ -1740,7 +1774,7 @@
 
   var api = { VERSION: VERSION, FIELDS: FIELDS, KINDS: KINDS, ATTENDEE_MAX: ATTENDEE_MAX, ATTENDEE_LEN: ATTENDEE_LEN, ATTENDEE_PRINT: ATTENDEE_PRINT, INPUT_MAX: INPUT_MAX,
     parse: parse, guess: guess, guessApply: guessApply, guessHead: guessHead, normDate: normDate, normTime: normTime, normCount: normCount, normKind: normKind, parseAttendees: parseAttendees,
-    residentMatch: residentMatch, checkSave: checkSave, checkFinal: checkFinal, finalGaps: finalGaps, flowSteps: flowSteps, printAttRows: printAttRows, bulkRemoveTargets: bulkRemoveTargets, dueAlerts: dueAlerts, lastHeld: lastHeld, menuDueSummary: menuDueSummary, changeHist: changeHist, nextCandidates: nextCandidates, inviteText: inviteText, agendaDraft: agendaDraft, jaDate: jaDate,
+    residentMatch: residentMatch, checkSave: checkSave, checkFinal: checkFinal, finalGaps: finalGaps, flowSteps: flowSteps, printAttRows: printAttRows, bulkRemoveTargets: bulkRemoveTargets, dueAlerts: dueAlerts, lastHeld: lastHeld, menuDueSummary: menuDueSummary, changeHist: changeHist, nextCandidates: nextCandidates, certAppsMap: certAppsMap, inviteText: inviteText, agendaDraft: agendaDraft, jaDate: jaDate,
     addMonths: addMonths, todayJST: todayJST, hospitalState: hospitalState, lastCareChange: lastCareChange,
     attKey: attKey, attendeeCandidates: attendeeCandidates,
     LATE_REASONS: LATE_REASONS, LATE_KINDS: LATE_KINDS, lateReasonLabel: lateReasonLabel, lateKey: lateKey, lateMap: lateMap, overdueOf: overdueOf, lateSummary: lateSummary, dueEvents: dueEvents, monthlyOnTime: monthlyOnTime, onTimeReport: onTimeReport, dueKindLabel: dueKindLabel,

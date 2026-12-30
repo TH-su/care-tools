@@ -138,6 +138,7 @@ async function makeEnv(browser, srv, { seeded, floorNos, daycare, dcIdx }) {
         '/rest/v1/rpc/med_trace_month': { ok: true, ver: 1, today: TODAY, months: [] },
         '/rest/v1/rpc/res_ins_count': { ok: true, ver: 1, over: 0, d30: 0, d60: 0 },
         '/rest/v1/rpc/res_paper_count': { ok: true, ver: 1, due: 0, teikyo: 0 },
+        '/rest/v1/rpc/res_cert_app_count': { ok: true, ver: 1, todo: 0, late: 0 },
         /* 2026-12-26 に足された口（委員会・研修・訓練 統合 0269 と、同じ画面が読む委員会の会議の記録 統合 0259）。空の答え（形は移行と画面が読む形） */
         /* 入居者一覧表（2026-12-28）: 歯科の名前と受ける方の設定（まだ登録の無い施設） */
         '/rest/v1/rpc/res_list_cfg_get': { ok: true, ver: 1, rev: 0, a: '', b: '', ids: [] },
