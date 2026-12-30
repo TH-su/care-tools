@@ -38,7 +38,7 @@ const YD = new Date(Date.now() + 9 * 3600000 - 86400000).toISOString().slice(0, 
 function fake(opts = {}) {
   const st = { bodies: [], outside: [], rows: [], n: 0, cids: {} };
   st.handle = (b) => {
-    if (b.op === 'pin') return { ok: true, open: OPEN, name: '架空 支援', until: null };
+    if (b.op === 'pin') return { ok: true, open: OPEN, name: '架空 支援', until: null, req: true };
     if (b.op === 'notices' || b.op === 'announces') return { ok: true, on: false, rows: [] };
     if (b.op === 'extra_info') return { ok: true, on: false, items: [], rows: [] };
     if (b.op.indexOf('visit') === 0 && opts.old) return { ok: false, error: 'format' };
@@ -169,6 +169,7 @@ try {
     t('H. 押す所は 44px 以上', await page.evaluate(() => Array.prototype.every.call(document.querySelectorAll('#visit-box button'), (b) => b.getBoundingClientRect().height >= 43.5)));
 
     say('— F. 閉じる —');
+    if (await page.isVisible('#b-top-menu')) await page.click('#b-top-menu');   /* 「閉じる」はメニューの画面だけ（2026-12-30） */
     await page.click('#b-close');
     await page.waitForSelector('#v-pin:not([hidden])', { timeout: 10000 });
     const left = await page.evaluate(() => ({ box: document.getElementById('visit-box').childElementCount, btn: document.getElementById('t-visit').hidden, ls: Object.keys(localStorage).sort(), ss: sessionStorage.length }));

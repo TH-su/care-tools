@@ -292,6 +292,10 @@ jobs:
         if: success() || failure()
         run: node check/kintai_visit_e2e.mjs
 
+      - name: 自分の勤怠のスマホの打刻（許可した人だけ・二度押し・通信の切れ）を通す（check/kintai_self_punch_e2e.mjs・2026-12-30 本人指示）
+        if: success() || failure()
+        run: node check/kintai_self_punch_e2e.mjs
+
       - name: 画面の写し（架空データ）を成果物として残す
         if: failure()
         uses: actions/upload-artifact@v7

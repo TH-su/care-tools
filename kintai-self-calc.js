@@ -434,6 +434,10 @@
     /* 打刻のパスコード（統合 0256・文は仮置き） */
     badpass: 'パスコードは、数字か英字（半角）で4〜6文字にしてください。',
     samepin: 'この画面を開く時の暗証番号と同じ物は使えません。別のパスコードにしてください。',
+    /* 統合 0281（2026-12-30・文は仮置き） */
+    wrongcur: '今のパスコードが違います。',
+    needcur: '今のパスコードを入れてください。画面が古い時は、ページを読み込み直してください。',
+    reqoff: '各種申請は、今は使えません。事務所に伝えてください。',
     server: 'サーバーで止まりました。少し待ってからもう一度試してください。',
     net: '通信できませんでした。電波・Wi-Fi を確かめてからもう一度試してください。',
     /* 端末が「つながっていない」と知らせている時に、申請を送らずに出す文（2026-12-30・受け口の語ではない・「つながったら送り直してください」は本人指示の文） */
@@ -458,15 +462,19 @@
     if (typeof a !== 'string' || !/^[0-9A-Za-z]{4,6}$/.test(a)) return ERR.badpass;
     return a.toLowerCase() === String(b).toLowerCase() ? '' : '2つのパスコードが違います。もう一度入れてください。';
   }
-  /* 今の種類の言い方（受け口の kind。値は来ない・知らない種類は空） */
-  function passKindText(k) {
-    return k === 'own' ? '今は、自分で決めたパスコードです。' : k === 'birthday' ? '今は、はじめのパスコード（誕生日の月日4桁）です。' : k === 'code' ? '今は、はじめのパスコード（事務所が伝えた番号）です。' : '';
+  /* 「今のパスコード」の欄の下の案内（受け口の kind。値は来ない）。自分で決めた人・知らない種類は何も出さない（2026-12-30 本人指示） */
+  function passHint(k) {
+    return k === 'birthday' ? 'まだ変えていないので、はじめのパスコード（誕生日の月日4桁・4月5日なら 0405）を入れてください。' : k === 'code' ? 'まだ変えていないので、はじめのパスコード（事務所が伝えた番号）を入れてください。' : '';
   }
   function errorText(code, where, leaveType) {
     if (where === 'leave' && code === 'badkind' && leaveType === 'hourly') return '時間単位の有休は、この事業所では今は使えません。1日か半日で申請してください。';   /* 反証 2026-11-24 の 3 */
     if (where === 'leave' && ERR_LEAVE[code]) return ERR_LEAVE[code];
     if (where === 'leave') where = 'request';
     if (where === 'pass' && code === 'format') return '打刻のパスコードの変更は、まだ使えません（事務所の仕組みの更新待ち）。';   /* 古い受け口は知らない操作を format で断る */
+    if (where === 'mypin' && code === 'format') return '暗証番号の変更は、まだ使えません（事務所の仕組みの更新待ち）。';
+    if (where === 'mypin' && code === 'wrong') return '今の暗証番号が違います。';
+    if (where === 'mypin' && code === 'locked') return '暗証番号を続けて間違えたため、しばらく変えられません。';
+    if (where === 'pass' && code === 'locked') return '今のパスコードを続けて間違えたため、しばらく変えられません。';
     if (where === 'request' && code === 'locked') return ERR.lockedday;
     if (where === 'request' && code === 'toomany') return ERR.reqlimit;
     return ERR[code] || ERR.server;
@@ -475,7 +483,7 @@
   var api = {
     IDLE_MS: IDLE_MS, hourlyLeaveOn: hourlyLeaveOn, HOURLY_NOTE: HOURLY_NOTE, DRAFT_NOTE: DRAFT_NOTE, draftNote: draftNote, KIND_JA: KIND_JA, STATUS_JA: STATUS_JA, ERR: ERR,
     isDate: isDate, isYm: isYm, todayOf: todayOf, ymOf: ymOf, nextYm: nextYm, prevYm: prevYm, addDays: addDays, hm: hm, minText: minText,
-    dayLabel: dayLabel, ymdJa: ymdJa, ymJa: ymJa, shortOf: shortOf, codeFromHash: codeFromHash, pinProblem: pinProblem, passProblem: passProblem, passKindText: passKindText,
+    dayLabel: dayLabel, ymdJa: ymdJa, ymJa: ymJa, shortOf: shortOf, codeFromHash: codeFromHash, pinProblem: pinProblem, passProblem: passProblem, passHint: passHint,
     currentYm: currentYm, dayRows: dayRows, punchCell: punchCell, dowOf: dowOf, monthTotals: monthTotals, monthHead: monthHead, computeOf: computeOf,
     absLabel: absLabel, dayKinds: dayKinds, nightEndsOf: nightEndsOf, leaveOf: leaveOf, leaveView: leaveView, buildRequest: buildRequest, requestRow: requestRow, errorText: errorText,
     hourlyNoteOn: hourlyNoteOn, leaveCfgOf: leaveCfgOf, dayMinOfLeave: dayMinOfLeave,
