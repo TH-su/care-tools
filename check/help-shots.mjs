@@ -261,7 +261,10 @@ const FIRST = {
 };
 const FIRST_KEYS = Object.keys(FIRST);
 Object.assign(SHOTS, FIRST);
-pages = args.pages ? String(args.pages).split(',').map((s) => s.trim()).filter(Boolean) : secKeys().concat(FIRST_KEYS);
+/* 打刻の節の「タブレットを置く時の手引き」の絵（2026-12-30）: 置いたタブレットの朝の画面。現場のアカウントでログインした形・PC の幅（横向きのタブレットと同じ並び） */
+const MORE = { 'kintai-clock-setup': Object.assign({}, FIRST['first-kintai-clock'], { mobile: false }) };
+Object.assign(SHOTS, MORE);
+pages = args.pages ? String(args.pages).split(',').map((s) => s.trim()).filter(Boolean) : secKeys().concat(FIRST_KEYS, Object.keys(MORE));
 
 async function loadFixture(name) {
   if (name === false) return null;

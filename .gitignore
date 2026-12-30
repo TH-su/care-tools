@@ -817,6 +817,8 @@ mailer/.DS_Store
 !/anp-calc.js
 !/anp.css
 !/su-anp-badge.js
+# 打刻のタブレットを置いた後の最初の3日の札（2026-12-30・管理者だけ・数だけ）
+!/su-kclock-badge.js
 # 業務の型の色・字・余白の名前（design-craft の tokens.css の写し・2026-12-26・編集しない）
 !/ds-tokens.css
 !/check/annual_plan_e2e.mjs

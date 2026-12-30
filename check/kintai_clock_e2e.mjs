@@ -19,6 +19,8 @@
  *   K. 打刻を捨てない（2026-12-26）: サーバーの不調でも控えて自動で送る・新しい版が出たら自分で読み込み直す・起動の時に通信できなくても自分で開く
  *   L. 休憩の打刻（設定 breakPunch・2026-12-26）: 設定が切の時は休憩のボタンを出さない・入の時は待受に出て、名前→パスコードで break_start／break_end を送る・
  *      休憩中に退勤を押すと確かめが出る・4つのボタンが見えて押せる・横にはみ出さない
+ *   U. 本人の取り消し（2026-12-30・統合 0277）: 完了の画面と、その後1分の待受の「いまの打刻を取り消す」が見えて押せる・パスコード違いは入れ直せる・
+ *      本人のパスコードで取り消せる・端末に残さない・口がまだ無い時は事務所へ案内して以後は出さない
  * --old-css: 直す前の覆いの決まり（裸の .sug）を出して回す。A が落ちることを確かめる時だけ使う。
  * ★架空データだけ（職員の名前は「見本 …」・本物の Supabase へは出ない）。
  */
@@ -99,6 +101,15 @@ async function open(vp, o = {}) {
       return json(sid ? { ok: true, name: STAFF.find((x) => x[0] === sid)[1], at: FIXED.toISOString(), dup: false } : { ok: false, error: 'notfound' });
     }
     if (name === 'recent') return json({ ok: true, items: RECENT.map(([k, n, tm]) => ({ kind: k, name: n, at: at(tm) })) });
+    /* 本人の取り消し（統合 0277）のまね: 控えの番号で打刻を決め、その打刻のパスコードと合えば取り消す。o.noUndo は口がまだ無い時（0277 の前） */
+    if (name === 'undo') {
+      (st.undos = st.undos || []).push(p);
+      if (o.noUndo) return route.fulfill({ status: 404, contentType: 'application/json', headers: cors, body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function public.kintai_clock_undo in the schema cache', details: null, hint: null }) });
+      const hit = st.punches.find((x) => x.p_client_id === p.p_client_id);
+      if (!hit) return json({ ok: false, error: 'notfound' });
+      if (p.p_code !== hit.p_code) return json({ ok: false, error: 'mismatch' });
+      return json({ ok: true, kind: hit.p_kind, at: FIXED.toISOString(), dup: false });
+    }
     return json({ ok: false, error: 'format' });
   });
   if (o.kinds) await ctx.route(/\/rest\/v1\/rpc\/kintai_pass_kinds_get$/, async (route) => {
@@ -652,6 +663,71 @@ try {
     await tap(o.page, '#k-panel [data-p="out"]'); await o.page.waitForTimeout(300);
     t('L ' + vn + ': 休憩中に「退勤」を押すと確かめる（まだ送らない）', /休憩から戻る打刻がまだです/.test(await o.page.textContent('#k-panel')) && o.st.punches.length === 2);
     t('L ' + vn + ': 画面の例外 0', o.errors.length === 0, o.errors);
+    await o.ctx.close();
+  }
+
+  /* ── U. 本人の取り消し（2026-12-30・本人指示・統合 0277） ── */
+  const measureBtn = (page, sel) => page.evaluate((q) => {
+    const b = document.querySelector(q); if (!b) return null;
+    const W = window.innerWidth, H = window.innerHeight, r = b.getBoundingClientRect();
+    const hit = document.elementFromPoint(Math.min(W - 1, Math.max(0, r.left + r.width / 2)), Math.min(H - 1, Math.max(0, r.top + r.height / 2)));
+    return { text: b.textContent.trim(), h: Math.round(r.height), inView: r.left >= 0 && r.right <= W + 0.5 && r.top >= 0 && r.bottom <= H + 0.5, self: !!hit && (hit === b || b.contains(hit)), over: document.scrollingElement.scrollWidth > W };
+  }, sel);
+  const nameIn = async (page, kind, sid, code) => {
+    await tap(page, '[data-g="' + kind + '"]'); await page.waitForSelector('#k-panel [data-sid="' + sid + '"]', { timeout: 10000 });
+    await tap(page, '#k-panel [data-sid="' + sid + '"]'); await page.waitForSelector('main[data-v="pass"]', { timeout: 10000 });
+    await page.clock.fastForward(900); await keys(page, code); await page.click('#k-panel [data-k="ok"]');
+    await page.waitForSelector('main[data-v="done"]', { timeout: 10000 });
+  };
+  for (const [vn, vp] of [['iPad 横', { width: 1024, height: 768 }], ['iPhone', { width: 390, height: 844 }]]) {
+    console.log('\n— U. 本人の取り消し（' + vn + '） —');
+    let o = await open(vp);
+    await nameIn(o.page, 'in', 's1', '1234');
+    let m = await measureBtn(o.page, '#k-panel .d-undo');
+    t('U ' + vn + ': 完了の画面に「いまの打刻を取り消す」が見えて押せる（高さ 44px 以上・横にはみ出さない）', !!m && m.text === 'いまの打刻を取り消す' && m.h >= 44 && m.inView && m.self && !m.over, m);
+    await shot(o.page, 'clock-undo-done-' + vp.width);
+    await tap(o.page, '#k-panel .d-undo');
+    await o.page.waitForSelector('main[data-v="undo"]', { timeout: 10000 });
+    t('U ' + vn + ': 取り消しの画面に、名前・種類・時刻と本人のパスコードの案内が出る', /出勤 09:00 見本 一郎 さん/.test(await o.page.textContent('#k-panel .who')) && (await o.page.textContent('#k-lbl')) === 'この打刻を取り消します。本人のパスコードを入れてください', await o.page.textContent('#k-panel'));
+    await shot(o.page, 'clock-undo-pass-' + vp.width);
+    await o.page.clock.fastForward(900); await keys(o.page, '9999');
+    t('U ' + vn + ': 入れたパスコードは●で隠す', (await o.page.textContent('#k-code')) === '●●●●');
+    await o.page.click('#k-panel [data-k="ok"]');
+    await o.page.waitForSelector('#k-panel .msg.ng', { timeout: 10000 });
+    t('U ' + vn + ': パスコードが違えば、あと2回と知らせて入れ直せる', /パスコードが違います。もう一度入れてください（あと 2 回）。/.test(await o.page.textContent('#k-panel .msg.ng')) && (await o.page.getAttribute('main', 'data-v')) === 'undo');
+    await o.page.clock.fastForward(900); await keys(o.page, '1234'); await o.page.click('#k-panel [data-k="ok"]');
+    await o.page.waitForSelector('#k-panel.tone-undo .d-kind', { timeout: 10000 });
+    const u = o.st.undos || [];
+    t('U ' + vn + ': 本人のパスコードで取り消せる（送るのは控えの番号・パスコード・端末の印だけ）', (await o.page.textContent('#k-panel .d-kind')) === '出勤を取り消しました' && /事務所の画面に「本人が取り消した」と残ります。/.test(await o.page.textContent('#k-panel .d-sub')) && u.length === 2 && Object.keys(u[1]).sort().join() === 'p_client_id,p_code,p_device' && u[1].p_client_id === o.st.punches[0].p_client_id, u);
+    await shot(o.page, 'clock-undo-ok-' + vp.width);
+    /* 待受の1分: 次の打刻の後、完了の画面が終わっても待受から取り消せる。1分を過ぎたら出さない */
+    await o.page.clock.fastForward(4200); await o.page.waitForSelector('main[data-v="home"]', { timeout: 10000 });
+    t('U ' + vn + ': 取り消した後の待受には、取り消すボタンを出さない', (await o.page.$$('#k-panel [data-k="undo"]')).length === 0);
+    await nameIn(o.page, 'out', 's1', '1234');
+    await o.page.clock.fastForward(4200); await o.page.waitForSelector('main[data-v="home"]', { timeout: 10000 });
+    await o.page.waitForSelector('#k-panel .undo', { timeout: 10000 });
+    m = await measureBtn(o.page, '#k-panel .undo');
+    t('U ' + vn + ': その後の待受にも1分だけ出る（だれの・どの打刻か・高さ 44px 以上・横にはみ出さない）', !!m && m.text === 'いまの打刻を取り消す（見本 一郎 さん・退勤 09:00）' && m.h >= 44 && m.inView && m.self && !m.over, m);
+    const kd = await measureBtn(o.page, '#k-kinds [data-g="in"]'), hc = await measureBtn(o.page, '#k-panel .h-code');
+    t('U ' + vn + ': 出勤・退勤と「番号で打刻」は今までどおり見えて押せる', !!kd && kd.inView && kd.self && !!hc && hc.inView && hc.self, { kd, hc });
+    await shot(o.page, 'clock-undo-home-' + vp.width);
+    const keysLs = await o.page.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter((k) => /undo/i.test(k) || /見本/.test(localStorage.getItem(k) || sessionStorage.getItem(k) || '')));
+    t('U ' + vn + ': 取り消しの一覧・名前を端末に残さない', keysLs.length === 0, keysLs);
+    await o.page.clock.fastForward(61000); await o.page.waitForTimeout(300);
+    t('U ' + vn + ': 1分を過ぎたら待受から消える', (await o.page.$$('#k-panel [data-k="undo"]')).length === 0 && (await o.page.getAttribute('main', 'data-v')) === 'home');
+    t('U ' + vn + ': 画面の例外 0', o.errors.length === 0, o.errors);
+    await o.ctx.close();
+  }
+  {
+    /* 口がまだ無い時（統合 0277 を流す前に画面だけ新しくなった時）: 事務所へ案内し、以後は出さない（今までの画面のまま） */
+    const o = await open({ width: 1024, height: 768 }, { noUndo: true });
+    await nameIn(o.page, 'in', 's1', '1234');
+    await tap(o.page, '#k-panel .d-undo'); await o.page.waitForSelector('main[data-v="undo"]', { timeout: 10000 });
+    await o.page.clock.fastForward(900); await keys(o.page, '1234'); await o.page.click('#k-panel [data-k="ok"]');
+    await o.page.waitForSelector('main[data-v="home"] #k-panel .msg.warn', { timeout: 10000 });
+    t('U 口が無い時: 「まだ取り消しを使えません」と事務所へ案内する', /この端末では、まだ取り消しを使えません。取り消しは事務所に頼んでください。/.test(await o.page.textContent('#k-panel .msg.warn')) && (await o.page.$$('#k-panel [data-k="undo"]')).length === 0);
+    await nameIn(o.page, 'out', 's1', '1234');
+    t('U 口が無い時: 次の打刻の完了の画面には出さない・打刻は今までどおり記録できる', (await o.page.$$('#k-panel [data-k="undo"]')).length === 0 && (await o.page.textContent('#k-panel .d-kind')) === '退勤' && o.st.punches.length === 2 && o.errors.length === 0, o.errors);
     await o.ctx.close();
   }
 
