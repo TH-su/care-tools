@@ -163,7 +163,12 @@ async function open(context, page, file) {
     list.forEach((im) => { im.loading = 'eager'; });
     const one = (im) => (im.complete ? Promise.resolve() : new Promise((r) => { im.addEventListener('load', r, { once: true }); im.addEventListener('error', r, { once: true }); }))
       .then(() => (im.decode ? im.decode().catch(() => {}) : null));
-    return Promise.race([Promise.all(list.map(one)), new Promise((r) => setTimeout(r, 8000))]);
+    /* 待ち終えた時に、読み終わっていない絵と読めなかった絵の数を返す（黙って空の枠で撮らないため） */
+    const count = () => ({ wait: list.filter((im) => !im.complete).length, bad: list.filter((im) => im.complete && im.naturalWidth === 0).length });
+    return Promise.race([Promise.all(list.map(one)), new Promise((r) => setTimeout(r, 8000))]).then(count);
+  }).then((c) => {
+    if (c && c.wait) errors.push('撮影: 絵 ' + c.wait + '枚が読み終わらないまま（8秒待った）');   /* 「撮影: 」で始まる＝この画面の撮影を失敗にする（回ごとに違う絵で比べない） */
+    if (c && c.bad) errors.push('絵: ' + c.bad + '枚が読めなかった');                              /* 壊れた絵・無い絵。画面のエラーとして残り、直す前より増えたら結果に出る */
   }).catch(() => {});
   /* 撮影の揺れを抑える: フォントの読み込みを待つ・入力欄のフォーカス（カーソル・枠）を外す */
   await p.evaluate(() => Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 3000))])
