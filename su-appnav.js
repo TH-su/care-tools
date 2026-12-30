@@ -23,8 +23,8 @@
   'use strict';
   try {
     if (window.SUAppNav) return;
-    var VERSION = '2026-12-29';
-    var CSS_HREF = 'su-appnav.css?v=2026-12-29';
+    var VERSION = '2026-12-30';
+    var CSS_HREF = 'su-appnav.css?v=2026-12-30';
     var LOAD_MS = 8000, FAC_MS = 3000, KEEP_MS = 10 * 60000, IDLE_MS = 2 * 60000;   // KEEP_MS＝読めた定義を使い回す長さ・IDLE_MS＝触らない窓を閉じるまで
     var STEP = 8, MAX_SHIFT = 240, MAX_RATE = 0.4, FAR_RATE = 0.6, RIM_STEP = 2, RIM_TRIES = 6;
     /* 開く先の形。メニュー（index.html の build）が go に受ける2つの形と同じ */
@@ -164,7 +164,7 @@
     function at(to) { return urlOf(to, BASE); }
     /* 開く前の「軽い確かめ」（su-app-gate.js）の読み込みの行を持たない画面（別の正本から配る3画面・別のフォルダのアプリ）の代わりに、確かめの部品を読んで呼ぶ。
        この部品は運ぶだけで、覆うか・どの画面かは su-app-gate.js が決める。読めない時は何もしない＝今までどおり開く（第3段・本人指示 2026-12-29） */
-    var GATE_SRC = 'su-app-gate.js?v=2026-12-29.3';
+    var GATE_SRC = 'su-app-gate.js?v=2026-12-30';
     try {
       var hasGate = !!window.SUAppGate || Array.prototype.some.call(document.scripts, function (x) { return /^su-app-gate\.js/.test(String(x.getAttribute('src') || '').split('/').pop()); });
       if (!menuOnly && !hasGate) {

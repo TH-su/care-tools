@@ -30,9 +30,22 @@ const A = G.APPS.find((a) => !a.op && a.def.office === true && a.def.field === f
 const K = A.key;
 
 console.log('\n— 1 区分と段 —');
-t('1a 区分は6つ', G.GROUPS.map((g) => g.key).join() === 'soumu,jimu,shisetsu,houmon,tsusho,chori', G.GROUPS.map((g) => g.key));
+t('1a 区分は6つ（増やさない）', G.GROUPS.map((g) => g.key).join() === 'soumu,jimu,shisetsu,houmon,tsusho,chori', G.GROUPS.map((g) => g.key));
 t('1b 総務・事務は事務所の段', G.grpOk('soumu', 'office') && G.grpOk('jimu', 'office') && !G.grpOk('soumu', 'field'));
-t('1c 施設・訪問・通所・調理は現場の段', ['shisetsu', 'houmon', 'tsusho', 'chori'].every((g) => G.grpOk(g, 'field') && !G.grpOk(g, 'office')));
+t('1c 施設・調理は現場の段だけ', ['shisetsu', 'chori'].every((g) => G.grpOk(g, 'field') && !G.grpOk(g, 'office')));
+t('1e 訪問・通所は事務所の人にも現場の人にも付く（管理者には効かない）', ['houmon', 'tsusho'].every((g) => G.grpOk(g, 'office') && G.grpOk(g, 'field') && !G.grpOk(g, 'admin') && !G.grpOk(g, 'pending')));
+t('1f 事務所の段の訪問の人に、訪問の「―」が効く', G.effective(K, 'office', null, null, 'houmon', { [K]: { houmon: false } }).allow === false && G.effective(K, 'office', null, null, 'houmon', { [K]: { houmon: false } }).src === 'grp');
+t('1g 訪問の「使える」は、現場の人に開けないアプリを現場の人に開けない（事務所の人には効く）',
+  G.effective('staff-master', 'field', null, null, 'houmon', { 'staff-master': { houmon: true } }).allow === false
+  && G.effective('staff-master', 'office', { 'staff-master': { office: false } }, null, 'houmon', { 'staff-master': { houmon: true } }).allow === true);
+t('1h 現場に開けるアプリでは、区分の「使える」「―」が現場の人に今までどおり効く', (() => {
+  const B = G.APPS.find((a) => !a.op && a.def.field === true); if (!B) return true;
+  return G.effective(B.key, 'field', { [B.key]: { field: false } }, null, 'tsusho', { [B.key]: { tsusho: true } }).allow === true
+    && G.effective(B.key, 'field', null, null, 'tsusho', { [B.key]: { tsusho: false } }).allow === false;
+})());
+t('1i 入居者マスタは、現場の区分（施設・訪問）の「使える」で今までどおり現場の人に開ける', ['shisetsu', 'houmon'].every((g) => G.effective('resident-master', 'field', null, null, g, { 'resident-master': { [g]: true } }).allow === true));
+t('1j 現場に開けないほかのアプリは、施設・調理の「使える」でも現場の人に開けない', G.APPS.filter((a) => !a.def.field && !a.fieldGrant).every((a) => G.effective(a.key, 'field', null, null, 'shisetsu', { [a.key]: { shisetsu: true } }).allow === false));
+t('1k fieldGrant は入居者マスタだけ', G.APPS.filter((a) => a.fieldGrant).map((a) => a.key).join() === 'resident-master');
 t('1d 知らない区分・管理者には効かない', !G.grpOk('x', 'office') && !G.grpOk('soumu', 'admin') && !G.grpOk(null, 'field'));
 
 console.log('\n— 2 判定の順 —');
@@ -74,7 +87,7 @@ t('5a 区分の一覧と計算は su-app-gate.js から読む', /G\.GROUPS/.test
 t('5b 保存は ver 2', /var o = \{ ver: 2 \}/.test(AA));
 t('5c innerHTML を使わない・console に出さない', !/innerHTML|insertAdjacentHTML|console\./.test(AA));
 t('5d 端末に残さない', !/localStorage|sessionStorage/.test(AA));
-t('5e 自分の行は変えられない・Google なしは現場だけ', /if \(isMe \|\| !canWrite \|\| busy\) s\.disabled = true/.test(AA) && /p\.role !== 'field' && noMail\(a\.email\)/.test(AA) && /p\.role === 'admin' && a\.allow_password/.test(AA));
+t('5e 自分の行は変えられない・Google なしは現場だけ', /if \(isMe \|\| !canWrite \|\| busy\) s\.disabled = true/.test(AA) && /p\.role !== 'field' && p\.role !== 'any' && noMail\(a\.email\)/.test(AA) && /p\.role === 'admin' && a\.allow_password/.test(AA));
 const SM = fs.readFileSync(path.join(ROOT, 'su-menu.js'), 'utf8');
 const HT = fs.readFileSync(path.join(ROOT, 'app-access.html'), 'utf8');
 const ver = (SM.match(/GATE_SRC = 'su-app-gate\.js\?v=([0-9.-]+)'/) || [])[1];
