@@ -151,7 +151,8 @@ async function open(context, page, file) {
   await p.evaluate(() => {
     let n = 0;
     document.querySelectorAll('body *').forEach((e) => { if (getComputedStyle(e).contentVisibility === 'auto') { e.style.setProperty('content-visibility', 'visible', 'important'); n++; } });
-    return n ? new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))) : null;
+    /* 並び直しを待つのは長くて1秒（描く番が来ない時に、撮影を止めたままにしない） */
+    return n ? Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise((r) => setTimeout(r, 1000))]) : null;
   }).catch(() => {});
   /* 撮影の揺れを抑える: フォントの読み込みを待つ・入力欄のフォーカス（カーソル・枠）を外す */
   await p.evaluate(() => Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 3000))])
