@@ -695,7 +695,8 @@
     clearTimeout(undoT);
     var l = liveUndos(); if (!l.length) return;
     var next = Math.min.apply(null, l.map(function (u) { return u.until; }));
-    undoT = setTimeout(function () { liveUndos(); if (view === 'home') homeBody(); armUndoT(); }, Math.max(50, next - Date.now() + 50));
+    /* 期限が来て帯が消えると下のボタンが上へ詰まるので、描き直した直後の押しは重ね押しとして無視する（反証レビュー 2026-12-30） */
+    undoT = setTimeout(function () { liveUndos(); if (view === 'home') { homeBody(); paintAt = Date.now(); } armUndoT(); }, Math.max(50, next - Date.now() + 50));
   }
   function addUndo(u) {
     if (!undoOn || !u || typeof u.cid !== 'string' || !KINDS[u.kind] || isNaN(u.at)) return false;
@@ -715,7 +716,7 @@
     if (busyView() || (view !== 'done' && view !== 'home')) return;
     var u = liveUndos().filter(function (x) { return x.cid === cid; })[0];
     if (!u) { homeWith('時間が過ぎたため、ここでは取り消せません。' + UNDO_ASK); return; }
-    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; abc = false; who = null; busyPunch = false; undoIt = u; undoFails = 0;
+    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; abc = false; who = null; busyPunch = false; undoIt = u; undoFails = u.fails || 0;   /* 違えた回数は打刻ごとに持つ（やめて開き直しても数え直さない・メモリだけ） */
     paintUndo();
   }
   function paintUndo(msg) {
@@ -747,7 +748,7 @@
       }
       var er = r && r.error;
       if (er === 'mismatch') {
-        undoFails++; code = '';
+        undoFails++; u.fails = undoFails; code = '';
         if (undoFails >= PASS_TRIES) { dropUndo(u.cid); homeWith('パスコードが' + PASS_TRIES + '回違いました。' + UNDO_ASK); return; }
         var m = 'パスコードが違います。もう一度入れてください（あと ' + (PASS_TRIES - undoFails) + ' 回）。';
         view = 'undo'; paintUndo(m); say(m); return;

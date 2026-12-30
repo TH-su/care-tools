@@ -199,7 +199,7 @@ const pressFn = fn('press', 'updCode'), updFn = fn('updCode', 'lookup');
 t('数字・消すを押した時はテンキーを描き直さない（●の欄と決定だけ・textContent で書く。速い連打を落とさない）', /code \+= k;\s*updCode\(\);\s*\}/.test(pressFn) && !/paint(Pass|Code)\(\)/.test(pressFn.replace(/k === 'abc'\)[\s\S]*?return;/, '')) && /box\.textContent = /.test(updFn) && /ok\.disabled = !isPass\(code\)/.test(updFn) && !/innerHTML/.test(updFn));
 t('重ね押しの守りは画面が入れ替わった時だけ（同じ画面の中では paintAt を進めない）', /function mark\(\) \{ if \(\$\('k-main'\)\.getAttribute\('data-v'\) !== view\) paintAt = Date\.now\(\);/.test(KC));
 /* ★総点検（2026-11-20）: 名前で選んだ控えの照合を足したので ?v= を 2026-11-20 に上げた（CLAUDE.md の決まり）。期待をその版に改めた */
-t('kintai-clock.js の読み込みは ?v=2026-12-30（本人の取り消しと部品の組み立てで上げた）', /<script src="kintai-clock\.js\?v=2026-12-30"><\/script>/.test(HC));
+t('kintai-clock.js の読み込みは ?v=2026-12-30.2（違えた回数を打刻ごとに持つ・帯が消えた直後の押しの止めで上げた）', /<script src="kintai-clock\.js\?v=2026-12-30\.2"><\/script>/.test(HC));
 t('打刻の画面は HTML の文字列を組まない（innerHTML・insertAdjacentHTML・outerHTML・document.write が0か所・2026-12-30 本人指示）', !/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(KC) && /function el\(tag, at, kids\)/.test(KC) && /n\.textContent = at\[k\]/.test(KC));
 
 console.log('\n— 9. 打刻画面の v3.1（画面の並び・今日の打刻） —');
