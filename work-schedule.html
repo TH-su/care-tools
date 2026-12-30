@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z9UVvidsbdCGjDuNpiZAs0mDcqcOWB+LVewvqjpgCKg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-m+fSNaG8XearMwyiY+mF7+/Nwcl9YbVckP7gWjuP7zM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
@@ -14,8 +14,8 @@
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="su-appnav.js?v=2026-12-26">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-06.2">
+<link rel="preload" as="script" href="su-appnav.js?v=2026-12-30.2">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-30">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
@@ -3018,6 +3018,95 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (!added.length && !fixed && !gone) return null;
     return { tasks: out.concat(added), added: added, fixed: fixed, gone: gone };
   }
+  /* ── 一度ロックした日の札を、週間計画の時刻の変更に合わせる（2026-12-30 本人指示「起床介助の時刻を変えたのに反映されない」・合わせ方は仮置き）──
+   * before＝今の盤面の札／after＝盤面の写しの上で週間計画と照合した結果の札（missingCarePlan と同じ）。変えるのは時刻だけで、列は変えない。
+   *  ・同じ予定の札: 照合で時刻が変わった物（人が時刻を動かした札は、照合が動かさないので入らない）
+   *  ・予定が作り直された札（前の予定が消え、同じ方・同じ内容の予定が新しくできた）: 新しい予定の札にする。人が先に新しい時刻へ動かした札もつなぎ直す
+   *  ・実施・チェックのある札は変えない（記録の時刻をずらさない）
+   * 新しい時刻が、担当の勤務時間の外・同じ人のほかの札と重なる時は変えず、blocked に入れる（今までどおり「未反映」の印で知らせる）。
+   * opts.toTray(札の前, 後) が true の時だけ、その札を未配置へ出して時刻を変える（「並びを固定」の直前。並びがすぐ列へ入れる）。
+   * 中身の無い自動の施設業務・自由枠は空きとみなす（盤面の重なりの整理がよける）。休憩はよけない。
+   * 返り値 { tasks, moved: [動かした札], trayed: { id: true }, blocked: 数 }。違いが無ければ null。入力は書き換えない */
+  function followPlanTimes(before, after, staff, opts) {
+    var made = indexById_(after), had = indexById_(before), by = {}, want = {}, gone = [], fresh = [], i, t, m, out, moved = [], trayed = {}, blocked = 0, any = false;
+    for (i = 0; i < (staff || []).length; i++) by['.' + staff[i].id] = staff[i];
+    function rec(x) { return x.done || careHasChecks_(x); }
+    for (i = 0; i < before.length; i++) {
+      t = before[i];
+      if (t.kind !== 'care' || !t.weeklyRef || t.dupByHand || rec(t) || (isLateCare(t) && trayPristine_(t))) continue;   /* 足したまま触っていない札は missingCarePlan が合わせる */
+      m = made['.' + t.id];
+      if (m) {
+        if (m.start !== t.start || m.end !== t.end) want['.' + t.id] = { start: m.start, end: m.end, svcCode: m.svcCode, origin: m.origin, weeklyRef: m.weeklyRef };
+      } else if (t.weeklyRef.evId && t.staffId !== null && t.staffId !== undefined) gone.push(t);
+    }
+    if (gone.length) {
+      for (i = 0; i < after.length; i++) {
+        m = after[i];
+        if (m.kind !== 'care' || m.staffId !== null || !m.weeklyRef || (had['.' + m.id] && !(isLateCare(m) && trayPristine_(had['.' + m.id])))) continue;
+        fresh.push({ resName: m.residentName, start: m.start, svcCode: m.svcCode, contents: m.contents, card: m });
+      }
+      var pair = careRelinkPlan(gone, fresh, {}, {});
+      for (i = 0; i < gone.length; i++) {
+        t = gone[i]; m = pair[i] === undefined ? null : fresh[pair[i]].card;
+        if (!m || (careTimeMoved_(t) && t.start !== m.start)) continue;
+        want['.' + t.id] = { start: m.start, end: m.end, svcCode: t.svcCode, origin: { start: m.start, end: m.end, staffId: t.staffId, svcCode: t.svcCode || '' }, weeklyRef: m.weeklyRef };
+      }
+    }
+    out = before.map(function (x) { return x; });
+    function free_(x, w) {
+      var st = by['.' + x.staffId], q, o;
+      if (!st || typeof st.workStart !== 'number' || w.start < st.workStart || w.end > st.workEnd) return false;
+      for (q = 0; q < out.length; q++) {
+        o = out[q];
+        if (o.id === x.id || o.staffId !== x.staffId || (isPlainFiller(o) && o.kind !== 'break')) continue;
+        if (overlap(o.start, o.end, w.start, w.end)) return false;
+      }
+      return true;
+    }
+    function twin_(x, w) {
+      return out.some(function (o) { return o.id !== x.id && o.kind === 'care' && !o.dupByHand && !(isLateCare(o) && trayPristine_(o)) && o.start === w.start && normName_(o.residentName) === normName_(x.residentName); });
+    }
+    /* 後ろへ動く札が前の札の場所を空ける事があるので、動く物が無くなるまで繰り返す */
+    var left = [], again = true, n, w, c, tray;
+    for (i = 0; i < out.length; i++) if (want['.' + out[i].id]) left.push(i);
+    function put(idx, toTray) {
+      c = cloneTask_(out[idx]); w = want['.' + c.id];
+      c.start = w.start; c.end = w.end; c.svcCode = w.svcCode; c.origin = w.origin; c.weeklyRef = w.weeklyRef;
+      if (toTray) { c.staffId = null; trayed[c.id] = true; }
+      out[idx] = c; moved.push(c); any = true;
+    }
+    while (again && left.length) {
+      again = false;
+      left = left.filter(function (idx) {
+        var x = out[idx];
+        /* 同じ方の同じ開始の札がほかにある時は変えない（重複の畳みで、今ある札が消えうる） */
+        if (twin_(x, want['.' + x.id]) || (x.staffId !== null && x.staffId !== undefined && !free_(x, want['.' + x.id]))) return true;
+        put(idx, false); again = true;
+        return false;
+      });
+    }
+    for (n = 0; n < left.length; n++) {
+      tray = !!(opts && opts.toTray) && !twin_(out[left[n]], want['.' + out[left[n]].id]) && opts.toTray(out[left[n]], want['.' + out[left[n]].id]);
+      if (tray) put(left[n], true); else blocked++;
+    }
+    return any || blocked ? { tasks: any ? out : before, moved: moved, trayed: trayed, blocked: blocked } : null;
+  }
+  /* 氏名の書き方の違い（空白・旧字）をそろえた名前。自由枠に書いた名前と、週間計画の氏名を突き合わせる時だけに使う（保存しない） */
+  var NAME_VARIANT_ = { '德': '徳', '髙': '高', '﨑': '崎', '濵': '浜', '濱': '浜', '邉': '辺', '邊': '辺', '齋': '斎', '齊': '斉', '澤': '沢', '嶋': '島', '廣': '広', '眞': '真' };
+  function personKey(s) { return normName_(s).replace(/[様]$/, '').replace(/./g, function (c) { return NAME_VARIANT_[c] || c; }); }
+  /* 未配置トレイに出さない札か: 退去した方の支援と、その方の名前だけを書いた自由枠（2026-12-30 本人指示「消しても上の方に残る」）。
+   * 盤面の列では支援を退去の決まり（movedMaskFor）で隠すのに、トレイは1枚も隠していなかった。gone は { 氏名: true }。札は消さない */
+  function trayGone(t, gone) {
+    var nm, k, key;
+    if (!t || (t.staffId !== null && t.staffId !== undefined)) return false;
+    nm = t.kind === 'care' ? t.residentName : (t.kind === 'free' ? t.label : '');
+    if (!nm) return false;
+    if (Object.prototype.hasOwnProperty.call(gone, nm) && gone[nm]) return true;
+    if (t.kind === 'care') return false;
+    key = personKey(nm);
+    for (k in gone) if (Object.prototype.hasOwnProperty.call(gone, k) && gone[k] && personKey(k) === key) return true;
+    return false;
+  }
   /* 取り消しの控えの札へ、自動で足した札を入れる（store.js）。同じ札・同じ支援がもうある控えには入れない */
   function withLateCare(tasks, added) {
     var ids = indexById_(tasks), here = careIdentSet_(tasks);
@@ -4860,16 +4949,36 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       /* 翌日へ反映: 名前のある自由枠を人が数分ずらしていたら、同じ名前の近い時刻（30分以内）の枠を使う（作って二重にしない）。
        * 施設業務など同じ名前が何枚もある枠では、別の枠を取り違えるので使わない */
       if (replace && it.label && it.k === 'free') {
+        if (person(it.label)) return sameName(it);   /* 方の名前の枠は、押した日の時刻にそろえる */
         var l2 = byLabel['.' + it.k + '|' + it.label] || [], bestF = null;
         for (q = 0; q < l2.length; q++) {
           var d0 = Math.abs(l2[q].start - it.s);
           if (used['.' + l2[q].id] || d0 > SHIFTED_MIN || (ok && !ok(l2[q]))) continue;
           if (!bestF || d0 < Math.abs(bestF.start - it.s)) bestF = l2[q];
         }
-        return bestF;
+        /* 押した日と同じ時刻の札は、その時刻の控えのために残す（近い時刻の控えが先に取ると、同じ名前の枠がずれて増える） */
+        return bestF || sameName(it);
       }
       return null;
     }
+    /* 翌日へ反映: 同じ名前の自由枠が、近い時刻でもほかの支援と重なる・方の名前を書いた枠が30分より離れている時は、新しく作らずにその枠を押した日の時刻へ動かして使う
+     * （2026-12-30 本人指示「自由枠の同じ方のセルが複数出る」: 前からある枠を残したまま作っていた）。30分より離れた枠を使うのと、重ならない時も時刻をそろえるのは、方の名前（opts.person）の枠だけ */
+    var exactF = {}, person = replace && opts && typeof opts.person === 'function' ? opts.person : function () { return false; };
+    function nameBand(st) { return st >= ROUTINE_BANDS.am[0] && st <= ROUTINE_BANDS.am[1] ? 'am' : (st >= ROUTINE_BANDS.pm[0] && st <= ROUTINE_BANDS.pm[1] ? 'pm' : null); }
+    function handGroup(x) { return !!(x.groupId && !isAutoGroupId(x.groupId) && !(oldGroups && oldGroups['.' + x.groupId]) && (gsize['.' + x.groupId] || 0) >= 2); }
+    function sameName(it) {
+      var l = byLabel['.free|' + it.label] || [], q, best = null, far = person(it.label), b = nameBand(it.s), d;
+      for (q = 0; q < l.length; q++) {
+        d = Math.abs(l[q].start - it.s);
+        if (used['.' + l[q].id] || exactF['.' + l[q].id] || fixed_(l[q]) || inNight(l[q]) || !(d <= SHIFTED_MIN || (far && b && nameBand(l[q].start) === b && !handGroup(l[q])))) continue;
+        if (!best || d < Math.abs(best.start - it.s)) best = l[q];
+      }
+      if (!best) return null;
+      best.start = it.s; best.end = it.e;
+      if (best.src === 'facwork') best.facManual = true;
+      return best;
+    }
+    function inNight(x) { return !!(x.staffId && byId['.' + x.staffId] && byId['.' + x.staffId].zone === 'night'); }
     /* 翌日へ反映: 使う枠の開始が同じで終わりだけ違う時は、押した日の長さにそろえる（1時間に伸びた枠を押した日の長さへ）。
      * そろえるのは列へ置く時だけ＝置けなかった並び・枠は、翌日の長さのまま（2026-12-24 反証レビュー: 先にそろえたため、入らない並びの枠だけが伸びて次の札を未配置へ押し出した） */
     function endFor(x, it) { return replace && x.start === it.s && typeof it.e === 'number' && it.e > x.start ? it.e : x.end; }
@@ -4900,11 +5009,19 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (!byAutoFrame[ak]) byAutoFrame[ak] = t;
       }
     }
+    /* 押した日の、名前のある自由枠の控え（並び・ラインの中と外の全部） */
+    function frameItems_() {
+      return chains.reduce(function (a, c) { return a.concat((c && c.items) || []); }, []).concat(opts.singles || []).filter(function (it) { return it && it.k === 'free' && it.label; });
+    }
     var matched = false, todo = [], kept = 0, newDone = [], alone = [];
     if (replace) {
       for (i = 0; i < chains.length; i++) markExact(chains[i] && chains[i].items);
       markExact(opts.singles);
       (opts.night || []).forEach(function (n) { markExact(n.items); });
+      /* 押した日と同じ名前・同じ開始の自由枠は、その控えのもの（sameName で、別の時刻の控えに使わない） */
+      frameItems_().forEach(function (it) {
+        (byFrame['.free|' + it.label + '|' + it.s] || []).some(function (x) { if (exactF['.' + x.id]) return false; exactF['.' + x.id] = 1; return true; });
+      });
       if (byLine) pairShifted(chains.reduce(function (a, c) { return a.concat((c && c.items) || []); }, []));
     }
     for (i = 0; i < chains.length; i++) {
@@ -5049,6 +5166,21 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var orig = tk ? (tk.staffId === undefined ? null : tk.staffId) : null;
       if (tk && orig) { refillPre['.' + orig] = 1; tk.staffId = null; }
       plan.push({ sg: sg, tk: tk, orig: orig, idx: i });
+    }
+    /* 押した日より多い、同じ方の自由枠を外す（2026-12-30 本人指示「自由枠の同じ方のセルが複数出る」・外す範囲は仮置き）: 方の名前だけの自由枠で、
+     * 押した日の同じ時間帯（起床・就寝）にその方の枠があり、どの控えにも当たらなかった物。実施・チェック・コメント・メモ・時間外の印がある枠と、
+     * 人がまとめたグループの枠・夜勤の列の枠は外さない。押した日にその方の枠が無い時間帯の枠も外さない */
+    var extra = {}, extras = [];
+    if (replace) {
+      var seenName = {};
+      frameItems_().forEach(function (it) { var b = nameBand(it.s); if (b && person(it.label)) seenName['.' + b + '|' + it.label] = 1; });
+      for (i = 0; i < tasks.length; i++) {
+        var xt = tasks[i];
+        if (xt.kind !== 'free' || !xt.label || used['.' + xt.id] || !seenName['.' + nameBand(xt.start) + '|' + xt.label]) continue;
+        if (fixed_(xt) || normComment_(xt.comment) || xt.memo || inNight(xt) || handGroup(xt)) continue;
+        if (xt.staffId) refillPre['.' + xt.staffId] = 1;
+        xt.staffId = null; extra['.' + xt.id] = 1; extras.push(xt.label);
+      }
     }
     var prev = {}, prevAll = {}, refill = refillPre;
     for (i = 0; i < todo.length; i++) {
@@ -5383,7 +5515,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      * 押した日にトレイだった支援はトレイ（parked）へ。列だった枠は、同じ番号の列があって勤務と空きが合う時だけ動かす・
      * 無い自由枠・施設業務は作る。合わない時はそのまま（無理に置かない） */
     /* 2. 外した後の空きで置く: 押した日にトレイ→トレイ。列→同じ勤務の列 → 同じ番号の列 → 元の列 → トレイ */
-    var occ2 = occOf(tasks.concat(add), true);
+    var occ2 = occOf(tasks.concat(add), true), frameTray = [];
     function fits2(st, sp) {
       if (!st || !st.name || st.absent || typeof st.workStart !== 'number' || typeof st.workEnd !== 'number') return false;
       if (!(st.workStart <= sp.start && sp.end <= st.workEnd) || facNight(st, sp)) return false;
@@ -5417,8 +5549,18 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         for (k = 0; k < lo2.length; k++) if (tk2.start < lo2[k][1] && lo2[k][0] < tk2.end) hitO = true;
         if (!hitO) { dest = pl.orig; span2 = { start: tk2.start, end: tk2.end }; }
       } else if (dest && tk2 && sg2.k) fitEnd(tk2, sg2);
-      if (!tk2) {   /* 無い自由枠・施設業務: 入る列がある時だけ作る */
-        if (!dest) continue;
+      /* 方の名前を書いた自由枠（opts.person）は、押した日の列に入らなければ同じ種類・訪問の空いている列へ、それも無ければ未配置へ出して数を返す
+       * （2026-12-30 本人指示「並びを固定しても自由枠の方が反映されない」: 入る列が無いと、作らずに何も知らせていなかった） */
+      var named = sg2.k === 'free' && person(sg2.label);
+      if (named && !dest) {
+        var more = roleColsOrd(sg2.zone, sg2.ws, sg2.we, sg2.ord);
+        [sg2.zone, 'visit'].forEach(function (zn) { cols.forEach(function (cd) { if (zn && cd.zone === zn && zn !== 'night') more = more.concat(cd.staffIds || []); }); });
+        for (k = 0; k < more.length && !dest; k++) if (fits2(byId['.' + more[k]], span2)) dest = more[k];
+        if (dest && tk2) fitEnd(tk2, sg2);
+        if (!dest) frameTray.push(sg2.label);
+      }
+      if (!tk2) {   /* 無い自由枠・施設業務: 入る列がある時だけ作る（方の名前の自由枠は、無ければ未配置へ） */
+        if (!dest && !named) continue;
         var sid0 = 'rs_' + pl.idx, sn = 2;
         while (ids['.' + sid0]) sid0 = 'rs_' + pl.idx + '~' + (sn++);
         ids['.' + sid0] = 1; used['.' + sid0] = 1;
@@ -5488,6 +5630,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     var out = [], lostBreak = {};
     for (i = 0; i < all.length; i++) {
       var qq = all[i];
+      if (extra['.' + qq.id]) continue;
       if (qq.staffId && freeBreak(qq) && (busy['.' + qq.staffId] || []).some(function (o) { return o !== qq && o.start < qq.end && qq.start < o.end; })) {
         lostBreak[qq.staffId] = true; refill['.' + qq.staffId] = 1; continue;
       }
@@ -5513,7 +5656,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (replace) for (i = 0; i < regd.length; i++) if (regd[i] && regd[i].id && doneOut.indexOf(regd[i].id) < 0) doneOut.push(regd[i].id);
     var lay = {};
     for (var rf in refill) if (Object.prototype.hasOwnProperty.call(refill, rf)) lay[rf.slice(1)] = true;
-    return { tasks: out, done: doneOut, placed: placed, trayed: trayed, kept: kept, left: over, staff: staffNow, columns: colsNow, made: made, singles: movedSingles, displaced: nDisplaced, loose: loose, lostBreak: lostBreak, comments: nCmt, refill: lay, used: used };
+    return { tasks: out, done: doneOut, placed: placed, trayed: trayed, kept: kept, left: over, staff: staffNow, columns: colsNow, made: made, extras: extras, frameTray: frameTray, singles: movedSingles, displaced: nDisplaced, loose: loose, lostBreak: lostBreak, comments: nCmt, refill: lay, used: used };
   }
 
   /* ── その日に効く週間計画の予定（2026-11-27）──
@@ -5676,7 +5819,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     lateCareId: lateCareId,
     isLateCare: isLateCare,
     lateCareNote: lateCareNote,
-    missingCarePlan: missingCarePlan, withLateCare: withLateCare, withoutErasedLate: withoutErasedLate,
+    missingCarePlan: missingCarePlan, followPlanTimes: followPlanTimes, personKey: personKey, trayGone: trayGone, withLateCare: withLateCare, withoutErasedLate: withoutErasedLate,
     careRelinkPlan: careRelinkPlan,
     planHasResidentDay: planHasResidentDay,
     careContentSig: careContentSig_,
@@ -14981,23 +15124,32 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * ロック中の日もロックの印はそのまま＝送る時に断られない。足すのは、盤面と週間計画がサーバーと同じ版だと確かめた直後だけ（addMissingOnHead_）＝
    * 古い控えの上に足して、ほかの PC の変更と合わせる時に置いた札を戻さない。 */
   var missMemo_ = { day: null, names: null, plan: null };   /* 前に数えた盤面と名前の組（同じ間は数え直さない） */
-  function missingCare_() {
-    var d0 = store.get(), date = ui.currentDate;
-    if (!d0 || !d0.meta || !onceLockedMeta_(d0) || ui.altId || date < todayKey() || !careInitDone) return null;
-    if (versionHold_ || fieldMarksOnly_(date)) return null;   /* 古い版かどうかの確かめ中と、現場（印だけを書く）は盤面を変えない */
-    var names = careNameSets_();   /* 週間計画が変わると別の物になる */
-    if (missMemo_.day === d0 && missMemo_.names === names) return missMemo_.plan;
+  /* 盤面の写しの上で、週間計画との照合を試しに走らせた結果（本物の盤面・週間計画・保存・送信には触れない）。できなければ null */
+  function tryWeekly_(d0) {
     var copy = JSON.parse(JSON.stringify(d0)), real = store, out = null;
     copy.meta.locked = true;   /* 写しは凍結扱い（countWeeklyPending_ と同じ） */
     copy.tasks = M.withoutErasedLate(copy.tasks, copy.meta.skipRefs);
     var sc = S.createStore(copy);
     weeklyDry_ = true; store = sc;
     try { reconcileWeeklyCore_(); out = sc.get(); }
-    catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.missingCare_.1', e); }
+    catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.tryWeekly_.1', e); }
     finally { store = real; weeklyDry_ = false; }
-    missMemo_ = { day: d0, names: names, plan: out && M.missingCarePlan(d0.tasks, out.tasks, date, function (n) {
+    return out;
+  }
+  function missingCare_() {
+    var d0 = store.get(), date = ui.currentDate;
+    if (!d0 || !d0.meta || !onceLockedMeta_(d0) || ui.altId || date < todayKey() || !careInitDone) return null;
+    if (versionHold_ || fieldMarksOnly_(date)) return null;   /* 古い版かどうかの確かめ中と、現場（印だけを書く）は盤面を変えない */
+    var names = careNameSets_();   /* 週間計画が変わると別の物になる */
+    if (missMemo_.day === d0 && missMemo_.names === names) return missMemo_.plan;
+    var out = tryWeekly_(d0);
+    /* 時刻の変更に合わせる（2026-12-30 本人指示・ロック中の日は変えず、今までどおり印で知らせる） */
+    var mv = out && !d0.meta.locked ? M.followPlanTimes(d0.tasks, out.tasks, d0.staff) : null, base = mv ? mv.tasks : d0.tasks;
+    var plan = out && M.missingCarePlan(base, out.tasks, date, function (n) {
       return !!(names.hosp[n] || names.pre[n] || names.moved[n]);
-    }) };
+    });
+    if (mv && mv.moved.length) plan = { tasks: plan ? plan.tasks : base, added: plan ? plan.added : [], fixed: plan ? plan.fixed : 0, gone: plan ? plan.gone : 0, moved: mv.moved };
+    missMemo_ = { day: d0, names: names, plan: plan };
     return missMemo_.plan;
   }
   function addMissingCare_() {
@@ -15005,12 +15157,17 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (!p || printing_() || wsDialogBusy_()) return 0;
     store.auto(function () { store.dispatch({ type: 'SET_TASKS', tasks: p.tasks, added: p.added }); });
     try { countWeeklyPending_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.addMissingCare_.1', e); }
+    var say = [], who = [], mvd = [], i;
+    if (p.moved) {
+      p.moved.forEach(function (t) { mvd.push(t.residentName + '様 ' + TS.minToTime(t.start)); });
+      say.push('週間計画の時刻の変更を、この日の盤面に反映しました（' + mvd.slice(0, 3).join('・') + (mvd.length > 3 ? ' ほか' + (mvd.length - 3) + '件' : '') + '）。担当の列は変えていません');
+    }
     if (p.added.length) {
-      var who = [], i;
       for (i = 0; i < p.added.length; i++) if (who.indexOf(p.added[i].residentName) < 0) who.push(p.added[i].residentName);
-      toast('週間計画にあるのに、この日の盤面に札が無かった支援 ' + p.added.length + '件（' + who.slice(0, 3).join('様・') + '様' +
-        (who.length > 3 ? ' ほか' + (who.length - 3) + '名' : '') + '）を、未配置トレイに入れました。担当の列へ置いてください', false, 10000);
-    } else toast('週間計画から未配置トレイへ入れた支援を、今の週間計画と盤面に合わせ直しました（' + (p.fixed + p.gone) + '件）', false, 6000);
+      say.push('週間計画にあるのに、この日の盤面に札が無かった支援 ' + p.added.length + '件（' + who.slice(0, 3).join('様・') + '様' +
+        (who.length > 3 ? ' ほか' + (who.length - 3) + '名' : '') + '）を、未配置トレイに入れました。担当の列へ置いてください');
+    } else if (p.fixed + p.gone) say.push('週間計画から未配置トレイへ入れた支援を、今の週間計画と盤面に合わせ直しました（' + (p.fixed + p.gone) + '件）');
+    toast(say.join('。'), false, p.added.length || p.moved ? 10000 : 6000);
     return p.added.length;
   }
   /* 版の答え（r）が、手元の週間計画・表示中の日の盤面と同じ時だけ足す。週間計画に送っていない直しがある間・比べる基準がまだ無い間は、
@@ -15701,6 +15858,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       { selectedIds: ui.selectedIds, hospSet: msk_.hosp, movedOutSet: msk_.moved, preSet: msk_.pre, movedOutSoftSet: msk_.movedSoft });
 
     var alerts = M.computeAlerts(day, settings);
+    alerts.unassigned = trayShown_(alerts.unassigned, day);   /* トレイに出さない退去の方は数えない（2026-12-30） */
     B.markHeadAlerts($('board'), day, alerts.noBreak);
 
     try { paintAltBadge_(); } catch (eAb) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.renderAll.1', eAb); }   /* 表示中の案（2026-10-20） */
@@ -15748,13 +15906,24 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
   }
 
+  /* 未配置トレイに出さない退去の方（2026-12-30）: 盤面で隠す退去の方に、ロックした当日・先の日では、退去の確かな方を足す（退去日がその日より先の時は出す）。
+   * ロックした過去の日は今までどおり何も隠さない */
+  function trayGoneNames_(day, msk) {
+    var out = {}, k, ns = careNameSets_(), date = day && day.meta && day.meta.date || ui.currentDate;
+    for (k in msk.moved) if (Object.prototype.hasOwnProperty.call(msk.moved, k)) out[k] = msk.moved[k];
+    if (M.careMaskPolicy(day && day.meta, todayKey()).maskAll) for (k in ns.movedSure) if (Object.prototype.hasOwnProperty.call(ns.movedSure, k) && !(ns.movedSureDate[k] && ns.movedSureDate[k] >= date)) out[k] = true;
+    return out;
+  }
+  function trayShown_(list, day) {
+    var gone = trayGoneNames_(day, careMaskSets_(day));
+    return list.filter(function (t) { return !M.trayGone(t, gone); });
+  }
   function renderTray(day) {
-    var wrap = $('trayItems');
+    var wrap = $('trayItems'), list = trayShown_(day.tasks.filter(function (t) { return t.staffId === null; }), day);
     wrap.innerHTML = '';
     var n = 0;
-    for (var i = 0; i < day.tasks.length; i++) {
-      var t = day.tasks[i];
-      if (t.staffId !== null) continue;
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
       n++;
       var c = document.createElement('div');
       c.className = 'chip ' + B.kindClass(t) + (t.bumped ? ' bumped' : '');
@@ -16733,6 +16902,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   function openAlerts() {
     var day = store.get();
     var alerts = M.computeAlerts(day, settings);
+    alerts.unassigned = trayShown_(alerts.unassigned, day);
     $('alBrH').textContent = String(settings.breakMinHours);
     var un = $('alUn');
     un.innerHTML = '';
@@ -21641,18 +21811,28 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   }
   /* 押した日の並び（起床・就寝）と夜勤の列を、翌日の盤面へ1回だけ写す。写した印（routineNextAt）を付け、結果を知らせる */
   function routineNextStep_(R) {
-    var day0 = store.get(), N = R.next, k;
+    var day0 = store.get(), was0 = day0, N = R.next, k, trayed = {};
     if (!routineReady_(day0)) return;
+    /* 一度ロックした日は、週間計画の時刻の変更をまだ盤面へ入れていない札がある。並びを写す前に合わせ、前からある枠とぶつかる起床・就寝の支援は、いったん列から外して並びに入れる（2026-12-30 本人指示） */
+    var cs = careSyncState_();
+    if (onceLockedMeta_(day0) && !ui.altId && !cs.pending && cs.known) {   /* 送っていない・まだ取れていない週間計画には合わせない（addMissingOnHead_ と同じ） */
+      var tried = tryWeekly_(day0), mv = tried && M.followPlanTimes(day0.tasks, tried.tasks, day0.staff, { toTray: function (t, w) {
+        return !!M.lineBand(t) && !!M.lineBand({ kind: 'care', start: w.start, svcCode: w.svcCode }) && !(t.oohHold && t.oohHold.length);
+      } });
+      if (mv && mv.moved.length) { trayed = mv.trayed; day0 = { meta: day0.meta, staff: day0.staff, columns: day0.columns, tasks: mv.tasks }; }
+    }
     var r = M.applyRoutines(day0, R, { today: todayKey(), replace: true, lines: N.lines, singles: N.singles, comments: N.comments, night: N.night,
-                                       addColumn: addSpare_ }) ||
+                                       addColumn: addSpare_, person: personName_() }) ||
             { tasks: day0.tasks, staff: day0.staff, columns: day0.columns, done: R.chains.map(function (c) { return c.id; }), placed: 0, left: 0, kept: 0, comments: 0, refill: {}, used: {}, lostBreak: {} };
     var day1 = { meta: day0.meta, staff: r.staff, columns: r.columns, tasks: day0.tasks };   /* 出勤者のいない列を足した後の列 */
     var n = LF.applyNight({ staff: day1.staff, columns: day1.columns, tasks: r.tasks }, N.night || [], r.used);
     if (n) for (k in n.refill) if (Object.prototype.hasOwnProperty.call(n.refill, k)) r.refill[k] = true;
+    if (!r.loose) r.loose = {};
+    for (k in trayed) if (Object.prototype.hasOwnProperty.call(trayed, k)) r.loose[k] = true;   /* 並びに入らなかった分は、空いている列か出勤者のいない列へ */
     var s = settleRoutine_(day1, n ? n.tasks : r.tasks, r.refill, r.loose, r.lostBreak);
     var tidy = dropSpare_(s.staff, s.columns, s.tasks) || s;
-    if (tidy.staff !== day0.staff) store.dispatch({ type: 'SET_STAFF', staff: tidy.staff, columns: tidy.columns });
-    if (tidy.tasks !== day0.tasks) store.dispatch({ type: 'SET_TASKS', tasks: tidy.tasks });
+    if (tidy.staff !== was0.staff) store.dispatch({ type: 'SET_STAFF', staff: tidy.staff, columns: tidy.columns });
+    if (tidy.tasks !== was0.tasks) store.dispatch({ type: 'SET_TASKS', tasks: tidy.tasks });
     store.dispatch({ type: 'SET_META', patch: { routineDone: r.done, routineNextAt: N.savedAt } });
     routineNoticed_[N.date + '|' + N.savedAt] = 1;
     var did = [], h = routineHandFor_(N.date), rest = '';
@@ -21665,11 +21845,19 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (r.kept) rest += '。実施の印・時間外の赤い札のある ' + r.kept + '件は、動かしていません';
     if (n && n.skipped) rest += '。夜勤の枠 ' + n.skipped + '枚は、入る場所が無いため写していません';
     if (s.noBreak) rest += '。' + s.noBreak + '人の休憩は、空いている1時間が無いため入っていません';
+    if (r.frameTray && r.frameTray.length) rest += '。自由枠 ' + r.frameTray.join('・') + ' は、空いている列が無いため未配置に出ています。列へ置いてください';
+    if (r.extras && r.extras.length) rest += '。前の日より多かった同じ名前の自由枠 ' + r.extras.length + '枚（' + r.extras.join('・') + '）は外しました';
     if (s.stray) rest += '。支援 ' + s.stray + '件は、空いている列が無いため未配置に出ています';
     if (!did.length && !rest && !h) return;   /* 前から同じ並びの日は、本人が押した時だけ知らせる */
     var said = (h ? h.msg + '。' : '') + (did.length ? '前の日の並びに組み替えました（' + did.join('・') + '）' : 'この日は、前の日と同じ並びです') + rest;
     /* 人の手が要る時は、押した PC では閉じるまで残る窓で知らせる（2026-12-24 本人指摘「一瞬しか表示されないため確認しづらかった」） */
     if (h && rest) wsAlert_(said.split('。').join('。\n')); else toast(said, !!rest, rest ? 12000 : ROUTINE_TOAST_MS);
+  }
+  /* 自由枠の名前が、週間計画にいる方の氏名か（空白・旧字の違いは同じとみなす）を答える関数 */
+  function personName_() {
+    var db = loadCareDb(), on = {};
+    ((db && db.residents) || []).forEach(function (r) { if (r && r.name) on['.' + M.personKey(r.name)] = 1; });
+    return function (label) { var k = M.personKey(label); return !!k && on['.' + k] === 1; };
   }
   /* 出勤者のいない列を1つ足す。spare は「並びの固定が足した列」の印＝札が無くなったら片づけてよい（人が「＋列」で足した列は残す） */
   function addSpare_(cols, staff, key) {
@@ -24582,7 +24770,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261226131535';
+  var WS_BUILD = '20261230185335';
   var WS_APP_VER = 2026122601;   /* 2026-12-26 複製・貼り付けで足した支援（dupByHand）を知らない前の版の画面が、2人目の札を元の札へ畳んで消して送らないよう上げた（本人指示・サーバーの下限もこの版へ上げる）
                                   * （2026122403: 2026-12-24 翌日へ写した夜勤の枠・片づけた中身の無い枠を、前の版の画面が開いた時に元へ戻して送らないよう上げた（サーバーの下限は上げていない）
                                   * （2026122401: 2026-12-24 手で作った20分未満の札を読み込みで捨てないようにした。前の版の画面が、開いただけでその札を捨てて送り返さないよう上げた
@@ -24898,8 +25086,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 })();
 </script>
 <!-- ほかのアプリを開く右上の丸（全画面共通・2026-12-26）。入口の整理だけで、画面の動き・保存・印刷には触れない -->
-<script src="su-appnav.js?v=2026-12-26"></script>
+<script src="su-appnav.js?v=2026-12-30.2"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
-<script src="su-report.js?v=2026-12-06.2" data-tool="ワークスケジュール"></script>
+<script defer src="su-report.js?v=2026-12-30" data-tool="ワークスケジュール"></script>
 </body>
 </html>
