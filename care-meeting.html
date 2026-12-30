@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="su-csp-connect" content="local-minutes">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-EyWYRKlfn5pmP24JS/Ji8zzNAH6UdtsJkjFBVjBcbPU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tel3cvpONjcg0tgJva876V8v8apnJPhqtePbFJLRTFo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:47821; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -15,7 +15,7 @@
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-30">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-30">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-20">
+<link rel="preload" as="script" href="care-meeting-calc.js?v=2026-12-30">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="weight-watch-calc.js?v=2026-12-22">
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-25">
@@ -44,7 +44,7 @@
 <script src="su-app-gate.js?v=2026-12-30"></script>
 <script src="su-facility.js?v=2026-12-30"></script>
 <script src="su-print.js?v=2026-11-13"></script>
-<script src="care-meeting-calc.js?v=2026-12-20"></script>
+<script src="care-meeting-calc.js?v=2026-12-30"></script>
 <script src="meeting-plan-calc.js?v=2026-12-08"></script>   <!-- 結論からサービスの変更を取り出す決まり（週間計画へ次の計画の候補として渡す・AI は呼ばない・2026-12-08） -->
 <!-- 体重管理の見張りから届く議題の候補を確かめ直して文を組む部品（2026-12-18 本人指示） -->
 <script src="weight-watch-calc.js?v=2026-12-22"></script>
@@ -2389,8 +2389,27 @@ function readCerts_(){
       m[String(r.id)]=o; n++;
     });
     /* 0件（空の応答）は読めた扱いにしない（札が「認定の更新と6か月」と名乗らないように・入居者マスタと同じ・反証レビュー 2026-12-09） */
-    return n?m:null;
+    if(!n) return null;
+    /* 認定の申請の記録（入居者マスタの「認定の申請」・2026-12-30 本人指示）を番号ごとに足す。読めなくても認定期間はそのまま使う */
+    return certApps_().then(function(am){
+      if(am&&!isField()) Object.keys(am).forEach(function(id){ if(Object.prototype.hasOwnProperty.call(m,id)){ m[id].apps=am[id].apps; m[id].todo=am[id].todo; } });
+      return m;
+    });
   },function(e){ cmNote_('認定期間の読み取り',e); return null; });
+}
+/* 認定の申請の記録（共通 DB 統合 0278 の res_cert_app_meet・番号・種類・日付・印だけ・氏名は来ない）。
+   期限を過ぎた会議の欄と同じ条件（新しい保存先・事務所か管理者のログイン・事務所PC）の時だけ読む。口が無い・断られた・読めない時は null（候補日は前と同じ） */
+function certApps_(){
+  if(isField()||!cmHasLogin_()) return Promise.resolve(null);
+  var R=window.SUResRead;
+  if(!R||typeof R.liveReady!=='function') return Promise.resolve(null);
+  return Promise.resolve().then(function(){ return R.liveReady(); }).then(function(v){
+    if(v!==true||isField()) return null;
+    /* 返らない時に認定期間まで待たせないよう、8秒で諦める（候補日は前と同じ・反証レビュー 2026-12-30） */
+    var tm=null, clock=new Promise(function(ok){ tm=setTimeout(function(){ ok(null); },8000); });
+    var p=lateRpc_('res_cert_app_meet').then(function(d){ return CareMeetingCalc.certAppsMap(d); });
+    return Promise.race([p,clock]).then(function(v){ clearTimeout(tm); return v; },function(e){ clearTimeout(tm); throw e; });
+  }).catch(function(e){ if(!lateMissing_(e)&&!(e&&e.code==='42501')) cmNote_('認定の申請の読み取り',e); return null; });
 }
 function leftText_(n){ return n==null?'':n<0?(-n)+' 日過ぎています':n===0?'今日':'あと '+n+' 日'; }
 /* 選ぶ画面の1行に出す次回の候補日（日付と理由だけ） */
@@ -2398,15 +2417,25 @@ function pickNext_(r,s){
   try{
     var c=(certsState==='ok'&&certs&&Object.prototype.hasOwnProperty.call(certs,r.masterId))?certs[r.masterId]:{};
     var nx=CareMeetingCalc.nextCandidates({today:CareMeetingCalc.todayJST(),lastHeld:s&&s.lastHeld||'',careCertStart:c.careCertStart,careCertEnd:c.careCertEnd,
-      careLevelHistory:CareMeetingCalc.changeHist(c.careChange),hospitalized:r.hospitalized===true}).next;
+      careLevelHistory:CareMeetingCalc.changeHist(c.careChange),hospitalized:r.hospitalized===true,certApps:c.apps,certTodo:c.todo}).next;
     return nx?'次回の候補 '+dayOf_(nx.date)+' '+(nx.reason||'前回から6か月')+'・'+leftText_(nx.left):'';
   }catch(e){ cmNote_('次回の候補日',e); return ''; }
 }
 function candsNow_(){
   if(!cur) return {list:[],next:null};
+  /* 認定の申請の記録は、選ぶ画面と同じ控え（certsMemo・メモリだけ）から読む。まだ読んでいない時は1回だけ読み、届いたら候補日の欄を描き直す（2026-12-30） */
+  var ca=certsMemo&&Object.prototype.hasOwnProperty.call(certsMemo,String(cur.id))?certsMemo[String(cur.id)]:null;
+  /* 読みに行くのは新しい保存先で使える時だけ（切り替える前の施設で、全員の記録の読み取りを増やさない・反証レビュー 2026-12-30） */
+  var R0=window.SUResRead;
+  if(!certsMemo&&!candsKick_&&!isField()&&cmHasLogin_()&&R0&&typeof R0.liveReady==='function'){
+    candsKick_=true;
+    Promise.resolve().then(function(){ return R0.liveReady(); }).then(function(v){ return v===true&&!isField()?loadCerts_():null; })
+      .then(function(m){ if(m&&cur&&!isField()) paintNext_(); }).catch(function(e){ cmNote_('認定の申請の読み取り',e); });
+  }
   return CareMeetingCalc.nextCandidates({today:CareMeetingCalc.todayJST(),meetings:meetings,careCertStart:cur.careCertStart,careCertEnd:cur.careCertEnd,
-    stateLog:cur.stateLog,hospitalized:cur.hospitalized,careLevelHistory:cur.careLevelHistory,dischargePlan:dplan});
+    stateLog:cur.stateLog,hospitalized:cur.hospitalized,careLevelHistory:cur.careLevelHistory,dischargePlan:dplan,certApps:ca?ca.apps:undefined,certTodo:ca?ca.todo:undefined});
 }
+var candsKick_=false;   // 認定期間の控えを、方の画面から読みに行ったか（1回だけ・読めなければ前と同じ候補日のまま）
 /* 先の日付（今日を含む）の下書き＝決まっている会議 */
 function plannedDrafts_(){
   var t=CareMeetingCalc.todayJST();

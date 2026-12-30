@@ -62,6 +62,8 @@
 !/check/nightly-e2e.mjs
 # ワークスケジュールの空だった catch を記録つきにした前後の通しの比べと、足した1文の取り除き（2026-12-05）
 !/check/ws_catch_note_e2e.mjs
+# シフト作成：確定版の直しを編集用タブへ入れないことの通し試験（2026-12-30・架空データだけ）
+!/check/shift_direct_e2e.mjs
 # オンコール手当の通しの試験（2026-12-22・架空データだけ・check/kintai_oncall_e2e.mjs）
 !/check/kintai_oncall_e2e.mjs
 # 個別機能訓練計画書の書類一式の通しの試験（2026-12-30・架空データだけ）
@@ -188,6 +190,7 @@
 !/check/res_event_e2e.mjs
 !/check/res_svc_e2e.mjs
 !/check/res_paper_e2e.mjs
+!/check/res_cert_e2e.mjs
 !/check/build-yakka-yj.py
 # 使い方の「見つからなかった言葉」を数える語の一覧を作る道具と、毎週の言い換えの候補を選ぶ道具（2026-12-08）
 !/check/build-help-vocab.mjs
@@ -388,10 +391,13 @@
 !/rm-ins.js
 !/res-svc-calc.js
 !/res-paper-calc.js
+!/res-cert-calc.js
 !/rm-svc.js
 !/rm-paper.js
+!/rm-cert.js
 !/su-ins-badge.js
 !/su-paper-badge.js
+!/su-cert-badge.js
 # 出来事から届いた変更（2026-12-23 本人指示・届け先の表・帯・入居者マスタの窓・画面の確定・メニューの札）
 !/res-event-calc.js
 !/res-event-pages.js

@@ -37,6 +37,13 @@ paths:
   - "check/unit/rm_paper_test.js"
   - "check/unit/su_paper_badge_test.js"
   - "check/res_paper_e2e.mjs"
+  - "rm-cert.js"
+  - "res-cert-calc.js"
+  - "su-cert-badge.js"
+  - "check/unit/res_cert_calc_test.js"
+  - "check/unit/rm_cert_test.js"
+  - "check/unit/su_cert_badge_test.js"
+  - "check/res_cert_e2e.mjs"
   - "su-hvmed-badge.js"
   - "check/unit/rm_lazy_test.js"
   - "check/rm_lazy_e2e.mjs"
@@ -189,3 +196,17 @@ paths:
 - 居宅へ聞く文は、画面の中で決まった文（res-paper-calc.js の askText）を組むだけ。送るのは人で、［写す］はクリップボードへ写すだけ（送り先の決まりは CLAUDE.md）。
 - メニューの札（su-paper-badge.js）は「今週動く書類n・提供票まだn」。「今日やること」の帯には「書類の台帳」の1行として出し、押すと resident-master.html?open=paper で窓が開く（印は開いた時に住所から外す）。
 - 試験は `check/unit/res_paper_calc_test.js`・`check/unit/rm_paper_test.js`・`check/unit/su_paper_badge_test.js`・`check/res_paper_e2e.mjs` と care-backend の `99_…_res_papers_test.sql`。
+
+## 認定の申請（本人指示 2026-12-30・文と位置・入口に絵文字を付けないこと・日数の端の数え方は仮置き）
+- 入居者マスタの「認定の申請」（rm-cert.js・決まりは res-cert-calc.js・入口は rm-lazy.js の RmCert）は、認定の終わりまで60日以内になった方（更新）と区分変更を申請した方について、申請した日・申請した人（ケアマネ・ご家族・施設）・認定調査の日・主治医意見書を頼んだ日・結果が届いた日・新しい介護度と期間を順に記録する。申請した日と申請した人が先で、新しい介護度と期間は結果が届いた日と一緒に入れる（結果が自立の時は期間を持たない）。
+- 事務所PCで、事務所・管理者としてログインしている時だけ。現場の端末・現場のアカウントには出さず、口も呼ばない。ログインが替わった時・端末の用途が変わった時は中身を捨てる。
+- 保存先は共通 DB（統合 0278 の res_cert_apps・res_cert_app_list・res_cert_app_put・res_cert_app_count・res_cert_app_meet）だけ。送るのは入居者の番号・種類・日付・決まった語だけ（氏名は送らない）。氏名は画面の中だけで、端末・URL・console に出さない。印刷しない（送り先の決まりは CLAUDE.md）。
+- 「申請がまだ」（在籍・要介護か要支援・認定の終わりが今日から60日以内か過ぎている・その終わりを対象にした更新の記録が無い・結果待ちの区分変更が無い・今の終わりより先の期間が届いた区分変更が無い）と「30日たっても結果が無い」（申請した日から30日目以降で結果が無い）の決まりは、共通 DB の private.rca_todo・private.rca_late の1か所だけに持つ。画面と札で数え直さない。直す時は care-backend の試験 ca-* を直す。
+- 認定の期限は新しく持たず、入居者マスタの認定期間（careCertEnd）を読むだけ。入居者マスタの介護度・認定期間・履歴は、この窓から自動では書き換えない。結果を保存した後の［認定期間の履歴へ入れる］は、窓を閉じてその方の編集画面を開き、「介護度の変更履歴」の先頭に1行（介護度・期間・変更日＝結果が届いた日・備考）を入れて見せるだけで、保存は人が押す。同じ始まりの期間がもう履歴か今の欄にある時は入れない。履歴に入った後、新しい期間を今の介護度へ移すのは、前からある「新しい期間を今の介護度にする」の道（clhNextDue_）に任せる。
+- 断られた時は「保存しました」と出さず入力を残す。ほかの方が先に直した時（conflict）は今の内容を出す。同じ申請がもうある（dup）・認定の終わりが無い（nobase）・記録がもう無い（notfound）時は職員に分かる文で知らせる。答えを受け取れない時は「確かめられませんでした」と出す。保存していない入力がある時は、閉じる・ほかの記録を開く・表示を切り替える・読み直す前に確かめる。
+- 「履歴に入ったか」（inHist）は、結果の新しい期間の始まりが、入居者マスタの今の認定期間の始まりか介護度の変更履歴の行の始まりと同じ日かだけで決める（共通 DB の private.rca_in_hist）。違う日で履歴に入れた時は「履歴へまだ」のまま残るので、申請の記録の始まりを履歴と同じ日に直す（仮置き）。結果が自立の時は履歴へ入れる期間が無いので、入居者マスタの介護度は編集画面で人が直す。
+- 保存の後の読み直しが終わるまで入力を止める（読み直しの答えで、続けて打った入力を黙って消さない）。入力の欄が出ていない時の知らせ（取り消した・もうありません など）は画面の下の知らせ（toast）で出す。［認定期間の履歴へ入れる］は、編集画面に保存していない入力がある時・ほかの窓が開いている時は入れずに知らせる。
+- 窓の中の部品の名前は ca で始める（caReload・caClose・caBody など）。認定期限の帳票の部品（certBar・certReload・certPrint）と同じ名前を使わない。
+- メニューの札（su-cert-badge.js）は「認定の申請 まだn・30日結果なしn」（両方0・読めない・口が無い時は出さない）。「今日やること」の帯には「認定の申請」の1行として出し、押すと resident-master.html?open=cert で窓が開く（印は開いた時に住所から外す）。入口の文（rm-lazy.js の certLabel）は res-cert-calc.js の entryText と同じ文にする（試験でそろえる）。
+- 担当者会議の次回の候補日への反映は `.claude/rules/care-meeting.md`。
+- 試験は `check/unit/res_cert_calc_test.js`・`check/unit/rm_cert_test.js`・`check/unit/su_cert_badge_test.js`・`check/res_cert_e2e.mjs` と care-backend の `99_…_res_cert_apps_test.sql`。
