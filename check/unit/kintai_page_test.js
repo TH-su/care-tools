@@ -117,7 +117,7 @@ const pendClock = [];
 const fn = (name, next) => KC.slice(KC.indexOf('function ' + name + '('), KC.indexOf('function ' + next + '('));
 const homeFn = fn('paintHome', 'startPick'), rosterFn = fn('loadRoster', 'paintPick'), pickFn = fn('paintPick', 'pickStaff'), passFn = fn('paintPass', 'check'), checkFn = fn('check', 'whoOf');
 const punchFn = fn('punch', 'showDone'), resetFn = fn('reset', 'homeWith');
-t('待受は「出勤」（左）「退勤」（右）と「番号で打刻」（v2 の番号の流れへ）。出勤/退勤は HTML に固定（v3.1）', /<button type="button" class="kd kd-in" data-g="in" aria-pressed="false">出勤<\/button>\s*<button type="button" class="kd kd-out" data-g="out" aria-pressed="false">退勤<\/button>/.test(HC) && /btn\('h-code', '名前が出ない時は 番号で打刻', \{ 'data-k': 'bycode' \}\)/.test(homeFn) && /if \(k === 'bycode'\) \{ if \(!tooSoon\(\)\) toCode\(\); return; \}/.test(KC));
+t('待受は「出勤」（左）「退勤」（右）と「番号で打刻」（v2 の番号の流れへ）。出勤/退勤は HTML に固定（v3.1）', /<button type="button" class="kd kd-in" data-g="in" aria-pressed="false">出勤<\/button>\s*<button type="button" class="kd kd-out" data-g="out" aria-pressed="false">退勤<\/button>/.test(HC) && /btn\('h-code', '名前が出ない時は 番号で打刻', \{ 'data-k': 'bycode' \}\)/.test(homeFn) && /if \(k === 'bycode'\) \{ if \(!tooSoon\(\) && !bandSoon\(\)\) toCode\(\); return; \}/.test(KC));
 t('待受では I・O のキーを使わない（キーが効くのはテンキーの画面と完了だけ）', /if \(view === 'code' \|\| view === 'pass' \|\| view === 'undo'\) \{/.test(KC) && !/e\.key === '[iIoO]'/.test(KC));
 t('最初の画面（reset）は待受で、最後に読みに行ってから1分以上なら名簿を読み直す', /paintHome\(/.test(resetFn) && /if \(Date\.now\(\) - rosterTry >= ROSTER_STALE_MS\) loadRoster\(\);/.test(resetFn) && /ROSTER_MS = 5 \* 60000, ROSTER_STALE_MS = 60000, PASS_TRIES = 3/.test(KC));
 t('名簿は門番の後に読み、5分ごとに読み直す', cboot.indexOf('setInterval(loadRoster, ROSTER_MS)') > cboot.indexOf("SUAppGate.run('kintai-clock'") && cboot.indexOf('reset()') > cboot.indexOf("SUAppGate.run('kintai-clock'"));
@@ -199,7 +199,7 @@ const pressFn = fn('press', 'updCode'), updFn = fn('updCode', 'lookup');
 t('数字・消すを押した時はテンキーを描き直さない（●の欄と決定だけ・textContent で書く。速い連打を落とさない）', /code \+= k;\s*updCode\(\);\s*\}/.test(pressFn) && !/paint(Pass|Code)\(\)/.test(pressFn.replace(/k === 'abc'\)[\s\S]*?return;/, '')) && /box\.textContent = /.test(updFn) && /ok\.disabled = !isPass\(code\)/.test(updFn) && !/innerHTML/.test(updFn));
 t('重ね押しの守りは画面が入れ替わった時だけ（同じ画面の中では paintAt を進めない）', /function mark\(\) \{ if \(\$\('k-main'\)\.getAttribute\('data-v'\) !== view\) paintAt = Date\.now\(\);/.test(KC));
 /* ★総点検（2026-11-20）: 名前で選んだ控えの照合を足したので ?v= を 2026-11-20 に上げた（CLAUDE.md の決まり）。期待をその版に改めた */
-t('kintai-clock.js の読み込みは ?v=2026-12-30.3（違えた回数を打刻ごとに持つ・帯が消えた直後の押しの止めで上げた）', /<script src="kintai-clock\.js\?v=2026-12-30\.3"><\/script>/.test(HC));
+t('kintai-clock.js の読み込みは ?v=2026-12-30.4（帯が消えた直後の押しの止めを枠の中だけに絞る直しで上げた）', /<script src="kintai-clock\.js\?v=2026-12-30\.4"><\/script>/.test(HC));
 t('打刻の画面は HTML の文字列を組まない（innerHTML・insertAdjacentHTML・outerHTML・document.write が0か所・2026-12-30 本人指示）', !/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(KC) && /function el\(tag, at, kids\)/.test(KC) && /n\.textContent = at\[k\]/.test(KC));
 
 console.log('\n— 9. 打刻画面の v3.1（画面の並び・今日の打刻） —');
@@ -221,7 +221,7 @@ t('照合できずに控えた時は名前を確定のように出さない（�
   !/if \(byName && !name\) \{[^}]*name:/.test(punchFn) && /o\.small \? el\('p', \{ cls: 'd-small', text: o\.small \}\) : null/.test(KC) && (KC.match(/var my = \+\+gen, item = /g) || []).length === 1);
 t('照合（kintai_clock_check）は打ち切りつき・打ち切りは通信の失敗として控える道へ', /withTimeout\(rpc\('kintai_clock_check', \{ p_staff_id: st\.id, p_code: c \}\), PUNCH_TIMEOUT_MS\)/.test(checkFn) && /hold\(w\);/.test(checkFn) && /timeout/.test(fn('isNet', 'whyOf')));
 t('照合中・送信中は出勤/退勤を押せない見た目（disabled・aria-disabled）', /function busyView\(\) \{ return view === 'wait' \|\| view === 'sending'; \}/.test(KC) && /b\.disabled = busy; b\.setAttribute\('aria-disabled', busy \? 'true' : 'false'\);/.test(KC) && /#k-kinds \.kd:disabled,\.chip:disabled\{opacity:\.5;/.test(HC));
-t('照合中・送信中は「送れなかった打刻」を開かない（押せない見た目にもする）', /if \(k === 'failed'\) \{ if \(!busyView\(\)\) paintFailed\(\); return; \}/.test(KC) && /\{ 'data-k': 'failed', disabled: busyView\(\), 'aria-disabled': busyView\(\) \? 'true' : null \}/.test(KC) && /if \(fb\) \{ fb\.disabled = busy;/.test(KC));
+t('照合中・送信中は「送れなかった打刻」を開かない（押せない見た目にもする）', /if \(k === 'failed'\) \{ if \(!busyView\(\) && !bandSoon\(\)\) paintFailed\(\); return; \}/.test(KC) && /\{ 'data-k': 'failed', disabled: busyView\(\), 'aria-disabled': busyView\(\) \? 'true' : null \}/.test(KC) && /if \(fb\) \{ fb\.disabled = busy;/.test(KC));
 /* v6（2026-11-24・代表者の決定「推奨どおり」・ROOT-v6 の 1）で休憩の打刻を作った。前の「作らない」の見張りを、名簿の break_punch が真の時だけ出す見張りに替える */
 t('休憩の打刻は名簿の break_punch が真の時だけ出す（メモリだけに持つ・端末に残さない）',
   /brkOn = r\.break_punch === true;/.test(KC) && !/localStorage\.setItem\([^)]*brk/i.test(KC) && !/休始|休終/.test(KC + HC));
