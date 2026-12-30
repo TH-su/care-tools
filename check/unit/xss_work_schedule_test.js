@@ -141,6 +141,9 @@ vm.runInContext([
   'window.WSExport = { collectDaycare: function () { return USERS; }, MED_COLORS: [] };',
   (APP.match(/\n[ \t]*var FC_DOW_JA = \[[^\]\n]*\];/) || [''])[0],   /* 定休日の曜日名（固定の表）は本物 */
   grabFn(APP, 'oohShown_'),
+  /* 未配置トレイから退去した方を除く関数（2026-12-30）。無い版の画面でもこの試験が動くよう、ある時だけ本物を読む */
+  'function careNameSets_() { return { movedSure: {}, movedSureDate: {} }; }',
+  ...['trayGoneNames_', 'trayShown_'].filter((n) => APP.includes('function ' + n + '(')).map((n) => grabFn(APP, n)),
   grabFn(APP, 'renderTray'), grabFn(APP, 'renderAltModal_'), grabFn(APP, 'renderAbsentModal_'), grabFn(APP, 'openAlerts'),
   grabFn(APP, 'staffOptions'), grabFn(APP, 'residentDatalist'), grabFn(APP, 'renderContentChips'),
   grabFn(APP, 'renderExportPane'), grabFn(APP, 'renderCal'), grabFn(APP, 'renderFcDow'), grabFn(APP, 'sameBldRender_')
