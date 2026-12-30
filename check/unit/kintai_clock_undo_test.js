@@ -130,6 +130,33 @@ const undoCalls = (L) => L.calls.filter((c) => c.name === 'kintai_clock_undo');
     type(L, '9997'); L.C.press('ok'); await settle();
     t('3回違えば待受へ戻し、事務所へ案内する（もう出さない）', L.C.view() === 'home' && /パスコードが3回違いました。取り消しは事務所に頼んでください。/.test(L.panel().textContent) && L.C.undos().length === 0 && !L.panel().querySelector('[data-k="undo"]') && undoCalls(L).length === 3, L.panel().textContent);
   }
+  {
+    /* 違えた回数は打刻ごとに持つ: やめて開き直しても数え直さない（反証レビュー 2026-12-30） */
+    const L = load();
+    const cid = await punchOk(L, 'out');
+    L.answers.kintai_clock_undo = () => Promise.resolve(asData({ ok: false, error: 'mismatch' }));
+    L.C.startUndo(cid); type(L, '9999'); L.C.press('ok'); await settle();
+    type(L, '9998'); L.C.press('ok'); await settle();
+    L.C.reset(); L.C.startUndo(cid);
+    const back = L.C.view();
+    t('開き直した取り消しの画面に、残りの回数を出す', /パスコードを入れてください（あと 1 回）。/.test(L.panel().textContent), L.panel().textContent);
+    type(L, '9997'); L.C.press('ok'); await settle();
+    t('2回違えて、やめて開き直しても、3回目で待受へ戻して事務所へ案内する', back === 'undo' && L.C.view() === 'home' && /パスコードが3回違いました。取り消しは事務所に頼んでください。/.test(L.panel().textContent) && L.C.undos().length === 0 && undoCalls(L).length === 3, [back, L.C.view(), undoCalls(L).length]);
+    const L2 = load();
+    const c1 = await punchOk(L2, 'out');
+    L2.answers.kintai_clock_undo = () => Promise.resolve(asData({ ok: false, error: 'mismatch' }));
+    L2.C.startUndo(c1); type(L2, '9999'); L2.C.press('ok'); await settle();
+    L2.C.reset();
+    t('違えた回数は端末の控えに書かない（メモリだけ）', ![...L2.store.values()].some((v) => /fails/.test(v)));
+    {
+      const L3 = load();
+      const c3 = await punchOk(L3, 'out');
+      L3.answers.kintai_clock_undo = () => Promise.resolve(asData({ ok: false, error: 'mismatch' }));
+      for (let i = 0; i < 3; i++) { L3.C.startUndo(c3); type(L3, '9999'); L3.C.press('ok'); L3.C.reset(); await settle(); }
+      t('答えを待つ間に待受へ戻っても、違えた回数は数える（3回で取り消しの帯を出さない）', L3.C.undos().length === 0 && undoCalls(L3).length === 3 && !L3.panel().querySelector('[data-k="undo"]'), [L3.C.undos().length, undoCalls(L3).length]);
+    }
+    t('期限が来て帯を描き直した直後の押しは、重ね押しとして無視する形になっている', /if \(view === 'home'\) \{ homeBody\(\); paintAt = Date\.now\(\); \} armUndoT\(\);/.test(SRC));
+  }
   for (const [er, re, keep] of [['late', /時間が過ぎたため、ここでは取り消せません。取り消しは事務所に頼んでください。/, 0], ['already', /この打刻は、もう取り消されています。/, 0],
     ['locked', /この月は締めてあるため、ここでは取り消せません。事務所に知らせてください。/, 0], ['notfound', /この打刻は見つかりませんでした。事務所に知らせてください。/, 0],
     ['busy', /番号の間違いが続いたため、少しの間 確かめを止めています。取り消しは事務所に頼んでください。/, 1], ['weird', /うまくいきませんでした。取り消しは事務所に頼んでください。/, 0]]) {
