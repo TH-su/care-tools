@@ -89,6 +89,7 @@
     $('in-pin').value = ''; clearPass();
     if (window.KintaiSelfBoard) window.KintaiSelfBoard.reset();
     if (window.KintaiSelfSlip) window.KintaiSelfSlip.reset();
+    if (window.KintaiSelfPunch) window.KintaiSelfPunch.reset();   /* 打刻の箱も隠して捨てる（2026-12-30） */
     if (window.KintaiSelfVisit) window.KintaiSelfVisit.reset();   /* 支援の時間の中身も捨てる（2026-12-10） */   /* 給与明細の中身も捨てる（2026-11-28） */   /* 段B（統合 0130）: お知らせと補助項目の申請の中身も捨てる */
     msg('pin-msg', text || '', text ? 'warn' : null);
     if (key) show('pin'); else showEnroll();
@@ -165,6 +166,8 @@
     if (window.KintaiSelfBoard) window.KintaiSelfBoard.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth);
     if (window.KintaiSelfSlip) window.KintaiSelfSlip.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth);
     if (window.KintaiSelfSlip && tab === 'slip') window.KintaiSelfSlip.load();
+    /* 打刻（統合 0279・許可した人だけ）: 記録できたら、読んであった月分の控えを捨て、打刻漏れの知らせを読み直す */
+    if (window.KintaiSelfPunch) window.KintaiSelfPunch.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth, function () { months = {}; monthWait = {}; curYm = null; monthGen++; loadNotices(); });
     if (window.KintaiSelfVisit) window.KintaiSelfVisit.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth).then(function () { if (tab === 'visit') window.KintaiSelfVisit.load(); });   /* 前に給与明細のタブで閉じていた時は、開いた後にここで読む（start の前の setTab では読めないため・反証レビュー 2026-11-28） */
   }
   $('f-pin').addEventListener('submit', function (e) {
@@ -251,11 +254,13 @@
   Array.prototype.forEach.call(document.querySelectorAll('.b-menu'), function (b) { b.addEventListener('click', function () { setTab('menu'); }); });
 
   // ── 勤怠 ──
+  var monthGen = 0;   /* 打刻で月分の控えを捨てた回数（2026-12-30） */
   var monthWait = {};   /* 読んでいる最中の月分（勤怠のタブと知らせが同じ月分を2回読まない・閉じた時に捨てる） */
   async function getMonth(ym, my) {
     if (months[ym]) return months[ym];
     if (!monthWait[ym]) { var w = monthWait[ym] = call('month', { key: key, open: open, ym: ym }); w.then(function () { if (monthWait[ym] === w) delete monthWait[ym]; }); }
-    var r = await monthWait[ym];
+    var mg = monthGen, r = await monthWait[ym];
+    if (mg !== monthGen && my === gen) return getMonth(ym, my);   /* 読んでいる間に打刻した時は、打刻の前の中身を使わず読み直す（2026-12-30） */
     if (my !== gen) return null;
     if (r.ok !== true) { if (!handleAuth(r)) msg('app-msg', S.errorText(r.error), 'ng'); return null; }
     months[ym] = r;

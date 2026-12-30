@@ -262,3 +262,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .vs-list .tag { margin: 0; }
 .vs-list .btn { margin-left: auto; min-height: 44px; }
 #visit-box .empty { color: var(--mut); text-align: center; padding: 12px 0; margin: 4px 0; }
+/* 打刻（kintai-self-punch.js・2026-12-30）: 出勤と退勤を横に並べる。狭い時・文字が大きい時は縦に並ぶ */
+.pn-box h2 { margin: 0 0 4px; }
+.pn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.pn-row .btn { flex: 1 1 8em; }
+.pn-today { margin: 8px 0 0; font-variant-numeric: tabular-nums; }

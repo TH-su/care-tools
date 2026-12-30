@@ -86,7 +86,7 @@
       bl.forEach(function (b, i) {
         var ins = b ? b.punches.filter(function (q) { return q.kind === 'in'; }) : [], outs = b ? b.punches.filter(function (q) { return q.kind !== 'in'; }) : [];
         var pc = function (q) {
-          var m = q.source === 'offline' ? ['控', '控えから送った打刻'] : q.source === 'office' ? ['事', '事務所が足した打刻'] : ['打', '打刻の端末'];
+          var m = q.source === 'offline' ? ['控', '控えから送った打刻'] : q.source === 'office' ? ['事', '事務所が足した打刻'] : q.source === 'phone' ? ['ス', '本人のスマホの打刻'] : ['打', '打刻の端末'];
           return '<span class="ktc-pm" title="' + m[1] + '">' + m[0] + '</span>' + esc(hm(q.at));
         };
         var nt = '';
