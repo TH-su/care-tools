@@ -684,7 +684,7 @@
      覚えるのはメモリだけ（控えの番号・種類・名前・時刻・期限）。端末には残さず、新しい順に3つまで。控えただけ（まだ届いていない）の打刻には出さない。
      本人かどうか・間に合うか（記録から3分）・締めた月かは、データベースが決める。打刻の行は消さず、取り消しの印と履歴が残り、事務所の画面に「本人が取り消した」と出る。
      口がまだ無い時（0277 の前）は、押して送った時に分かるので、その時に事務所へ案内し、読み込み直すまでボタンを出さない（データベースを先に流してから画面を公開する） ── */
-  var UNDO_MS = 60000, UNDO_KEEP = 3, undoList = [], undoOn = true, undoIt = null, undoFails = 0, undoT = null;
+  var UNDO_MS = 60000, UNDO_KEEP = 3, undoList = [], undoOn = true, undoIt = null, undoFails = 0, undoT = null, bandAt = 0;
   var UNDO_ASK = '取り消しは事務所に頼んでください。';
   function liveUndos() {
     var now = Date.now();
@@ -695,9 +695,11 @@
     clearTimeout(undoT);
     var l = liveUndos(); if (!l.length) return;
     var next = Math.min.apply(null, l.map(function (u) { return u.until; }));
-    /* 期限が来て帯が消えると下のボタンが上へ詰まるので、描き直した直後の押しは重ね押しとして無視する（反証レビュー 2026-12-30） */
-    undoT = setTimeout(function () { liveUndos(); if (view === 'home') { homeBody(); paintAt = Date.now(); } armUndoT(); }, Math.max(50, next - Date.now() + 50));
+    /* 期限が来て帯が消えると、枠の中の下のボタン（残りの取り消し・番号で打刻）が上へ詰まるので、描き直した直後は枠の中の押しだけを重ね押しとして無視する。
+       枠の上の「出勤」「退勤」は動かないので止めない（反証レビュー 2026-12-30） */
+    undoT = setTimeout(function () { liveUndos(); if (view === 'home') { homeBody(); bandAt = Date.now(); } armUndoT(); }, Math.max(50, next - Date.now() + 50));
   }
+  function bandSoon() { return Date.now() - bandAt < TAP_GUARD_MS; }
   function addUndo(u) {
     if (!undoOn || !u || typeof u.cid !== 'string' || !KINDS[u.kind] || isNaN(u.at)) return false;
     undoList = [u].concat(undoList.filter(function (x) { return x.cid !== u.cid; })).slice(0, UNDO_KEEP);
@@ -897,7 +899,7 @@
       var b = e.target.closest ? e.target.closest('button') : null;
       /* 完了の画面は枠のどこを押しても次の人へ（出した直後の重ね押しは無視する） */
       /* 「いまの打刻を取り消す」（完了の画面・待受）。出した直後の重ね押しでは開かない */
-      if (b && b.getAttribute('data-k') === 'undo') { if (view === 'done' ? Date.now() - doneAt >= TAP_GUARD_MS : !tooSoon()) startUndo(b.getAttribute('data-u')); return; }
+      if (b && b.getAttribute('data-k') === 'undo') { if (view === 'done' ? Date.now() - doneAt >= TAP_GUARD_MS : !tooSoon() && !bandSoon()) startUndo(b.getAttribute('data-u')); return; }
       if (view === 'done' && e.target.closest && e.target.closest('#k-panel')) { if (Date.now() - doneAt >= TAP_GUARD_MS) reset(); return; }
       if (!b) return;
       armIdle();
@@ -926,10 +928,10 @@
       var k = b.getAttribute('data-k');
       if (!k) return;
       if (k === 'home') { reset(); return; }
-      if (k === 'bycode') { if (!tooSoon()) toCode(); return; }
+      if (k === 'bycode') { if (!tooSoon() && !bandSoon()) toCode(); return; }
       if (k === 'back') { if (view === 'who') toCode(); else reset(); return; }   /* 「番号を入れ直す」は番号の画面へ・送れなかった打刻の「戻る」は待受へ */
       if (k === 'no') { if (view === 'confirm' && who) { if (who.flow === 'name') reset(); else paintWho(false); } return; }
-      if (k === 'failed') { if (!busyView()) paintFailed(); return; }   /* 照合中・送信中は開かない（審査の指摘4） */
+      if (k === 'failed') { if (!busyView() && !bandSoon()) paintFailed(); return; }   /* 照合中・送信中は開かない（審査の指摘4） */
       if (k === 'clearfail') {
         var ids = shownFail.slice();
         if (ids.length && confirm('ここに出ている送れなかった打刻 ' + ids.length + ' 件を消します。事務所の管理画面で足し終えましたか？')) {
