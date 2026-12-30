@@ -2,14 +2,14 @@
  * （「['symbols','sync','print']」を、その部品より前に読み終えているはずの部品の名前の並びに置き換える）。
  * 画面のスクリプトは機能ごとの部品（記号・同期・印刷・勤務表）に分かれ、1本ずつ別に動く。前の部品が読めなかった・途中で止まったまま
  * 次の部品が動くと、保存・同期の守り（editlock・synccore）抜きで画面が動きうるので、前の部品が最後まで動いた印がそろわない時は
- * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"ba50d5087f83" を置き換える）で、
+ * 画面の上に職員向けの1文を出し、ここで止める（保存・同期は始めない）。印は組み立ての印（build.sh の BUILD_ID・"83002e48ff03" を置き換える）で、
  * 違う組み立ての部品（古い控えとの混ざり）もそろっていないとみなす。そろっていれば何もしない。
  * そろわない時は1回だけ自動で読み込み直す（下の説明）。 */
 (function () {
   var need = ['symbols','sync','print'];
   var have = window.ShiftAppParts || {};
   for (var i = 0; i < need.length; i++) {
-    if (have[need[i]] === 'ba50d5087f83') continue;
+    if (have[need[i]] === '83002e48ff03') continue;
     var MSG = '画面の部品を読み込めませんでした。通信状況を確かめてから、ページを読み込み直してください。';
     try {
       if (!document.getElementById('shiftParseMissing') && !document.getElementById('shiftPartsMissing')) {
@@ -3553,16 +3553,20 @@
       var v = Store.getLocal('viewLayer', null);
       return (v && v.ym === ym && /^(plan|actual|official|draft:[0-9A-Za-z_-]+)$/.test(String(v.layer))) ? v.layer : 'plan';
     },
-    /* ── 確定した後に確定版で直した分を、編集用へ引き継ぐ（2026-12-24 本人指示「シフトが30分前に巻き戻る」）──
-     * 確定すると画面は確定版へ移る。その後の直しは確定版だけに入り、編集用は確定した時のまま残るので、編集用を開くと戻って見え、
-     * もう一度確定すると直しが消えていた。見比べは directedits.js（純関数）。 */
+    /* ── 確定した後に確定版で直した分を、次の確定で黙って消さない（2026-12-24 本人指示「シフトが30分前に巻き戻る」）──
+     * 確定すると画面は確定版へ移る。その後の直しは確定版だけに入り、編集用は確定した時のまま残るので、
+     * もう一度確定すると直しが消えていた。見比べは directedits.js（純関数）。
+     * 編集用タブは編集の履歴でもあるので、確定版の直しを編集用へ自動では入れない（2026-12-30 本人指示。2026-12-24 の「編集用を開いた時に
+     * 入れる」を置き換えた）。編集用には「入れていないマスの数」を知らせるだけにし、編集用へ入れるのは、確定を押した時の窓で
+     * 人が「確定版の直しを入れる」を選んだ時だけ（askDirectClash_）。タブを開く・読み直す・「元に戻す」では、確定版の直しを編集用へ書かない
+     * （見た印も書かない。編集用を開いた時に、その編集用の人数でタイミーの数を合わせる 2026-12-21 の調整は別の仕組みで、今までどおり）。 */
     noteDirect_: function (sched, auto) {
       var D = window.ShiftDirect, prev = Store.get(this.schedKey('plan'), null);
       if (!D || (prev && !(D.at(prev) || D.at(sched) || this.getDrafts().length))) return;   /* 確定したことも編集用も無い月は記録しない */
       D.record(prev, sched, auto);
     },
-    /* 編集用へまだ入っていない、確定版の直し。old … この仕組みが入る前の直しも、保存の履歴から見つける（読めていれば・確定を押した時だけ）。
-     * 前からの直しは勝手には入れない: 全部「どちらを残すか聞くマス」にする（2026-12-24 本人指示「全ての月で現在の入力内容が変わらないように」） */
+    /* 編集用へ入っていない、確定版の直し。old … この仕組みが入る前の直しも、保存の履歴から見つける（読めていれば・確定を押した時だけ）。
+     * take（編集用では触っていないマス）も clash（編集用でも別の値にしたマス）も、勝手には入れない: 確定の時に並べて聞く */
     directPending_: function (id, old) {
       var D = window.ShiftDirect;
       if (!D) return null;
@@ -3581,24 +3585,28 @@
       return out;
     },
     timeeKey_: function (t, d) { return t.main ? ['c', t.sid, d].join('\t') : ['s', t.sid, t.division, d].join('\t'); },
-    /* 確定版のタイミーのマスのうち、人が入れた数でなく、その日の人数から決まった数の物。職員の直しと同じには扱わない（下の followTimee_） */
-    directTimee_: function (plan, keys) {
-      var self = this, A = window.ShiftAggregate, p = window.ShiftDirect.flat(plan);
+    /* 確定版のタイミーのマスのうち、人が入れた数でなく、その日の人数から決まった数の物。職員の直しと同じには扱わない（下の settleWithTimee_）。
+     * draft を渡した時は、編集用の側でもそのマスが「編集用の人数から決まった数」のままの時だけ（空のマス・人が入れた数のマスは、
+     * 確定で確定版の数が消える・置き換わるので、人に聞く側へ回す。2026-12-30） */
+    directTimee_: function (plan, keys, draft) {
+      var self = this, A = window.ShiftAggregate, D = window.ShiftDirect, p = D.flat(plan), d = draft ? D.flat(draft) : null, memo = {};
+      function autoOf(sched, tag, day) { var m = tag + day; return memo[m] || (memo[m] = self.timeeAutoOf_(sched, day)); }
       return keys.filter(function (k) {
-        var st = A && A.isTimeeStaff && self.findMonthStaff_(k.split('\t')[1]);
-        return !!(st && A.isTimeeStaff(st)) && self.timeeAutoOf_(plan, parseInt(k.split('\t').pop(), 10))[k] === String(p[k]);
+        var st = A && A.isTimeeStaff && self.findMonthStaff_(k.split('\t')[1]), day = parseInt(k.split('\t').pop(), 10);
+        if (!(st && A.isTimeeStaff(st)) || autoOf(plan, 'p', day)[k] !== String(p[k])) return false;
+        return !d || (d[k] !== undefined && autoOf(draft, 'd', day)[k] === String(d[k]));
       });
     },
     /* 職員のマス（own）を編集用へ入れ（put）、タイミーの数を合わせる: 編集用の人数が確定版と同じになった日は確定版の数、違う日（編集用だけの直しがある日）は
      * 確定版の数を持って来ずに、人数が変わった分だけ計算し直す。編集用で人が入れた数・記号・消したマスと、いま入れた確定版の人の数には触らない。
-     * same … auto は、編集用では触っていないマス（確定した時のまま） */
+     * same … auto のうち、編集用では触っていないマス（確定した時のまま）の一覧 */
     settleWithTimee_: function (plan, sched, keys, auto, put, same) {
       var D = window.ShiftDirect, A = window.ShiftAggregate, self = this, before = this.timeeDayCounts_(sched, true), want = this.timeeDayCounts_(plan, true), after, redo = [], d;
       var was = D.flat(sched), calc = {}, own = keys.filter(function (k) { return auto.indexOf(k) < 0; });
       for (d = 1; d <= this.days; d++) calc[d] = this.timeeAutoOf_(sched, d);
       function free(k) {
         if (own.indexOf(k) >= 0) return false;
-        if (same && auto.indexOf(k) >= 0) return true;
+        if (same && same.indexOf(k) >= 0 && auto.indexOf(k) >= 0) return true;
         var c = calc[k.split('\t').pop()][k];
         return c !== undefined && A.timeeCount(was[k]) === parseInt(c, 10);
       }
@@ -3612,23 +3620,30 @@
       }
       if (sched === this.sched && this.timeeAutoLayerOk_(this.layer)) this.applyTimeeAutoDays_(redo, free);
     },
-    /* 編集用を開いた時・確定を押した時: 編集用で触っていないマスは、確定版の今の値を入れて知らせる。編集用でも別の値にしたマスは確定の時に選ぶ。
-     * 「元に戻す」の控えには積まない（予定の画面で押した「元に戻す」が編集用へ飛ぶ・予定の直しがまた消えるため） */
-    takeDirect_: function (optId) {
-      var id = optId || (String(this.layer).indexOf('draft:') === 0 ? this.layer.slice(6) : ''), layer = 'draft:' + id, D = window.ShiftDirect;
-      if (!D || !id || !this.monthReady_(this.ym, layer)) return;
-      if (!Store.editMode || this._printing || this.isLockedNow() || (this.deviceRole && this.deviceRole() === 'field')) return;
-      var dlg = document.getElementById('dlgConfirm');
-      if (dlg && dlg.open) return;
-      var r = this.directPending_(id);
-      if (!r) return;
-      var shown = layer === this.layer, sched = shown ? this.sched : this.getSched(layer), plan = this.getSched('plan');
-      var auto = this.directTimee_(plan, r.take), n = r.take.length - auto.length, seen = r.seen.concat(this.directTimee_(plan, r.clash));   /* 編集用で入れたタイミーの数は、確定版の自動の数より先 */
-      if (!(r.take.length + seen.length)) return;
-      D.settle(plan, sched, seen, false);
-      this.settleWithTimee_(plan, sched, r.take, auto, true, true);
-      if (this.saveSched(layer, sched) !== true) { if (shown) this.sched = this.getSched(layer); return; }
-      if (n) this.toast('確定した後に確定版で直した ' + n + 'マスを、この編集用にも入れました');
+    /* keys のうち、人に聞かないタイミーの数（確定版でその日の人数から決まった数と同じ値のマス）:
+     *   編集用の側でも「編集用の人数から決まった数」のままのマス … 編集用が自分の人数で決める
+     *   編集用では空・人が入れた数でも、同じ日に職員のマスの直しが並び、その日のデイの職員の人数が確定版と編集用で違うマス
+     *     … その日の職員の直しを入れれば数も付いて来る（settleWithTimee_）
+     * どちらでもないマス（人数は同じなのに数だけが違う）は、人が入れた数かもしれないので聞く */
+    directAutoKeys_: function (plan, keys, draft) {
+      var mine = this.directTimee_(plan, keys, draft), any = this.directTimee_(plan, keys), days = {}, cp = null, cd = null, self = this;
+      function dayOf(k) { return /^[cs]\t/.test(k) ? k.split('\t').pop() : ''; }
+      function differ(day) {
+        if (!cp) { cp = self.timeeDayCounts_(plan, true) || {}; cd = self.timeeDayCounts_(draft, true) || {}; }
+        var a = cp[day] || {}, b = cd[day] || {};
+        return (a.care || 0) !== (b.care || 0) || (a.nurse || 0) !== (b.nurse || 0);
+      }
+      if (any.length > mine.length) keys.forEach(function (k) { var d = dayOf(k); if (d && any.indexOf(k) < 0 && days[d] === undefined) days[d] = differ(d); });
+      return any.filter(function (k) { return mine.indexOf(k) >= 0 || days[dayOf(k)] === true; });
+    },
+    /* 編集用へ入れていない、確定版の直しのうち、人に聞くマス（確定の窓に並べる・編集用の説明に数を出す）。
+     * 人が入れた数でないタイミーの数（その日の人数から決まった数）は数えない: 聞かずに、選んだ方の人数に合わせる。読むだけで何も書かない */
+    directAsk_: function (id, old) {
+      var r = this.directPending_(id, old);
+      if (!r) return null;
+      var layer = 'draft:' + id, draft = layer === this.layer && this.sched ? this.sched : this.getSched(layer);
+      var all = r.take.concat(r.clash), auto = all.length ? this.directAutoKeys_(this.getSched('plan'), all, draft) : [];
+      return { all: all, take: r.take, seen: r.seen, auto: auto, list: all.filter(function (k) { return auto.indexOf(k) < 0; }) };
     },
     /* 確定を押した時: 記録が無い月（この仕組みが入る前に確定した月）の元の値を、保存の履歴から1回だけ読む。読めない時は今までどおり
      * （確定の確かめに、置き換わるマスの数が出る） */
@@ -3663,21 +3678,36 @@
         return old ? rpc('kv_history_get', { p_key: key, p_rev: old.rev }).then(function (r) { return r.data; }) : self.getSched('draft:' + id);
       }).then(function (d) { if (!over) h.draftAt = d; done(!!d); }, function () { done(false); });
     },
-    /* 確定の前に、両方で別の値にしたマスを一覧で見せて、どちらを残すか選んでもらう */
+    /* 確定の前に、確定した後に確定版で直したマス（編集用では触っていないマスも、両方で別の値にしたマスも）を一覧で見せて、
+     * どちらを残すか選んでもらう。編集用へ書くのは、ここで人が選んだ時だけ（2026-12-30 本人指示） */
     askDirectClash_: function (id, next) {
-      var D = window.ShiftDirect, r = this.directPending_(id, true), self = this, ym0 = this.ym, layer = 'draft:' + id;
-      if (!r || !r.clash.length) { next(); return; }
-      var plan = this.getSched('plan'), shown = this.layer === layer ? this.sched : this.getSched(layer), p = D.flat(plan), d = D.flat(shown), auto = this.directTimee_(plan, r.clash);
-      var list = r.clash.filter(function (k) { return auto.indexOf(k) < 0; });   /* 人が触っていないタイミーの数は聞かず、選んだ方の人数に合わせる */
-      if (!list.length) { next(); return; }
+      var D = window.ShiftDirect, r = D ? this.directAsk_(id, true) : null, self = this, ym0 = this.ym, layer = 'draft:' + id;
+      this._directAsked = null;
+      if (!r || !r.list.length) { next(); return; }
+      var plan = this.getSched('plan'), shown = this.layer === layer ? this.sched : this.getSched(layer), p = D.flat(plan), d = D.flat(shown), auto = r.auto;
+      var list = r.list, at0 = D.at(plan);   /* 人が触っていないタイミーの数は聞かず、選んだ方の人数に合わせる */
       var lines = list.slice(0, 15).map(function (k) { return '・' + self.directLabel_(k) + '：確定版「' + self.directValue_(p[k]) + '」／編集用「' + self.directValue_(d[k]) + '」'; });
       if (list.length > 15) lines.push('ほか ' + (list.length - 15) + 'マス');
       function answer(put) {
         if (self.ym !== ym0 || self.leaseGuard() || self.lockGuard()) return;
+        if (!put) {
+          /* 編集用のまま: 編集用へは何も書かない（見た印も書かない）。続く確定の確かめに同じマスを二度並べないための、この1回だけのメモ。
+           * 確定をやめた時は、次に確定を押した時にもう一度聞く。聞いた後に確定版でまた直したマスは、確かめの文に出す */
+          /* 比べる元（p・at0）は窓を出した時の確定版: 窓が出ている間に同期で確定版が変わったマスも、確かめの文に出す */
+          self._directAsked = { ym: ym0, id: id, at: at0, keys: r.all.slice(),
+            same: function (k) { var now = D.flat(self.getSched('plan')); return JSON.stringify(now[k]) === JSON.stringify(p[k]); } };
+          next();
+          return;
+        }
         var sched = self.layer === layer ? self.sched : self.getSched(layer);
-        self.settleWithTimee_(self.getSched('plan'), sched, r.clash, auto, put);
-        if (self.saveSched(layer, sched) !== true) { self.confirmInfo('確定を中止しました', '編集用を保存できなかったため、確定を中止しました。予定は変わっていません。'); return; }
-        if (self.layer === layer) self.rerender();
+        D.settle(self.getSched('plan'), sched, r.seen, false);   /* もう同じ値のマスは「見た」の印だけ */
+        self.settleWithTimee_(self.getSched('plan'), sched, r.all, auto, true, r.take);
+        if (self.saveSched(layer, sched) !== true) {
+          if (self.layer === layer) self.sched = self.getSched(layer);   /* 保存できていない中身を画面の中に残さない（次の入力と一緒に保存されないように） */
+          self.confirmInfo('確定を中止しました', '編集用を保存できなかったため、確定を中止しました。予定は変わっていません。');
+          return;
+        }
+        if (self.layer === layer) { self.rerender(); self.renderLayerBar(); }   /* 説明の「入れていないマスの数」も今の数に（続く確定をやめた時に古い数を残さない） */
         next();
       }
       this.confirm('確定した後に、確定版でも直したマスがあります',
@@ -3692,6 +3722,9 @@
       var r = D.recOf(plan), known = !!(r && !r.part);
       if (!known && h && h.draftAt && h.id === id && h.at === D.at(plan)) return '';   /* 履歴で確かめて、選んでもらった */
       var keys = D.lost(plan, draft, id, known), p = D.flat(plan), d = D.flat(draft);
+      if (known && keys.length) { var autoL = this.directAutoKeys_(plan, keys, draft); keys = keys.filter(function (k) { return autoL.indexOf(k) < 0; }); }   /* 人数から決まったタイミーの数は並べない */
+      var asked = this._directAsked;   /* 直前の窓で「編集用のままにする」と選んだマスは、もう一度は並べない */
+      if (asked && asked.ym === this.ym && asked.id === id && asked.at === D.at(plan)) keys = keys.filter(function (k) { return asked.keys.indexOf(k) < 0 || !asked.same(k); });
       if (!keys.length) return '';
       return '\n\n' + (known ? '確定版で直したマスのうち、次の ' + keys.length + 'マスは、この編集用に入っていません。'
         : '確定版とこの編集用で違うマスが ' + keys.length + 'あります（どちらで直したかは確かめられませんでした）。')
@@ -3960,7 +3993,6 @@
       this.sched = this.getSched(this.layer);
       this.requests = Store.get(this.reqKey(), {});
       this.refreshMonthMeta();   /* 当月のロック/職員スナップショット状態を取得 */
-      this.takeDirect_();   /* 編集用の説明（まだ入っていないマスの数）より前 */
       this.renderLayerBar();
       this.updateLayerHint();
       this.syncLockUI();
@@ -4725,10 +4757,10 @@
       if (stamp) {
         if (isDraft) {
           var dp = null;
-          try { dp = this.directPending_(this.layer.slice(6)); } catch (eD) { dp = null; }
-          var nd = dp ? dp.take.length + dp.clash.length : 0;
+          try { dp = this.directAsk_(this.layer.slice(6)); } catch (eD) { dp = null; }
+          var nd = dp ? dp.list.length : 0;
           stamp.textContent = '未確定の編集用です。完成したら［✓ この編集用を確定］で予定へ反映' +
-            (nd ? '（確定した後に確定版で直した ' + nd + 'マスは、まだこの編集用に入っていません）' : '');
+            (nd ? '（確定した後に確定版で直した ' + nd + 'マスは、この編集用には入れていません。確定を押した時に、どちらを残すか選べます）' : '');
         } else if (this.layer === 'plan') {
           var plan = this.getSched('plan');
           var m = plan.meta || {};
@@ -4766,7 +4798,7 @@
         staffSnap: JSON.parse(JSON.stringify(this.staff)) };
       /* 月の受け渡しで「このタブで変えた並び」だけを運ぶための、作った時の並びの控え（氏名なし・2026-11-08） */
       if (window.ShiftMonthPkg) copy.meta.layoutBase = window.ShiftMonthPkg.layoutBaseOf(copy.meta.staffSnap);
-      if (window.ShiftDirect) window.ShiftDirect.seeAll(plan, copy);   /* この後に確定版で直した分を引き継ぐための印（2026-12-24） */
+      if (window.ShiftDirect) window.ShiftDirect.seeAll(plan, copy);   /* この後に確定版で直した分を見分けるための印（2026-12-24） */
       /* この端末で作った新規キー＝サーバに存在しないことが手元で確定している。
        * 印を立てないと monthReady_ が永久に false になり、作った直後のタブを編集できない。 */
       if (Store.noteLocallyCreated_) Store.noteLocallyCreated_(this.schedKey('draft:' + id));
@@ -5051,20 +5083,14 @@
         }
         var dlg = document.getElementById('dlgConfirm');
         if (dlg && dlg.open) { self.toast('ほかの確認画面が開いています。閉じてから、もう一度「確定」を押してください'); return; }
-        /* 確定版で直した分を編集用へ入れてから確定する（2026-12-24）。履歴を読む間に月を移った・編集権が無くなった時は確定しない */
+        /* 確定版で直した分は、編集用へ自動では入れない。どちらを残すかを聞いてから確定する（2026-12-30 本人指示）。
+         * 履歴を読む間に月を移った・編集権が無くなった時は確定しない */
         self._confirmBusy = true;
         self.loadDirectHist_(id, function () {
           self._confirmBusy = false;
           if (self.ym !== ym0) { self.toast('月を移ったため、確定を取りやめました（予定は変わっていません）'); return; }
           if (self.leaseGuard() || self.lockGuard()) return;
           if (dlg && dlg.open) { self.toast('ほかの確認画面が開いています。閉じてから、もう一度「確定」を押してください'); return; }   /* 履歴を読む間に開いた窓を差し替えない */
-          self.takeDirect_(id);
-          var left = self.directPending_(id);
-          if (left && left.take.length) {   /* 編集用へ保存できなかった */
-            self.confirmInfo('確定を中止しました', '確定版で直した分を編集用へ入れられなかったため、確定を中止しました。予定は変わっていません。\n少し待ってから、もう一度押してください。');
-            return;
-          }
-          if (self.layer === 'draft:' + id) self.rerender();
           self.askDirectClash_(id, function () { self.confirmDraftAsk_(id, draft); });
         });
       });
@@ -6099,8 +6125,8 @@
       this.sched = JSON.parse(JSON.stringify(snap.sched));
       this.refreshMonthMeta();   /* 復元した this.sched.meta にロック/スナップショットのキャッシュを必ず追従（同一レイヤundoでも） */
       this.saveSched(this.layer, this.sched);
-      this.takeDirect_();   /* 控えより後に確定版で直した分は、戻した編集用にも入れる（「元に戻す」で確定版の直しを落とさない） */
       this.rerender();
+      if (String(this.layer).indexOf('draft:') === 0) this.renderLayerBar();   /* 編集用の説明の「入れていないマスの数」を、戻した中身の数に */
       this.updateHistButtons();
       return true;
     },
@@ -8259,7 +8285,7 @@
         Store.editMode = true;
         self._offlineEdit = false;
         self.setEditModeUI_(true);
-        self.toast('✎ 編集モードになりました（この端末だけが編集できます）');   /* 先に出す（描き直しの中で出る「編集用にも入れました」を消さない） */
+        self.toast('✎ 編集モードになりました（この端末だけが編集できます）');
         self.reloadFromStore();
         var tog = document.getElementById('togEdit');
         if (tog) tog.disabled = false;
@@ -8674,4 +8700,4 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = { App: App };
 })();
 /* この部品が最後まで動いた印（次の部品と画面の確かめが見る） */
-(window.ShiftAppParts = window.ShiftAppParts || {}).grid = 'ba50d5087f83';
+(window.ShiftAppParts = window.ShiftAppParts || {}).grid = '83002e48ff03';
