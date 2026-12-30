@@ -674,7 +674,7 @@ const regMsg = (L, id) => String(L.ctx.reg[id || UID(1)] && L.ctx.reg[id || UID(
   const SMH = stfmPage_(fs.readFileSync(path.join(ROOT, 'staff-master.html'), 'utf8'));
   t('FLUSH_FAIL_MSG は職員マスタの画面の写し（＝GAS の定数）と1文字も違わない', FLUSH === /var FLUSH_FAIL_MSG = '([^']+)';/.exec(SMH)[1]);
   const scripts = [...HTML.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-  t('su-errors.js がいちばん先・su-report.js が </body> の直前', /^su-errors\.js\?v=/.test(scripts[0]) && /<script src="su-report\.js\?v=[^"]+" data-tool="採用管理"><\/script>\n<\/body>/.test(HTML), scripts);
+  t('su-errors.js がいちばん先・su-report.js が </body> の直前', /^su-errors\.js\?v=/.test(scripts[0]) && /<script defer src="su-report\.js\?v=[^"]+" data-tool="採用管理"><\/script>\n<\/body>/.test(HTML), scripts);
   t('日付の規則は職員マスタの算出モジュール（同じ版）を読む', scripts.indexOf('staff-master-calc.js?v=' + /staff-master-calc\.js\?v=([^"]+)"/.exec(SMH)[1]) >= 0 && scripts.indexOf('staff-master-calc.js?v=' + /staff-master-calc\.js\?v=([^"]+)"/.exec(SMH)[1]) < scripts.findIndex((s) => /^ats-calc\.js/.test(s)));
   t('ログインの部品は事務所PCで初めて読む（<script src> で先に読まない）', !scripts.some((s) => /^(su-auth|supabase-js)/.test(s)));
   t('インラインの on〜・console を使わない', !/\son[a-z]+=["']/.test(HTML) && !/console\./.test(HTML));
