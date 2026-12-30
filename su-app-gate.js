@@ -109,6 +109,14 @@
      grp = その人の区分（無くてよい）、grpRules = 設定の grp（{アプリ:{区分:真偽}}）。どれも無くてよい。
      順: 管理者 → その人だけの決まり → 区分の決まり → 役割（段）の決まり → 既定。
      返す src: admin（管理者は常に開ける）／acct（その人だけの決まり）／grp（区分の決まり）／role（役割の決まり）／default（既定）／unknown（一覧に無いアプリ＝開けない） */
+  /* 区分の付け忘れの守り（本人指示 2026-12-30）。現場の段で区分の無い人には、現場の人に付く区分（施設・訪問・通所・調理）のどれかが
+     「―」と決めた物を出さない（区分を付けるまで、いちばん狭い見え方にする）。その人だけの決まりと、段の決まりの「使える」は先に効く。
+     事務所の段には当てない（管理者の行の人が6桁の前に事務所の段・区分なしで動くため）。g = そのアプリ・リンク先の区分の決まり */
+  function nogrpDeny(g, grp, role) {
+    if (role !== 'field' || grpOk(grp, role) || !isObj(g)) return false;
+    for (var i = 0; i < GROUPS.length; i++) if ((GROUPS[i].tier === 'field' || GROUPS[i].tier === 'any') && g[GROUPS[i].key] === false) return true;
+    return false;
+  }
   function effective(key, role, rules, acct, grp, grpRules) {
     var a = appOf(key);
     if (!a) return { allow: false, src: 'unknown' };
@@ -118,6 +126,7 @@
     if (grpOk(grp, role) && isObj(grpRules) && isObj(grpRules[key]) && isBool(grpRules[key][grp])
         && !(role === 'field' && grpRules[key][grp] === true && !a.def.field && !a.fieldGrant)) return { allow: grpRules[key][grp], src: 'grp' };
     if (isObj(rules) && isObj(rules[key]) && isBool(rules[key][role])) return { allow: rules[key][role], src: 'role' };
+    if (a.def[role] && nogrpDeny(isObj(grpRules) ? grpRules[key] : null, grp, role)) return { allow: false, src: 'nogrp' };
     return { allow: !!a.def[role], src: 'default' };
   }
 
@@ -135,7 +144,7 @@
      acc = app_access_mine の答えの形 {rules, mine, grp, grpRules}。
      確かめのあるアプリのボタンは effective と同じ答え。確かめの無いアプリのボタンは、
      その人だけの決まり → 区分の決まり → 段の決まり（grpRules[リンク先].office／field）→ 出す。
-     返す src: admin／acct／grp／role／default。app は当たったアプリ（無ければ null） */
+     返す src: admin／acct／grp／role／nogrp（区分の付け忘れの守り）／default。app は当たったアプリ（無ければ null） */
   function tileAllowed(href, role, acc) {
     var a = appOfHref(href), c = isObj(acc) ? acc : {};
     if (role === 'admin') return { allow: true, src: 'admin', app: a };
@@ -146,6 +155,7 @@
     var g = isObj(c.grpRules) && isObj(c.grpRules[h]) ? c.grpRules[h] : null;
     if (g && grpOk(c.grp, role) && isBool(g[c.grp])) return { allow: g[c.grp], src: 'grp', app: null };
     if (g && isBool(g[role])) return { allow: g[role], src: 'role', app: null };
+    if (nogrpDeny(g, c.grp, role)) return { allow: false, src: 'nogrp', app: null };
     return { allow: true, src: 'default', app: null };
   }
   /* メニューで隠すリンク先の一覧（純関数）。hrefs はメニューのボタンのリンク先。管理者・役割の分からない時は何も隠さない */
