@@ -64,8 +64,6 @@
 !/check/ws_catch_note_e2e.mjs
 # シフト作成：確定版の直しを編集用タブへ入れないことの通し試験（2026-12-30・架空データだけ）
 !/check/shift_direct_e2e.mjs
-# 一時: 上の直しを正本へ当てるスクリプト（正本へ当てたら、この行とファイルを消す・2026-12-30）
-!/check/shift-direct-patch.py
 # オンコール手当の通しの試験（2026-12-22・架空データだけ・check/kintai_oncall_e2e.mjs）
 !/check/kintai_oncall_e2e.mjs
 # 個別機能訓練計画書の書類一式の通しの試験（2026-12-30・架空データだけ）
