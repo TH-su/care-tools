@@ -254,13 +254,15 @@
     if (v === null) { if (map[k]) { delete map[k][c]; if (!Object.keys(map[k]).length) delete map[k]; } return; }
     map[k] = map[k] || {}; map[k][c] = v;
   }
-  /* ます目を押した時: 今の答えの逆にする。逆が「決めていない時の答え」と同じなら、決まりを外す（＝上の決まりに従う） */
+  /* ます目を押した時: 今の答えの逆にする。まず自分の決まりを外し、外した後の答えが逆と同じなら外したまま（＝上の決まりに従う）、違えば逆を決まりとして入れる。
+     外した後の答えは、その列の人（その区分の付いた人・区分なしの段の人）の答えで数える。区分の付け忘れの守りで「―」になった段のます目も、押すと「使える」の決まりが入る（2026-12-30） */
   function toggleCol(row, col) {
     var next = !colState(row, col).allow;
-    /* 訪問・通所（事務所の人にも現場の人にも付く列）は、事務所の段と現場の段の両方で「決めていない時の答え」と同じ時だけ決まりを外す（片方だけ違う時は決まりを残す） */
-    if (col.grp) { setIn(cfg.grp, row.key, col.grp, next === colState(row, col, false).allow && (!col.any || next === colState(row, col, false, 'field').allow) ? null : next); return; }
-    if (row.app) { setIn(cfg.role, row.key, col.tier, next === !!row.app.def[col.tier] ? null : next); return; }
-    setIn(cfg.grp, row.key, col.tier, next === true ? null : next);
+    var map = col.grp || !row.app ? cfg.grp : cfg.role, c = col.grp || col.tier;
+    setIn(map, row.key, c, null);
+    /* 訪問・通所（事務所の人にも現場の人にも付く列）は、事務所の段と現場の段の両方で同じ時だけ外したままにする */
+    var same = colState(row, col).allow === next && (!col.any || colState(row, col, undefined, 'field').allow === next);
+    if (!same) setIn(map, row.key, c, next);
   }
   function togglePerson(row, a) {
     var has = isObj(cfg.acct[a.email]) && isBool(cfg.acct[a.email][row.key]);
@@ -330,8 +332,10 @@
     var yes = row.app && row.app.op ? '押せる' : '使える';
     b.appendChild(el('span', 't', st.allow ? yes : '―'));
     if (own) b.appendChild(el('span', 'bdg own', 'この人だけ'));
+    var ng = !own && st.src === 'nogrp';   // 区分の付け忘れの守りで「―」（ほかの区分の列の「―」から決まる）
+    if (ng) b.appendChild(el('span', 'bdg own', '区分なしの守り'));
     b.setAttribute('aria-pressed', st.allow ? 'true' : 'false');
-    b.setAttribute('aria-label', label + '：' + (st.allow ? yes : (row.app && row.app.op ? '押せない' : '使えない')) + (own ? '（この人だけの決まり）' : '') + (changed ? '・未保存' : ''));
+    b.setAttribute('aria-label', label + '：' + (st.allow ? yes : (row.app && row.app.op ? '押せない' : '使えない')) + (own ? '（この人だけの決まり）' : '') + (ng ? '（区分の無い現場の人には出さない守り）' : '') + (changed ? '・未保存' : ''));
     if (!canWrite || busy) b.disabled = true;
     else b.addEventListener('click', function () { onClick(); render(); });
     td.appendChild(b);

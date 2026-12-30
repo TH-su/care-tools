@@ -46,6 +46,18 @@ t('1h 現場に開けるアプリでは、区分の「使える」「―」が�
 t('1i 入居者マスタは、現場の区分（施設・訪問）の「使える」で今までどおり現場の人に開ける', ['shisetsu', 'houmon'].every((g) => G.effective('resident-master', 'field', null, null, g, { 'resident-master': { [g]: true } }).allow === true));
 t('1j 現場に開けないほかのアプリは、施設・調理の「使える」でも現場の人に開けない', G.APPS.filter((a) => !a.def.field && !a.fieldGrant).every((a) => G.effective(a.key, 'field', null, null, 'shisetsu', { [a.key]: { shisetsu: true } }).allow === false));
 t('1k fieldGrant は入居者マスタだけ', G.APPS.filter((a) => a.fieldGrant).map((a) => a.key).join() === 'resident-master');
+// 区分の付け忘れの守り（本人指示 2026-12-30）
+const NG = { 'care-schedule.html': { shisetsu: false, chori: false }, 'accident-report': { chori: false }, 'weight-record.html': { soumu: false } };
+t('1l 区分の無い現場の人には、現場の区分のどれかが「―」と決めたボタンを出さない', G.tileAllowed('care-schedule.html', 'field', { grpRules: NG }).allow === false && G.tileAllowed('care-schedule.html', 'field', { grpRules: NG }).src === 'nogrp');
+t('1m 確かめのあるアプリも同じ（事故報告書）', G.effective('accident-report', 'field', null, null, null, NG).allow === false && G.effective('accident-report', 'field', null, null, null, NG).src === 'nogrp');
+t('1n 区分の付いた現場の人には当てない（施設の人は事故報告書を開ける）', G.effective('accident-report', 'field', null, null, 'shisetsu', NG).allow === true);
+t('1o 事務所の段の区分の無い人には当てない（管理者の6桁の前を締め出さない）', G.tileAllowed('care-schedule.html', 'office', { grpRules: NG }).allow === true && G.effective('accident-report', 'office', null, null, null, NG).allow === true);
+t('1p その人だけの決まり・段の決まりの「使える」は守りより先に効く', G.effective('accident-report', 'field', null, { 'accident-report': true }, null, NG).allow === true && G.effective('accident-report', 'field', { 'accident-report': { field: true } }, null, null, NG).allow === true && G.tileAllowed('care-schedule.html', 'field', { grpRules: { 'care-schedule.html': { shisetsu: false, field: true } } }).allow === true);
+t('1q 事務所だけの区分（総務・事務）の「―」と、決まりの無い物は守りに数えない', G.tileAllowed('weight-record.html', 'field', { grpRules: NG }).allow === true && G.tileAllowed('facesheet.html', 'field', { grpRules: NG }).allow === true);
+t('1r 訪問・通所の「―」でも守りが起き、現場の人に付いた事務所の区分（総務）は区分なしに数える', G.tileAllowed('x.html', 'field', { grpRules: { 'x.html': { houmon: false } } }).src === 'nogrp' && G.tileAllowed('care-schedule.html', 'field', { grp: 'soumu', grpRules: NG }).src === 'nogrp');
+t('1s 現場には元から開けないアプリは守りでなく既定のまま（覆いの文を変えない）', G.effective('staff-master', 'field', null, null, null, { 'staff-master': { shisetsu: false } }).src === 'default');
+t('1t その人だけの「―」・段の「―」は今までどおり先に効く', G.effective('accident-report', 'field', null, { 'accident-report': false }, null, NG).src === 'acct' && G.effective('accident-report', 'field', { 'accident-report': { field: false } }, null, null, NG).src === 'role');
+t('1u メニューで隠す一覧にも守りが効く（現場・区分なし）／事務所では隠さない', G.hiddenHrefs(['care-schedule.html', 'facesheet.html'], 'field', { grpRules: NG }).join() === 'care-schedule.html' && G.hiddenHrefs(['care-schedule.html'], 'office', { grpRules: NG }).length === 0);
 t('1d 知らない区分・管理者には効かない', !G.grpOk('x', 'office') && !G.grpOk('soumu', 'admin') && !G.grpOk(null, 'field'));
 
 console.log('\n— 2 判定の順 —');
