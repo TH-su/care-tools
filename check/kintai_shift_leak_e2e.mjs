@@ -52,6 +52,8 @@ async function open(browser, base, w, tab, vp) {
   await page.waitForFunction(() => /読み込みました|締め済みの月です/.test(document.body.textContent), null, { timeout: 20000 });
   return { ctx, page, errs };
 }
+/* 絵を撮る前に、裏で読む有給の月分が届いた後の描き直し（1回）が静まるのを待つ。重なると、撮っている表が入れ替わって撮影だけが落ちる（2026-12-30） */
+const settled = (page) => page.evaluate(() => new Promise((ok) => { const m = document.querySelector('#g-main'); let t = 0; const o = new MutationObserver(() => again()), again = () => { clearTimeout(t); t = setTimeout(() => { o.disconnect(); ok(); }, 400); }; o.observe(m, { childList: true, subtree: true }); again(); }));
 const poke = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));   /* 30秒の時計の代わり（同じ quietReload を呼ぶ） */
 
 const server = await startServer(ROOT);
@@ -125,6 +127,7 @@ try {
     t(label + '公休の日に打刻がある日は「予定なし（公休）」', r14[4] === '予定なし（公休）', r14);
     t(label + 'シフトが空欄の日は空欄のまま', r15[4] === '', r15);
     t(label + '退勤だけの打刻は「退勤」の欄（出勤の欄は空）', r16[6] === '' && /18:03$/.test(r16[7]), r16);
+    await settled(page);
     await page.locator('#g-main .ktc-day').screenshot({ path: path.join(OUT, 'off_person' + (locked ? '_locked' : '') + '.png') });
     if (!locked) {
       w.cells.sK01[15] = '公'; w.rev = 'r2';

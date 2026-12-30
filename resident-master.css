@@ -826,6 +826,59 @@ input,select,textarea{font-family:inherit; font-size: 0.9375rem}
   #mPaper .mc-head{position:sticky; top:-18px; z-index:3; margin-top:-18px; padding:10px 0 6px; background:#fff}
 }
 @media print{#mPaper,#paperOpen{display:none !important}}
+/* 認定の申請（本人指示 2026-12-30・rm-cert.js）。画面だけ（窓とボタンは印刷しない）。色は今の変数と書類の台帳の窓（.pp-）にそろえる。箱でなく線で区切る */
+#mCert .box{max-width:1080px; width:96vw; max-height:92vh}
+#mCert .btn{min-height:44px; box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; text-decoration:none}
+.ca-tabs{display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 10px}
+.ca-tab{min-height:44px; padding:6px 14px; border:1px solid var(--g3); border-radius:8px; background:#fff; color:var(--g9); font:inherit; font-size:.9375rem; font-weight:700; cursor:pointer}
+.ca-tab[aria-pressed="true"]{background:var(--pri); border-color:var(--pri); color:#fff}
+.ca-tab:focus-visible,.ca-fh:focus-visible{outline:2px solid var(--pri); outline-offset:2px}
+.ca-sub{margin:4px 0 8px; color:var(--g7); font-size:.9375rem; line-height:1.6}
+.ca-line{display:flex; flex-wrap:wrap; gap:4px 20px; align-items:center; margin:8px 0 0; color:var(--g9); font-size:1rem}
+.ca-h{margin:22px 0 6px; padding-top:12px; border-top:2px solid var(--g3); font-size:1.0625rem; color:var(--g9)}
+.ca-tbl{width:100%; border-collapse:collapse; font-size:.9375rem}
+.ca-tbl th,.ca-tbl td{padding:6px 8px; border-bottom:1px solid var(--g3); text-align:start; vertical-align:middle}
+.ca-tbl thead th{background:var(--g1); color:var(--g7); font-size:.875rem; font-weight:700; white-space:nowrap}
+.ca-tbl tbody th{font-weight:400}
+.ca-name{word-break:keep-all; font-weight:700; color:var(--g9)}
+.ca-room{color:var(--g7); font-weight:400; font-size:.875rem; white-space:nowrap}
+.ca-c-kd,.ca-c-end{white-space:nowrap}
+.ca-c-ac{text-align:end !important; white-space:nowrap}
+.ca-tag{display:inline-block; box-sizing:border-box; min-width:7.5em; padding:0 6px; margin-right:8px; border:1px solid var(--g7); border-radius:4px; color:var(--g7); font-weight:700; font-size:.875rem; text-align:center; white-space:nowrap}
+.ca-k0 .ca-tag,.ca-k1 .ca-tag{border-color:#a50e0e; color:#a50e0e; background:var(--ng-l)}
+.ca-k3 .ca-tag{border-color:#8a3a00; color:#8a3a00; background:var(--warn-bg)}
+.ca-d>td{padding:0 8px 14px !important; background:var(--g1)}
+.ca-form{padding:10px 4px 4px}
+.ca-fh{margin:0 0 6px; font-size:1rem; color:var(--g9)}
+.ca-steps{margin:0; padding:0 0 0 1.6em; display:grid; gap:8px}
+.ca-steps li{padding-left:4px}
+.ca-steps li::marker{color:var(--g7); font-weight:700}
+.ca-f{display:inline-grid; gap:2px; margin-right:16px; font-size:.9375rem; max-width:100%; vertical-align:top}
+.ca-f>span{color:var(--g7); font-weight:700}
+.ca-f select,.ca-f input[type=date]{min-height:44px; box-sizing:border-box; max-width:100%; padding:0 8px; font:inherit; font-size:1rem; border:1px solid #767676; border-radius:6px; background:#fff; color:var(--g9)}
+.ca-f select:disabled,.ca-f input:disabled{background:var(--g1); color:var(--g7); border-color:var(--g3)}
+.ca-foot{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin-top:12px}
+.ca-new{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:flex-end}
+.ca-msg{margin:0; color:var(--g9); font-weight:700; font-size:.9375rem}
+.ca-msg.err{color:#a50e0e}
+.ca-dirty{color:#8a3a00; font-weight:700; font-size:.9375rem}
+.ca-lbl{display:none}
+.ca-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+@media (max-width:899px){
+  /* 1件を縦に積む（表を横に送らない） */
+  .ca-tbl,.ca-tbl tbody{display:block}
+  .ca-tbl thead{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+  .ca-r{display:grid; grid-template-columns:1fr auto; gap:2px 12px; padding:8px 0; border-bottom:1px solid var(--g3)}
+  .ca-r th,.ca-r td{border:0; padding:0; min-width:0}
+  .ca-c-nm,.ca-c-kd,.ca-c-end{grid-column:1}
+  .ca-c-st{grid-column:1 / -1; white-space:normal}
+  .ca-c-ac{grid-column:2; grid-row:1 / span 3; align-self:center}
+  .ca-d,.ca-d>td{display:block}
+  .ca-lbl{display:inline; color:var(--g7); font-size:.875rem}
+  .ca-f{display:grid; margin:0 0 6px}
+  #mCert .mc-head{position:sticky; top:-18px; z-index:3; margin-top:-18px; padding:10px 0 6px; background:#fff}
+}
+@media print{#mCert,#certOpen{display:none !important}}
 /* 自費サービス（2026-12-25 代表者の指示・rm-svc.js）。画面だけ（窓とボタンは印刷しない）。色は今の変数と証の期限の窓（.ins-）にそろえる */
 #mSvc .box{max-width:1240px; width:96vw; max-height:92vh}
 #mSvc .btn{min-height:44px}
