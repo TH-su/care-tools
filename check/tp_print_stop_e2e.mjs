@@ -3,6 +3,7 @@
  * 材料は check/fixtures/training-plan.mjs の架空の2名。ネットへは出ない。
  * 確かめること: 施設情報を読めている時はメニューから刷っても紙がそのまま出る（計画書・書類一式）・
  *   本当の印刷（PDF）でも同じ・前の印刷の印が残っていても正しい紙を隠さない・
+ *   印刷プレビューを離れたら紙を捨て、ほかの方の画面から刷っても前の方の紙が出ない・
  *   施設情報を読めていない時は「印刷」のボタンで刷らず、メニューから刷っても紙を隠して理由の文だけを出す・刷り終えたら元に戻る・画面の例外 0 */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,6 +82,28 @@ const realPrint = async (page) => {
   t('施設情報を読めている時: メニューから刷っても書類一式の紙がそのまま出る', !b.stop && b.host !== 'none' && b.msg === 'none', b);
   await page.context().close();
 }
+/* 3. ほかの方へ移った後に、前の方の紙を出さない（2026-12-30 本人指示）。施設情報は読めている */
+{
+  const page = await open(false);
+  await sheet(page);
+  const first = await page.evaluate(() => document.querySelector('#sheetHost .tp-sheet').textContent.replace(/\s+/g, '').slice(0, 4000));
+  await page.click('.bnav button[data-scr="scr-list"]');
+  t('印刷プレビューを離れたら、紙の置き場を空にする', await page.evaluate(() => !document.getElementById('sheetHost').firstChild), null);
+  const onList = await realPrint(page);
+  t('一覧からメニューで刷っても、前の方の紙は出ない', onList.text === null || !/計画書|報告書/.test(onList.text.replace(/個別機能訓練計画書は/g, '')) || !/作成日/.test(onList.text), { pages: onList.pages, text: onList.text && onList.text.slice(0, 160) });
+  await page.click('button[data-id="T02"]');
+  await page.waitForFunction(() => document.getElementById('scr-edit').classList.contains('on'));
+  const onEdit = await menuPrint(page, '#sheetHost');
+  t('別の方の編集の画面からメニューで刷ると、紙は出さず「印刷」の画面から刷るよう知らせる', onEdit.stop && onEdit.msg === 'block' && /「印刷」の画面を開いてから/.test(onEdit.text) && onEdit.after.text === '' && !onEdit.after.stop, onEdit);
+  const rp = await realPrint(page);
+  t('別の方の編集の画面からの本当の印刷は、知らせの文だけの1ページ', rp.pages === 1 && (rp.text === null || /この画面は印刷できません/.test(rp.text) && !/作成日/.test(rp.text)), { pages: rp.pages, text: rp.text && rp.text.slice(0, 160) });
+  await page.click('.bnav button[data-scr="scr-print"]');
+  await page.waitForSelector('#sheetHost .tp-sheet');
+  const second = await page.evaluate(() => document.querySelector('#sheetHost .tp-sheet').textContent.replace(/\s+/g, '').slice(0, 4000));
+  const ok = await menuPrint(page, '#sheetHost');
+  t('別の方の印刷の画面では、その方の紙がそのまま出る（前の方の紙ではない）', !ok.stop && ok.host !== 'none' && second !== first && second.length > 100, { stop: ok.stop, same: second === first });
+  await page.context().close();
+}
 /* 2. 施設情報を読めていない時 */
 {
   const page = await open(true);
@@ -95,9 +118,6 @@ const realPrint = async (page) => {
   t('施設情報を読めていない時: 本当の印刷は理由の文だけの1ページになり、刷った後に印が残らない', rp.pages === 1 && (rp.text === null || (/印刷できません/.test(rp.text) && !/架空/.test(rp.text))) && await page.evaluate(() => !document.body.classList.contains('tp-print-stop')), { pages: rp.pages, text: rp.text && rp.text.slice(0, 120) });
   const again = await menuPrint(page, '#sheetHost');
   t('もう一度メニューから刷っても同じに止まる', again.stop && again.host === 'none', again);
-  await page.click('.bnav button[data-scr="scr-list"]');
-  const other = await menuPrint(page, '#sheetHost');
-  t('ほかの画面を開いていても、紙の置き場に計画書が残っていれば止める（印刷では印刷プレビューが紙に出るため）', other.stop && other.host === 'none', other);
   await page.context().close();
 }
 t('画面の例外 0', errs.length === 0, errs);
