@@ -717,7 +717,7 @@
     var u = liveUndos().filter(function (x) { return x.cid === cid; })[0];
     if (!u) { homeWith('時間が過ぎたため、ここでは取り消せません。' + UNDO_ASK); return; }
     gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; abc = false; who = null; busyPunch = false; undoIt = u; undoFails = u.fails || 0;   /* 違えた回数は打刻ごとに持つ（やめて開き直しても数え直さない・メモリだけ） */
-    paintUndo();
+    paintUndo(undoFails ? 'パスコードを入れてください（あと ' + (PASS_TRIES - undoFails) + ' 回）。' : undefined);
   }
   function paintUndo(msg) {
     if (!undoIt) { reset(); return; }
@@ -739,7 +739,10 @@
     lblOnly('取り消しています…');
     withTimeout(rpc('kintai_clock_undo', { p_client_id: u.cid, p_code: c, p_device: deviceKey() }), PUNCH_TIMEOUT_MS).then(function (r) {
       if (r && r.ok === true) dropUndo(u.cid);   /* 取り消せた打刻は、画面が先へ進んでいても一覧から外す */
-      if (my !== gen) return;
+      /* 違えた回数も、画面が先へ進んでいても数える（答えを待つ間に戻って数え直せないように・反証レビュー 2026-12-30） */
+      var late = my !== gen;
+      if (late && r && r.error === 'mismatch') { u.fails = (u.fails || 0) + 1; if (u.fails >= PASS_TRIES) { dropUndo(u.cid); if (view === 'home') homeBody(); } }
+      if (late) return;
       if (r && r.ok === true) {
         undoIt = null;
         showDone({ tone: 'undo', name: u.name + ' さん', big: kLabel(u.kind) + 'を取り消しました', sub: hm(u.at) + ' の打刻です。事務所の画面に「本人が取り消した」と残ります。押し直す時は、もう一度打刻してください。' });
