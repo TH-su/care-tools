@@ -18,6 +18,7 @@
  * ── 項目（仮置き）──
  * 迷わない（導線）
  *   menu   メニュー（index.html）へ戻るリンク（href="index.html"・"./index.html"・"./"、または location を index.html へ）。index.html 自身は対象外
+ *          STANDALONE の画面（メニューから入らず単独で開く画面）も対象外（2026-12-30）
  *   hop    su-resident-hop.js を読む。課すのは HOP_PAGES だけ（入居者を開く画面）。
  *          入居者マスタは「この方を各アプリで開く」を別タブのまま（CLAUDE.md・本人指示 2026-10-25）なので課さない
  *   help   help.html へのリンク。index.html 以外は直のリンクがあれば合格、無い時は menu の項目で数えるので対象外（同じ欠けを2回数えない）
@@ -28,6 +29,7 @@
  *          画面の中のスクリプトの confirm( の文言に「保存」「破棄」「変更」「閉じ」「消え」がある。
  *          入力欄（input・select・textarea・contenteditable）が静的にも JS の文字にも無い画面は対象外
  *          LEAVE_READONLY の画面（入力欄が表示の切り替えだけの読むだけの画面）も対象外（2026-12-08）
+ *          STANDALONE の画面（単独で開く画面）も対象外（2026-12-30）
  * ★その画面のための部品（2026-11-12 直し）: 画面が <script src> で読む同じサイトの部品のうち、ファイル名が画面名と同じか「画面名-」で始まる .js
  *          （isOwnScript。例 menu-settings.html → menu-settings.js、staff-master.html → staff-master.js・staff-master-calc.js）は、
  *          入力欄の有無・net の online／offline・leave の beforeunload の形・engmsg・hex の JS の部分・dialog で、画面の中のスクリプトと同じに数える
@@ -90,6 +92,12 @@ export const LEAVE_READONLY = [
   { page: 'facesheet.html', reason: '入居者マスタを読んで見る・刷るだけの画面。文字を打つ欄は接続設定の窓の接続先と合言葉だけで、窓の「保存して再読込」で保存する', allowInputs: ['cfgUrl', 'cfgToken'] },
 ];
 export const LEAVE_READONLY_PAGES = LEAVE_READONLY.map((x) => x.page);
+/* 単独で開く画面（2026-12-30 本人指示）。メニューへ戻るリンク（menu）と閉じる前の確かめ（leave）を課さない。メニューから入らず、その画面だけを開いて使うため。
+   足す時は理由を1行で書く。表の画面がメニューへ戻るリンクを持ったら check/unit/score_calc_test.js が落ちる（その時は表から外して採点する） */
+export const STANDALONE = [
+  { page: 'kintai-self.html', reason: '職員本人のスマホで単独で開く画面。共通ログインに乗らずメニューへ入れないので戻る先が無く、入れかけは閉じる・2分さわらない時に必ず捨てる決まりなので閉じる前の確かめを置かない' },
+];
+export const STANDALONE_PAGES = STANDALONE.map((x) => x.page);
 export const THEME_EXEMPT = ['index.html', 'care-meeting.html', 'moushiokuri-viewer.html', 'shift-app.html', 'work-schedule.html', 'kotowaza-jiten.html'];
 /* 「不具合を報告」ボタンを置かないと決めた画面（CLAUDE.md §3: ログイン・使える人の管理・動作記録・写しの見比べ）。端末の登録（enroll）は決まりに無いので課す */
 export const REPORT_EXEMPT = ['login.html', 'accounts.html', 'perf-report.html', 'shadow-check.html'];
@@ -413,7 +421,7 @@ export function scorePage(name, html, opts = {}) {
   const r = {};
 
   /* 迷わない */
-  r.menu = page === MENU_PAGE ? NA('メニューそのもの') : bool(hasMenuLink, hasMenuLink ? 'あり' : 'なし');
+  r.menu = page === MENU_PAGE ? NA('メニューそのもの') : STANDALONE_PAGES.includes(page) ? NA('単独で開く画面') : bool(hasMenuLink, hasMenuLink ? 'あり' : 'なし');
   r.hop = HOP_PAGES.includes(page) ? bool(loadsPart(parts, js, 'su-resident-hop.js'), '') : NA('入居者を開く画面ではない');
   if (page === MENU_PAGE) r.help = bool(hasHelpLink, hasHelpLink ? '使い方へのリンクあり' : 'なし');
   /* メニュー以外は、使い方への直のリンクがあれば合格。無い時はメニューへ戻る道（menu の項目）で数えるので、ここでは対象外にする（同じ欠けを2回数えない） */
@@ -428,6 +436,7 @@ export function scorePage(name, html, opts = {}) {
   const editable = labelStats(parts.markup).total > 0 || /contenteditable/i.test(parts.markup)
     || /<(input|textarea|select)\b|createElement\(\s*['"`](input|textarea|select)['"`]|contentEditable/i.test(jsAll);
   if (!editable) r.leave = NA('入力欄が無い');
+  else if (STANDALONE_PAGES.includes(page)) r.leave = NA('単独で開く画面');
   else if (LEAVE_READONLY_PAGES.includes(page)) r.leave = NA(LEAVE_READONLY.find((x) => x.page === page).allowInputs
     ? '読むだけの画面（文字を打つ欄は端末の接続設定の窓だけ）' : '読むだけの画面（入力欄は表示の切り替えだけ）');
   else {
