@@ -38,6 +38,22 @@ t('画面に直接入れる HTML は紙の箱だけ（紙は計算の部品が�
 t('外部の AI の中継・外の住所を呼ばない', !/su-ai|functions\/v1|https?:\/\/(?!www\.w3\.org)/.test(strip(ALL)));
 t('開催した記録を読み込みの時に作らない（会議の保存は人が押した時の道だけ）', !/putMeet|cmt_meet_put/.test(JS.slice(JS.indexOf('function load('), JS.indexOf('function putAnp('))) && !/status: 'held'/.test(JS));
 
+say('2b. 表から貼ってまとめて入れる・見張りの前と後・実施状況の一覧（2026-12-31 本人指示）');
+{
+  const T2 = strip(TABS), run = T2.slice(T2.indexOf('function pasteRun('), T2.indexOf('function pasteBox('));
+  t('貼った表を入れる道は、確かめの窓の後だけ（読んだだけ・貼っただけでは保存しない）', run.indexOf('X.confirm(') > 0 && run.indexOf('X.confirm(') < run.indexOf('pasteRec(row)') && !/putAnp|putMeet/.test(T2.slice(T2.indexOf('function pasteRead('), T2.indexOf('function pasteRec('))));
+  t('入れるのは✔︎を付けた、直す所の無い行だけ（名前から種類を選んだ行は、初めは✔︎を外す）', /P\.on\[row\.line\] && pasteCan\(row\)/.test(run) && /function pasteCan\(row\) \{ return !row\.errs\.length && !!row\.code && !row\.dup && !pasteWhy\(row\)\.length; \}/.test(T2) && /P\.on\[row\.line\] = pasteCan\(row\) && !row\.guess/.test(T2));
+  t('保存の呼び出しは、貼り付けでは pasteRec の1か所だけ', (T2.slice(T2.indexOf('function pasteExists('), T2.indexOf('function watchPre(')).match(/X\.put(Anp|Meet)\(/g) || []).length === 2 && /function pasteRec\(row\)[\s\S]{0,400}kind: 'past'/.test(T2));
+  t('委員会の紙の記録の決まった文は計算の部品の1か所', /PAPER = A\.PAPER/.test(T2) && !/紙・ファイルで保管している記録のとおり/.test(T2));
+  t('1件ずつ入れる欄は残っている', /'入れる'/.test(T2) && /入れた過去の記録/.test(T2));
+  const pre = T2.slice(T2.indexOf('function watchPre('), T2.indexOf('var FROM ='));
+  t('見張りの前と後は数えるだけ（保存しない・控えを書かない）', pre.length > 100 && !/putAnp|putMeet|syncWatch|saveCfg/.test(pre) && /X\.watchCount\(/.test(pre));
+  t('実施状況の一覧は、施設情報を待つ印刷の道を通す', /function printStatus\(\)[\s\S]{0,900}A\.statusSheet\(/.test(strip(JS)) && /function printStatus\(\)[\s\S]{0,1400}printHtml\(/.test(strip(JS)));
+  const CSS = read('anp.css'), st = CSS.split('\n').filter((l) => /anps-st/.test(l)).join('\n');
+  t('実施状況の紙の型は印刷の中・字の大きさで収める（縮小の指定なし）', st.length > 0 && !/zoom|transform/.test(st) && CSS.indexOf('.anps.anps-st') > CSS.indexOf('@media print'));
+  t('使い方に 貼って入れる・見張りの前と後・実施状況の一覧 がある', ['記入用の表を写す', '一覧で確かめる', '実施状況の一覧を刷る（A4）', '見張りを始める日'].every((w) => read('help.html').indexOf(w) >= 0));
+}
+
 say('3. メニューの札');
 let opt = null;
 const win = { SUTileBadge: { make: (o) => { opt = o; return { start() {}, apply() {} }; } } };
