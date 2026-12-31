@@ -207,6 +207,8 @@ const CENSUS = {
   "rm-event.js": [],         // 入居者マスタの出来事の窓（2026-12-23）: 代入なし（createElement・Option・textContent だけ）
   "su-ins-badge.js": [],   // メニューの証の期限の札（2026-12-20）: 代入なし（su-tile-badge.js が textContent で出す）
   "su-anp-badge.js": [],   // メニューの委員会・研修・訓練の札（2026-12-26）: 代入なし（su-tile-badge.js が textContent で出す）
+  "su-haken-badge.js": [],   // メニューの派遣の枠の札（2026-12-31）: 代入なし（su-tile-badge.js が textContent で出す）
+  "haken-calc.js": [],   // 派遣の枠の純関数（2026-12-31）: 代入なし
   "su-kclock-badge.js": [],   // メニューの勤怠管理の札（2026-12-30）: 代入なし（su-tile-badge.js が textContent で出す）
   "resident-list.html": [],     // 入居者一覧表（2026-12-28）: 画面は骨組みだけ
   "resident-list.js": [],       // 同じ画面の描き方: 代入なし（createElement と文字の部品だけ）
@@ -294,6 +296,8 @@ const CENSUS = {
   ],
   "ats-calc.js": [],
   "ats.html": [
+    [F, "p.innerHTML='<h2>求人の下書き</h2><p class=\"muted\" role=\"status\">読み込んでいます…</p>'"],
+    [F, "if(my===gen&&tab==='job') p.innerHTML='<h2>求人の下書き</h2><p class=\"msg warn\" role=\"alert\">部品を読み込めませんでした。通信を確かめて、もう一度タブを押してください。</p>'"],
     [E, "p.innerHTML=h+'</div><p class=\"muted\">職種の入った応募者がいません。詳細の「応募の職種」を入れると比べられます。</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
     [E, "p.innerHTML=h+'<p class=\"muted\" role=\"status\">読み込んでいます…</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
     [E, "p.innerHTML=h+'<p class=\"muted\" role=\"status\">読み込んでいます…</p>'"],  // 評価の比較（職種・氏名・面接官・所見は esc を通す・2026-12-06）
@@ -573,6 +577,15 @@ const CENSUS = {
     [F, "if (b) b.innerHTML = ''"],
     [E, "b.innerHTML = o"],
     [E, "if (s) s.innerHTML = stHtml(S, rid)"]   // 1行の知らせ（文は h を通す・名前は入れない）
+  ],
+  "haken-slot.js": [   /* シフト分析の派遣の枠（2026-12-31）。答えの数・月・時刻・打った数・断りの文は esc を通す。氏名は答えに無い */
+    [E, "el.innerHTML = '<h2>派遣の枠</h2><div class=\"hks\" id=\"hks-in\">' + body + '</div>'"],   // body は closed・paint が esc を通して組んだ物
+    [F, "el.innerHTML = ''"]
+  ],
+  "haken-job.js": [   /* 採用管理の求人の下書き（2026-12-31）。職種・勤務地・時給・ひとこと・下書きの文・断りの文は esc を通す */
+    [E, "st.el.innerHTML = '<h2>求人の下書き</h2><div class=\"hks\">' + body + '</div>'"],   // body は paint が esc を通して組んだ物
+    [E, "$('hkj-chk').innerHTML = checkHtml()"],   // 注意の文（esc を通す）
+    [F, "st.el.innerHTML = ''"]
   ],
   "rm-svc.js": [   /* 入居者マスタの自費サービスの窓（2026-12-26）。氏名・居室・番号・打った文字・額・断りの文は h（esc と同じ）を通す */
     [F, "if (b) b.innerHTML = ''"],
