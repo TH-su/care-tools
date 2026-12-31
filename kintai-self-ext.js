@@ -35,10 +35,15 @@
   /* 読んだ時の「今」から、過ぎた分だけ進めた今の分（日をまたいだら 1440 で止め、次の読み直しに任せる） */
   function nowMin() { return data ? Math.min(1440, data.now_min + Math.floor((clock() - loadedAt) / 60000)) : 0; }
 
+  var refocus = null;
   function closeSheet() {
     var s = $('ext-sheet'); if (s && s.parentNode) s.parentNode.removeChild(s);
     document.documentElement.classList.remove('xs-open');
     var back = sheet && sheet.from; sheet = null;
+    /* 窓を閉じた後に盤面を描き直すと、開いた元の枠は作り直される。描き直しの後に同じ枠（無ければ「足す」のボタン）へ焦点を戻すための控え */
+    refocus = back ? { key: back.getAttribute && back.getAttribute('data-key') } : null;
+    /* 控えはすぐ後の描き直しの分だけ（後の描き直しで、ほかの所を押した人の焦点を動かさない） */
+    if (refocus) root.setTimeout(function () { refocus = null; }, 0);
     if (back && back.isConnected) { try { back.focus(); } catch (e) { /* 戻せない時はそのまま */ } }
   }
   function endDrag() {
@@ -366,6 +371,9 @@
   function paint() {
     var b = box(); if (!b || !data) return;
     var keepMsg = $('ext-msg'), kt = keepMsg && !keepMsg.hidden ? [keepMsg.textContent, keepMsg.className] : null;
+    /* 描き直す前に焦点があった枠（読み直しの描き直しでも焦点を失わないため） */
+    var ae0 = document.activeElement, held = ae0 && b.contains(ae0) ? { key: ae0.getAttribute('data-key'), add: ae0.id === 'ext-add' } : null;
+    if (held && !held.key && !held.add) held = null;
     clear(b);
     var dates = C.days(viewStart, viewDays), nm = nowMin();
     var m = el('div', 'msg'); m.id = 'ext-msg'; m.setAttribute('role', 'status'); m.hidden = true; b.appendChild(m);
@@ -377,7 +385,7 @@
     if (!rd.length) sec.appendChild(el('p', 'help xr-none', '今、打刻できる予定はありません（支援の終わりの時刻を過ぎると、ここに出ます）。'));
     rd.forEach(function (x) {
       var r = el('div', 'xr-row'), t = el('button', 'xr-txt');
-      t.type = 'button';
+      t.type = 'button'; t.setAttribute('data-key', C.keyOf(x));
       t.appendChild(el('span', 'xr-when', (x.d === data.today ? '今日' : C.dayLabel(x.d)) + ' ' + C.range(x.s, x.e) + '　' + nameOf(x.res) + ' 様'));
       t.appendChild(el('span', 'xr-what', C.what(x)));
       t.addEventListener('click', function () { if (!busy) openView(x, t); });
@@ -428,12 +436,22 @@
     grid.addEventListener('touchmove', function (e) { if (drag) e.preventDefault(); }, { passive: false });
     if (!dates.some(function (d) { return C.layout(data.slots, d).length > 0; })) b.insertBefore(el('p', 'help xg-none', 'この' + (viewDays === 1 ? '日' : '期間') + 'の予定はありません。'), grid);
 
-    b.appendChild(btn('btn sub wide', '予定に無い支援を足す', function (e) { if (!busy) openAdd(e.currentTarget); }));
+    var addBtn = btn('btn sub wide', '予定に無い支援を足す', function (e) { if (!busy) openAdd(e.currentTarget); });
+    addBtn.id = 'ext-add'; b.appendChild(addBtn);
     b.appendChild(el('p', 'help', '枠を押すと、内容（区分と支援の内容）が開きます。枠を長押しして動かすと日時を変えられ、枠の下の端を引くと長さを変えられます。変えた内容は事務所に伝わります。'));
     b.appendChild(el('p', 'help', '「打刻」を押すと、その支援の始まりの時刻が出勤、終わりの時刻が退勤として入ります。実際の時間が違った時は、枠を押して「打刻の時間を直す」で直せます。'));
     /* 打刻できる予定が無い時だけ、初めの1回、最初の枠が見える所まで送る（押す物がある時は上を見せたままにする） */
     if (firstPaint && !rd.length && first && first.scrollIntoView) { try { first.scrollIntoView({ block: 'center' }); } catch (e) { /* 古い端末はそのまま */ } }
     firstPaint = false;
+    /* 窓を閉じた直後・読み直しの描き直しで焦点が消えた時だけ戻す（窓が開いている間・ほかの所に焦点がある時は動かさない） */
+    var want = refocus || held; refocus = null;
+    if (want && !sheet) {
+      var ae = document.activeElement;
+      if (!ae || ae === document.body || !ae.isConnected) {
+        var to = want.key ? Array.prototype.filter.call(b.querySelectorAll('[data-key]'), function (n) { return n.getAttribute('data-key') === want.key; })[0] : null;
+        try { (to || addBtn).focus({ preventScroll: !to }); } catch (e) { /* 戻せない時はそのまま */ }
+      }
+    }
   }
 
   /* ── 長押しで動かす・下の端で長さを変える ── */

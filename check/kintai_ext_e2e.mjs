@@ -214,6 +214,7 @@ try {
   await page.fill('#ext-f-s', '09:05'); await page.fill('#ext-f-e', '09:50'); await page.click('#ext-sheet button:has-text("この時間に直す")'); await msgOk(page); await settle(page);
   const fx = st.sent('ext_fix')[0];
   t('F. 打刻の時間を直す: 行の番号と時刻を送る', fx && typeof fx.id === 'string' && fx.start_min === 545 && fx.end_min === 590 && /出勤 9:05・退勤 9:50 に直しました/.test(await page.textContent('#ext-msg')), fx);
+  t('F. 保存して盤面を描き直した後も、焦点が同じ枠（無ければ足すボタン）に戻る', await page.evaluate(() => { const a = document.activeElement; return !!a && a !== document.body && !!a.closest('#ext-grid, .xr-row, #ext-box, section') && (a.hasAttribute('data-key') || /予定に無い支援を足す/.test(a.textContent)); }));
   await page.click('#ext-grid .xg-s.st-done'); await page.click('#ext-sheet button:has-text("打刻を取り消す")'); await msgOk(page); await settle(page);
   t('F. 打刻を取り消す: 確かめてから送り、打刻済みの枠が無くなる', s.dialogs.some((d) => /取り消しますか/.test(d)) && st.sent('ext_undo').length === 1 && await page.evaluate(() => !document.querySelector('#ext-grid .xg-s.st-done')));
 
