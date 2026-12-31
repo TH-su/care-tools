@@ -258,10 +258,10 @@
     var c0 = $('in-mypin0').value, p1 = $('in-mypin1').value;
     var why = !/^[0-9]{4}$/.test(c0) ? '今の暗証番号を4桁の数字で入れてください。' : S.pinProblem(p1, $('in-mypin2').value) || (p1 === c0 ? '今と同じ番号です。別の4桁にしてください。' : '');
     if (why) { msg('mypin-msg', why, 'ng'); return; }
-    var my = gen; passBusy = true; $('b-mypin').disabled = true;
+    var my = gen; passBusy = true; $('b-mypin').disabled = true; $('b-to-pass').disabled = true;
     msg('mypin-now', ''); msg('mypin-msg', '送っています…', 'warn');
     var r = await call('pin_set', { key: key, open: open, cur: c0, pin: p1 });
-    passBusy = false; $('b-mypin').disabled = false;
+    passBusy = false; $('b-mypin').disabled = false; $('b-to-pass').disabled = false;
     if (my !== gen) return;
     if (r.ok !== true) {
       if (handleAuth(r)) return;
