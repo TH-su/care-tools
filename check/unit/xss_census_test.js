@@ -423,6 +423,9 @@ const CENSUS = {
   "kintai-self-visit.js": [],   // 自分の勤怠の支援の時間（2026-12-10）: 代入なし（textContent だけ）
   "kintai-visit-calc.js": [],   // 支援の時間の純関数（2026-12-10）: DOM に触れない
   "kintai-visits.js": [],   // 勤怠管理の支援の時間のタブ（2026-12-10）: 文を組んで返すだけ（代入は kintai.js の paint・外の値は全部 esc）
+  "kintai-self-ext.js": [],   // 自分の勤怠の予定と打刻（2026-12-31）: 代入なし（textContent だけ）
+  "kintai-ext-calc.js": [],   // 予定と打刻の純関数（2026-12-31）: DOM に触れない
+  "kintai-ext.js": [],   // 勤怠管理の外の支援の予定の変更と担当（2026-12-31）: 文を組んで返すだけ（代入は kintai.js の paint・外の値は全部 esc）
   "shift-symbols.js": [],
   /* 勤務表の解析の部品（シフト作成・シフト分析が読む・2026-12-05）。画面に HTML を入れる所は無い */
   "shift-parse.js": [],

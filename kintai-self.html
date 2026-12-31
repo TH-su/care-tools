@@ -16,7 +16,7 @@
 <link rel="preload" as="script" href="kintai-calc.js?v=2026-12-26">
 <link rel="preload" as="script" href="kintai-leave.js?v=2026-12-24">
 <link rel="preload" as="script" href="kintai-self-calc.js?v=2026-12-30.2">
-<link rel="preload" as="script" href="kintai-self.js?v=2026-12-31">
+<link rel="preload" as="script" href="kintai-self.js?v=2026-12-31.1">
 <link rel="preload" as="script" href="kintai-extras.js?v=2026-11-25">
 <link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-self-board.js?v=2026-12-30">
@@ -24,6 +24,8 @@
 <link rel="preload" as="script" href="kintai-visit-calc.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-self-visit.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-self-punch.js?v=2026-12-30.2">
+<link rel="preload" as="script" href="kintai-ext-calc.js?v=2026-12-31">
+<link rel="preload" as="script" href="kintai-self-ext.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-31">
 <!-- /su-preload -->
 <title>自分の勤怠</title>
@@ -45,7 +47,7 @@
 -->
 <!-- 見た目の共通の型（su-theme.css）を先に読み、この画面の見た目（暗い表示の色を含む）を後から置く（2026-12-30） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-26">
-<link rel="stylesheet" href="kintai-self.css?v=2026-12-31">
+<link rel="stylesheet" href="kintai-self.css?v=2026-12-31.1">
 </head>
 <body>
 <header class="hdr">
@@ -128,6 +130,7 @@
         <button type="button" class="tab" id="t-leave" data-tab="leave" aria-controls="p-leave">休暇残数（有給）</button>
         <button type="button" class="tab" id="t-req" data-tab="req" aria-controls="p-req" hidden>各種申請</button>
         <button type="button" class="tab" id="t-slip" data-tab="slip" aria-controls="p-slip">給与明細</button>
+        <button type="button" class="tab" id="t-ext" data-tab="ext" aria-controls="p-ext" hidden>予定と打刻（外の支援）</button>
         <button type="button" class="tab" id="t-visit" data-tab="visit" aria-controls="p-visit" hidden>支援の時間（外の支援）</button>
         <button type="button" class="tab" id="t-pass" data-tab="pass" aria-controls="p-pass">打刻のパスコードを変える</button>
         <button type="button" class="tab" id="t-mypin" data-tab="mypin" aria-controls="p-mypin">暗証番号・スマホの登録</button>
@@ -163,6 +166,12 @@
     <!-- 支援の時間（統合 0193・2026-12-10・中身は kintai-self-visit.js が作る・許可のある人だけ） -->
     <div class="pane" id="p-visit" hidden>
       <div class="cd" id="visit-box"></div>
+      <div class="nav"><button type="button" class="btn b-menu">メニューへ</button></div>
+    </div>
+
+    <!-- 予定と打刻（統合 0289・2026-12-31 本人指示・中身は kintai-self-ext.js が作る・事務所が外の支援の担当を決めた人だけ） -->
+    <div class="pane" id="p-ext" hidden>
+      <div id="ext-box"></div>
       <div class="nav"><button type="button" class="btn b-menu">メニューへ</button></div>
     </div>
 
@@ -339,7 +348,7 @@
 <script src="kintai-calc.js?v=2026-12-26"></script>
 <script src="kintai-leave.js?v=2026-12-24"></script>
 <script src="kintai-self-calc.js?v=2026-12-30.2"></script>
-<script src="kintai-self.js?v=2026-12-31"></script>
+<script src="kintai-self.js?v=2026-12-31.1"></script>
 <script src="kintai-extras.js?v=2026-11-25"></script>
 <script src="kintai-board-calc.js?v=2026-12-23"></script>
 <script src="kintai-self-board.js?v=2026-12-30"></script>
@@ -347,6 +356,8 @@
 <script src="kintai-visit-calc.js?v=2026-12-10"></script>
 <script src="kintai-self-visit.js?v=2026-12-10"></script>
 <script src="kintai-self-punch.js?v=2026-12-30.2"></script>
+<script src="kintai-ext-calc.js?v=2026-12-31"></script>
+<script src="kintai-self-ext.js?v=2026-12-31"></script>
 <script defer src="su-report.js?v=2026-12-31" data-tool="自分の勤怠" data-auto="off"></script>
 </body>
 </html>
