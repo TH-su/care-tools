@@ -359,7 +359,12 @@
     if ((tab === 'person' || tab === 'shift') && (changed || Date.now() - offAt > 300000)) loadOff();
   }
   /* その日の休みの文字（予定の手直しがある日は手直しが先） */
-  function offDay(sid, date) { var e = schedEditOf(sid, date); return e ? (e.off ? '休み' : '') : offMap[sid + '|' + date] || ''; }
+  function offDay(sid, date) { var e = schedEditOf(sid, date); return e ? (e.off ? '休み' : '') : offMap[sid + '|' + date] || (fixedOffDay(sid, date) ? '公休' : ''); }
+  /* 前提の時間（土日祝休みなど）で入れている人の休みの日（本人指示 2026-12-31・表示だけ） */
+  function fixedOffDay(sid, date) {
+    var S = window.KintaiShiftCheck, H = window.KintaiHoliday, fx = S && S.fixedOff ? fixedOf(sid) : [];
+    return !!fx.length && S.fixedOff(fx, date, function (d) { return !!H && H.dayInfo(null, d).national; });
+  }
 
   function leakName(x) { return personOf(x.staff_id) ? nameOf(x.staff_id) : x.name; }
 

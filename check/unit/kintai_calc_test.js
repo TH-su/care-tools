@@ -242,6 +242,19 @@ console.log('\n— 5b. 夜勤を有給で休む書き方「(」「有)」（代�
   const n21 = mine.filter(x => x.kind === 'night')[0];
   t('「有)(21」の夜勤入りは21時から翌日の明け「7)」まで', !!n21 && n21.start_at.indexOf('T21:00') > 0 && n21.end_at.indexOf('T07:00') > 0);
   t('読めない記号の知らせを出さない', r.warnings.filter(w => w.staff_id === 'sT01').length === 0, r.warnings);
+  /* 夜勤専従は入りの日に有休（本人指示 2026-12-31）。日勤の人は上のとおり明けの日のまま */
+  {
+    const nb = (cells, next, sub, nsub) => C.buildSchedule({ ym: YM, plan: { cells: { n1: cells }, subCells: sub ? { n1: sub } : {} }, nextPlan: { cells: { n1: next || {} }, subCells: nsub ? { n1: nsub } : {} },
+      staff: [{ id: 'n1', name: '試験 夜', group: 'night', mainDivision: '施設' }], symbols: Sym.DEFAULT_SYMBOLS, settings: { breakThresholdH: 6, breakH: 1, nightBreakH: 2 } }).rows;
+    const sg = rows => rows.map(x => x.work_date.slice(-2) + x.kind).join(',');
+    t('夜勤専従: 「(」「有)(」「有)」は入りの日に有休・「有)(21」の夜勤はそのまま', sg(nb({ '4': '(', '5': '有)(', '6': '有)', '20': '(', '21': '有)(21', '22': '7)' })) === '04paid,05paid,20paid,21night');
+    t('夜勤専従: 「7)(」の日に有休・区分の行が分かれても1つ', sg(nb({ '27': '7)(', '28': '有)' })) === '27paid' && sg(nb({ '14': '(' }, null, { '訪問': { '15': '有)' } })) === '14paid');
+    t('夜勤専従: 月末の入りは翌月の「有)」を読んで末日に、翌月の1日には作らない（別の区分の行でも）', sg(nb({ '31': '(' }, { '1': '有)(21' })) === '31paid' && sg(nb({ '31': '(' }, null, null, { '訪問': { '1': '有)' } })) === '31paid' && sg(nb({ '1': '有)(21', '2': '7)' })) === '01night');
+    t('夜勤専従: 前の日に夜勤や別の有休がある二重の書き方は動かさない', sg(nb({ '20': '(21', '21': '有)' })) === '20night,21paid' && sg(nb({ '20': '有', '21': '有)' })) === '20paid,21paid' && sg(nb({ '19': '(21', '20': '有)(', '21': '有)' })) === '19night,20paid,21paid');
+    t('夜勤専従: ふつうの「有」「7)(有」はその日のまま', sg(nb({ '9': '有', '12': '7)(有' })) === '09paid,12paid');
+    const sm = C.computeMonth({ ym: YM, staff: [{ staff_id: 'n1', name: '試験 夜', office: 'facility' }], schedule: nb({ '20': '(', '21': '有)(21', '22': '7)', '27': '7)(', '28': '有)' }), punches: [], days: [], config: {}, now: Date.parse('2027-01-10T12:00:00+09:00') }).people[0].sum;
+    t('夜勤専従: 有休の日数と時間は変わらない（2回＝2日・16時間）', sm.paidDays === 2 && sm.paidMin === 960 && sm.paidNoSchedDays === 2, sm);
+  }
   /* 月の集計: 「有)(21」の日の有休は、同じマスの夜勤入りの予定を所定に入れず1日（反証レビュー 2026-12-01: 0.5日に落ちていた） */
   const NOW5 = Date.parse('2027-01-10T12:00:00+09:00');
   const at5 = (d, hm) => new Date(C.jstMs(d, +hm.split(':')[0] * 60 + +hm.split(':')[1])).toISOString();

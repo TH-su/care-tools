@@ -66,6 +66,7 @@
   /* 休みの日の表示（事務の要望・本人指示 2026-12-28「公休の日は予定に「公休」と入れる」）。
      勤怠の予定の行は勤務・夜勤・有休だけなので、休みの記号はシフトの確定版のマスから読む。表示だけで、数え方・勤怠の予定の行には入れない。
      勤務・夜勤の入り・有休・読めない記号が1つでもある日と、何も書いていない日は出さない（空欄＝シフトに何も入っていない、または取り込めていない）。
+     夜勤専従の人の明けだけの日は「夜勤明け」でなく「公休」（夜勤を有給で休んだ明けの「有)」の日も。有休は入りの日に出る・本人指示 2026-12-31）。日勤の人が夜勤に入った時の明けは「夜勤明け」のまま。
      opts: { months: [{ ym, plan }], staff, symbols }　返す: { '職員ID|日付': '公休'・'夜勤明け' など } */
   var OFF_JA = { '休': '公休', '公': '公休', '希': '公休', '明': '夜勤明け' };   /* 希望休はシフトの freee 出力と同じく公休・夜勤明けは仮置き */
   function offDays(opts) {
@@ -80,7 +81,7 @@
       (o.staff || []).forEach(function (st) {
         /* 後から休職・非表示にした人も、勤務していた月の休みは出す（今の印では外さない）。外すのは退職の月の後だけ */
         if (!st || !st.id || !C.staffVisible({ id: st.id, retireMonth: st.retireMonth }, m.ym)) return;
-        var subs = (plan.subCells || {})[st.id] || {}, rows = [(plan.cells || {})[st.id]];
+        var night = C.isNightStaff(st), subs = (plan.subCells || {})[st.id] || {}, rows = [(plan.cells || {})[st.id]];
         for (var dv in subs) rows.push(subs[dv]);
         for (var d = 1; d <= nd; d++) {
           var dd = (d < 10 ? '0' : '') + d, off = '', after = false, other = false;
@@ -89,17 +90,29 @@
             if (raw == null || String(raw) === '') return;
             var p = S.parseCell(String(raw), syms);
             if (p.error || p.paidNightStart) other = true;
-            p.parts.forEach(function (x) {
-              if (x.kind === 'nightOut') after = true;
+            p.parts.forEach(function (x, k) {
+              if (x.kind === 'nightOut' || (night && C.paidHead(p, k))) after = true;
               else if (x.kind === 'off' || x.kind === 'publicOff') { var n = offName(x); if (n === OFF_JA['明']) after = true; else if (off !== '公休') off = n; }
               else other = true;
             });
           });
-          if (!other && (off || after)) out[st.id + '|' + m.ym + '-' + dd] = off || OFF_JA['明'];
+          if (!other && (off || after)) out[st.id + '|' + m.ym + '-' + dd] = off || (night ? '公休' : OFF_JA['明']);
         }
       });
     });
     return out;
+  }
+
+  /* 前提の時間（曜日ごとの決まった勤務）で入れている人の休みの日か（土日祝の人の「公休」・本人指示 2026-12-31）。表示だけ。
+     versions: その人の前提の版（kintai_month_get の fixed）・holiday(date): 国の祝日か。
+     版の選び方と、祝日・年末年始（12/31〜1/2）の休みは DB の private.kintai_sched_eff と同じ */
+  function fixedOff(versions, date, holiday) {
+    var v = null;
+    (versions || []).forEach(function (f) { if (f && !f.voided_at && f.valid_from <= date && (!v || f.valid_from > v.valid_from)) v = f; });
+    if (!v || !v.week) return false;
+    var x = v.week[String(new Date(date + 'T00:00:00Z').getUTCDay())];
+    if (!x || !x.start) return true;
+    return !!(v.week.hol && v.week.hol.off === true) && (['12-31', '01-01', '01-02'].indexOf(date.slice(5)) >= 0 || !!holiday(date));
   }
 
   var WHY = {
@@ -108,7 +121,7 @@
     hidden: 'シフトで休職・非表示・退職の月の後になっているため反映していません。勤務する人なら、シフト作成の職員の設定を直してください'
   };
 
-  var api = { leaks: leaks, offDays: offDays, WHY: WHY };
+  var api = { leaks: leaks, offDays: offDays, fixedOff: fixedOff, WHY: WHY };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.KintaiShiftCheck = api;
 })(typeof window !== 'undefined' ? window : this);
