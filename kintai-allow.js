@@ -80,7 +80,7 @@
   function minOfDay(ms) { return Math.floor((((ms + JST) % DAY) + DAY) % DAY / MIN); }
   function dayNo(ms) { return Math.floor((ms + JST) / DAY); }
 
-  /* 設定の掃除（壊れた値は既定に戻す・知らない code は捨てる）。返す: { items:[{code,name,rate,active}], early, late, staff:{ sid:{none,nightOnly,noHayaoso,distOk,punchOk,reqOk,sunday,km} } } */
+  /* 設定の掃除（壊れた値は既定に戻す・知らない code は捨てる）。返す: { items:[{code,name,rate,active}], early, late, staff:{ sid:{none,nightOnly,noHayaoso,distOk,punchOk,reqOk,viewOk,sunday,km} } } */
   function cleanConfig(config) {
     var c = isObj(config) ? config : {};
     var raw = Array.isArray(c.allowItems) ? c.allowItems : [], by = dict();
@@ -100,6 +100,7 @@
       if (s.distOk === true) o.distOk = true;   /* 本人のスマホから移動距離を申請してよい人（DB の 0192 が同じ印で確かめる・本人指示 2026-12-09） */
       if (s.punchOk === true) o.punchOk = true;   /* 本人のスマホから打刻してよい人（DB の 0279 が同じ印で確かめる・本人指示 2026-12-30） */
       if (s.reqOk === true) o.reqOk = true;   /* 本人のスマホに「各種申請」を出す人（DB の 0281 が同じ印で確かめる・本人指示 2026-12-30） */
+      if (s.viewOk === true) o.viewOk = true;   /* 準備中の間も、本人のスマホにメニューとタイムカードを出す人（DB の 0294 が同じ印を答える・本人指示 2026-12-31） */
       if (SUNDAY_MODES.indexOf(s.sunday) >= 0) o.sunday = s.sunday;
       if (typeof s.km === 'number' && isFinite(s.km) && s.km > 0 && s.km <= KM_MAX && Math.round(s.km * 10) === s.km * 10) o.km = s.km;
       if (Object.keys(o).length) { staff[sid] = o; n++; }

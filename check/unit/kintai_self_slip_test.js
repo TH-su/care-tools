@@ -19,6 +19,14 @@ const V = K.slipView({ ym: '2027-04', pay_date: '2027-04-25', period: { from: '2
 t('明細: 題・支給日と期間・会社と名前', V.title === '2027年4月分 給与明細' && V.sub === '支給日 2027年4月25日・期間 3/16〜4/15' && V.company === '見本の会社' && V.name === '見本 一郎', V);
 t('明細: 支給2行（マイナスは −）・控除1行', JSON.stringify(V.pay) === JSON.stringify([{ name: '基本給', value: '240,000 円' }, { name: '調整', value: '−500 円' }]) && V.deduct.length === 1, [V.pay, V.deduct]);
 t('明細: 勤怠は日・回はそのまま・分は時間:分・空は出さない', JSON.stringify(V.att) === JSON.stringify([{ name: '出勤日数', value: '20' }, { name: '残業', value: '1:35' }]), V.att);
+{
+  /* 給与の計算（payroll-calc.js）が勤怠の行に付ける名前を、そのまま材料にする */
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'payroll-calc.js'), 'utf8'), rows = [];
+  src.replace(/\['(\w+Min)', '([^']*（分[^']*)'\]/g, (m, code, name) => { rows.push({ sec: 'att', code, name, qty: 485 }); return m; });
+  const att = K.slipView({ ym: '2025-11', lines: rows.concat([{ sec: 'pay', code: 'x', name: '手当（分）', qty: null, amount: 1 }]) }), names = att.att.map((r) => r.name);
+  t('明細: 勤怠の項目名に「（分）」を出さない（本人指示 2026-12-31・確定済みの名前もここで外す・値は時間:分・支給の名前は変えない）',
+    rows.length >= 10 && names.length === rows.length && names.every((n) => !/（分/.test(n)) && names.includes('総労働') && names.includes('欠勤（休暇で埋まらない残り）') && att.att.every((r) => r.value === '8:05') && att.pay[0].name === '手当（分）', names);
+}
 t('明細: 会社が払う保険料（employer）は出さない', !JSON.stringify(V).includes('会社）') && !JSON.stringify(V).includes('999'));
 t('明細: 合計3つ', JSON.stringify(V.totals) === JSON.stringify([['総支給額', '250,000 円'], ['控除の合計', '40,000 円'], ['差引支給額', '210,000 円']]));
 t('断りの文: 古い受け口（format）は「まだ使えません」・知らない符号は読めない', /まだ使えません/.test(K.errText('format')) && /うまく読めません/.test(K.errText('zzz')));

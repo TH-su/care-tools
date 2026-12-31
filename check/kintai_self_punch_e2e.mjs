@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, startServer, parseArgs, FIXED_TIME } from './lib.mjs';
 import * as FX from './fixtures/kintai.mjs';
-import { openMenu } from './self-menu-open.mjs';
+import { openLeave } from './self-menu-open.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = parseArgs(process.argv.slice(2));
@@ -42,7 +42,7 @@ function fake(opts = {}) {
     if (st.old) return { ok: false, error: 'format' };
     if (b.key !== KEY || b.open !== OPEN) return { ok: false, error: 'nokey' };
     const last = st.rows[st.rows.length - 1];
-    if (b.op === 'punch_state') return st.on ? { ok: true, on: true, state: last ? last.kind : null, last_at: last ? last.at : null, today: st.rows.map((r) => ({ kind: r.kind, at: r.at })) } : { ok: true, on: false, state: null, last_at: null, today: [] };
+    if (b.op === 'punch_state') return st.on ? { ok: true, on: true, state: last ? last.kind : null, last_at: last ? last.at : null, today: st.rows.map((r) => ({ kind: r.kind, at: r.at })), view: true } : { ok: true, on: false, state: null, last_at: null, today: [], view: true };
     if (!st.on) return { ok: false, error: 'noperm' };
     if (st.cids[b.client_id]) return { ok: true, ...st.cids[b.client_id], dup: true };
     const r = { kind: b.kind, at: new Date().toISOString() }; st.rows.push(r); st.cids[b.client_id] = r;
@@ -67,7 +67,7 @@ async function openSelf(st) {
     }
     st.outside.push(u.origin + u.pathname); return route.abort();
   });
-  await openMenu(context);   /* 公開の画面は準備中（MENU_OPEN・2026-12-31）。メニューの中の試験なので開いた形にする */
+  await openLeave(context);   /* 有給の残りは今は誰にも出さない（LEAVE_OPEN・2026-12-31）。中の試験は続けたいので、試験の中だけで出す形にする */
   const page = await context.newPage(), errors = [], dialogs = [];
   let accept = true;
   page.on('pageerror', (e) => errors.push(String(e && e.message || e)));
@@ -89,7 +89,7 @@ try {
     const st = fake(o), { context, page, errors } = await openSelf(st);
     await page.waitForTimeout(500);
     t('打刻の箱を出さない・中身も空', await page.isHidden('#punch-box') && await page.$eval('#punch-box', (b) => b.childElementCount) === 0);
-    t('ほかのメニューはそのまま・打刻は送らない', await page.isVisible('#t-days') && await page.isVisible('#t-pass') && st.punches().length === 0);
+    t(o.old ? '準備中のまま（メニューを出す人か確かめられないため）・打刻は送らない' : 'ほかのメニューはそのまま・打刻は送らない', (o.old ? await page.isVisible('#prep-box') && await page.isHidden('#t-days') : await page.isVisible('#t-days') && await page.isVisible('#t-pass')) && st.punches().length === 0);
     t('画面のエラーなし', errors.length === 0, errors);
     await context.close();
   }
@@ -181,12 +181,18 @@ try {
     await page.waitForFunction((s) => { const b = document.querySelector(s); return b && /オン/.test(b.textContent) && !b.disabled; }, B('sK01'), { timeout: 20000 });
     t('G. 1回押すとその人だけオン・ほかの設定とほかの人の印は残る', st.puts.length === 1 && JSON.stringify(st.config) === JSON.stringify({ ...cfg0, allowStaff: { sK02: { distOk: true, km: 4.5 }, sK01: { punchOk: true } } }) && /オフ/.test(await page.textContent(B('sK02'))), st.config);
     if (shots) { await page.locator(B('sK01')).scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(shots, 'self-punch-4-switch.png') }); };
+    /* メニューとタイムカード（準備中の間も出す人・統合 0294・本人指示 2026-12-31）: 初めは全員「非表示」・押した人だけ表示・打刻の印は残る */
+    const V = (sid) => B(sid).replace('punchOk', 'viewOk'), vt = await page.$$eval('[data-act="sp-mark"][data-key="viewOk"]', (bs) => bs.map((b) => b.textContent));
+    await page.click(V('sK01'));
+    await page.waitForFunction((s) => { const b = document.querySelector(s); return b && /：表示/.test(b.textContent) && !b.disabled; }, V('sK01'), { timeout: 20000 });
+    t('G. メニューとタイムカードも1人ずつ切り替えられ、ほかの印は残る', vt.length > 1 && vt.every((x) => x === 'メニューとタイムカード：非表示') && JSON.stringify(st.config.allowStaff) === JSON.stringify({ sK02: { distOk: true, km: 4.5 }, sK01: { punchOk: true, viewOk: true } }), st.config.allowStaff);
+    if (shots) await page.screenshot({ path: path.join(shots, 'self-view-switch.png') });
     await page.click('[data-tab="settings"]');
     await page.waitForSelector('[data-act="als-save"]', { state: 'attached', timeout: 15000 });
     await page.$eval('[data-act="als-save"]', (b) => { const d = b.closest('details'); if (d) d.open = true; });
     await page.click('[data-act="als-save"]');
     await page.waitForFunction(() => /保存しました/.test(document.getElementById('g-toast').textContent), null, { timeout: 15000 });
-    t('G. 「手当の単価と対象」の保存でも印は消えない', st.puts.length === 2 && st.config.allowStaff.sK01 && st.config.allowStaff.sK01.punchOk === true && st.config.allowStaff.sK02.distOk === true, st.config.allowStaff);
+    t('G. 「手当の単価と対象」の保存でも印は消えない', st.puts.length === 3 && st.config.allowStaff.sK01 && st.config.allowStaff.sK01.viewOk === true && st.config.allowStaff.sK01.punchOk === true && st.config.allowStaff.sK02.distOk === true, st.config.allowStaff);
     await page.click('[data-tab="staff"]'); await page.waitForSelector(B('sK01'), { timeout: 15000 });
     st.rev++;   /* ほかの人が先に設定を変えた */
     await page.click(B('sK01')); await page.waitForTimeout(600);
@@ -194,6 +200,8 @@ try {
     st.rev--;
     await page.click(B('sK01'));
     await page.waitForFunction((s) => { const b = document.querySelector(s); return b && /オフ/.test(b.textContent) && !b.disabled; }, B('sK01'), { timeout: 20000 });
+    await page.click(V('sK01'));
+    await page.waitForFunction((s) => { const b = document.querySelector(s); return b && /非表示/.test(b.textContent) && !b.disabled; }, V('sK01'), { timeout: 20000 });
     t('G. もう一度押すとオフに戻り、空の印を残さない', !('sK01' in st.config.allowStaff) && st.config.allowStaff.sK02.distOk === true, st.config.allowStaff);
     await page.click('[data-tab="person"]');
     await page.waitForSelector('[title="本人のスマホの打刻"]', { state: 'attached', timeout: 15000 });

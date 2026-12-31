@@ -147,11 +147,12 @@ const fakeShift = (ym) => {
   } });
 };
 const KEY = 'b'.repeat(64), OPEN = 'c'.repeat(64), D1 = '2026-01-01';
-const selfRoute = (seen) => ({ match: SB + '/functions/v1/kintai-self', handle: fake((b) => {
+const selfRoute = (seen, view) => ({ match: SB + '/functions/v1/kintai-self', handle: fake((b) => {
   seen.push(b.op);
   if (b.op === 'redeem') return { ok: true, key: KEY };
   if (b.op === 'pin') return b.key === KEY && b.pin === '1357' ? { ok: true, open: OPEN, name: '見本 一郎', until: new Date(NOW.getTime() + 300000).toISOString(), req: true } : { ok: false, error: 'wrong', left: 3 };
   if (b.op === 'requests' || b.op === 'notices') return { ok: true, rows: [] };
+  if (b.op === 'punch_state') return { ok: true, on: false, state: null, last_at: null, today: [], view: view === true };   /* view: 準備中の間もメニューとタイムカードを出す人か（統合 0294） */
   if (b.op !== 'month') return { ok: false, error: 'format' };
   const at = (hm) => D1 + 'T' + hm + ':00+09:00', punch = (id, kind, hm) => ({ id, staff_id: 's1', kind, at: at(hm), source: 'tablet', created_at: at(hm), voided_at: null });
   return { ok: true, period: { from: D1, to: '2026-01-31', lead_from: D1, close_day: 0 },
@@ -204,7 +205,7 @@ const punch = async (s, sent) => {
   s.t('氏名→パスコードで出勤すると、完了の画面に名前と「出勤」が出る', /見本 一郎/.test(txt) && /出勤/.test(txt), txt.slice(0, 120));
   s.t('送った打刻は出勤の1回だけ', sent.length === 1 && sent[0].p_kind === 'in', sent.map((x) => x.p_kind));
 };
-const sentPad = [], sentPhone = [], seen = [], payRoutes = PF.routesFor({ ym: '2026-11', now: new Date('2026-11-20T09:00:00+09:00'), tab: 'run', start: 'none' });
+const sentPad = [], sentPhone = [], seen = [], seenV = [], payRoutes = PF.routesFor({ ym: '2026-11', now: new Date('2026-11-20T09:00:00+09:00'), tab: 'run', start: 'none' });
 const kst = Object.assign({}, KF.storage, { kintai_tab: 'home', kintai_ym: '2025-12' });
 const jobs = [
   () => scene('打刻（ログイン前）', PAGES[0], { vp: PAD }, gate('#k-body')),
@@ -212,22 +213,25 @@ const jobs = [
   () => scene('給与（ログイン前）', PAGES[3], { vp: PC }, gate('#p-app')),
   () => scene('打刻（iPad）', PAGES[0], { vp: PAD, time: NOW, storage: KF.storage, routes: [...KF.routes, clockRoute(sentPad)] }, (s) => punch(s, sentPad)),
   () => scene('打刻（iPhone）', PAGES[0], { vp: PHONE, time: NOW, storage: KF.storage, routes: [...KF.routes, clockRoute(sentPhone)] }, (s) => punch(s, sentPhone)),
-  () => scene('自分の勤怠', PAGES[1] + '#c=' + '0123456789'.repeat(4), { vp: PHONE, time: NOW, routes: [selfRoute(seen)] }, async (s) => {
+  ...[['自分の勤怠', seen, false], ['自分の勤怠（メニューを出す人）', seenV, true]].map(([n, ops, view]) => () => scene(n, PAGES[1] + '#c=' + '0123456789'.repeat(4), { vp: PHONE, time: NOW, routes: [selfRoute(ops, view)] }, async (s) => {
     const p = s.page;
     await p.waitForSelector('#v-enroll:not([hidden])', { timeout: 20000 });
     s.t('登録の画面が出る', true);
     await p.fill('#in-pin1', '1357'); await p.fill('#in-pin2', '1357'); await p.click('#b-enroll');
     await p.waitForSelector('#v-app:not([hidden])', { timeout: 10000 });
-    if (!/\bvar MENU_OPEN = true;/.test(String(repoFile('kintai-self-calc.js')))) {   /* 準備中の間（本人指示 2026-12-31）: メニューも中身も出ない・中身を読みに行かない */
+    if (!view) {
+      if (/\bvar MENU_OPEN = true;/.test(String(repoFile('kintai-self-calc.js')))) { s.t('タイムカードは出ない', !(await p.isVisible('#t-days'))); return; }
+      /* 準備中の間（本人指示 2026-12-31）: メニューも中身も出ない・中身を読みに行かない */
       await p.waitForSelector('#prep-box', { state: 'visible', timeout: 10000 });
-      const n = await p.locator('.tab:visible, .pane:visible, #b-top-menu:visible').count();
-      s.t('登録しても準備中の文だけが出て、メニューと中身は出ない', n === 0 && seen.includes('redeem') && seen.every((x) => ['redeem', 'pin', 'punch_state'].includes(x)), [n, seen]);
+      const c = await p.locator('.tab:visible, .pane:visible, #b-top-menu:visible').count();
+      s.t('登録しても準備中の文だけが出て、メニューと中身は出ない', c === 0 && ops.includes('redeem') && ops.every((x) => ['redeem', 'pin', 'punch_state'].includes(x)), [c, ops]);
       return;
     }
+    s.t('有給の残りは出ない（確かめが済むまで・本人指示 2026-12-31）', /\bvar LEAVE_OPEN = true;/.test(String(repoFile('kintai-self-calc.js'))) || !(await p.isVisible('#t-leave')));
     await p.click('#t-days'); await p.waitForSelector('#days-list .day', { timeout: 10000 });
     const txt = await p.textContent('#days-list');
-    s.t('登録→暗証番号→タイムカードに打刻と実働が出る', /08:55/.test(txt) && /18:05/.test(txt) && /実働 8:00/.test(txt) && seen.includes('redeem') && seen.includes('month'), txt.slice(0, 200));
-  }),
+    s.t('登録→暗証番号→タイムカードに打刻と実働が出る', /08:55/.test(txt) && /18:05/.test(txt) && /実働 8:00/.test(txt) && ops.includes('redeem') && ops.includes('month'), txt.slice(0, 200));
+  })),
   ...[['PC', PC], ['iPhone', PHONE]].map(([n, vp]) => () => scene('勤怠管理（' + n + '）', PAGES[2], { vp, time: NOW, storage: kst, routes: KF.routes, init: fakeShift, initArg: '2025-12' }, async (s) => {
     await s.page.waitForSelector('#g-main .hflow .hf-act > *', { timeout: 25000 });
     s.t('ホームが開き、この月分の進み具合が出る', true);

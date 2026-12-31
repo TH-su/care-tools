@@ -53,6 +53,8 @@
   var notices = null;   /* v6: 知らせ（受け口の行・メモリだけ） */
   var tab = PANES.indexOf(lsGet(TAB_LS)) >= 0 ? lsGet(TAB_LS) : 'menu';
   var reqOn = false;   /* 各種申請を出してよい人か（事務所が勤怠管理で職員ごとに決める・統合 0281・受け口が開く時の答えで返す・初めは出さない） */
+  var viewOn = false;   /* 事務所が「メニューとタイムカード」を表示にした人か（統合 0294・受け口の punch_state の view・メモリだけ・初めは出さない） */
+  function menuOn() { return S.MENU_OPEN === true || viewOn; }
   var rqv = 'menu';   /* 各種申請の中の画面（menu＝申請種別選択・form・xr・list）。画面の中だけ（端末に残さない） */
   var lastReq = null;   // 送り直しの印（同じ中身の送り直しは同じ client_id）
 
@@ -97,7 +99,7 @@
     $('nt-box').hidden = true; $('rq-lv-remain').textContent = '';
     $('who').textContent = '';
     $('f-req').reset(); kindChanged(); msg('rq-msg', ''); msg('app-msg', '');
-    $('in-pin').value = ''; clearPass(); clearMyPin(); setReqOn(false);
+    $('in-pin').value = ''; clearPass(); clearMyPin(); setReqOn(false); viewOn = false;
     if (window.KintaiSelfBoard) window.KintaiSelfBoard.reset();
     if (window.KintaiSelfSlip) window.KintaiSelfSlip.reset();
     if (window.KintaiSelfPunch) window.KintaiSelfPunch.reset();   /* 打刻の箱も隠して捨てる（2026-12-30） */
@@ -154,10 +156,16 @@
 
   // ── 暗証番号 ──
   async function unlock(pin) {
-    busy = true; $('b-pin').disabled = true;
+    var my = gen, ps = null;
+    busy = true; $('b-pin').disabled = true; $('b-enroll').disabled = true;
+    ['pin-msg', 'enroll-msg'].forEach(function (id) { if ($(id).hidden) msg(id, '開いています…', 'warn'); });   /* 電波が遅い時に、押せていないように見えない（登録を残せない知らせが出ている時は、それを残す） */
     var r = await call('pin', { key: key, pin: pin });
-    busy = false; $('b-pin').disabled = false;
     $('in-pin').value = '';
+    /* メニューを出す人か（view）を、画面を出す前に聞く（統合 0294・聞けない時は出さない）。答えは下の打刻の部品へ渡し、同じ物を2回読まない */
+    if (r.ok === true && typeof r.open === 'string' && /^[0-9a-f]{64}$/.test(r.open)) ps = await firstState({ key: key, open: r.open });
+    busy = false; $('b-pin').disabled = false; $('b-enroll').disabled = false;
+    if ($('enroll-msg').textContent === '開いています…') msg('enroll-msg', '');
+    if (my !== gen) return;   /* 聞いている間に閉じた・登録を外した時は開かない */
     if (r.ok !== true) {
       if (r.error === 'nokey') { handleAuth(r); return; }
       var t = S.errorText(r.error);
@@ -166,7 +174,7 @@
       msg('pin-msg', t, 'ng'); show('pin'); return;
     }
     if (typeof r.open !== 'string' || !/^[0-9a-f]{64}$/.test(r.open)) { msg('pin-msg', S.errorText('server'), 'ng'); show('pin'); return; }
-    open = r.open; setReqOn(r.req === true);
+    open = r.open; setReqOn(r.req === true); viewOn = !!ps && ps.ok === true && ps.view === true;
     var nm = typeof r.name === 'string' ? r.name : '';
     $('who').textContent = nm ? nm + (/(さん|様)$/.test(nm) ? '' : ' さん') + 'の勤怠' : '';
     msg('pin-msg', '');
@@ -174,20 +182,41 @@
     touch();
     setTab(tab);
     /* 準備中（2026-12-31 本人指示）: 中身は1つも読みに行かない。「スマホで打刻」をオンにした人の出勤・退勤だけを出す */
-    if (S.MENU_OPEN !== true) {
-      if (window.KintaiSelfPunch) window.KintaiSelfPunch.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth, null, false);
+    function punchCall(op, p) {
+      if (op === 'punch_state' && ps) { var x = ps; ps = null; return Promise.resolve(x); }
+      var b = { key: key, open: open }, k; for (k in p) b[k] = p[k];
+      return op !== 'punch_state' ? call(op, b) : call(op, b).then(function (y) {
+        /* 開いた時に聞けず、後から「出す人」と分かった時は、その場でメニューを出す（電波が遅い時に準備中のまま残さない） */
+        if (my === gen && open && !viewOn && y.ok === true && y.view === true) { var was = menuOn(); viewOn = true; setTab(tab); if (!was) { ps = y; startParts(); } }
+        return y;
+      });
+    }
+    if (!menuOn()) {
+      if (window.KintaiSelfPunch) window.KintaiSelfPunch.start(punchCall, handleAuth, null, false);
       return;
     }
+    startParts();
+    function startParts() {
     loadNotices();
     /* 段B（統合 0130・kintai-self-board.js）: お知らせと補助項目の申請。鍵と開いている印はここで足して渡す（部品には持たせない） */
     if (window.KintaiSelfBoard) window.KintaiSelfBoard.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth);
     if (window.KintaiSelfSlip) window.KintaiSelfSlip.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth);
     if (window.KintaiSelfSlip && tab === 'slip') window.KintaiSelfSlip.load();
     /* 打刻（統合 0279・許可した人だけ）: 記録できたら、読んであった月分の控えを捨て、打刻漏れの知らせを読み直す */
-    if (window.KintaiSelfPunch) window.KintaiSelfPunch.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth, function () { months = {}; monthWait = {}; curYm = null; monthGen++; loadNotices(); }, reqOn);
+    if (window.KintaiSelfPunch) window.KintaiSelfPunch.start(punchCall, handleAuth, function () { months = {}; monthWait = {}; curYm = null; monthGen++; loadNotices(); }, reqOn);
     /* 予定と打刻（統合 0289・担当のある人だけ）: 打刻が変わったら、読んであった月分の控えを捨て、打刻の箱と打刻漏れの知らせを読み直す */
     if (window.KintaiSelfExt) window.KintaiSelfExt.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth, function () { months = {}; monthWait = {}; curYm = null; monthGen++; loadNotices(); }).then(function () { if (tab === 'ext') { if ($('t-ext').hidden) setTab('menu'); else window.KintaiSelfExt.load(); } });
     if (window.KintaiSelfVisit) window.KintaiSelfVisit.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth).then(function () { if (tab === 'visit') window.KintaiSelfVisit.load(); });   /* 前に給与明細のタブで閉じていた時は、開いた後にここで読む（start の前の setTab では読めないため・反証レビュー 2026-11-28） */
+    }
+  }
+  /* 開いた直後の1回（5秒で待つのをやめる・電波で落ちた時は1回だけ聞き直す） */
+  async function firstState(b) {
+    for (var i = 0; i < 2; i++) {
+      var r = await Promise.race([call('punch_state', b), new Promise(function (res) { setTimeout(function () { res(null); }, 5000); })]);
+      if (!r || r.ok === true || r.error !== 'net') return r;
+      await new Promise(function (res) { setTimeout(res, 1000); });
+    }
+    return r;
   }
   $('f-pin').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -287,10 +316,11 @@
 
   // ── 画面の切り替え（メニュー・タイムカード・休暇残数・各種申請・給与明細・打刻のパスコード）──
   function setTab(t) {
-    if (PANES.indexOf(t) < 0 || (t === 'req' && !reqOn) || S.MENU_OPEN !== true) t = 'menu';
+    if (PANES.indexOf(t) < 0 || (t === 'req' && !reqOn) || (t === 'days' && !viewOn) || (t === 'leave' && S.LEAVE_OPEN !== true) || !menuOn()) t = 'menu';
+    $('t-days').hidden = !viewOn; $('t-leave').hidden = S.LEAVE_OPEN !== true;   /* タイムカードは決めた人だけ・有給の残りは確かめが済むまで誰にも出さない（本人指示 2026-12-31） */
     tab = t; lsSet(TAB_LS, t);
     var nav = $('menu-nav') || document.querySelector('#p-menu .menu'), prep = $('prep-box');   /* 前の版の画面が端末に残っていても、止まらずにメニューを隠す */
-    if (nav) nav.hidden = S.MENU_OPEN !== true; if (prep) prep.hidden = S.MENU_OPEN === true;   /* 準備中の間はメニューのボタンを出さない（2026-12-31） */
+    if (nav) nav.hidden = !menuOn(); if (prep) prep.hidden = menuOn();   /* 準備中の間はメニューのボタンを出さない（2026-12-31） */
     $('p-menu').hidden = t !== 'menu';
     TABS.forEach(function (x) {
       var b = $('t-' + x);
@@ -299,7 +329,7 @@
     });
     headBtns(!!open);
     msg('app-msg', ''); clearPass(); clearMyPin();   /* 入れかけのパスコードは、画面を移ったら捨てる */
-    scr(S.MENU_OPEN === true ? TITLE[t] : '準備中');
+    scr(menuOn() ? TITLE[t] : '準備中');
     try { window.scrollTo(0, 0); } catch (e) { /* 古い端末はそのまま */ }
     if (t === 'menu' || t === 'mypin') return;   /* メニューは何も読まない */
     if (t === 'days') loadDays(viewYm);
@@ -400,7 +430,7 @@
     });
     head.appendChild(tb);
     head.appendChild(tw);
-    if (ym === curYm) paintLeaveRemain(t, head);   /* 有給の残り（今日の時点）は今月分の箱だけに出す（仮置き・2026-11-27） */
+    if (ym === curYm && S.LEAVE_OPEN === true) paintLeaveRemain(t, head);   /* 有給の残り（今日の時点）は今月分の箱だけに出す（仮置き・2026-11-27） */
     head.appendChild(el('p', 'help', '「数えた時刻」は勤怠として数える時刻です（早出・残業は事務所が認めた分だけ数えます）。' + (h.locked ? '' : reqOn ? '違っていたら「詳」から打刻の申請を出してください。' : '違っていたら事務所に伝えてください。')));
     rows.forEach(function (r, i) {
       var err = !!needSet[r.date];
@@ -574,7 +604,7 @@
     fillSel($('rq-lc'), lvTypes().map(function (x) { return [x.code, x.name + (x.paid ? '' : '（無給）')]; }));
     var v = null;
     if (leaveData) { try { v = S.leaveView(S.leaveOf(leaveData, C, L, S.todayOf(Date.now()))); } catch (e) { v = null; } }
-    $('rq-lv-remain').textContent = v ? '有休の残り: ' + dTxt(v.remain) + '（承認待ちの申請の分は、まだ引いていません）' : '';
+    $('rq-lv-remain').textContent = v && S.LEAVE_OPEN === true ? '有休の残り: ' + dTxt(v.remain) + '（承認待ちの申請の分は、まだ引いていません）' : '';
     leaveTypeChanged();
   }
   function fillYm() {

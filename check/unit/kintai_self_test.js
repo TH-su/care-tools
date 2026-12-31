@@ -212,7 +212,7 @@ group('4b. v6: 事務所からの打刻漏れの知らせ（統合 0125・op not
   t('文に技術の語・記号の名前が無い', !/[a-z_]{4,}/.test(S.noticeText(N('missing', '2022-05-12'), null) + S.noticeText(N('not_in', '2022-05-12'), null)));
   const sjs = read('kintai-self.js');
   t('開いた時に1回だけ読む（暗証番号で開いた後）・閉じた時に帯と中身を捨てる',
-    /setTab\(tab\);[\s\S]{0,700}?if \(S\.MENU_OPEN !== true\) \{[\s\S]{0,400}?return;\s*\}\s*loadNotices\(\);/.test(sjs) && (sjs.match(/call\('notices'/g) || []).length === 1 && /notices = null; monthWait = \{\};/.test(sjs) && /'req-list', 'nt-box'\]\.forEach/.test(sjs) && /\$\('nt-box'\)\.hidden = true;/.test(sjs));
+    /setTab\(tab\);[\s\S]{0,700}?if \(!menuOn\(\)\) \{[\s\S]{0,400}?return;\s*\}\s*startParts\(\);\s*function startParts\(\) \{\s*loadNotices\(\);/.test(sjs) && (sjs.match(/call\('notices'/g) || []).length === 1 && /notices = null; monthWait = \{\};/.test(sjs) && /'req-list', 'nt-box'\]\.forEach/.test(sjs) && /\$\('nt-box'\)\.hidden = true;/.test(sjs));
   t('読めない時（古い受け口の format など）は帯を出さないだけ（鍵の語だけ扱う）', /if \(r\.ok !== true\) \{ handleAuth\(r\); return; \}/.test(sjs));
   t('帯は textContent の部品で作り、見出し「事務所からの知らせ」を付ける（色だけで伝えない）・帯から打刻の直しをその日付で開く',
     /el\('h2', null, '事務所からの知らせ'\)/.test(sjs) && /function openPunchFix\(date, pk, nextDay\) \{[\s\S]*?setTab\('req'\);[\s\S]*?openForm\('punch', true\);[\s\S]*?\$\('rq-date'\)\.value = date;/.test(sjs)
@@ -390,7 +390,7 @@ say('— 2026-11-27: 今月の箱の夜勤の回数と有給の残り・日の�
     JSON.stringify(S.nightEndsOf([{ date: '2022-05-10', blocks: [{ night: true, schedEnd: Date.parse('2022-05-11T07:00:00+09:00') }] }])) === '{"2022-05-11":true}'
     && JSON.stringify(S.nightEndsOf([{ date: '2022-05-10', blocks: [{ night: true, schedEnd: Date.parse('2022-05-11T00:00:00+09:00') }, { night: false, schedEnd: Date.parse('2022-05-11T07:00:00+09:00') }] }])) === '{}');
   t('画面: 今月の箱に「夜勤の回数」の行・「有給の残り」は有給のタブと同じ数え方（S.leaveView(S.leaveOf(…))）と同じ出し方（dTxt・1日の時間も同じ答えから）で、今月分の箱だけ',
-    /\['夜勤の回数', tot\.nightCount \+ ' 回'\]/.test(J) && /if \(ym === curYm\) paintLeaveRemain\(t, head\);/.test(J)
+    /\['夜勤の回数', tot\.nightCount \+ ' 回'\]/.test(J) && /if \(ym === curYm && S\.LEAVE_OPEN === true\) paintLeaveRemain\(t, head\);/.test(J)
     && /function leaveViewNow\(lv\) \{\s*try \{ return S\.leaveView\(S\.leaveOf\(lv \|\| leaveData, C, L, S\.todayOf\(Date\.now\(\)\)\)\); \}/.test(J)
     && /function dTxtOf\(n, lv\) \{ return L\.daysHm \? L\.daysHm\(n, S\.dayMinOfLeave\(lv, C, L\)\) : n \+ ' 日'; \}/.test(J)
     && /el\('span', null, '有給の残り'\)\); row\.appendChild\(el\('b', null, dTxtOf\(v\.remain, lv\)\)\)/.test(J) && /box\.appendChild\(el\('p', 'big', dTxt\(v\.remain\)\)\);/.test(J));
@@ -406,8 +406,10 @@ say('— 2026-11-27: 今月の箱の夜勤の回数と有給の残り・日の�
 say('— 2026-12-09: freee勤怠管理Plus の従業員画面（スマホ）の型（本人指示） —');
 {
   const J = read('kintai-self.js'), CSS = read('kintai-self.css'), H = read('kintai-self.html');
-  t('タブの印は決まった値（メニューと4つの画面）だけを読み、知らない値はメニュー', /var PANES = \['menu'\]\.concat\(TABS\);/.test(J) && /PANES\.indexOf\(lsGet\(TAB_LS\)\) >= 0 \? lsGet\(TAB_LS\) : 'menu'/.test(J) && /if \(PANES\.indexOf\(t\) < 0 \|\| \(t === 'req' && !reqOn\) \|\| S\.MENU_OPEN !== true\) t = 'menu';/.test(J));
+  t('タブの印は決まった値（メニューと4つの画面）だけを読み、知らない値はメニュー', /var PANES = \['menu'\]\.concat\(TABS\);/.test(J) && /PANES\.indexOf\(lsGet\(TAB_LS\)\) >= 0 \? lsGet\(TAB_LS\) : 'menu'/.test(J) && /if \(PANES\.indexOf\(t\) < 0 \|\| \(t === 'req' && !reqOn\) \|\| \(t === 'days' && !viewOn\) \|\| \(t === 'leave' && S\.LEAVE_OPEN !== true\) \|\| !menuOn\(\)\) t = 'menu';/.test(J));
   t('準備中の間はメニューを出さない（本人指示 2026-12-31・出すのは代表者が言った時だけ。その時はここも直す）', S.MENU_OPEN === false);
+  t('有給の残りは確かめが済むまで誰にも出さない（本人指示 2026-12-31・出すのは代表者が言った時だけ。その時はここも直す）', S.LEAVE_OPEN === false && (J.match(/call\('leave'/g) || []).length === 2);
+  t('メニューを出す人か（view）は受け口の答えの真偽の true だけで決め、閉じたら捨て、端末に残さない', /viewOn = !!ps && ps\.ok === true && ps\.view === true;/.test(J) && /setReqOn\(false\); viewOn = false;/.test(J) && !/lsSet\([^)]*view/i.test(J));
   t('メニューは何も読まない（通信しない）', /if \(t === 'menu' \|\| t === 'mypin'\) return;/.test(J));
   t('閉じる時に各種申請を申請種別選択へ戻し、承認待ちの数・申請確認の知らせも捨てる', /rqView\('menu'\); setCount\(0\); msg\('rq-lmsg', ''\);/.test(J) && /\$\('f-req'\)\.reset\(\); kindChanged\(\);/.test(J));
   t('補助項目の申請のボタンは部品が中身を出した時だけ（#xr-sec の hidden を見張る）', /new MutationObserver\(syncXr\)\.observe\(\$\('xr-sec'\), \{ attributes: true, attributeFilter: \['hidden'\] \}\)/.test(J) && /<button type="button" class="mbtn" id="rk-xr" hidden>/.test(H));

@@ -12,8 +12,12 @@
   var IDLE_MS = 2 * 60 * 1000;
   /* 登録した後にメニューと中身を出すか（本人指示 2026-12-31「登録してもメニューが見れない状態に」）。
      false の間は、登録と暗証番号は今までどおりで、開くと「準備中」の文だけを出し、中身（勤怠・休暇・給与明細・申請・お知らせ）を読みに行かない。
-     事務所が「スマホで打刻」をオンにした人の出勤・退勤だけは使える（仮置き）。出してよいと代表者が言ったら true にする（1か所だけ） */
+     事務所が「スマホで打刻」をオンにした人の出勤・退勤だけは使える（仮置き）。出してよいと代表者が言ったら true にする（1か所だけ）。
+     勤怠管理の「職員と番号」で「メニューとタイムカード」を表示にした人（受け口の答えの view・統合 0294）には、false の間もメニューを出す（本人指示 2026-12-31） */
   var MENU_OPEN = false;
+  /* 有給の残りを出すか（本人指示 2026-12-31「有休残数は確認不足のため現状は表示しなくて良い」）。false の間は、メニューの「休暇残数」・今月の箱・休暇申請のどこにも出さず、出すための読み取りもしない。
+     確かめが済んで、代表者が出してよいと言ったら true にする（1か所だけ） */
+  var LEAVE_OPEN = false;
   var WD = ['日', '月', '火', '水', '木', '金', '土'];
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
@@ -485,7 +489,7 @@
   }
 
   var api = {
-    IDLE_MS: IDLE_MS, MENU_OPEN: MENU_OPEN, hourlyLeaveOn: hourlyLeaveOn, HOURLY_NOTE: HOURLY_NOTE, DRAFT_NOTE: DRAFT_NOTE, draftNote: draftNote, KIND_JA: KIND_JA, STATUS_JA: STATUS_JA, ERR: ERR,
+    IDLE_MS: IDLE_MS, MENU_OPEN: MENU_OPEN, LEAVE_OPEN: LEAVE_OPEN, hourlyLeaveOn: hourlyLeaveOn, HOURLY_NOTE: HOURLY_NOTE, DRAFT_NOTE: DRAFT_NOTE, draftNote: draftNote, KIND_JA: KIND_JA, STATUS_JA: STATUS_JA, ERR: ERR,
     isDate: isDate, isYm: isYm, todayOf: todayOf, ymOf: ymOf, nextYm: nextYm, prevYm: prevYm, addDays: addDays, hm: hm, minText: minText,
     dayLabel: dayLabel, ymdJa: ymdJa, ymJa: ymJa, shortOf: shortOf, codeFromHash: codeFromHash, pinProblem: pinProblem, passProblem: passProblem, passHint: passHint,
     currentYm: currentYm, dayRows: dayRows, punchCell: punchCell, dowOf: dowOf, monthTotals: monthTotals, monthHead: monthHead, computeOf: computeOf,

@@ -6,7 +6,7 @@
   'use strict';
   function $(id) { return document.getElementById(id); }
   var C = window.VoiceCalc, V = window.SUVoice;
-  var st = { mode: 'idle', rec: null, stream: null, parts: [], t0: 0, tick: null, clip: null, lastId: '', gen: 0, off: false, me: '', why: '', lock: null, ear: null, dev: '', devName: '', sentAt: 0 };
+  var st = { mode: 'idle', rec: null, stream: null, parts: [], t0: 0, tick: null, clip: null, lastId: '', gen: 0, off: false, me: '', why: '', lock: null, ear: null, dev: '', devName: '', sentAt: 0, sent: [] };
   var list = null, timer = null;
 
   function note(where, e) { try { if (window.SUErrors && SUErrors.note) SUErrors.note('話して残す: ' + where, e); } catch (x) { /* 記録できなくても止めない */ } }
@@ -152,7 +152,7 @@
     if (c.me !== V.me()) { st.mode = 'left'; paint(); say(OTHER, true); return; }
     st.mode = 'send'; paint(); say(pre || '');
     post(c).then(function (d) {
-      if (d && d.ok === true) { st.clip = null; st.sentAt = Date.now(); st.lastId = String(d.id || ''); st.mode = 'idle'; paint(); say((pre ? pre + ' ' : '') + '送りました。文字になると下に届きます（ふつうは1分以内）。'); look(); return; }
+      if (d && d.ok === true) { st.clip = null; st.sentAt = Date.now(); st.lastId = String(d.id || ''); if (st.lastId) st.sent.push(st.lastId); st.mode = 'idle'; paint(); say((pre ? pre + ' ' : '') + '送りました。文字になると下に届きます（ふつうは1分以内）。届くまで、この画面を開いておいてください。'); look(); return; }
       var code = d && d.error; st.mode = 'left'; c.sent = false;   // 断られた＝置き場に入っていない
       if (code === 'badaudio' || code === 'toobig' || code === 'badreq') { st.clip = null; st.mode = 'idle'; }
       paint(); say(C.ngText(code), true);
@@ -173,7 +173,7 @@
   }
   function undo() {
     var id = st.lastId; if (!id || st.mode !== 'idle') return; st.mode = 'toss'; paint(); $('v-undo').hidden = false; $('v-undo-b').disabled = true;
-    V.clear(id, 'othervoice').then(function (a) { if (a.gone) st.lastId = ''; st.mode = 'idle'; $('v-undo-b').disabled = false; paint(); say(a.text, !a.gone); look(); });
+    V.clear(id, 'othervoice').then(function (a) { if (a.gone) { st.lastId = ''; st.sent = st.sent.filter(function (x) { return x !== id; }); } st.mode = 'idle'; $('v-undo-b').disabled = false; paint(); say(a.text, !a.gone); look(); });
   }
   /* ── 話しながら字が出る欄（2026-12-31 本人指示）──
      端末に付いている音声入力（キーボードのマイク）で打つ、ただの文の欄。この画面は音に触れない。文はメモリの中だけに持ち、端末に残さない。
@@ -256,12 +256,31 @@
     });
   }
 
+  function office() { try { return localStorage.getItem('su_device_role') !== 'field'; } catch (e) { return false; } }
+  /* この画面で送った録音が文字にならずに終わったら、話した人へその場で知らせる（2026-12-31 本人指示）。話している間は待ち、終わってから出す */
+  function tell(d) {
+    if (st.mode !== 'idle') return;
+    var bad = st.sent.filter(function (id) { return d.failed.some(function (f) { return f.clip === id; }); });
+    if (bad.length) {
+      var last = bad.indexOf(st.lastId) >= 0;
+      st.sent = st.sent.filter(function (id) { return bad.indexOf(id) < 0; });
+      if (last) st.lastId = '';
+      paint(); say((last ? 'いま送った録音は、' : '先に送った録音は、') + C.CLIP_FAIL, true);
+    }
+    if (!d.waiting) st.sent = [];   // 残りは文字になったか、消された
+  }
   /* 送った後だけ、届いたかを見る（始めは3秒ごと・長く待つ時は間を空ける・待っている録音が無くなったらやめる・画面が隠れている間は休む） */
   function look() {
     if (timer) { clearTimeout(timer); timer = null; }
-    return list.refresh().then(function () {
+    return list.refresh().then(function (fresh) {
       if (list.state.code === 'nofn' && list.state.err) { st.off = true; paint(); }
-      if (list.state.data && list.state.data.waiting) timer = setTimeout(function () { if (document.hidden) { timer = null; return; } look(); }, C.lookMs(waited(list.state.data.oldest)));
+      var d = list.state.data, ng = !!list.state.err;
+      if (d && !ng && fresh === true) tell(d);   // 追い越された古い答えでは決めない
+      /* 待っている録音がある間・この画面で送った分の結果がまだの間・通信できなかった時は、続けて見る。事務所の端末は、開いたままでも知らせが出るよう1分ごとに見る */
+      if (ng && list.state.code !== 'net') return;
+      var ms = ng || d && d.waiting || st.sent.length ? C.lookMs(waited(d ? d.oldest : '')) : office() ? 60000 : 0;
+      if (timer) clearTimeout(timer);
+      timer = null; if (ms) timer = setTimeout(function () { if (document.hidden) { timer = null; return; } look(); }, ms);
     });
   }
   /* 待っている時間。置き場の時計が端末より進んでいて測れない時は、この画面で送った時から数える（送っていなければ長く待っている扱い） */
@@ -275,7 +294,7 @@
       + (p.audioDays ? p.audioDays + '日で録音を消します' : '1時間以内に録音を消します') + '。確定していない下書きは' + p.draftDays + '日で消えます。';
     $('v-start').onclick = start; $('v-end').onclick = function () { finish('send'); }; $('v-stop').onclick = toss;
     $('v-again').onclick = function () { send(''); }; $('v-toss').onclick = toss; $('v-undo-b').onclick = undo; $('v-dev-b').onclick = function () { st.dev = ''; paint(); $('v-start').focus(); };
-    list = V.list($('v-list'), { onEmpty: function () { $('v-start').focus(); }, onUser: function () { st.lastId = ''; if (live.me && live.me !== V.me()) liveOther(); paint(); if (st.mode === 'left') say(OTHER, true); } });
+    list = V.list($('v-list'), { onEmpty: function () { $('v-start').focus(); }, onRetry: function (clip) { st.sent.push(clip); st.sentAt = Date.now(); look(); }, onUser: function () { st.lastId = ''; st.sent = []; if (live.me && live.me !== V.me()) liveOther(); paint(); if (st.mode === 'left') say(OTHER, true); } });
     $('v-ask-b').onclick = function () { quit(''); };
     document.addEventListener('visibilitychange', function () { if (document.hidden) { if (st.mode === 'ask') quit('画面が隠れたため、録音を始めませんでした。もう一度「話し始める」を押してください。'); else finish('hide'); } else look(); });
     /* 画面を離れたら録音を捨てる。「戻る」で同じ画面に戻った時は、残っていないことを伝える */

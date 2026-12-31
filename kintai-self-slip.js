@@ -23,6 +23,10 @@
     return String(n);
   }
 
+  /* 勤怠の行の名前: 値を「時間:分」で出すので、名前の「（分）」は付けない（本人指示 2026-12-31・「欠勤（分・休暇で埋まらない残り）」は「欠勤（休暇で埋まらない残り）」）。
+     名前は確定した時に明細へ残した物なので、過去の月分もここで外す。事務所の給与の画面・CSV の名前は変えない */
+  function attName(n) { return n.replace(/（分）/g, '').replace(/（分・/g, '（'); }
+
   /* 一覧の行（新しい順・確定済みだけが来る） */
   function listRows(months) {
     return (Array.isArray(months) ? months : []).filter(function (m) { return m && isYm(m.ym); })
@@ -35,7 +39,7 @@
     var lines = Array.isArray(s.lines) ? s.lines : [], per = s.period && typeof s.period === 'object' ? s.period : {};
     function sec(k) {
       return lines.filter(function (l) { return l && l.sec === k && typeof l.name === 'string'; }).map(function (l) {
-        return k === 'att' ? { name: l.name, value: qtyText(l.code, l.qty) } : { name: l.name, value: yen(l.amount) };
+        return k === 'att' ? { name: attName(l.name), value: qtyText(l.code, l.qty) } : { name: l.name, value: yen(l.amount) };
       }).filter(function (r) { return k !== 'att' || r.value !== ''; });
     }
     return {
