@@ -80,6 +80,8 @@ body.rl h1, body.rl h2, body.rl p { margin: 0; }
 .rls td.ct { vertical-align: middle; }
 .rls td.wr { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
 .rls td.sp { word-break: keep-all; }
+.rls:has(.rls-day) { position: relative; }
+.rls-day { position: absolute; right: 24pt; bottom: 9pt; font-size: 8pt; }
 .rls td.gy { background: #d9d9d9; }
 .rls td.tm { border-top: 1.5pt solid #000; } .rls td.bm { border-bottom: 1.5pt solid #000; } .rls td.lm { border-left: 1.5pt solid #000; } .rls td.rm { border-right: 1.5pt solid #000; }
 .rls td.tt { border-top: .75pt solid #000; } .rls td.bt { border-bottom: .75pt solid #000; } .rls td.lt { border-left: .75pt solid #000; } .rls td.rt { border-right: .75pt solid #000; }

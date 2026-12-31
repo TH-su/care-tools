@@ -234,6 +234,13 @@ await RV.page.waitForFunction(() => /見本居宅/.test(document.querySelector('
 await RV.page.emulateMedia({ media: 'print' });
 t('読み終わると、いつもどおり刷れる', await RV.page.evaluate(() => getComputedStyle(document.querySelector('.rls')).display !== 'none' && getComputedStyle(document.querySelector('#rl-work'), '::before').content === 'none'));
 await RV.page.emulateMedia({ media: 'screen' });
+const box = () => RV.page.evaluate(() => { const o = document.querySelector('.rls').getBoundingClientRect(), b = (e) => { const r = e.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.width, r.height].map((x) => Math.round(x * 100)).join(); }; const s = document.querySelector('.rls'); return [b(s)].concat([...s.querySelectorAll('td')].map(b)).join('|'); });
+const b0 = await box(), had = await RV.page.$('.rls-day');
+await RV.page.check('#rl-day');
+const dd = await RV.page.evaluate(() => { const d = document.querySelector('.rls-day').getBoundingClientRect(), s = document.querySelector('.rls').getBoundingClientRect(), x = document.querySelector('.rls table').getBoundingClientRect(); return { t: document.querySelector('.rls-day').textContent, ok: d.top > x.bottom && d.bottom <= s.bottom && d.right <= s.right }; });
+const b1 = await box(); await RV.page.emulateMedia({ media: null }); const dp = await pdfPages(RV.page, 'day');
+t('名簿の日付は初めは出ない・選ぶと表の下の余白に出て、表は動かない・A4 1枚のまま', !had && /^令和[0-9]+年[0-9]+月[0-9]+日の名簿から作成$/.test(dd.t) && dd.ok && b0 === b1 && dp === 1, [dd, b0 === b1, dp, !!had]);
+await RV.page.uncheck('#rl-day');
 await RV.page.click('#rl-t-' + fx.TYPES[0].id); await RV.page.fill('#rl-title', '直した題'); await RV.page.fill('#rl-tname', '次の名前');
 await RV.page.click('#rl-tup'); await RV.page.waitForSelector('.rl-tm.ok');
 t('今の型を直して残しても、入れかけの新しい名前は消えない', (await RV.page.inputValue('#rl-tname')) === '次の名前');

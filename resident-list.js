@@ -11,7 +11,7 @@
   var L = root.ResListCalc;
   var S = { gen: 0, state: 'idle', err: '', tab: 'all', people: [], rooms: [], saved: null, cfg: null, noDb: false, cfgBad: false, at: 0, gone: false, saving: false, year: '', title: '', cols: 0, heads: [], fields: [],
     types: [], noTypes: true, typesBad: false, tid: '', tbusy: false, tdel: false, tname: '', tmsg: null, vals: null, valKeys: [], valState: '',
-    vacAll: false, vacChk: true, msg: null };
+    vacAll: false, vacChk: true, dayChk: false, msg: null };
 
   function $(id) { return document.getElementById(id); }
   function txt(v) { return (v === null || v === undefined) ? '' : String(v); }
@@ -36,7 +36,8 @@
     return e;
   }
   function clear(e) { while (e && e.firstChild) e.removeChild(e.firstChild); return e; }
-  function todayJST() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
+  function dayJST(t) { return new Date(t + 9 * 3600000).toISOString().slice(0, 10); }
+  function todayJST() { return dayJST(Date.now()); }
   function isField() { try { return localStorage.getItem('su_device_role') === 'field'; } catch (e) { return true; } }
   function F() { return root.SUFacility; }
 
@@ -214,7 +215,7 @@
       var on = {}; S.cfg.ids.forEach(function (i) { on['_' + i] = true; });
       return L.clinicFew({ name: S.cfg.b.trim(), year: S.year, rows: L.rowsOf(S.people.filter(function (p) { return on['_' + p.id]; }), []) });
     }
-    return L.checkList({ title: S.title.trim(), cols: S.cols, heads: S.heads.map(function (x) { return txt(x).trim(); }),
+    return L.checkList({ day: S.dayChk ? L.dayText(dayJST(S.at)) : '', title: S.title.trim(), cols: S.cols, heads: S.heads.map(function (x) { return txt(x).trim(); }),
       rows: L.autoRows(L.rowsOf(S.people, S.vacChk ? S.rooms : []), S.fields.slice(0, S.cols), S.people, S.vals) });
   }
   function pt(n) { return n + 'pt'; }
@@ -230,7 +231,7 @@
       return tr;
     }));
     var t = h('table', null, [cg, tb]); t.style.width = pt(p.tw);
-    var s = h('div', { class: 'rls rls-' + p.key + (p.center ? ' mid' : '') }, t);
+    var s = h('div', { class: 'rls rls-' + p.key + (p.center ? ' mid' : '') }, [t, p.foot ? h('div', { class: 'rls-day' }, p.foot) : null]);
     s.style.padding = p.m.map(pt).join(' ');
     return s;
   }
@@ -354,7 +355,8 @@
     for (var i = 0; i < S.cols; i++) (function (k) {
       heads.appendChild(h('div', { class: 'rl-hd' }, [input('rl-h' + k, S.heads[k], { maxlength: 30, 'aria-label': (k + 1) + '列目の見出し', placeholder: (k + 1) + '列目' }, function (v) { S.heads[k] = v; }), fieldPick(k)]));
     })(i);
-    out.push(heads, check('rl-vac', '空いている居室も行を入れる', S.vacChk, function (v) { S.vacChk = v; paintSheet(); paintTypes(); }));
+    out.push(heads, check('rl-vac', '空いている居室も行を入れる', S.vacChk, function (v) { S.vacChk = v; paintSheet(); paintTypes(); }),
+      check('rl-day', '紙の右下に、名簿の日付を出す', S.dayChk, function (v) { S.dayChk = v; paintSheet(); }));
     return out;
   }
   function paintSet() {

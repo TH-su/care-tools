@@ -71,6 +71,7 @@ const shape = (ps) => JSON.stringify(ps.map((p) => [p.cols, p.m, p.tw, p.th, p.r
 t('自動で入れても、列の幅・行の高さ・罫線・縞は手書きの紙と同じ', shape(blankP) === shape(autoP));
 t('手書きだけの型の紙は、これまでと一字一句同じ', JSON.stringify(blankP) === JSON.stringify(L.checkList({ title: '題', cols: 4, heads: ['a'], rows: rows(38).map((r) => Object.assign({ v: ['', '', '', ''] }, r)) })));
 t('貼った文字のタブは空白に替える・居室の番号（全角も）を見つけ、日付や年は見つけない', L.typeOf({ title: 'あ\tい', cols: 1, heads: ['う\nえ'] }).cols[0].h === 'う え' && L.hasRoom(['１０１号室'], ['101']) && !L.hasRoom(['10/1', '令和7年度', '1010'], ['101', '7', '10']));
+t('名簿の日付は、渡した時だけ紙に付く・表の中身は同じ', L.dayText('2026-12-31') === '令和8年12月31日の名簿から作成' && L.dayText('') === '' && L.checkList({ cols: 2, rows: rows(3), day: 'x' })[0].foot === 'x' && !('foot' in L.checkList({ cols: 2, rows: rows(3) })[0]) && JSON.stringify(L.checkList({ cols: 2, rows: rows(3), day: 'x' })[0].rows) === JSON.stringify(L.checkList({ cols: 2, rows: rows(3) })[0].rows));
 const HD = L.checkList({ title: '', cols: 6, heads: ['インフル 予診票', '接種代負担', 'とても長い見出しの見本の例 備考'], rows: rows(3) })[0].rows[2].cells.slice(2).map((c) => / sp$/.test(c.c));
 t('空白で2つに分かれた見出しは空白の所で折り返す・どちらかが欄より長い時と空白の無い時は今までどおり', HD.join() === 'true,false,false,false,false,false', HD);
 const longC = autoP[0].rows[3].cells[5];

@@ -111,6 +111,12 @@
     return texts.some(function (x) { return (str(x).normalize('NFKC').match(/[0-9]+/g) || []).some(function (n) { return n.length > 2 && rooms.indexOf(n) >= 0; }); });
   }
 
+  /* 名簿を読んだ日（YYYY-MM-DD）→ 紙の右下の文 */
+  function dayText(ymd) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(ymd));
+    return m ? '令和' + (Number(m[1]) - 2018) + '年' + Number(m[2]) + '月' + Number(m[3]) + '日の名簿から作成' : '';
+  }
+
   /* 今日（YYYY-MM-DD）→ 日付の欄に入れておく令和の年。12月は翌年の分を作るので翌年 */
   function defaultYear(today) {
     var m = /^(\d{4})-(\d{2})/.exec(str(today));
@@ -223,7 +229,9 @@
         for (i = 0; i < n; i++) c.push(r.v && r.v[i] ? autoCell(r.v[i], b, cw, rh, 11 * S) : cell('', b));
         out.push({ h: rh, cells: c });
       });
-      return page('chk', m, cols, out, false);
+      var pg = page('chk', m, cols, out, false);
+      if (o.day) pg.foot = str(o.day);   /* いつの名簿から作ったか。余白に重ねるだけで、表の行の高さ・列の幅は変えない */
+      return pg;
     });
   }
 
@@ -243,6 +251,6 @@
   }
   function sameCfg(x, y) { return x.a.trim() === y.a.trim() && x.b.trim() === y.b.trim() && x.ids.slice().sort().join('\n') === y.ids.slice().sort().join('\n'); }
 
-  return { FIELDS: FIELDS, MAX_TYPES: MAX_TYPES, fieldOf: fieldOf, autoRows: autoRows, typeOf: typeOf, sameType: sameType, normTypes: normTypes, hasName: hasName, hasRoom: hasRoom, MAX_COLS: MAX_COLS, DEF_COLS: DEF_COLS, people: people, roomsOf: roomsOf, rowsOf: rowsOf, cmpRoom: cmpRoom, roomKey: roomKey, defaultYear: defaultYear, dateLine: dateLine,
+  return { FIELDS: FIELDS, MAX_TYPES: MAX_TYPES, fieldOf: fieldOf, autoRows: autoRows, typeOf: typeOf, sameType: sameType, normTypes: normTypes, hasName: hasName, hasRoom: hasRoom, dayText: dayText, MAX_COLS: MAX_COLS, DEF_COLS: DEF_COLS, people: people, roomsOf: roomsOf, rowsOf: rowsOf, cmpRoom: cmpRoom, roomKey: roomKey, defaultYear: defaultYear, dateLine: dateLine,
     clinicAll: clinicAll, clinicFew: clinicFew, checkList: checkList, normCols: normCols, normCfg: normCfg, sameCfg: sameCfg, mergeCfg: mergeCfg, fit: fit, fitWrap: fitWrap };
 });
