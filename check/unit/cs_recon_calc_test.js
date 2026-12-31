@@ -217,6 +217,7 @@ ok('8-6 ボタンは初め隠しておく（現場の端末では出さない）
 }
 ok('8-16 CSV は Shift_JIS を先に試し、読めなければ UTF-8 で読む', /TextDecoder\('shift_jis', \{ fatal: true \}\)/.test(ui) && /TextDecoder\('utf-8'\)/.test(ui));
 ok('8-17 窓は自分で外へ送らない（送るのは画面の受け口の呼び出し csUInvoke_ と入居者マスタの読み取りだけ）', !/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(ui) && /csUInvoke_\(body\)/.test(ui));
+ok('8-18 送る報酬マスタ・事業所情報は、提供月で選んだ1組（週間計画の csURatePair_・2026-12-31）', /csURatePair_\(DB, ym\)/.test(ui) && !/DB\.(rateMaster|office)/.test(ui));
 const gi = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
 ok('8-7 公開の許しに2つのファイル', gi.indexOf('!/cs-recon-calc.js') >= 0 && gi.indexOf('!/cs-recon.js') >= 0);
 

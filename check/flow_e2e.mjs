@@ -341,6 +341,8 @@ async function flow1() {
        ?masterId= で開くと「初めての端末」の不具合（(2b) を参照）に当たるので、ここでは一覧から選ぶ */
     page = await open(env, 'care-schedule.html');
     await page.waitForFunction(() => document.querySelectorAll('#resident-select option').length > 3, null, { timeout: 15000 });
+    const rv = await page.evaluate(() => ({ plan: !!(window.KaiteiPlan && Array.isArray(window.KaiteiPlan.ITEMS)), rate: !!(window.SURateVersions && typeof window.SURateVersions.resolve === 'function') }));
+    t('週間計画: 改定の予定の表と、数える月の1組を選ぶ部品が読めている', rv.plan && rv.rate, rv);
     await page.selectOption('#resident-select', { label: ME.name });
     const sel = await waitFor(() => page.evaluate(() => {
       const s = document.getElementById('resident-select');

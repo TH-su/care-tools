@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-wRf5rle5ovmf98XFdxznxE0su2fnCw1unBefFcdyJn8=' 'sha256-OULc8NCNgJ7NDx2g8GHu1ntyKIJHum/CHdxdZ3QzqUs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-yrrntWKezm4IDvV8tUbR1mWtp5lDEYanjDuku4Hhi14=' 'sha256-OULc8NCNgJ7NDx2g8GHu1ntyKIJHum/CHdxdZ3QzqUs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -19,10 +19,12 @@
 <link rel="preload" as="script" href="su-roster.js?v=2026-11-17">
 <link rel="preload" as="script" href="care-plan-calc.js?v=2026-12-05">
 <link rel="preload" as="script" href="meeting-plan-calc.js?v=2026-12-08">
+<link rel="preload" as="script" href="kaitei-plan.js?v=2026-12-31.2">
+<link rel="preload" as="script" href="rate-versions.js?v=2026-12-31">
 <link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
 <link rel="preload" as="script" href="su-res-event.js?v=2026-12-23.4">
 <link rel="preload" as="script" href="cs-recon-calc.js?v=2026-12-19">
-<link rel="preload" as="script" href="cs-recon.js?v=2026-12-19">
+<link rel="preload" as="script" href="cs-recon.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-appnav.js?v=2026-12-31">
@@ -163,10 +165,17 @@ body.view-mode .plan-tag { background: #3C4043; }
   body.plan-mode .sum-note-row, body.view-mode .sum-note-row { flex: 0 0 58px; display: block; overflow-x: hidden; overflow-y: auto; padding: 4px 12px; white-space: normal; }
   body.plan-mode .cs-plan-mode-note, body.view-mode .cs-plan-mode-note { display: block; white-space: normal; margin: 0 0 2px; }
   body.plan-mode .sum-note-row .rate-note, body.view-mode .sum-note-row .rate-note { display: block; white-space: normal; font-size: 0.8125rem; }
+  /* この間は段を横に送れないので、改定後の単位が入っていない月の帯は折り返し、帯が出ている時だけその分（1行・iPhone は2行）段を高くする。
+     帯の無い時の高さは変えない。:has の無い端末では段の中を縦に送って読む（2026-12-31） */
+  body.plan-mode #sum-rate-pending, body.view-mode #sum-rate-pending { white-space: normal; }
+  body.plan-mode:has(#sum-rate-pending:not(:empty)), body.view-mode:has(#sum-rate-pending:not(:empty)) { --sum-h: 160px; }
+  body.plan-mode .sum-note-row:has(#sum-rate-pending:not(:empty)), body.view-mode .sum-note-row:has(#sum-rate-pending:not(:empty)) { flex-basis: 80px; }
   /* iPhone の幅（699px 以下）: 説明が折り返す分だけ段を高くし、見出しは保存・閉じるを最初の画面に出す（行き来のボタン・利用者の選択はこの間だけ畳む） */
   @media (max-width: 699px) {
     body.plan-mode, body.view-mode { --sum-h: 188px; }
     body.plan-mode .sum-note-row, body.view-mode .sum-note-row { flex: 0 0 108px; }
+    body.plan-mode:has(#sum-rate-pending:not(:empty)), body.view-mode:has(#sum-rate-pending:not(:empty)) { --sum-h: 230px; }
+    body.plan-mode .sum-note-row:has(#sum-rate-pending:not(:empty)), body.view-mode .sum-note-row:has(#sum-rate-pending:not(:empty)) { flex-basis: 150px; }
     body.plan-mode .hdr-btns > .hdr-btn:not(#btnPlanSave):not(#btnPlanClose),
     body.view-mode .hdr-btns > .hdr-btn:not(#btnPlanClose) { display: none !important; }   /* 「この計画をもとに…」は「計画の履歴・予約」の窓から */
     body.plan-mode .hdr .resident-selector, body.view-mode .hdr .resident-selector { display: none; }
@@ -1212,7 +1221,7 @@ select.inp { cursor: pointer; }
     <button class="sum-edit-btn" id="cs-hop-btn" data-on-click="csToggleHop" aria-expanded="false" aria-controls="cs-hop-pop" hidden title="同じ方のほかの画面へ移る（同じタブで開きます）">🔗 この方の画面 ▾</button>
   </div>
   <!-- 3段目: 参考値の注記。単位・金額を出す画面には必ず添える（文言は RATE_DISCLAIMER が正） -->
-  <div class="sum-row sum-note-row"><span class="cs-plan-mode-note" id="cs-plan-mode-note" hidden></span><button type="button" class="cs-plan-warn" id="cs-plan-warn" data-on-click="csPlanOpenYear_" hidden>計画の年表を開く</button><span class="sum-limit-warn" id="cs-app-warn" role="alert" style="display:none"></span><span class="sum-limit-warn" id="sum-limit-warn" style="display:none"></span><span class="sum-limit-warn" id="sum-units-note" role="status" style="display:none"></span><button type="button" class="cs-plan-warn" id="sum-units-retry" data-on-click="csUnitsRetry_" hidden>数え直す</button><span class="sum-limit-warn" id="cs-oldpeer-warn" role="status" title="押すと消えます" data-on-click="csHideSelf_" data-this="1" style="display:none;cursor:pointer"></span><span class="rate-note" id="sum-rate-note"></span></div>
+  <div class="sum-row sum-note-row"><span class="cs-plan-mode-note" id="cs-plan-mode-note" hidden></span><button type="button" class="cs-plan-warn" id="cs-plan-warn" data-on-click="csPlanOpenYear_" hidden>計画の年表を開く</button><span class="sum-limit-warn" id="cs-app-warn" role="alert" style="display:none"></span><span class="sum-limit-warn" id="sum-rate-pending" role="status" style="display:none"></span><span class="sum-limit-warn" id="sum-limit-warn" style="display:none"></span><span class="sum-limit-warn" id="sum-units-note" role="status" style="display:none"></span><button type="button" class="cs-plan-warn" id="sum-units-retry" data-on-click="csUnitsRetry_" hidden>数え直す</button><span class="sum-limit-warn" id="cs-oldpeer-warn" role="status" title="押すと消えます" data-on-click="csHideSelf_" data-this="1" style="display:none;cursor:pointer"></span><span class="rate-note" id="sum-rate-note"></span></div>
 </div>
 
 <div class="no-resident" id="no-resident" style="display:none">
@@ -1932,6 +1941,9 @@ if(!window.SUDialog) window.SUDialog = {
 <script src="care-plan-calc.js?v=2026-12-05"></script>
 <!-- 担当者会議から渡された「次の計画の候補」を確かめ直し、予約の編集の砂場の予定へ当てる決まり（2026-12-08）。読めない時は受け取らない -->
 <script src="meeting-plan-calc.js?v=2026-12-08"></script>
+<!-- 介護報酬の改定の予定の表と、数える月の1組（報酬マスタ・事業所情報）を選ぶ読み口（2026-12-31）。読めない時は今までどおり保存の1組で数える -->
+<script src="kaitei-plan.js?v=2026-12-31.2"></script>
+<script src="rate-versions.js?v=2026-12-31"></script>
 <script>
 /* ══ 画面が黙って壊れないようにする（2026-08-29 追加）════════════════════════
  * これまで window.onerror も unhandledrejection も無く、描画中や非同期処理の例外は
@@ -2752,10 +2764,28 @@ function csUPlanLevel_(res) {
   if (SIM.kind === 'view') return (typeof SIM.plan.careLevel === 'string' && SIM.plan.careLevel) ? SIM.plan.careLevel : undefined;
   return undefined;
 }
+/* 数える月 ym（YYYY-MM）の1組（報酬マスタ・事業所情報）を選ぶ（決まりは rate-versions.js・2026-12-31 本人指示）。
+   国の値の行が無い・施設の確定がそろわない月は、渡した d の物を同じ参照のまま返す（作り直さない・null は null のまま）。本文へ入れるのは rateMaster と office だけ。
+   保存データの版（d.rateVersions）を読む場所はここだけ（置き場は仮・書く側の PR で確かめてから決める）。
+   部品が無い・例外の時は今までどおり d の1組で数え、記録には1回だけ残す */
+function csURatePair_(d, ym) {
+  try {
+    return window.SURateVersions.resolve(ym, { rateMaster: d.rateMaster, office: d.office, rateVersions: d.rateVersions });
+  } catch (e) {
+    if (!csURatePair_.noted) { csURatePair_.noted = true; csNote_('単位の版の読み口', e); }
+    return { rateMaster: d.rateMaster, office: d.office, pending: null };
+  }
+}
+/* 今月の改定後の1組がそろっていない時の帯の文（そろっている時は ''） */
+function csURatePendingText_() {
+  const p = csURatePair_(DB, csUToday_().slice(0, 7)).pending;
+  return p ? window.SURateVersions.pendingText(p) : '';
+}
 function csUBody_(residents) {
   const asOf = csUToday_();
+  const pair = csURatePair_(DB, asOf.slice(0, 7));
   const list = (residents || DB.residents || []).filter(r => r && r.id != null && r.id !== '');
-  return { ym: asOf.slice(0, 7), asOf: asOf, rateMaster: DB.rateMaster, office: DB.office, baseUnitPrice: csProfileUnitPrice_(),
+  return { ym: asOf.slice(0, 7), asOf: asOf, rateMaster: pair.rateMaster, office: pair.office, baseUnitPrice: csProfileUnitPrice_(),
     residents: list.map(r => csUResBody_(r, { levelOverride: csUPlanLevel_(r) })) };
 }
 /* 呼んでよいか（新しい保存先の道・事務所の端末・事務所か管理者のログイン）。違う時は理由を返す。
@@ -2961,6 +2991,10 @@ function csUNoteText_(s) {
   return out.join('／');
 }
 function csURenderNote_(s) {
+  /* 改定後の単位がそろっていない月の帯。数が出ている時だけ（数えていない時に「報酬マスタに入っている単位で数えています」と言わない）。
+     段は横に送る1行なので、長い知らせに押し出されないよう知らせの先頭に置く（2026-12-31・位置は仮置き） */
+  const pe = $('#sum-rate-pending'), ptxt = (s && !s.na) ? csURatePendingText_() : '';
+  if (pe) { pe.textContent = ptxt; pe.style.display = ptxt ? '' : 'none'; }
   const el = $('#sum-units-note'), btn = $('#sum-units-retry');
   const txt = csUNoteText_(s);
   if (el) { el.textContent = txt; el.style.display = txt ? '' : 'none'; }
@@ -3039,7 +3073,8 @@ function csUDropAllUnits_() { let n = 0; (DB.residents || []).forEach(r => { n +
    どちらの側にも見当たらない単位は触らない。外した数を返す（1つでも外したら呼び出し元が数え直しを起こす）。試算・予約の編集の砂場の中では外さない */
 function csUMergeDropUnits_(result, mine, other) {
   if (SIM_ON || !result || !Array.isArray(result.residents)) return 0;
-  const sheet = (d) => csUSheetKey_(d.rateMaster) + '|' + csUSheetKey_(d.office);
+  const ym = csUToday_().slice(0, 7);
+  const sheet = (d) => { const pair = csURatePair_(d, ym); return csUSheetKey_(pair.rateMaster) + '|' + csUSheetKey_(pair.office); };   /* その側が今月の単位を数えた1組で比べる */
   const sides = [mine, other].filter(d => d && typeof d === 'object' && Array.isArray(d.residents)).map(d => {
     const res = Object.create(null);
     d.residents.forEach(r => { if (r && r.id != null) res[String(r.id)] = r; });
@@ -3124,6 +3159,7 @@ function csUPatchLocal_() {
   try { d = JSON.parse(raw); } catch (e) { return; }
   if (!d || typeof d !== 'object' || !Array.isArray(d.residents)) return;
   if (JSON.stringify(d.rateMaster) !== JSON.stringify(DB.rateMaster) || JSON.stringify(d.office) !== JSON.stringify(DB.office)) return;
+  if (JSON.stringify(d.rateVersions || null) !== JSON.stringify(DB.rateVersions || null)) return;
   let key = '';
   try { key = JSON.stringify(csUBody_(d.residents)); } catch (e) { return; }
   if (key !== csU_.okKey) return;   /* 控えの中身が答えを出した中身と違う＝書かない */
@@ -3235,7 +3271,8 @@ async function csURmSnap_(rateMaster) {
   try { can = await csUCan_(); } catch (e) { csNote_('報酬マスタの確認の単位', e); can = 'error'; }
   if (can) return { why: csUWhyText_(can) };
   const body = csUBody_();
-  body.rateMaster = rateMaster;
+  const pair = csURatePair_({ rateMaster: rateMaster, office: DB.office, rateVersions: DB.rateVersions }, body.ym);
+  body.rateMaster = pair.rateMaster; body.office = pair.office;
   let data = null;
   try { data = await csUInvoke_(body); } catch (e) { csNote_('報酬マスタの確認の単位', e); return { why: CS_UNITS_FAIL_TEXT }; }
   const people = (DB.residents || []).filter(r => r && r.id != null && r.id !== '');
@@ -12525,7 +12562,7 @@ function csRunAction_(el, type, e) {
 })();
 </script>
 <script src="cs-recon-calc.js?v=2026-12-19"></script>   <!-- 請求の照合の決まり（純関数・2026-12-18） -->
-<script src="cs-recon.js?v=2026-12-19"></script>   <!-- 請求の照合の窓（画面の後ろで読む・2026-12-18） -->
+<script src="cs-recon.js?v=2026-12-31"></script>   <!-- 請求の照合の窓（画面の後ろで読む・2026-12-18） -->
 <script src="su-health.js?v=2026-11-14"></script>
 <!-- アプリの使える人で「―」にした人が開いた時だけ覆う（軽い確かめ・読めなくても画面は動く・2026-12-29） -->
 <script src="su-app-gate.js?v=2026-12-31" data-soft="care-schedule.html"></script>

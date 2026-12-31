@@ -9,6 +9,8 @@
      6. 送る本文に支援内容（detail）・メモ（notes）・氏名・居室が入らない（予定は7項目だけ）
      7. 月の途中で介護度が変わる方は「要介護2→要介護3」と出し、限度額は重い方
      8. 知らせ（期間の外・マスタに居ない ほか）の文
+     21. 数える月の1組（rate-versions.js）: 月が替わると送る報酬マスタ・事業所情報が替わる・本文に余計な鍵を足さない・部品が無くても今と同じ本文・そろわない月の帯
+     22. 端末の控えの単位の書き直しは、控えと画面で施設の確定が違う時はしない
    画面の HTML から受け口の区画（「受け口 cs-units の答えを読む」〜 COLORS の前）と集計の段・一覧の関数を切り出し、
    DOM・ログイン・保存先の偽物の上で動かす（node だけ・ブラウザは使わない）。氏名は架空の記号的な語だけ。 */
 'use strict';
@@ -19,6 +21,7 @@ const vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
 const SRC = fs.readFileSync(path.join(ROOT, 'care-schedule.html'), 'utf8');
 const CUC = require(path.join(ROOT, 'cs-units-calc.js'));
+const RV_SRC = fs.readFileSync(path.join(ROOT, 'rate-versions.js'), 'utf8');
 
 let pass = 0, fail = 0;
 function ok(name, cond, info) { if (cond) pass++; else { fail++; console.log('  ✗ ' + name + (info === undefined ? '' : '  → ' + JSON.stringify(info).slice(0, 400))); } }
@@ -60,6 +63,12 @@ function makeEl(id) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/* 決まった時刻を指す時計（引数つきの new Date はそのまま） */
+function clockAt(iso) {
+  const at = new Date(iso).getTime();
+  return class extends Date { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } };
+}
+
 function makeBox(opt) {
   const els = {};
   const $ = (sel) => { const id = sel.replace(/^#/, ''); return els[id] || (els[id] = makeEl(id)); };
@@ -67,7 +76,7 @@ function makeBox(opt) {
   const calls = [];
   const notes = [];
   const box = {
-    console, JSON, Math, Number, String, Array, Object, Set, Map, Promise, Date, isFinite, parseInt, isNaN, Error,
+    console, JSON, Math, Number, String, Array, Object, Set, Map, Promise, Date: opt.now ? clockAt(opt.now) : Date, isFinite, parseInt, isNaN, Error,
     setTimeout, clearTimeout,
     document: { hidden: false, addEventListener() {}, querySelectorAll() { return []; } },
     localStorage: { getItem: (k) => (k in store ? store[k] : null) },
@@ -87,6 +96,10 @@ function makeBox(opt) {
   };
   box.SUAuth = box.window.SUAuth; box.SUKv = box.window.SUKv;   /* ブラウザでは window の物がそのまま名前で読める */
   vm.createContext(box);
+  /* 数える月の1組を選ぶ部品（本物）。改定の予定の表は 21. だけが架空の物を渡す（ほかの場面の結果が実際の日付で変わらないように） */
+  if (opt.rv !== false) vm.runInContext(RV_SRC, box);
+  if (opt.national) { const RV = box.window.SURateVersions, pick = RV.resolve; RV.resolve = (ym, saved) => pick(ym, saved, { national: opt.national, plan: [] }); }
+  else if (opt.plan) box.window.KaiteiPlan = { ITEMS: opt.plan };
   const pre = [
     'var SU_DEVICE_KEY = "su_device_role";',
     'var SIM_ON = false; var SIM = { kind: "sim", plan: null };',
@@ -116,7 +129,7 @@ function makeBox(opt) {
     + grabFn('renderSummaryBar') + '\n' + grabFn('renderResidentListTable') + '\n' + grabFn('recalcAllEventUnits') + '\n'
     + 'this.__api = { csU_: csU_, csUnitsRefresh_: csUnitsRefresh_, csUnitsKick_: csUnitsKick_, csUBody_: csUBody_, computeResidentSummary: computeResidentSummary, renderSummaryBar: renderSummaryBar,'
     + ' renderResidentListTable: renderResidentListTable, recalcAllEventUnits: recalcAllEventUnits, getUnitBreakdown: getUnitBreakdown, getEventCoverage: getEventCoverage,'
-    + ' setDB: function (d) { DB = d; }, getDB: function () { return DB; }, setSim: function (on, kind, plan) { SIM_ON = on; SIM.kind = kind; SIM.plan = plan; } };', box);
+    + ' csURmSnap_: csURmSnap_, csUMergeDropUnits_: csUMergeDropUnits_, setDB: function (d) { DB = d; }, getDB: function () { return DB; }, setSim: function (on, kind, plan) { SIM_ON = on; SIM.kind = kind; SIM.plan = plan; } };', box);
   /* renderSummaryBar の中の csPlanRenderBar_ は typeof で守られている */
   return box;
 }
@@ -575,7 +588,7 @@ function realAnswer(body, levels) {
       'function csFieldBaseLoad_() { return base; }',
       'function csFieldBaseRec_(id) { return null; }',
       grabLine(/\nconst CS_UNITS_EV_KEYS = \[[^\n]*\];/, 'CS_UNITS_EV_KEYS'), (SRC.match(/\nfunction csUEvMoved_\(a, b\) \{[^\n]*\}/) || [''])[0],
-      grabFn('csUDropUnits_'), grabFn('csUResBody_'), grabFn('csUStableKey_'), grabFn('csUResMat_'), grabFn('csUSheetKey_'), grabFn('csUDropResUnits_'), grabFn('csUMergeDropUnits_'),
+      grabFn('csUDropUnits_'), grabFn('csUResBody_'), grabFn('csUStableKey_'), grabFn('csUResMat_'), grabFn('csUSheetKey_'), grabFn('csUDropResUnits_'), grabFn('csUToday_'), grabFn('csURatePair_'), grabFn('csUMergeDropUnits_'),
       grabFn('csRebaseEdits'),
       'this.__rb = csRebaseEdits; this.__drop = csUMergeDropUnits_;',
     ].join('\n'), mb);
@@ -643,7 +656,7 @@ function realAnswer(body, levels) {
       'function csFieldBaseLoad_() { return null; }', 'function csFieldBaseRec_() { return null; }',
       grabLine(/\nconst CS_UNITS_EV_KEYS = \[[^\n]*\];/, 'CS_UNITS_EV_KEYS'), (SRC.match(/\nfunction csUEvMoved_\(a, b\) \{[^\n]*\}/) || [''])[0],
       grabFn('csUDropUnits_'), grabFn('csUResBody_'), grabFn('csUStableKey_'), grabFn('csUResMat_'), grabFn('csUSheetKey_'), grabFn('csUDropResUnits_'),
-      grabFn('csUMergeDropUnits_'), grabFn('csUAfterMergeDrop_'),
+      grabFn('csUToday_'), grabFn('csURatePair_'), grabFn('csUMergeDropUnits_'), grabFn('csUAfterMergeDrop_'),
       grabFn('csRebaseEdits'), grabFn('csMergeEventsFrom_'), grabFn('csLocalReplacedJson_'), grabFn('csCountEventsAll_'),
       'var _csAbsorbing = false;', grabFn('csAbsorbForeignWrite_'),
       'this.__ab = { absorb: csAbsorbForeignWrite_, setDB: function (d) { DB = d; }, getDB: function () { return DB; } };',
@@ -993,6 +1006,80 @@ function realAnswer(body, levels) {
     const run = new Function('csUnitsBusy_', 'csUnitsWait_', 'recalcAllEventUnits', 'csNote_', 'csMergeLocalBeforePush_', 'CS_UNITS_WAIT_MS', 'return (async () => {' + loop + '})();');
     await run(csUnitsBusy_, csUnitsWait_, recalcAllEventUnits, csNote_, csMergeLocalBeforePush_, CS_UNITS_WAIT_MS);
     ok('取り込みで数え直しが始まった時は、もう一度待ってから送る', waits === 1 && merges === 2 && busy === false, [waits, merges, busy]);
+  }
+
+  console.log('21. 数える月の1組（2026-12-31・架空の国の行はこの試験の中だけ）');
+  {
+    /* 架空の値は 9 から始まる大きい数で、本物の単位と取り違えない */
+    const saved = Object.assign(JSON.parse(JSON.stringify(CUC.DEFAULT_RATES)), { rev: 3, municipality: '架空市' });
+    const office = { unitPrice: 10, visitAddons: { tokuteijigyo: 0, svcStrength: 0, chiikiKasan: 0, nursingKasan: 0, douitsuGensan: 0 },
+      daycareAddons: { bathingType: 0, heavyCare: 0, dementia: 0, indvTraining: 0, svcStrength: 0, nursingKasan: 0, douitsuGensan: 0 } };
+    const office2 = JSON.parse(JSON.stringify(office)); office2.unitPrice = 99;
+    const each = (o, v) => { const x = {}; Object.keys(o).forEach((k) => { x[k] = v; }); return x; };
+    const row = { from: '2031-05', rev: 2, label: '架空の改定', calcRev: 1, covers: ['kakuu'], src: { name: '架空の告示', url: 'https://example.invalid/k', checked: '2031-04-01' },
+      master: { visitBase: each(saved.visitBase, 9001), visitCodeTable: { '架空': 9002 }, daycareBase: { '要介護2': each(saved.daycareBase['要介護2'], 9003), '要介護4': each(saved.daycareBase['要介護4'], 9004) },
+        careLimits: { '要介護2': 99902, '要介護4': 99904 }, timeZones: [{ startH: 0, endH: 1, pct: 99, label: '架空の帯' }], tokuteiTierMap: { 99: '架空' }, timeZoneShort: { '架空の帯': '架' } } };
+    const confirmed = { '2031-05': { rowRev: 2, confirmedAt: '2031-04-10', office: office2, sogo: 'same' } };
+    const db = (over) => Object.assign(fakeDb(), JSON.parse(JSON.stringify({ rateMaster: saved, office, rateVersions: confirmed })), over || {});
+    const answerNow = async (b) => ({ data: realAnswer(b) });
+    const EVE = '2031-04-30T23:59:00+09:00', DAY = '2031-05-01T00:01:00+09:00';
+    const sent = async (now, d, opt) => { const box = makeBox(Object.assign({ routed: true, invoke: answerNow, now, national: [row] }, opt)); box.__api.setDB(d); await box.__api.csUnitsRefresh_(true); return box; };
+    const before = await sent(EVE, db()), after = await sent(DAY, db());
+    const b0 = before.calls[0].body, b1 = after.calls[0].body;
+    const KEYS = ['ym', 'asOf', 'rateMaster', 'office', 'baseUnitPrice', 'residents'];
+    eq('前の月の終わり: 保存の報酬マスタ・事業所情報をそのまま送る', [b0.ym, b0.rateMaster, b0.office], ['2031-04', saved, office]);
+    eq('その月の始まり（日本時間）: 国の表は架空の行・事業所情報は確定した1組・施設の値（総合事業・自治体）は保存のまま', [b1.ym, b1.rateMaster, b1.office], ['2031-05', Object.assign({}, saved, row.master), office2]);
+    eq('本文の鍵と並びは増えない・変わらない', [Object.keys(b0), Object.keys(b1)], [KEYS, KEYS]);
+    before.__api.recalcAllEventUnits(); after.__api.recalcAllEventUnits();
+    eq('予定の単位も月で替わる（身体１）', [before.__api.getDB().residents[0].events[0].units, after.__api.getDB().residents[0].events[0].units], [244, 9001]);
+    eq('保存データの報酬マスタ・事業所情報・確定は変えない', [after.__api.getDB().rateMaster, after.__api.getDB().office, after.__api.getDB().rateVersions], [saved, office, confirmed]);
+
+    /* 報酬マスタの確認の窓: 直した報酬マスタを渡しても、今月の1組に通してから数える */
+    const edited = JSON.parse(JSON.stringify(saved)); edited.visitBase['身体１'] = 777; edited.feePerUnit = 88;
+    await after.__api.csURmSnap_(edited); await before.__api.csURmSnap_(edited);
+    const last = (box) => { const b = box.calls[box.calls.length - 1].body; return [b.rateMaster.visitBase['身体１'], b.rateMaster.feePerUnit, b.office]; };
+    eq('確認の窓: 前の月は直した報酬マスタのまま・その月からは国の表は架空の行（直した施設の値は入る）', [last(before), last(after)], [[777, 88, office], [9001, 88, office2]]);
+
+    /* 統合: 施設の確定だけが違う時（確定の無い自分・確定のある相手と最終の中身）。今月の材料が違えば外し、版の効く前の月なら外さない */
+    const drop = (box) => box.__api.csUMergeDropUnits_(db(), db({ rateVersions: undefined }), db());
+    eq('統合: 今月の1組が違う予定の単位だけ外す', [drop(before), drop(after)], [0, 3]);
+
+    /* 部品が無い端末 */
+    const noPart = await sent(DAY, db(), { rv: false, national: null });
+    noPart.__api.renderSummaryBar(noPart.__api.getDB().residents[0]);
+    eq('部品が無い時: 保存の1組をそのまま送る', [noPart.calls[0].body.rateMaster, noPart.calls[0].body.office, Object.keys(noPart.calls[0].body)], [saved, office, KEYS]);
+    eq('部品が無い時: 記録は1回だけ・帯は出さない・数は出す', [noPart.notes.filter((w) => w === '単位の版の読み口').length, noPart.els['sum-rate-pending'].style.display, noPart.els['sum-week'].textContent !== '—'], [1, 'none', true]);
+    const nul = async (o) => (await sent('2026-12-31T12:00:00+09:00', fakeDb(), Object.assign({ national: null }, o))).calls[0].body;
+    const nA = await nul(), nB = await nul({ rv: false });
+    ok('報酬マスタ・事業所情報が null の端末は、部品の有る無しで同じ本文（null のまま）', JSON.stringify(nA) === JSON.stringify(nB) && nA.rateMaster === null && nA.office === null, [nA.rateMaster, nA.office]);
+
+    /* 帯（国の行が無いまま予定の月が来た時） */
+    const TXT = '改定後の単位は、まだアプリに入っていません（報酬マスタに入っている単位で数えています）';
+    const plan = [{ id: 'kakuu', from: '2031-05-01', rate: true, done: false }];
+    const band = async (now, opt) => { const box = await sent(now, db({ rateVersions: undefined }), Object.assign({ national: null, plan }, opt)); box.__api.renderSummaryBar(box.__api.getDB().residents[0]);
+      const e = box.els['sum-rate-pending']; return [e.textContent, e.style.display, box.els['sum-week'].textContent]; };
+    const eve = await band(EVE), day = await band(DAY);
+    eq('予定の月の前: 帯は出ない', eve.slice(0, 2), ['', 'none']);
+    ok('予定の月から: 帯が出て、数は報酬マスタに入っている単位のまま出る', day[0] === TXT && day[1] === '' && day[2] === eve[2] && day[2] !== '—', [eve, day]);
+    eq('数えられない時は帯を出さない（「数えています」と言わない）', await band(DAY, { invoke: async () => ({ data: null, error: { name: 'x' } }) }), ['', 'none', '—']);
+  }
+
+  console.log('22. 端末の控えの単位の書き直し: 控えと画面で施設の確定（rateVersions）だけが違う時は、控えへ書かない');
+  {
+    const patched = async (local, mine) => {
+      const box = saveBox(okAlways);
+      vm.runInContext((SRC.match(/\nconst CS_LOCAL_FP_KEY\s*=[^\n]*;/) || [''])[0].replace('const ', 'var ') + '\n' + grabFn('csFingerprint_') + '\n' + grabFn('csRememberLocalFp_'), box);
+      const raw = JSON.stringify(Object.assign(fakeDb(), local)); box.ls.care_schedule_v2 = raw;
+      vm.runInContext('csRememberLocalFp_(localStorage.getItem(LS_KEY));', box);   /* この画面が自分で書いた控え */
+      box.__api.setDB(Object.assign(fakeDb(), mine));
+      await box.__api.csUnitsRefresh_(true);
+      vm.runInContext('csUPatchLocal_();', box);
+      return { same: box.ls.care_schedule_v2 === raw, unit: savedRes(box, 'r1').events[0].units, state: box.__api.csU_.state };
+    };
+    const conf = (at) => ({ rateVersions: { '2031-05': { rowRev: 1, confirmedAt: at } } });
+    eq('確定だけが違う: 控えは1文字も変わらない', await patched(conf('2031-04-10'), conf('2031-04-11')), { same: true, unit: 111, state: 'ok' });
+    eq('控えに確定が無く、画面にはある: 書かない', await patched({}, conf('2031-04-11')), { same: true, unit: 111, state: 'ok' });
+    eq('確定が同じ・どちらにも無い: 答えの単位に書き直す', [await patched(conf('2031-04-10'), conf('2031-04-10')), await patched({}, {})], Array(2).fill({ same: false, unit: 244, state: 'ok' }));
   }
 
   console.log(`\ncs_units_screen_test: ${pass} 件合格 / ${fail} 件失敗`);

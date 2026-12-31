@@ -183,7 +183,8 @@
     if (left < 500) { st.msg = '確かめが時間内に終わりませんでした。通信を確かめて、もう一度 CSV を選んでください。'; render(); return; }
     /* 送る時の予定を写しておき、照らす時も同じ写しを使う（待つ間に別タブの取り込みで予定が変わってもずれない） */
     var list = JSON.parse(JSON.stringify((DB.residents || []).filter(function (r) { return r && r.id != null && r.id !== ''; })));
-    var body = { ym: ym, asOf: c.monthEnd(ym), rateMaster: DB.rateMaster, office: DB.office, baseUnitPrice: csProfileUnitPrice_(),
+    var pair = csURatePair_(DB, ym);   /* 提供月の1組（2026-12-31） */
+    var body = { ym: ym, asOf: c.monthEnd(ym), rateMaster: pair.rateMaster, office: pair.office, baseUnitPrice: csProfileUnitPrice_(),
       residents: list.map(function (r) { return csUResBody_(r, {}); }) };
     /* 被保険者番号の対応は窓を閉じるまでメモリで使い回す（月を選び直すたびに入居者マスタを読み直さない） */
     var insP = st.ins ? Promise.resolve(st.ins) : within(insuredMap(), left).then(function (m) { return { ok: m }; }, function (e) { note('請求の照合の被保険者番号', e); return { err: e && e.message === 'timeout' ? 'timeout' : 'read' }; });
