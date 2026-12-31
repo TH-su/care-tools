@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-Jv0eAQjFr77Qy1kXi3duVQ+u/0+VrO+pHPy6apwhYfA=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-1E2Iz4YYbiW00jXwaYww/Vb1EnUcCqTbLsQi6g8G+TY=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -75,6 +75,8 @@
 <link rel="preload" as="script" href="su-paper-badge.js?v=2026-12-26">
 <link rel="preload" as="script" href="res-cert-calc.js?v=2026-12-30">
 <link rel="preload" as="script" href="su-cert-badge.js?v=2026-12-30">
+<link rel="preload" as="script" href="kaitei-plan.js?v=2026-12-31">
+<link rel="preload" as="script" href="su-kaitei-badge.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-anp-badge.js?v=2026-12-26">
 <link rel="preload" as="script" href="su-kclock-badge.js?v=2026-12-30.4">
 <link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
@@ -134,6 +136,9 @@
 <!-- 認定の申請の札（本人指示 2026-12-30）: 札の文の純関数・入居者マスタのタイルの札（事務所・管理者だけ・数だけ・端末に残さない） -->
 <script src="res-cert-calc.js?v=2026-12-30"></script>
 <script src="su-cert-badge.js?v=2026-12-30"></script>
+<!-- 介護報酬の改定までの日数と未対応の数の札（本人指示 2026-12-31）: 予定の表と数え方の純関数・週間計画のタイルの札（管理者だけ・公開の表を今日の日付で数えるだけ・端末に残さない） -->
+<script src="kaitei-plan.js?v=2026-12-31"></script>
+<script src="su-kaitei-badge.js?v=2026-12-31"></script>
 <!-- 委員会・研修・訓練の、期限を過ぎて開いていない回・受けていない職員の数の札（2026-12-26 本人指示）。管理者だけ・数だけ -->
 <script src="su-anp-badge.js?v=2026-12-26"></script>
 <script src="su-kclock-badge.js?v=2026-12-30.4"></script>
@@ -289,6 +294,8 @@ main {
 .tile .paperdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 認定の申請の札（su-cert-badge.js・2026-12-30）。書類の台帳の札と同じ見た目・.due でない（今日やることの帯には drawToday が .certdue を1行として読む） */
 .tile .certdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 介護報酬の改定の札（su-kaitei-badge.js・2026-12-31）。認定の申請の札と同じ見た目・.due でない（今日やることの帯には入れない） */
+.tile .kaiteidue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 委員会・研修・訓練の札（su-anp-badge.js・2026-12-26）。証の期限の札と同じ見た目・.due でない */
 .tile .anpdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 打刻のタブレットを置いた後の最初の3日の札（su-kclock-badge.js・2026-12-30）。同じ見た目・.due でない */
@@ -452,6 +459,7 @@ main {
   .tile .insdue { font-size: 0.9375rem; }
   .tile .paperdue { font-size: 0.9375rem; }
   .tile .certdue { font-size: 0.9375rem; }
+  .tile .kaiteidue { font-size: 0.9375rem; }
   .tile .anpdue { font-size: 0.9375rem; }
   .tile .kclockdue { font-size: 0.9375rem; }
   .tile .evdue { font-size: 0.9375rem; }
@@ -514,6 +522,7 @@ main {
   .tile .insdue { color: var(--tc-danger); }
   .tile .paperdue { color: var(--tc-danger); }
   .tile .certdue { color: var(--tc-danger); }
+  .tile .kaiteidue { color: var(--tc-danger); }
   .tile .anpdue { color: var(--tc-danger); }
   .tile .kclockdue { color: var(--tc-danger); }
   .tile .evdue { color: var(--tc-danger); }
@@ -1634,6 +1643,7 @@ main {
     try { if (window.SUInsBadge) SUInsBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUPaperBadge) SUPaperBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUCertBadge) SUCertBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
+    try { if (window.SUKaiteiBadge) SUKaiteiBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUAnpBadge) SUAnpBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUKclockBadge) SUKclockBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUEventBadge) SUEventBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
@@ -1654,6 +1664,8 @@ main {
   try { if (window.SUPaperBadge) SUPaperBadge.start(main, drawToday); } catch (e) { /* 確かめられなくても動く */ }
   /* 認定の申請（申請がまだの方・申請から30日たっても結果の無い申請）の数の札（2026-12-30 本人指示・su-cert-badge.js）。事務所・管理者だけ・数だけ。届いたら今日やることの帯も組み直す */
   try { if (window.SUCertBadge) SUCertBadge.start(main, drawToday); } catch (e) { /* 確かめられなくても動く */ }
+  /* 介護報酬の改定までの日数と、アプリの側の対応がまだの数の札（本人指示 2026-12-31・su-kaitei-badge.js）。管理者だけ・公開の表を今日の日付で数えるだけ */
+  try { if (window.SUKaiteiBadge) SUKaiteiBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* 委員会・研修・訓練の、期限を過ぎて開いていない回・研修を受けていない職員の数の札（2026-12-26 本人指示・su-anp-badge.js）。管理者だけ・数だけ */
   try { if (window.SUAnpBadge) SUAnpBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* 打刻のタブレットを置いた後の最初の3日だけ、その日に押した人数／出勤の予定の人数の札（2026-12-30 本人指示・su-kclock-badge.js）。管理者だけ・数だけ */

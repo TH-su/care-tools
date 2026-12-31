@@ -42,6 +42,7 @@ async function open({ dues = DUES, width = 1280, height = 900, touch = false, no
   await context.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (r) => r.abort());
   await context.route('**/su-auth.js*', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: AUTH(Object.keys(dues).length ? { res_fam_order_count: { ok: true, ver: 1, today: AT, total: 16, none: 3, nofam: 1 } } : {}) }));
   await context.route('**/su-sync-stale.js*', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));   /* 偽物の答えでは写しの古さの札がいつも出るので、札の無い時を作るために外す */
+  if (!Object.keys(dues).length) await context.route('**/su-kaitei-badge.js*', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));   /* 改定の札は管理者に毎日出るので、札の無い時を作る場面だけ外す（2026-12-31） */
   if (noPart) await context.route('**/su-tile-alert.js*', (r) => r.abort());
   await context.addInitScript((o) => {
     if (sessionStorage.getItem('__s')) return; sessionStorage.setItem('__s', '1');

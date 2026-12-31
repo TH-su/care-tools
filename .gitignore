@@ -408,6 +408,9 @@
 !/su-ins-badge.js
 !/su-paper-badge.js
 !/su-cert-badge.js
+# 介護報酬の改定の予定の表（日付と資料の記号だけ・値は入れない）とメニューの管理者の札（本人指示 2026-12-31）
+!/kaitei-plan.js
+!/su-kaitei-badge.js
 # 出来事から届いた変更（2026-12-23 本人指示・届け先の表・帯・入居者マスタの窓・画面の確定・メニューの札）
 !/res-event-calc.js
 !/res-event-pages.js
