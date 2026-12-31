@@ -61,9 +61,9 @@
        番号で名前を引くことと打刻することだけ）。管理画面（修正・承認・締め・出力）は事務所・管理者だけ */
     { key: 'kintai-clock', href: 'kintai-clock.html', ic: '⏱️', nm: '出勤・退勤の打刻', def: { office: true, field: true } },
     { key: 'kintai', href: 'kintai.html', ic: '🗓️', nm: '勤怠管理', def: { office: true, field: false } },
-    /* 給与（2026-11-19 新設）。既定は管理者だけ（事務所も現場も開けない）。給与の名簿の事務員は、管理者がこの画面の人ごとの決まりで許し、
-       さらにデータベースの関数（payroll_bootstrap）が給与の名簿・二段階のログインを確かめる。現場の役割は許しても関数が通さない */
-    { key: 'payroll', href: 'payroll.html', ic: '💴', nm: '給与', def: { office: false, field: false } },
+    /* 給与（2026-11-19 新設）。開けるのは管理者と総務だけに固定（onlyGrp・本人指示 2026-12-31・統合 0287）。「アプリの使える人」の表・人ごとの決まりでは変えられない。
+       データベースも同じ決まりで断り、さらに給与の名簿・二段階のログイン・暗証番号を確かめる */
+    { key: 'payroll', href: 'payroll.html', ic: '💴', nm: '給与', def: { office: false, field: false }, onlyGrp: 'soumu' },
     /* 画面ではなく操作の許可（2026-11-11 代表者の決定「管理者が人ごとに許す」）。入居者マスタの詳細画面の「見直した」
        （薬情のまとめて反映・完全入れ替えの後の見直しの印を消す）を押せる人。看護職・薬剤師のアカウントにだけ許す。
        既定は押せない。管理者は常に押せる。現場は許しても押せない（入居者マスタの GAS／res-write が決める・この部品の run では使わない） */
@@ -108,7 +108,7 @@
      rules = 設定の role（{アプリ:{office,field}}）、acct = その人の分（{アプリ:真偽}）、
      grp = その人の区分（無くてよい）、grpRules = 設定の grp（{アプリ:{区分:真偽}}）。どれも無くてよい。
      順: 管理者 → その人だけの決まり → 区分の決まり → 役割（段）の決まり → 既定。
-     返す src: admin（管理者は常に開ける）／acct（その人だけの決まり）／grp（区分の決まり）／role（役割の決まり）／default（既定）／unknown（一覧に無いアプリ＝開けない） */
+     返す src: admin（管理者は常に開ける）／acct（その人だけの決まり）／grp（区分の決まり）／role（役割の決まり）／default（既定）／fixed（開ける区分が固定のアプリ＝給与）／unknown（一覧に無いアプリ＝開けない） */
   /* 区分の付け忘れの守り（本人指示 2026-12-30）。現場の段で区分の無い人には、現場の人に付く区分（施設・訪問・通所・調理）のどれかが
      「―」と決めた物を出さない（区分を付けるまで、いちばん狭い見え方にする）。その人だけの決まりと、段の決まりの「使える」は先に効く。
      事務所の段には当てない（管理者の行の人が6桁の前に事務所の段・区分なしで動くため）。g = そのアプリ・リンク先の区分の決まり */
@@ -122,6 +122,7 @@
     if (!a) return { allow: false, src: 'unknown' };
     if (role === 'admin') return { allow: true, src: 'admin' };
     if (role !== 'office' && role !== 'field') return { allow: false, src: 'unknown' };
+    if (a.onlyGrp) return { allow: grp === a.onlyGrp && grpOk(grp, role), src: 'fixed' };   // 給与: 管理者と総務だけ（残っている決まりは見ない・本人指示 2026-12-31）
     if (isObj(acct) && isBool(acct[key])) return { allow: acct[key], src: 'acct' };
     if (grpOk(grp, role) && isObj(grpRules) && isObj(grpRules[key]) && isBool(grpRules[key][grp])
         && !(role === 'field' && grpRules[key][grp] === true && !a.def.field && !a.fieldGrant)) return { allow: grpRules[key][grp], src: 'grp' };
@@ -164,6 +165,14 @@
     if (role !== 'office' && role !== 'field' || !Array.isArray(hrefs)) return out;
     hrefs.forEach(function (h) { if (typeof h === 'string' && out.indexOf(h) < 0 && !tileAllowed(h, role, acc).allow) out.push(h); });
     return out;
+  }
+
+  /* 管理者専用のボタンのうち、この人にも出してよいリンク先（純関数・本人指示 2026-12-31）。開ける区分が固定のアプリ（給与）で、その区分の人の時だけ。
+     メニューは、この一覧にある時だけ出す（読めない・確かめられない時は出さない） */
+  function grantHrefs(role, acc) {
+    var c = isObj(acc) ? acc : {};
+    if (role !== 'office' && role !== 'field') return [];
+    return APPS.filter(function (a) { return a.onlyGrp && effective(a.key, role, c.rules, c.mine, c.grp, c.grpRules).allow; }).map(function (a) { return a.href; });
   }
 
   /* 開く前の確かめを持たない画面の「軽い確かめ」（第2段・2026-12-29 本人指示「第2段も進めて」）。
@@ -608,5 +617,5 @@
   } catch (e) { /* 覆わない＝今までどおり開く */ }
 
   window.SUAppGate = { SOFT: SOFT, softOfHref: softOfHref, softDecide: softDecide, soft: soft, softAuto: softAuto, softKeyOf: softKeyOf, baseOf: baseOf, APPS: APPS, FIXED: FIXED, ROLE_LABEL: ROLE_LABEL, GROUPS: GROUPS, grpOk: grpOk, effective: effective, decide: decide, run: run,
-    appOfHref: appOfHref, tileAllowed: tileAllowed, hiddenHrefs: hiddenHrefs };
+    appOfHref: appOfHref, tileAllowed: tileAllowed, hiddenHrefs: hiddenHrefs, grantHrefs: grantHrefs };
 })();

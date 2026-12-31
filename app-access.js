@@ -95,11 +95,11 @@
     /* 管理者の人の決まり・区分は持たない（表で変えられない＝見えないまま効かせない。2段階認証の前は事務所として扱われるため・反証レビューの指摘） */
     var emails = {}; accounts.forEach(function (a) { if (a.role !== 'admin') emails[a.email] = 1; });
     if (isObj(c.role)) Object.keys(c.role).forEach(function (k) {
-      if (!known[k] || !isObj(c.role[k])) return;
+      if (!known[k] || fixedKey(k) || !isObj(c.role[k])) return;
       ['office', 'field'].forEach(function (r) { if (isBool(c.role[k][r])) { out.role[k] = out.role[k] || {}; out.role[k][r] = c.role[k][r]; } });
     });
     if (isObj(c.grp)) Object.keys(c.grp).forEach(function (k) {
-      if (!KEY_RE.test(k) || !isObj(c.grp[k])) return;
+      if (!KEY_RE.test(k) || fixedKey(k) || !isObj(c.grp[k])) return;
       colIds.forEach(function (g) { if (isBool(c.grp[k][g])) { out.grp[k] = out.grp[k] || {}; out.grp[k][g] = c.grp[k][g]; } });
     });
     if (isObj(c.who)) Object.keys(c.who).forEach(function (e) {
@@ -108,7 +108,7 @@
     if (isObj(c.acct)) Object.keys(c.acct).forEach(function (e) {
       if (!emails[e] || !isObj(c.acct[e])) return;
       Object.keys(c.acct[e]).forEach(function (k) {
-        if (KEY_RE.test(k) && isBool(c.acct[e][k])) { out.acct[e] = out.acct[e] || {}; out.acct[e][k] = c.acct[e][k]; }
+        if (KEY_RE.test(k) && !fixedKey(k) && isBool(c.acct[e][k])) { out.acct[e] = out.acct[e] || {}; out.acct[e][k] = c.acct[e][k]; }
       });
     });
     return out;
@@ -237,8 +237,7 @@
   }
   /* 変えられない理由（無ければ ''）。tier はその列・その人の段 */
   /* has = そのます目に決まりが残っている（前の画面で付けた・段を変える前に付けた）。残っている時は止めずに見せて、押して外せるようにする（反証レビュー 2026-12-29）。
-     管理者だけのアプリのうち、開く前の確かめのあるもの（給与）は、事務所の段の列（事務所・総務・事務・訪問・通所）と人ごとの列で決められる。
-     止めると、付いていた「使える」を外した後に「管理者だけ」へ変わって押せなくなり、戻せない（本人指示 2026-12-31）。使えるのは給与の名簿の人だけ（データベースが決める）ことは変わらない */
+     給与（onlyGrp）は管理者と総務だけに固定で、この表では変えられない（fixedText が答えの字だけを出す・本人指示 2026-12-31） */
   function lockWhy(row, tier, has) {
     if (row.same) return '「' + row.same + '」と同じ';
     if (has) return '';
@@ -247,6 +246,10 @@
     if (row.adminOnly && !row.app) return '管理者だけ';
     return '';
   }
+  function isFixed(row) { return !!(row.app && row.app.onlyGrp); }
+  function fixedText(st) { return st.allow ? '使える' : '―'; }
+  /* 固定のアプリ（給与）の鍵か（前に付けた決まりは読まない・保存しない＝残っていても効かないため） */
+  function fixedKey(k) { return G.APPS.some(function (a) { return a.onlyGrp && a.key === k; }); }
   function colHas(row, col) {
     var m = col.grp || !row.app ? cfg.grp[row.key] : cfg.role[row.key];
     return isObj(m) && isBool(m[col.grp || col.tier]);
@@ -380,6 +383,7 @@
         var tags = [];
         if (!row.app && !row.adminOnly && !(G.softOfHref && G.softOfHref(row.href))) tags.push('メニューに出すかだけ');
         ['office', 'field'].forEach(function (r) { if (menuHide[r] && menuHide[r][row.href]) tags.push('メニューの設定で' + ROLE[r] + 'に非表示'); });
+        if (isFixed(row)) tags.push('管理者と総務だけ（変えられません）');
         if (tags.length) th.appendChild(el('span', 'sub', tags.join('・')));
         tr.appendChild(th);
         /* ほかの行と同じ決まりで動く行（誕生日一覧など）は、列に分けず1つのセルにまとめて中央に出す（列ごとに書くと文字が重なって読めないため・本人指示 2026-12-31） */
@@ -391,14 +395,14 @@
         }
         tr.appendChild(el('td', 'adm', '常に'));
         COLS.forEach(function (c) {
-          var why = lockWhy(row, c.any ? 'any' : c.tier, colHas(row, c));
+          var why = isFixed(row) ? fixedText(colState(row, c)) : lockWhy(row, c.any ? 'any' : c.tier, colHas(row, c));
           var td = cell(row, why ? null : colState(row, c), why, !why && colChanged(row, c), false, c.nm + (c.grp ? '' : '（区分なし）') + '・' + row.nm, function () { toggleCol(row, c); });
           if (pcol === c.id) td.classList.add('hl');
           tr.appendChild(td);
         });
         if (person) {
           var own = isObj(cfg.acct[person.email]) && isBool(cfg.acct[person.email][row.key]);
-          var w = lockWhy(row, roleOf(person), own);
+          var w = isFixed(row) ? fixedText(personState(row, person)) : lockWhy(row, roleOf(person), own);
           own = own && !w;
           var chg = !w && (cfg.acct[person.email] || {})[row.key] !== baseFlat['acct|' + person.email + '|' + row.key];
           var tdp = cell(row, w ? null : personState(row, person), w, chg, own, (person.label || mail(person.email)) + '・' + row.nm, function () { togglePerson(row, person); });
@@ -439,7 +443,7 @@
   function movedNote(n) { return n ? '（' + n + '人の役割は変わっています。区分の決まりは保存できていません。ページを読み込み直してから、続きを変えてください）' : ''; }
   async function save(reset) {
     if (busy || !canWrite || !cfg) return;
-    if (reset && !window.confirm('区分の決まり・役割の決まり・人の区分・人ごとの決まりを全部消して、既定（管理者・事務所は開ける・現場は開けない）に戻します。人の役割（管理者・事務所・現場）は変えません。よろしいですか？')) return;
+    if (reset && !window.confirm('区分の決まり・役割の決まり・人の区分・人ごとの決まりを全部消して、既定（管理者・事務所は開ける・現場は開けない）に戻します。区分も消えるので、総務の人も給与を開けなくなります（区分を付け直すと戻ります）。人の役割（管理者・事務所・現場）は変えません。よろしいですか？')) return;
     var ups = reset ? [] : Object.keys(roleEdit).map(function (e) { return { email: e, to: roleEdit[e], a: acctOf(e) }; });
     var toAdmin = ups.filter(function (u) { return u.to === 'admin'; });
     if (toAdmin.length && !window.confirm('次の人を管理者にします。管理者は、すべてのアプリと、この画面・使える人の管理を使えます。よろしいですか？\n' +
