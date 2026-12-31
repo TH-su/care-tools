@@ -272,7 +272,7 @@ const PUSH = () => ({ action: 'push', key: 'months', data: { months: [{ label: '
     t('S 現場の端末はスイッチが入の間「設定済み」にしない（自動同期しない）', /function cloudConfigured\(\) \{[\s\S]*?if \(window\.SUSa && window\.SUSa\.blocked\(\)\) return false;[\s\S]*?liveHint/.test(PAGE));
     t('S 切り替えた後は URL・合言葉が無くても「設定済み」', /function cloudConfigured\(\) \{[\s\S]*?window\.SUSa\.liveHint\(\)[\s\S]*?\n  \}/.test(PAGE));
     t('S 起動時に probe して、live なら自動同期を始める', /window\.SUSa\.probe\(\)\.then\(function \(live\) \{ if \(live && autoEnabled\(\)\)/.test(PAGE));
-    t('S 不具合を報告のボタンは今までどおり', /<script src="su-report\.js\?v=[^"]+" data-tool="過去シフト・アナライザ"><\/script>/.test(PAGE));
+    t('S 不具合を報告のボタンは今までどおり', /<script(?: defer)? src="su-report\.js\?v=[^"]+" data-tool="過去シフト・アナライザ"><\/script>/.test(PAGE));   /* 後読み（defer）の印は、ある形と無い形の両方に合わせる（正本の配り直しの前と後で通す・2026-12-31） */
   }
   console.log(`\n合格 ${pass} / 不合格 ${fail}`);
   process.exitCode = fail ? 1 : 0;
