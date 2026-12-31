@@ -199,6 +199,7 @@ const CENSUS = {
   "weight-watch-calc.js": [],   // 体重の見張りの判定・渡す形・文の純関数（2026-12-18）: 代入なし（文字と数を返すだけ）
   "su-ww-badge.js": [],   // メニューの体重の見張りの札（2026-12-18）: 代入なし（su-tile-badge.js が textContent で出す）
   "su-hvmed-badge.js": [],   // メニューの受診の結果の薬の確定待ちの札（2026-12-14）: 代入なし（textContent だけ）
+  "su-voice-badge.js": [],   // メニューの話して残すの札（2026-12-31）: 代入なし（su-tile-badge.js が textContent で出す）
   "su-event-badge.js": [],   // メニューの出来事の未確定の札（2026-12-23）: 代入なし（su-tile-badge.js が textContent で出す）
   "res-event-calc.js": [],   // 出来事の届け先の表・文・数え方の純関数（2026-12-23）: 画面に触らない
   "res-event-pages.js": [],  // 出来事の［確定］でデイ利用表・貼り薬カレンダーの口を呼ぶ処理（2026-12-23）: 画面に触らない

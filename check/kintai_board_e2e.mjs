@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, startServer, FIXED_TIME } from './lib.mjs';
 import * as FX from './fixtures/kintai.mjs';
-import { openMenu } from './self-menu-open.mjs';
+import { openLeave } from './self-menu-open.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..');
@@ -84,6 +84,7 @@ function selfFake(mode) {
   const st = { bodies: [], xr: [] };
   st.handle = (b) => {
     if (b.key !== KEY) return { ok: false, error: 'nokey' };
+    if (b.op === 'punch_state') return { ok: true, on: false, state: null, last_at: null, today: [], view: true };   /* メニューを出すと決めた人（統合 0294） */
     if (b.op === 'pin') return { ok: true, open: OPEN, name: '表示 架空', until: new Date(Date.now() + 300000).toISOString(), req: true };
     if (b.open !== OPEN) return { ok: false, error: 'closed' };
     if (b.op === 'month') return selfMonth(b.ym);
@@ -115,7 +116,7 @@ async function openSelf(browser, base, st) {
     }
     return route.abort();
   });
-  await openMenu(context);   /* 公開の画面は準備中（MENU_OPEN・2026-12-31）。メニューの中の試験なので開いた形にする */
+  await openLeave(context);   /* 有給の残りは今は誰にも出さない（LEAVE_OPEN・2026-12-31）。中の試験は続けたいので、試験の中だけで出す形にする */
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e && e.message || e)));

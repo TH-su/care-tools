@@ -164,19 +164,21 @@
   function board(host, opts) {
     opts = opts || {};
     var cards = {}, state = { data: null, err: '', gen: 0, me: me() };
-    var info = el('p', 'su-vn-note'), live = el('p', 'su-vn-note'), fails = el('div', 'su-vn-list'), box = el('div', 'su-vn-list'), rate = el('p', 'su-vn-note'), failSig = '';
-    live.setAttribute('role', 'status'); rate.hidden = true;
-    [live, info, box, fails, rate].forEach(function (n) { host.appendChild(n); });
+    var info = el('p', 'su-vn-note'), live = el('p', 'su-vn-note'), fails = el('div', 'su-vn-list'), box = el('div', 'su-vn-list'), rate = el('p', 'su-vn-note'), seen = el('p', 'su-vn-note'), failSig = '';
+    live.setAttribute('role', 'status'); rate.hidden = seen.hidden = true;
+    /* 文字にできなかった録音は、下書きより先に見せる（2026-12-31 本人指示） */
+    [live, info, fails, box, rate, seen].forEach(function (n) { host.appendChild(n); });
 
     function changed() { if (opts.onChange) try { opts.onChange(state.data, state.err); } catch (e) { note('帯', e); } }
     function count() { return Object.keys(cards).length; }
     function paint() {
       var d = state.data;
+      seen.textContent = d && !state.err && !field() ? C.seenText(d.macSeen, Date.now()) : ''; seen.hidden = !seen.textContent;   // 事務所の画面だけ
       if (state.err) { info.textContent = state.err; changed(); return; }
       if (!d) { info.textContent = '読み込んでいます…'; return; }
-      var late = d.waiting && Date.now() - Date.parse(d.oldest) > C.LATE_MS;
+      var late = C.lateOf(d, Date.now());
       info.textContent = (count() ? '確かめ待ちの下書きが ' + count() + '件あります。1件ずつ見比べて確定してください。' : '確かめ待ちの下書きはありません。')
-        + (d.waiting ? ' 文字にしている途中の録音が ' + d.waiting + '本あります。' + (late ? '30分より長く待っています。事務所の Mac の電源が入っているか確かめてください。' : 'ふつうは1分以内に届きます。') : '');
+        + (d.waiting ? ' 文字にしている途中の録音が ' + d.waiting + '本あります。' + (late ? C.lateText(d, late, Date.now(), field()) : 'ふつうは1分以内に届きます。') : '');
       changed();
     }
     function take(d) {
@@ -202,11 +204,11 @@
       failSig = sig; fails.textContent = '';
       d.failed.forEach(function (f) {
         var s = C.slot(f.at), r = el('div', 'su-vn-card su-vn-row'), b = btn('この録音を消す');
-        r.appendChild(el('p', 'su-vn-text', (s ? C.dayText(s.days[0]) + ' ' + s.time : '') + ' の録音（' + f.secs + '秒）は、' + C.clipNg(f.err) + '。もう一度話すか、手で書いてください。'));
-        var again = btn('もう一度文字にする'), acts = el('div', 'su-vn-row'); again.hidden = f.err === 'empty'; acts.appendChild(again); acts.appendChild(b);
+        r.appendChild(el('p', 'su-vn-text', (s ? C.dayText(s.days[0]) + ' ' + s.time : '') + ' の録音（' + f.secs + '秒）は、' + C.clipNg(f.err) + '話し直したら「この録音を消す」を押してください。'));
+        var again = btn('もう一度文字にする'), acts = el('div', 'su-vn-row'); again.hidden = !f.again; acts.appendChild(again); acts.appendChild(b);
         again.onclick = function () {
           again.disabled = b.disabled = true;
-          rpc('vn_retry', { p_clip: f.clip }).then(function (x) { live.textContent = x && x.ok === true ? 'もう一度、文字にする順番に入れました。' : 'この録音はもうありません。'; refresh(); })
+          rpc('vn_retry', { p_clip: f.clip }).then(function (x) { live.textContent = x && x.ok === true ? 'もう一度、文字にする順番に入れました。' : 'この録音はもうありません。'; refresh().then(function () { if (opts.onRetry) opts.onRetry(f.clip); }); })
             .catch(function (e) { again.disabled = b.disabled = false; note('もう一度文字にする', e); live.textContent = friendly(e); });
         };
         b.onclick = function () { b.disabled = true; clear(f.clip, 'wrong').then(function (a) { b.disabled = false; live.textContent = a.text; refresh(); }); };
@@ -215,7 +217,7 @@
     }
     function drop(k) { if (!cards[k]) return; cards[k].close(); cards[k].node.remove(); delete cards[k]; }
     /* ログインが切れた・別の人に変わった時は、書きかけでも全部外す（前の人の下書きを次の人に見せない） */
-    function wipe() { Object.keys(cards).forEach(drop); fails.textContent = ''; failSig = ''; state.data = null; rate.hidden = true; live.textContent = ''; }
+    function wipe() { Object.keys(cards).forEach(drop); fails.textContent = ''; failSig = ''; state.data = null; rate.hidden = seen.hidden = true; live.textContent = ''; }
     function focusNext() { var k = Object.keys(cards)[0]; if (k) cards[k].focus(); else if (opts.onEmpty) opts.onEmpty(); }
     function refresh() {
       var my = ++state.gen, now = me();
@@ -224,7 +226,7 @@
         if (my !== state.gen) return;
         var d = C.normList(raw);
         if (!d) throw named('shape');
-        state.data = d; state.err = ''; take(d); paint();
+        state.data = d; state.err = ''; take(d); paint(); return true;   // この答えを画面に出した
       }).catch(function (e) {
         if (my !== state.gen) return;
         if (!noFn(e) && !refused(e)) note('一覧', e);
@@ -262,9 +264,8 @@
       head.appendChild(h); head.appendChild(x); win.appendChild(head); win.appendChild(body); document.body.appendChild(win);
       var at = 0, list = board(body, { onChange: function (d, err) {
         if (err || !d) { b.hidden = true; return; }
-        var n = list ? list.count() : 0, f = d ? d.failed.length : 0;
-        b.hidden = !n && !f;
-        t.textContent = n ? '仕上げ番から ' + n + '件の申し送りが届いています' : '文字にできなかった録音が ' + f + '本あります';
+        var n = list ? list.count() : 0;
+        t.textContent = C.bandText(n, d.failed.length, C.lateOf(d, Date.now())); b.hidden = !t.textContent;
         go.textContent = n ? '見比べて確定する' : '開いて確かめる';
       }, onEmpty: function () { x.focus(); } });
       /* 役割は毎回確かめる（部品の短い控えを使う）。現場の端末・現場のアカウント・ログインなしでは通信も帯も無し */
@@ -281,6 +282,8 @@
       x.onclick = function () { win.close(); };
       win.addEventListener('close', function () { if (!b.hidden) go.focus(); });
       document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - at > 120000) again(); });
+      /* 開いたままの画面でも知らせが出るよう、見えている間は2分ごとに見る。窓で待っている録音がある間は10秒ごと（2026-12-31） */
+      setInterval(function () { if (!document.hidden && Date.now() - at >= (win.open && list.state.data && list.state.data.waiting ? 10000 : 120000)) again(); }, 5000);
       leaveGuard(list.dirty);
       again();
     } catch (e) { note('帯を出す', e); }
