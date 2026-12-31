@@ -113,8 +113,9 @@ const withDue = tiles.filter((x) => x.due);
    接続設定は区分（設定）ごと事務所専用で、タイルに officeOnly を持たないので、入居者マスタ・未送信の一覧と同じく事務所専用の決まりの外に置く */
 /* 2026-12-13: 消耗品管理のタイルに、入金の予定日を過ぎても入金を確かめていない数の札を足した（本人指示）。消耗品管理は職員も現場端末で入出庫を入れるので
    officeOnly を持たないが、札は現場端末では読まず（dueBadge）、事務所・管理者のログインの時だけ出す（dueText）ので、同じく事務所専用の決まりの外に置く */
+/* 2026-12-31: 職員マスタのタイルに、介護福祉士の割合（通所）が線に近い時の札を足した（本人指示・管理者だけの札）ので 11→12 */
 t('札を出すのは個別機能訓練計画書と採用管理（2026-10-29）と入居者マスタ（2026-11-11・管理者だけの札）と設備・修繕の記録と担当者会議の記録（2026-11-13）と未送信の一覧（2026-11-14）と受診連絡（2026-11-28）と事故報告書（2026-12-06）と接続設定（2026-12-13・管理者だけの札）と消耗品管理（2026-12-13・事務所・管理者の札）と週間計画俯瞰（2026-12-17・受入れ案内・管理者だけの札）のタイルだけ',
-  withDue.length === 11 && withDue.some((x) => x.href === 'visit-overview.html' && x.due === 'so_menu_due') && withDue.some((x) => x.href === 'supplies.html' && x.due === 'sup_menu_due') && withDue.some((x) => x.href === 'connection-settings.html' && x.due === 'cs_health_log') && withDue.some((x) => x.href === 'accident-report.html' && x.due === 'acc_menu_due') && withDue.some((x) => x.href === 'equip-log.html' && x.due === 'eql_menu_due')
+  withDue.length === 12 && withDue.some((x) => x.href === 'staff-master.html' && x.due === 'stf_menu_due') && withDue.some((x) => x.href === 'visit-overview.html' && x.due === 'so_menu_due') && withDue.some((x) => x.href === 'supplies.html' && x.due === 'sup_menu_due') && withDue.some((x) => x.href === 'connection-settings.html' && x.due === 'cs_health_log') && withDue.some((x) => x.href === 'accident-report.html' && x.due === 'acc_menu_due') && withDue.some((x) => x.href === 'equip-log.html' && x.due === 'eql_menu_due')
   && withDue.some((x) => x.href === 'hospital-visit.html' && x.due === 'hv_menu_due')
   && withDue.some((x) => x.href === 'unsent.html' && x.due === 'unsent_menu_due')
   && withDue.some((x) => x.href === 'care-meeting.html' && x.due === 'cm_menu_due') && withDue.filter((x) => x.href !== 'resident-master.html' && x.href !== 'unsent.html' && x.href !== 'connection-settings.html' && x.href !== 'supplies.html' && x.href !== 'visit-overview.html' && x.href !== 'accident-report.html').every((x) => x.officeOnly === true)
@@ -368,6 +369,18 @@ t('消耗品: 札に氏名・額を出さない', !/様|円/.test(dueText(sp({})
 const SUPH = fs.readFileSync(path.join(ROOT, 'supplies.html'), 'utf8');
 t('消耗品管理が書く控えは sup-pay-calc.js の menuDue（日付と数えた日だけ）・現場端末では書かない',
   /var PAY_MENU_KEY = 'sup_menu_due';/.test(SUPH) && /function payMenuWrite\(due\) \{\n  if \(isFieldDevice\(\)\) return;/.test(SUPH) && /PCALC\(\)\.menuDue\(due, SPL\(\)\.today\(\)\)/.test(SUPH));
+
+console.log('\n— 職員マスタの介護福祉士の割合（2026-12-31 本人指示）—');
+{
+  const KY = require('../../svc-kyoka-calc.js');
+  const st = (o) => JSON.stringify(Object.assign({ v: 2, stf: true, day: '2026-10-24', pct: 53.4, line: 50, gap: 3.4, side: 'over', near: true }, o));
+  t('介護福祉士の割合: 管理者に、線の上と下の文を出す', dueText(st({}), TODAY, 'admin') === '介護福祉士の割合 50%の線を上回るのは3.4ポイントだけ' && dueText(st({ side: 'under', gap: 2 }), TODAY, 'admin') === '介護福祉士の割合 50%の線を2ポイント下回っています', dueText(st({}), TODAY, 'admin'));
+  t('介護福祉士の割合: 事務所・現場・役割がまだ分からない時は出さない', ['office', 'field', '', undefined, null].every((r) => dueText(st({}), TODAY, r) === ''));
+  t('介護福祉士の割合: 45日までは出し、46日で消える・数えた日が先なら出さない', dueText(st({}), '2026-12-08', 'admin') !== '' && dueText(st({}), '2026-12-09', 'admin') === '' && dueText(st({}), '2026-10-23', 'admin') === '');
+  const cases = [{}, { near: false }, { near: 1 }, { line: 70, gap: 0 }, { line: 40, gap: 5 }, { line: 60 }, { gap: -1 }, { gap: '3' }, { gap: null }, { stf: 1 }, { v: 1 }, { v: 1, admin: true }, { v: 3 }, { side: 'under' }, { side: 'under', line: 40, gap: 20 }, { side: '' }, { side: undefined }, { day: '2026-02-30' }, { day: 20261024 }, { day: '2026-11-01' }, { day: '2026-09-01' }];
+  t('介護福祉士の割合: 職員マスタの部品（svc-kyoka-calc.js の badgeText）と同じ答え', cases.every((c) => dueText(st(c), TODAY, 'admin') === KY.badgeText(JSON.parse(st(c)), TODAY)), cases.map((c) => [dueText(st(c), TODAY, 'admin'), KY.badgeText(JSON.parse(st(c)), TODAY)]));
+  t('介護福祉士の割合: 赤の札（法定の期限切れ）にはしない', ['admin', 'office'].every((r) => !dueLegal(st({}), TODAY, r)));
+}
 
 console.log('\n────────── 合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗 ──────────');
 process.exit(fail ? 1 : 0);

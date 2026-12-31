@@ -17,9 +17,11 @@
 <link rel="preload" as="script" href="staff-actual-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-staff-names.js?v=2026-11-16">
 <link rel="preload" as="script" href="staff-roster.js?v=2026-12-25">
+<link rel="preload" as="script" href="svc-kyoka-calc.js?v=2026-12-31">
+<link rel="preload" as="script" href="staff-kyoka.js?v=2026-12-31">
 <link rel="preload" as="script" href="cmt-meet-calc.js?v=2026-12-26.3">
 <link rel="preload" as="script" href="cmt-meet.js?v=2026-12-26.4">
-<link rel="preload" as="script" href="staff-master.js?v=2026-12-26.3">
+<link rel="preload" as="script" href="staff-master.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
@@ -886,6 +888,63 @@ dialog.cmtm-dlg{width:min(880px,96vw)}
   #cmtmeet-print tr.tall td{height:60mm}
   #cmtmeet-print .cms-list th{width:auto;text-align:center}
 }
+/* 介護福祉士の割合（通所）の窓と紙（2026-12-31）。表は線だけで区切り、数字は右寄せ */
+#kyokaBox[hidden]{display:none}
+dialog.kyk-dlg{width:min(1180px,96vw)}
+.kyk-limit{margin:0 0 var(--sp-2);font-size:var(--fs-sm)}
+.kyk-who{font-size:var(--fs-sm)}
+.kyk-who summary{display:list-item;line-height:var(--tap-min);cursor:pointer;color:var(--c-link);font-weight:var(--fw-bold)}
+.kyk-who dl{margin:0 0 var(--sp-3)}
+.kyk-who dt{font-weight:var(--fw-bold)}
+.kyk-who dd{margin:0 0 var(--sp-2)}
+.kyk-dlg [hidden]{display:none !important}
+.kyk-dlg .seg{margin-bottom:var(--sp-2)}
+.kyk-dlg .seg legend{font-size:var(--fs-sm)}
+.kyk-wrap{overflow-x:auto}
+.kyk-wrap .kyk-tbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm);line-height:var(--lh-tight)}
+.kyk-wrap th,.kyk-wrap td{height:32px;padding:var(--sp-1) var(--sp-2);text-align:left;font-weight:var(--fw-normal,400);border-bottom:1px solid var(--c-border)}
+.kyk-wrap .kyk-tbl{min-width:900px}
+.kyk-wrap thead th:last-child{min-width:18em}
+.kyk-wrap thead th{word-break:keep-all;color:var(--c-ink2);vertical-align:bottom;border-bottom:1px solid var(--c-ink2)}
+.kyk-wrap tbody th{white-space:nowrap}
+.kyk-wrap .n{text-align:right;font-variant-numeric:tabular-nums}
+.kyk-wrap .kyk-none th,.kyk-wrap .kyk-none td{color:var(--c-ink2)}
+.kyk-wrap .kyk-sum th,.kyk-wrap .kyk-sum td{border-top:2px solid var(--c-ink2)}
+.kyk-wrap .kyk-sum th,.kyk-wrap .kyk-sum td,.kyk-wrap .kyk-avg th,.kyk-wrap .kyk-avg td{font-weight:var(--fw-bold)}
+.kyk-lines{list-style:none;margin:var(--sp-3) 0;padding:0;font-size:var(--fs-base)}
+.kyk-lines li{padding:var(--sp-1) 0}
+.kyk-lines .kyk-warn{font-weight:var(--fw-bold);color:var(--c-warn)}
+.kyk-lines .kyk-warn::before{content:"注意："}
+.kyk-notes{margin:0;padding-left:1.4em;font-size:var(--fs-sm);line-height:var(--lh-base)}
+#kykNames{margin-bottom:var(--sp-3);font-size:var(--fs-sm)}
+@page kyoka{size:A4 portrait;margin:9mm 10mm}
+#kyoka-print{display:none}
+@media print{
+  body.kyoka-print > *:not(#kyoka-print){display:none !important}
+  body.kyoka-print{background:#fff !important;padding:0;margin:0}
+  body.kyoka-print #kyoka-print{display:block;page:kyoka;color:#000;font-size:9.5pt;line-height:1.3}
+  #kyoka-print .kyk-top{text-align:right;font-size:9pt;margin:0 0 1mm}
+  #kyoka-print h1{font-size:14pt;font-weight:700;margin:0 0 1mm;color:#000;line-height:1.3}
+  #kyoka-print h2{font-size:10.5pt;font-weight:700;margin:3mm 0 1mm;color:#000}
+  #kyoka-print .kyk-fy{font-size:11pt;margin:0 0 2mm}
+  #kyoka-print table{table-layout:fixed;width:100%;border-collapse:collapse}
+  #kyoka-print th,#kyoka-print td{padding:.45mm 1.3mm;height:6mm;text-align:left;font-weight:400;border-bottom:.2mm solid #999;vertical-align:middle;line-height:1.2}
+  #kyoka-print thead th:nth-child(1){width:23.5mm}
+  #kyoka-print thead th:nth-child(2){width:22mm}
+  #kyoka-print thead th:nth-child(3){width:26mm}
+  #kyoka-print thead th:nth-child(4),#kyoka-print thead th:nth-child(5){width:13mm}
+  #kyoka-print thead th:nth-child(6),#kyoka-print thead th:nth-child(7){width:16mm}
+  #kyoka-print td:last-child{font-size:9pt}
+  #kyoka-print thead th{word-break:auto-phrase;border-bottom:.35mm solid #000;vertical-align:bottom;font-size:9pt}
+  #kyoka-print .n{text-align:right;font-variant-numeric:tabular-nums}
+  #kyoka-print .kyk-sum th,#kyoka-print .kyk-sum td{border-top:.4mm solid #000}
+  #kyoka-print .kyk-sum th,#kyoka-print .kyk-sum td,#kyoka-print .kyk-avg th,#kyoka-print .kyk-avg td{font-weight:700}
+  #kyoka-print .kyk-lines{margin:2mm 0 0}
+  #kyoka-print .kyk-lines li{padding:.2mm 0}
+  #kyoka-print .kyk-lines,#kyoka-print .kyk-lines .kyk-warn{font-size:9.5pt;color:#000}
+  #kyoka-print .kyk-notes{font-size:9pt;line-height:1.27}
+  #kyoka-print .kyk-form{margin:3mm 0 0;font-weight:700}
+}
 @page roster{size:A4 portrait;margin:0}
 #roster-print{display:none}
 @media print{
@@ -1320,6 +1379,14 @@ body.cmt-print{page:cmt}
     <div class="chkwrap"><input type="checkbox" id="rstSame" checked><label for="rstSame">住民票住所の欄に、登録の住所（現住所）と同じ住所を入れる</label></div>
     <div id="rstState" class="state" role="status" hidden></div>
   </div>
+
+  <div class="cd" id="kyokaBox">
+    <h3 class="sub">介護福祉士の割合を数える（通所・サービス提供体制強化加算）</h3>
+    <p class="muted">勤怠の締めた月と、職員マスタの資格・取得日から、月ごとの常勤換算と割合を出します。届出の様式へ写す値を A4 1枚で刷れます。</p>
+    <div class="row">
+      <button type="button" class="btn pri" id="kyokaBtn" aria-haspopup="dialog">介護福祉士の割合（通所）</button>
+    </div>
+  </div>
 </section>
 
 <!-- ══ 委員会 ══ -->
@@ -1688,9 +1755,35 @@ body.cmt-print{page:cmt}
   </div>
 </dialog>
 
+<!-- ══ 介護福祉士の割合（通所・サービス提供体制強化加算・2026-12-31）。中身は開いた時に staff-kyoka.js が組む ══ -->
+<dialog id="kyokaDlg" class="fdlg kyk-dlg" aria-labelledby="kykTtl">
+  <div class="fd-head">
+    <h2 id="kykTtl">介護福祉士の割合（通所）</h2>
+    <button type="button" class="btn pri" id="kykPrint" disabled>A4で刷る</button>
+    <button type="button" class="btn" id="kykClose">閉じる</button>
+  </div>
+  <fieldset class="seg">
+    <legend>年度</legend>
+    <input type="radio" name="kykFy" id="kykPrev" checked><label for="kykPrev" id="kykPrevTx">前年度</label>
+    <input type="radio" name="kykFy" id="kykThis"><label for="kykThis" id="kykThisTx">今年度</label>
+  </fieldset>
+  <p class="kyk-limit">読めるのは締めた月の新しい方から12か月です。11か月がそろうのは3月と4月だけなので、そろった時に刷って残してください。</p>
+  <div id="kykState" class="state" role="status" hidden></div>
+  <div id="kykBody" hidden>
+    <div class="kyk-wrap" id="kykTable" tabindex="0" role="region" aria-label="月ごとの介護福祉士の割合の表"></div>
+    <ul class="kyk-lines" id="kykLines"></ul>
+    <div id="kykNames"></div>
+    <details class="kyk-who"><summary>数えた方と、数えなかった方の氏名を見る</summary><div id="kykWho"></div></details>
+    <h3 class="sub">数え方と材料</h3>
+    <ul class="kyk-notes" id="kykNotes"></ul>
+  </div>
+</dialog>
+
 <div id="toast" role="status"></div>
 <!-- 労働者名簿の紙（押した時だけ中身を作り、印刷の後に空にする・2026-12-25） -->
 <div id="roster-print" aria-hidden="true"></div>
+<!-- 介護福祉士の割合の紙（押した時だけ中身を作り、印刷の後に空にする・2026-12-31） -->
+<div id="kyoka-print" aria-hidden="true"></div>
 <!-- 会議の予定・議事録・開催の記録の一覧の紙（押した時だけ中身を作り、印刷の後に空にする・2026-12-25） -->
 <div id="cmtmeet-print" aria-hidden="true"></div>
 
@@ -1713,10 +1806,13 @@ body.cmt-print{page:cmt}
 <!-- 職員の氏名の写し（不具合報告の伏せ字の名簿・2026-10-14）。事務所・管理者でログインしている時だけ書く。失敗しても画面は変わらない -->
 <script src="su-staff-names.js?v=2026-11-16"></script>
 <script src="staff-roster.js?v=2026-12-25"></script>
+<!-- 介護福祉士の割合（通所・2026-12-31）。読み込めなくても今までの画面は動く -->
+<script src="svc-kyoka-calc.js?v=2026-12-31"></script>
+<script src="staff-kyoka.js?v=2026-12-31"></script>
 <!-- 委員会の会議と議事録（2026-12-25）。読み込めなくても今までの画面は動く -->
 <script src="cmt-meet-calc.js?v=2026-12-26.3"></script>
 <script src="cmt-meet.js?v=2026-12-26.4"></script>
-<script src="staff-master.js?v=2026-12-26.3"></script>
+<script src="staff-master.js?v=2026-12-31"></script>
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-intro.js?v=2026-12-06"></script>

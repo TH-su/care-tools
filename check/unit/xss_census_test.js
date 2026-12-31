@@ -928,6 +928,8 @@ const CENSUS = {
     [E, "box.innerHTML = h"],
     [E, "document.body.insertAdjacentHTML('afterbegin', '<div style=\"background:#c0392b;color:#fff;padding:10px\">初期化エラー: ' + escText(String(e.message || e)) + '</div>')"]
   ],
+  "staff-kyoka.js": [],   /* 2026-12-31: 介護福祉士の割合の窓と紙。渡された h() の textContent だけで組む */
+  "svc-kyoka-calc.js": [],   /* 2026-12-31: 介護福祉士の割合の数え方と文の純関数（DOM に触れない） */
   "staff-actual-calc.js": [],   /* 2026-12-08: 職員マスタの勤怠の実績の純関数（DOM に触れない） */
   "staff-master-calc.js": [],
   "staff-master.html": [],

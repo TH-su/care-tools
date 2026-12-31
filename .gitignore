@@ -102,6 +102,8 @@
 # 職員マスタの事業所の区分の一覧と変更の記録の通し（2026-12-06）
 !/check/staff_site_list_e2e.mjs
 !/check/staff_actual_e2e.mjs
+# 介護福祉士の割合（通所）の窓・紙・札の控えの通しの試験（2026-12-31・架空データだけ）
+!/check/staff_kyoka_e2e.mjs
 !/check/menu_freq_e2e.mjs
 !/check/menu_today_stat_e2e.mjs
 !/check/menu_tile_alert_e2e.mjs
@@ -626,6 +628,9 @@
 !/admission-kpi-calc.js
 !/staff-master.js
 !/staff-actual-calc.js
+# 通所のサービス提供体制強化加算の「介護福祉士の割合」（2026-12-31 本人指示）。コードのみ公開。氏名は画面の中だけ・紙は人数だけ
+!/svc-kyoka-calc.js
+!/staff-kyoka.js
 # 消耗品管理（2026-09-17・管理者承認のうえ公開）。コードのみ公開。
 # 品目・価格・在庫・提供の記録は専用スプレッドシート＋消耗品管理API（GAS）側にあり、
 # リポジトリには一切含まれない。提供先は利用者No（数字）だけで、氏名はシートにも持たない
