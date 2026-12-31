@@ -38,7 +38,7 @@ async function open(browser, base, w, tab, vp) {
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     const json = (v) => route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(v) });
     if (/shift_pull/.test(req.url()) && w.noShift) return json({ ok: false, error: 'x' });
-    if (/shift_pull/.test(req.url())) return json({ ok: true, entries: { staff: { data: SHIFT_STAFF, rev: 1 }, symbols: { data: [], rev: 1 }, settings: { data: {}, rev: 1 }, ['sched:' + YM + ':plan']: { data: { cells: w.cells, subCells: {}, meta: { locked: true } }, rev: 1 } } });
+    if (/shift_pull/.test(req.url())) return json({ ok: true, entries: { staff: { data: SHIFT_STAFF.map((x) => (x.id === w.nightId ? Object.assign({ group: 'night' }, x) : x)), rev: 1 }, symbols: { data: [], rev: 1 }, settings: { data: {}, rev: 1 }, ['sched:' + YM + ':plan']: { data: { cells: w.cells, subCells: {}, meta: { locked: true } }, rev: 1 } } });
     if (/month_rev/.test(req.url())) return json(w.rev);
     const p = JSON.parse(req.postData() || '{}');
     if (p.p_ym !== YM) return json(FX.monthOf(p.p_ym));
@@ -139,6 +139,28 @@ try {
       await page.screenshot({ path: path.join(OUT, 'off_shift.png') });
     }
     t(label + '画面のエラー 0', errs.length === 0, errs);
+    await ctx.close();
+  }
+  {
+    /* 夜勤専従の明けは公休・有休は入りの日／前提の時間の人の土日祝は公休（本人指示 2026-12-31） */
+    const w = world(); w.nightId = 'sK01';
+    w.month.schedule = w.month.schedule.filter((r) => !(r.staff_id === 'sK01' && r.work_date >= '2026-01-12' && r.work_date <= '2026-01-16') && r.staff_id !== 'sK02');
+    w.month.punches = []; delete w.cells.sK02;
+    Object.assign(w.cells.sK01, { 12: '(21', 13: '7)(', 14: '有)', 15: '休', 16: '' });
+    w.month.schedule.push({ staff_id: 'sK01', work_date: '2026-01-12', seq: 1, office: 'facility', start_at: '2026-01-12T21:00:00+09:00', end_at: '2026-01-13T07:00:00+09:00', break_min: 120, kind: 'night', symbol: '(21', paid_min: 0 },
+      { staff_id: 'sK01', work_date: '2026-01-13', seq: 1, office: 'facility', start_at: null, end_at: null, break_min: 0, kind: 'paid', symbol: '有)', paid_min: 480 });
+    const wk = { 0: { off: true }, 6: { off: true }, hol: { off: true } }; for (let i = 1; i < 6; i++) wk[i] = { start: '08:30', end: '17:30', break_min: 60 };
+    w.month.fixed = [{ id: 'f1', staff_id: 'sK02', valid_from: '2025-12-16', week: wk, voided_at: null }];
+    const { ctx, page, errs } = await open(browser, server.url, w, 'person');
+    const row = (d) => page.$$eval('#g-main .ktc-day tbody tr', (rs, d2) => { const r = rs.find((x) => x.textContent.includes(d2)); return r ? [...r.cells].map((c) => c.textContent.trim()) : []; }, d);
+    await page.waitForFunction(() => /公休/.test((document.querySelector('#g-main .ktc-day') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    t('夜勤専従: 入りの日に「有休」・明けの日に「公休」・「夜勤明け」は出ない', (await row('01/13'))[4] === '有休' && (await row('01/14'))[4] === '公休' && !/夜勤明け/.test(await page.textContent('#g-main .ktc-day')), [await row('01/13'), await row('01/14')]);
+    t('夜勤専従: 反映漏れの帯を出さない（取り込みと同じ予定）', !/入っていない予定/.test(await page.textContent('#g-main')));
+    await settled(page); await page.locator('#g-main .ktc-day').screenshot({ path: path.join(OUT, 'off_night.png') });
+    await page.selectOption('#g-staff', 'sK02'); await settled(page);
+    t('前提の時間の人: 土・日・祝が「公休」、平日は出ない', (await row('01/10'))[4] === '公休' && (await row('01/11'))[4] === '公休' && (await row('01/12'))[4] === '公休' && (await row('01/13'))[4] === '', [await row('01/10'), await row('01/12'), await row('01/13')]);
+    await page.locator('#g-main .ktc-day').screenshot({ path: path.join(OUT, 'off_fixed.png') });
+    t('画面のエラー 0', errs.length === 0, errs);
     await ctx.close();
   }
   {
