@@ -13,13 +13,23 @@
  *
  * 仮置き（原文に無い・当社の材料の都合）
  *   ・常勤の時間は週40時間×月分の日数÷7（週の時間は staff-actual-calc.js の DEF.weekHours を使う）
- *   ・割合は小数第1位まで・切り捨て。平均の出し方は「合計どうしの比」と「月ごとの割合の平均」の両方を出す
+ *   ・割合は小数第1位まで・切り捨て。届出の割合（pctForm）は、市の参考計算書（別紙7-2・手元の控えの式で 2027-01-01 に確かめた）と同じく、
+ *     合計÷月数を小数第1位で切り捨てた平均どうしで割る。「合計どうしの比」と「月ごとの割合の平均」は参考に出す
  *   ・材料は勤怠の締めた月。締めの期間が暦の月と違う月は印（period）を付けるだけで、暦の月には直さない
  *   ・職種を兼ねる方（管理者・生活相談員など）は、通所の時間を全部、介護職員として数えて人数を出す
  *   ・freee から取り込んだ月は実働が全部主の事業所に入っているので、印（noSplit）と人数を付ける
  *   ・職種・勤務形態・主の事業所は職員マスタの今の値（月ごとの履歴が無いため）
  *   ・見張るのは割合にいちばん近い線。線から5ポイント以内を「近い」とし、線の上でも下でも知らせる（届け出た区分の設定が無いため。同じ近さの時は届いている線）
  *   ・ヘルパー・ケアワーカーという職種は介護職員に数えない
+ *
+ * 手で入れる月（2027-01-01 本人指示・置き方と文は仮置き）
+ *   ・勤怠の締めた月がアプリに無い月は、人が「介護職員の常勤換算・うち介護福祉士の常勤換算」の2つの数字と、決まった出どころ（HAND_SRC）を入れられる（handNorm・handCheck・fiscal の hand）
+ *   ・手で入れた月は印（source:'hand'）を付け、表と紙の材料の欄に「手で入れた月」と出す。締めた月もある時は手の数字を使い、注意に出す
+ *   ・直近の続いた3か月の見張り（monitor・メニューの札）には、手で入れた月を使わない
+ *
+ * ★区分の線（70・50・40%）を直すのは、下の TIERS の1か所だけ。画面の文・紙・札はここから作る（メニューの index.html は線の数字を持たない）。
+ *   直す時期は改定の予定の表 kaitei-plan.js の項目 TIERS_PLAN（'taisei-kyoka'）が持つ。告示が出るまで新しい値を入れない。
+ *   直した PR で、その項目の done を true にする（つながりは svc_kyoka_calc_test.js が見張る）
  *
  * 過去シフト分析（shift-parse.js の qualMinByDivision・fteStdByDivision）との違い
  *   (a) あちらの介護福祉士割合は訪問介護だけで、実働の分の割合（常勤換算ではない）
@@ -33,11 +43,15 @@
 (function (root) {
   'use strict';
   var TIERS = [{ code: '1', pct: 70 }, { code: '2', pct: 50 }, { code: '3', pct: 40 }];
+  var TIERS_PLAN = 'taisei-kyoka';   /* 線を直す時期を持つ、kaitei-plan.js の項目の id */
   var TIER_NAME = { '1': '加算（1）', '2': '加算（2）', '3': '加算（3）' };
   var LINES = TIERS.map(function (t) { return t.pct; }), LOWEST = TIERS[TIERS.length - 1];
   var DEF = { weekHours: 40, nearPt: 5, monitorMonths: 3, readMonths: 12, staleMonths: 2 };   /* weekHours は staff-actual-calc.js の値が無い時だけ使う・staleMonths は直近と言ってよい月の古さ */
   var MIN_MONTHS = 6;          /* 前年度の実績がこれに満たない時は、届出の月の前3か月で数える */
   var DUE_DAYS = 45;           /* メニューの札の控えを出してよい日数（仮置き） */
+  /* 手で入れた月の出どころ（決まった語だけ。自由な文を持たせない＝氏名が残らない） */
+  var HAND_SRC = [{ code: 'plus', name: '勤怠管理Plusの書き出し' }, { code: 'freee', name: 'freee人事労務の書き出し' }, { code: 'shift', name: '勤務表（シフト）' },
+    { code: 'form', name: '勤務形態一覧表の控え' }, { code: 'other', name: 'そのほかの記録' }];
   var YM_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
   function num(v) { return typeof v === 'number' && isFinite(v) ? v : 0; }
@@ -149,24 +163,57 @@
   }
   function maxOf(list, k) { return list.reduce(function (a, m) { return Math.max(a, num(m[k])); }, 0); }
 
-  /* 年度（4月の属する西暦）の 4月〜翌2月の11か月 */
-  function fiscal(months, fy) {
-    var by = {}, slots = [], i, ym, all = (Array.isArray(months) ? months : []).filter(function (m) { return m && m.ym; });
+  /* ── 手で入れた月 ── */
+  function handSrcName(code) { var g = HAND_SRC.filter(function (x) { return x.code === code; })[0]; return g ? g.name : ''; }
+  function tenthOk(v) { return typeof v === 'number' && isFinite(v) && v >= 0 && v < 1000 && Math.abs(v * 10 - Math.round(v * 10)) < 1e-6; }
+  /* 控えの中身を確かめ直す。形の違う月は捨てる。{ 'YYYY-MM': { den, num, src } } */
+  function handNorm(o) {
+    var out = {};
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
+    Object.keys(o).forEach(function (ym) {
+      var v = o[ym];
+      if (!YM_RE.test(ym) || !v || !tenthOk(v.den) || !tenthOk(v.num) || !(v.den > 0) || v.num > v.den || !handSrcName(v.src)) return;
+      out[ym] = { den: tenths(v.den) / 10, num: tenths(v.num) / 10, src: v.src };
+    });
+    return out;
+  }
+  /* 欄の文字を確かめる。{ v } ／ { empty } ／ { wait: 文 } ／ { err: 文 } */
+  function handCheck(sd, sn, src, bad) {
+    sd = str(sd).trim(); sn = str(sn).trim(); src = str(src);
+    function ng(x) { return x !== '' && !/^\d{1,3}(\.\d)?$/.test(x); }
+    if (bad || ng(sd) || ng(sn)) return { err: '常勤換算は、小数第1位までの数字で入れてください（第2位以下は切り捨て）' };
+    if (!sd && !sn) return { empty: true };
+    if (sd && !(+sd > 0)) return { err: '介護職員の常勤換算は、0より大きい数字で入れてください' };
+    if (sd && sn && +sn > +sd) return { err: '介護福祉士の数字が、介護職員の数字より大きくなっています' };
+    if (!sd || !sn || !handSrcName(src)) return { wait: '2つの数字と出どころがそろうと残します（まだ残していません）' };
+    return { v: { den: +sd, num: +sn, src: src } };
+  }
+  /* 手で入れられる月か: 年度の11か月のうち、終わった月で、締めた月が無い・介護職員が0・事業所の内訳が無い・もう手で入れてある、のどれか */
+  function handSlots(fis, today) {
+    if (dayNo(today) === null) return [];
+    return fis.slots.filter(function (m) { return m.ym < today.slice(0, 7) && (m.missing || m.source === 'hand' || !(m.den > 0) || !!(m.flags && m.flags.noSplit)); }).map(function (m) { return m.ym; });
+  }
+
+  /* 年度（4月の属する西暦）の 4月〜翌2月の11か月。hand は手で入れた月（handNorm の形・あれば締めた月より先に使う） */
+  function fiscal(months, fy, hand) {
+    var by = {}, man = handNorm(hand), slots = [], i, ym, all = (Array.isArray(months) ? months : []).filter(function (m) { return m && m.ym; });
     all.forEach(function (m) { by[m.ym] = m; });
     /* 受け口が返す上限まで届いた時だけ、いちばん古い月より前は「締めていない」か「読めていない」か分からない */
     var oldest = all.length >= DEF.readMonths ? Object.keys(by).sort()[0] : '';
     for (i = 0; i < 11; i++) {
       ym = i < 9 ? fy + '-' + pad2(i + 4) : (fy + 1) + '-' + pad2(i - 8);
-      slots.push(by[ym] || { ym: ym, missing: true, out: ym < oldest });
+      var hv = man[ym];
+      slots.push(hv ? { ym: ym, den: hv.den, num: hv.num, pct: back(pct10(tenths(hv.num), tenths(hv.den))), source: 'hand', hand: hv.src, over: !!by[ym], flags: {} }
+        : by[ym] || { ym: ym, missing: true, out: ym < oldest });
     }
     /* 介護職員の常勤換算が0の月は、割合が無いので「ある月」に数えない */
     var have = slots.filter(function (s) { return !s.missing && s.den > 0; }), n = have.length, d = 0, u = 0;
     have.forEach(function (m) { d += tenths(m.den); u += tenths(m.num); });
     var total = pct10(u, d), t = tierOf(total);
     var mean = n ? Math.floor(have.reduce(function (a, m) { return a + tenths(m.pct); }, 0) / n) : null;
-    return { fy: fy, slots: slots, n: n, empty: slots.filter(function (s) { return !s.missing && !(s.den > 0); }).length, complete: n === slots.length, short: n < MIN_MONTHS,
+    return { fy: fy, slots: slots, n: n, hands: slots.filter(function (s) { return s.source === 'hand'; }).map(function (s) { return s.ym; }), empty: slots.filter(function (s) { return !s.missing && !(s.den > 0); }).length, complete: n === slots.length, short: n < MIN_MONTHS,
       sumDen: d / 10, sumNum: u / 10, avgDen: n ? Math.floor(d / n) / 10 : 0, avgNum: n ? Math.floor(u / n) / 10 : 0,
-      pctTotal: back(total), pctMean: back(mean), unknownMax: maxOf(have, 'unknown'), tierTotal: t ? t.code : '' };
+      pctForm: back(pct10(n ? Math.floor(u / n) : 0, n ? Math.floor(d / n) : 0)), pctTotal: back(total), pctMean: back(mean), unknownMax: maxOf(have, 'unknown'), tierTotal: t ? t.code : '' };
   }
 
   function monthNo(ym) { return +ym.slice(0, 4) * 12 + +ym.slice(5, 7); }
@@ -201,9 +248,9 @@
     return +today.slice(0, 4) - (+today.slice(5, 7) <= 3 ? 2 : 1);
   }
   /* 出す年度の既定: 前年度と今年度のうち、割合を数えられた月が多い方（同じ数なら前年度） */
-  function fyPick(months, today) {
+  function fyPick(months, today, hand) {
     var fy = fyDefault(today);
-    return fy === null ? null : fiscal(months, fy + 1).n > fiscal(months, fy).n ? fy + 1 : fy;
+    return fy === null ? null : fiscal(months, fy + 1, hand).n > fiscal(months, fy, hand).n ? fy + 1 : fy;
   }
   function fyLabel(fy) {
     var r = fy - 2018;
@@ -224,7 +271,7 @@
     if (!d || typeof d !== 'object' || d.v !== 2 || d.stf !== true || d.near !== true) return '';
     var a = dayNo(d.day), b = dayNo(today);
     if (a === null || b === null || a > b || b - a > DUE_DAYS) return '';
-    if (LINES.indexOf(d.line) < 0 || (d.side !== 'over' && d.side !== 'under') || typeof d.gap !== 'number' || !(d.gap >= 0 && d.gap <= 100)) return '';
+    if (typeof d.line !== 'number' || Math.floor(d.line) !== d.line || d.line < 1 || d.line > 99 || (d.side !== 'over' && d.side !== 'under') || typeof d.gap !== 'number' || !(d.gap >= 0 && d.gap <= 100)) return '';
     return '介護福祉士の割合 ' + lineText(d.line, d.gap, d.side, true);
   }
 
@@ -232,8 +279,18 @@
   function f1(x) { return x === null || x === undefined ? '—' : x.toFixed(1); }
   function md(s) { return +s.slice(5, 7) + '/' + +s.slice(8, 10); }
   function ymJa(ym) { return ym.slice(0, 4) + '年' + +ym.slice(5, 7) + '月'; }
+  /* 続いた月は「2025年4月〜11月」のようにまとめる（年をまたぐ時は年も書く） */
+  function spanJa(yms) {
+    var out = [], i = 0, j;
+    for (; i < yms.length; i = j + 1) {
+      for (j = i; j + 1 < yms.length && monthNo(yms[j]) + 1 === monthNo(yms[j + 1]); j++) { /* 続く所まで進む */ }
+      out.push(ymJa(yms[i]) + (j > i ? '〜' + (yms[j].slice(0, 4) === yms[i].slice(0, 4) ? +yms[j].slice(5, 7) + '月' : ymJa(yms[j])) : ''));
+    }
+    return out.join('・');
+  }
   function tierText(p) { var t = tierOf(p === null ? null : tenths(p)); return t ? t.pct + '%以上＝' + TIER_NAME[t.code] + 'の線に届いています' : LOWEST.pct + '%＝' + TIER_NAME[LOWEST.code] + 'の線に届いていません'; }
   function sourceText(m) {
+    if (m.source === 'hand') return '★手で入れた月（' + handSrcName(m.hand) + '）';
     if (m.missing) return m.out ? '読める範囲の外' : '無い';
     var f = m.flags || {}, out = ['勤怠の締めた月' + (f.from && f.to ? '（' + md(f.from) + '〜' + md(f.to) + '）' : '')];
     if (f.period) out.push('暦月でない');
@@ -248,20 +305,28 @@
     function add(kind, text) { out.push({ kind: kind, text: text }); }
     fis.slots.forEach(function (m) {
       out.push(m.missing ? { kind: 'row', missing: true, cells: [ymJa(m.ym), '—', '—', '—', '—', '—', '—', sourceText(m)] }
+        : m.source === 'hand' ? { kind: 'row', hand: true, cells: [ymJa(m.ym), f1(m.den), f1(m.num), f1(m.pct), '—', '—', '—', sourceText(m)] }
         : { kind: 'row', cells: [ymJa(m.ym), f1(m.den), f1(m.num), f1(m.pct), String(m.heads), String(m.unknown), String(m.multi), sourceText(m)] });
     });
     out.push({ kind: 'sum', cells: ['合計', fis.n ? f1(fis.sumDen) : '—', fis.n ? f1(fis.sumNum) : '—', '', '', '', '', fis.n + 'か月分'] });
     out.push({ kind: 'avg', cells: ['1月あたりの平均', fis.n ? f1(fis.avgDen) : '—', fis.n ? f1(fis.avgNum) : '—', '', '', '', '', ''] });
 
+    var care = fis.unknownMax > 0 || have.some(function (m) { return m.flags && Object.keys(m.flags).some(function (k) { return m.flags[k]; }); });
+    if (fis.complete) add('copy', '届出へ写す値（11か月の平均）：介護職員 ' + f1(fis.avgDen) + '人・うち介護福祉士 ' + f1(fis.avgNum) + '人・割合 ' + f1(fis.pctForm) + '%（常勤換算）' + (care ? '。下の注意を確かめてから写してください' : ''));
+    if (fis.hands.length) add('warn', '手で入れた月が' + fis.hands.length + 'か月あります（' + spanJa(fis.hands) + '）。元の記録と一緒に残してください。');
+    var over = fis.slots.filter(function (m) { return m.over; });
+    if (over.length) add('warn', '勤怠の締めた月もある月に、手で入れた数字を使っています（' + spanJa(over.map(function (m) { return m.ym; })) + '）。');
     if (!fis.complete) add('warn', fis.slots.length + 'か月のうち' + fis.n + 'か月分だけの値です。届出には使えません。');
-    if (fis.short) add('warn', '前年度の実績が6か月に満たない時は、届出の月の前3か月で数えます（新しく始めた事業所などの決まりです。ここに勤怠の締めた月が無いだけの時は、無い月を紙の勤務表などから数えてください）。');
+    if (fis.short) add('warn', '前年度の実績が6か月に満たない時は、届出の月の前3か月で数えます（新しく始めた事業所などの決まりです。ここに勤怠の締めた月が無いだけの時は、無い月を手で入れてください）。');
     if (fis.empty) add('warn', '介護職員を1人も数えられない月があります（' + fis.empty + 'か月）。その月は合計と平均に入れていません。');
     if (fis.unknownMax > 0) add('warn', '介護福祉士の取得日が入っていない方がいます（多い月で' + fis.unknownMax + '人）。介護福祉士の数に入れていないので、割合は低めに出ています。');
     if (have.some(function (m) { return m.flags && m.flags.noSplit; })) add('warn', '「事業所の内訳なし」の月は、freee から取り込んだ勤怠です。働いた時間が全部、主の事業所に入っているので、兼務の方の通所の時間は正しく分かれていません。');
 
     if (fis.pctTotal !== null) {
-      add('line', '合計どうしの比：' + f1(fis.pctTotal) + '%（' + tierText(fis.pctTotal) + '）');
-      add('line', '月ごとの割合の平均：' + f1(fis.pctMean) + '%（' + tierText(fis.pctMean) + '）');
+      var ways = [fis.pctForm, fis.pctTotal, fis.pctMean].map(function (p) { var w = tierOf(p === null ? null : tenths(p)); return w ? w.code : ''; });
+      if (fis.complete && (ways[1] !== ways[0] || ways[2] !== ways[0])) add('warn', '割合の出し方で、加算の線をまたぎます。どの出し方で届け出るかを、写す前に市に確かめてください。');
+      add('line', '届出の出し方（切り捨てた平均どうしの比）：' + f1(fis.pctForm) + '%（' + tierText(fis.pctForm) + '）');
+      add('line', '参考：合計どうしの比 ' + f1(fis.pctTotal) + '%・月ごとの割合の平均 ' + f1(fis.pctMean) + '%');
     }
     if (mon && mon.ok) {
       add(mon.near ? 'warn' : 'line', '直近' + mon.yms.length + 'か月（' + ymJa(mon.yms[mon.yms.length - 1]) + '〜' + ymJa(mon.yms[0]) + '）の割合：' + f1(mon.pct) + '%。' +
@@ -275,7 +340,7 @@
     if (lost) add('note', 'どの事業所の勤務か分からない時間がある介護職員（多い月で' + lost + '人）は、その時間を数えていません。');
     if (have.some(function (m) { return m.flags && m.flags.period; })) add('note', '「暦月でない」の月は、勤怠の締めの期間のまま数えています。届出の様式は暦の月（1日〜末日）で数えます。');
     if (fis.slots.some(function (m) { return m.out; })) add('note', '「読める範囲の外」の月は、締めていてもここでは読めません（読めるのは新しい方から' + DEF.readMonths + 'か月）。');
-    notes(have.length ? have[0].weekHours : 0).forEach(function (s) { add('note', s); });
+    notes(maxOf(have, 'weekHours')).forEach(function (s) { add('note', s); });
     return out;
   }
   function notes(week) { return [
@@ -285,11 +350,11 @@
     '常勤で主の事業所が通所の方の有休は、全部を通所に入れています（仮の数え方）。',
     '勤怠で職員マスタと結んでいない方は、ここには出ません。勤怠管理の名簿で確かめてください。',
     '職種・勤務形態・主の事業所は、職員マスタの今の値で数えています。途中で変わった方は、その月の値と違うことがあります。',
-    '平均の2つの出し方のどちらで届け出るかと、割合の端数の扱い（ここでは小数第1位までで切り捨て）は、市に確かめてください。',
+    '届出の割合は、市の参考計算書（別紙7-2）と同じ出し方です。割合の端数の扱い（ここでは小数第1位までで切り捨て）は、市に確かめてください。',
     '過去シフト分析の介護福祉士割合とは数え方が違います（あちらは訪問介護だけ・シフトの時間の割合・取得日を見ません）。'
   ]; }
 
-  var api = { TIERS: TIERS, DEF: DEF, floor1: floor1, qualAt: qualAt, careRole: careRole, monthOf: monthOf, fromActuals: fromActuals, fiscal: fiscal,
+  var api = { TIERS: TIERS, TIERS_PLAN: TIERS_PLAN, HAND_SRC: HAND_SRC, handNorm: handNorm, handCheck: handCheck, handSlots: handSlots, DEF: DEF, floor1: floor1, qualAt: qualAt, careRole: careRole, monthOf: monthOf, fromActuals: fromActuals, fiscal: fiscal,
     monitor: monitor, fyDefault: fyDefault, fyPick: fyPick, fyLabel: fyLabel, menuDue: menuDue, badgeText: badgeText, sheetRows: sheetRows };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SvcKyokaCalc = api;

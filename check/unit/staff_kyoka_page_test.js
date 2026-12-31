@@ -2,7 +2,7 @@
    実行: node check/unit/staff_kyoka_page_test.js
    守ること:
      1 開いた時に共通 DB の kintai_actuals_get を p_n 12 で1回だけ読む。ログインしていない時は読まない
-     2 端末に書くのは stf_menu_due（数と日付だけ）だけ。現場の端末では書かない。数えられない時は書かない
+     2 端末に書くのは stf_menu_due（数と日付だけ）と、手で入れた月の stf_kyoka_hand_v1（数字と決まった語だけ）だけ。現場の端末では書かない。数えられない時は書かない
      3 氏名は画面の一覧だけ。紙と控えには出さない
      4 閉じた後に届いた答えは捨てる。断られた時は理由を出し、表も控えも作らない
      5 施設情報が読めない時は刷らない。印刷の後は紙を空にする
@@ -108,7 +108,35 @@ function boot(o) {
   p = boot({ today: '2026-12-31', role: 'field' }); await p.open();
   t('現場の端末では消しもしない', p.removed.length === 0 && p.writes.length === 0);
   p = boot({ answer: { data: { ok: true, months: [], rows: [] } } }); await p.open();
-  t('締めた月が0件: 表も紙も出さず「勤怠の締めた月がありません」', p.states.pop().startsWith('warn|勤怠の締めた月がありません') && p.$('kykBody').hidden && p.$('kykPrint').disabled && p.$('kykTable').textContent === '' && p.removed.length === 1);
+  t('締めた月が0件:「勤怠の締めた月がありません」を出し、刷れない。手で入れる欄は使える', p.states.pop().startsWith('warn|勤怠の締めた月がありません') && !p.$('kykBody').hidden && p.$('kykPrint').disabled && p.$('kykHand').textContent.includes('2024年4月') && p.removed.length === 1);
+
+  console.log('— アプリの外の月を手で入れる —');
+  p = boot(); await p.open();
+  const ctl = (ym) => { const all = find(p.$('kykHand'), 'input').concat(find(p.$('kykHand'), 'select'), find(p.$('kykHand'), 'button')); const g = (k) => all.find((e) => e.attrs.id === 'kykHand_' + k + '_' + ym); return { a: g('den'), b: g('num'), c: g('src'), del: all.find((e) => e.tag === 'button' && e.attrs['aria-label'].startsWith(ym.slice(0, 4) + '年' + (+ym.slice(5)) + '月')) }; };
+  const put = (ym, a, b, c) => { const x = ctl(ym); x.a.value = a; x.b.value = b; x.c.value = c; x.c.fire('change'); };
+  t('出るのは締めた月の無い8か月だけ（取り込みでない締めた月は出さない）', find(p.$('kykHand'), 'input').length === 16 && !p.$('kykHand').textContent.includes('2026年2月'), p.$('kykHand').textContent);
+  put('2025-04', '5.2', '', 'form');
+  t('片方だけでは残さず、そう知らせる', !p.store.stf_kyoka_hand_v1 && p.$('kykHand').textContent.includes('まだ残していません'));
+  put('2025-04', '5.2', '6', 'form');
+  t('介護福祉士の方が多い時は残さない', !p.store.stf_kyoka_hand_v1 && p.$('kykHand').textContent.includes('大きくなっています'));
+  put('2025-04', '5.2', '3.1', 'form');
+  t('そろうと残り、表に印が付く。残るのは数字と決まった語だけ', p.store.stf_kyoka_hand_v1 === '{"2025-04":{"den":5.2,"num":3.1,"src":"form"}}' && p.$('kykTable').textContent.includes('2025年4月|5.2|3.1|59.6|—|—|—|★手で入れた月（勤務形態一覧表の控え）'), p.store.stf_kyoka_hand_v1);
+  t('札の控えは手で入れた月で変わらない', JSON.parse(p.store.stf_menu_due).pct === kept.pct && p.writes.filter((k) => k === 'stf_menu_due').length === 1, p.writes);
+  put('2025-04', '5.2', '9', 'form');
+  t('残した後に間違えて直しても、前の数字を使い、そう知らせる', JSON.parse(p.store.stf_kyoka_hand_v1)['2025-04'].num === 3.1 && p.$('kykHand').textContent.includes('前に残した数字（5.2・3.1）を使っています'));
+  p.$('kyokaDlg').close(); await p.open();
+  t('残す前の入れかけは、窓を閉じても戻り、まだ残していない事を知らせる', ctl('2025-04').b.value === '9' && p.$('kykHand').textContent.includes('前に残した数字（5.2・3.1）を使っています') && JSON.parse(p.store.stf_kyoka_hand_v1)['2025-04'].num === 3.1);
+  put('2025-04', '5.2', '3.1', 'form');
+  ['2025-05', '2025-06', '2025-07', '2025-08', '2025-09', '2025-10', '2025-11'].forEach((ym) => put(ym, '5', '3', 'plus'));
+  p.$('kykPrint').fire('click'); await flush();
+  t('11か月がそろうと、紙に「届出へ写す値」と「手で入れた月」が出て、「使えません」は出ない', p.paper().includes('届出へ写す値（11か月の平均）') && p.paper().includes('手で入れた月が8か月あります（2025年4月〜11月）') && p.paper().includes('★手で入れた月（勤怠管理Plusの書き出し）') && !p.paper().includes('使えません'), p.paper());
+  t('通信は窓を開いた時の1回ずつだけ', p.calls.length === 2, p.calls);
+  p.$('kyokaDlg').close(); await p.open();
+  t('開き直しても残っている', p.$('kykTable').textContent.includes('2025年4月|5.2|3.1|59.6|') && ctl('2025-04').a.value === '5.2' && ctl('2025-04').c.value === 'form' && ctl('2025-04').del.disabled === false);
+  ctl('2025-04').del.fire('click');
+  t('消すと、その月は「無い」に戻る', !('2025-04' in JSON.parse(p.store.stf_kyoka_hand_v1)) && p.$('kykTable').textContent.includes('2025年4月|—'));
+  p = boot({ role: 'field' }); p.store.stf_kyoka_hand_v1 = '{"2025-04":{"den":5.2,"num":3.1,"src":"form"}}'; await p.open();
+  t('現場の端末では欄を出さず、控えも使わない', find(p.$('kykHand'), 'input').length === 0 && p.$('kykTable').textContent.includes('2025年4月|—') && !p.writes.length);
 
   console.log('— 読めない時 —');
   p = boot({ login: false }); await p.open();
