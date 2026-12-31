@@ -61,6 +61,8 @@ const MIX = [it('2027-04-01', false, '様式・要件'), it('2027-05-01', false,
   const rowsOf = (head) => { const i = DOC.indexOf('\n' + head), rest = DOC.slice(i + 1 + head.length), j = rest.search(/\n#{2,3} /); return i < 0 ? [] : (j < 0 ? rest : rest.slice(0, j)).split('\n').filter((l) => /^\|/.test(l)).slice(2); };
   t('8項目・印が重ならない・題がある', I.length === 8 && new Set(I.map((x) => x.id)).size === 8 && I.every((x) => x.id && x.title), I.map((x) => x.id));
   t('段階・要る物が決まった語', I.every((x) => ['確定', '政府決定・告示前', '審議報告', '予定'].includes(x.stage) && ['値', '数え方', '様式・要件', 'アプリの外'].includes(x.need)), I.map((x) => [x.stage, x.need]));
+  t('単位の版にかかわるかの印が全部の項目にあり、値か数え方の項目だけに付く', I.every((x) => typeof x.rate === 'boolean' && (!x.rate || ['値', '数え方'].includes(x.need))), I.map((x) => [x.id, x.rate, x.need]));
+  eq('単位の版にかかわる項目（人ごとの負担割合・様式・アプリの外は入れない）', I.filter((x) => x.rate).map((x) => x.id), ['hoshu-r9', 'same-building', 'shogu-base', 'hoshu-r10']);
   const ids = rowsOf('### 資料').map((r) => r.split('|')[1].trim());
   t('資料の記号が、元の表の資料の表に全部ある', ids.length >= 5 && I.every((x) => Array.isArray(x.src) && x.src.length > 0 && x.src.every((s) => ids.includes(s))), [ids, I.map((x) => x.src)]);
   /* 元の表の1行 = 日の欄（1列目）の年月日か年月と、日数の欄（3列目）。ほかの欄の日付は読まない */

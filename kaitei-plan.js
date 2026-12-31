@@ -7,7 +7,7 @@
  * ★アプリの側の対応が済んだ項目は、その PR で done を true にする（done の項目は数えない）。
  * ★この部品は時計を読まない（今日は呼ぶ側が渡す）。通信しない・端末に何も残さない・例外を外に出さない。
  *   項目の形: id／title 何が変わるか／from 変わる日／fromNote 日付の読み方の断り（無ければ ''）／stage 段階（元の表の語）／
- *     need アプリに要る物（値・数え方・様式・要件・アプリの外）／src 資料の記号／done 対応が済んだか
+ *     need アプリに要る物（値・数え方・様式・要件・アプリの外）／src 資料の記号／rate 単位の版（rate-versions.js の国の行）にかかわるか／done 対応が済んだか
  * ★数え方: 未対応は、done でなく need が「アプリの外」でない項目の数。「改定まで」の日は、そのうち need が「値」の項目（報酬の改定そのもの）の、今日以降でいちばん近い日。
  *   基準省令など値でない項目の日は「改定まで」に使わず、日を過ぎても残っている時に「日を過ぎた未対応」として数える。
  * 試験: check/unit/kaitei_plan_test.js
@@ -16,21 +16,21 @@
   'use strict';
   var ITEMS = [
     { id: 'kijun-1', title: '基準省令の一部の施行（運営基準・様式にかかわる所）', from: '2027-04-01', fromNote: '',
-      stage: '予定', need: '様式・要件', src: ['D4'], done: false },
+      stage: '予定', need: '様式・要件', src: ['D4'], rate: false, done: false },
     { id: 'hoshu-r9', title: '令和9年度の介護報酬の改定（基本の単位・加算の率・限度額）', from: '2027-06-01', fromNote: '令和9年6月等・6月1日として',
-      stage: '政府決定・告示前', need: '値', src: ['D1', 'D2', 'D3'], done: false },
+      stage: '政府決定・告示前', need: '値', src: ['D1', 'D2', 'D3'], rate: true, done: false },
     { id: 'same-building', title: '同じ建物の方への訪問・通所の数え方（減算をやめ、割合で下げる基本報酬の区分へ）', from: '2027-06-01', fromNote: '令和9年度の改定と同じ日として（項目ごとの施行の日は資料に未記載）',
-      stage: '審議報告', need: '数え方', src: ['D2'], done: false },
+      stage: '審議報告', need: '数え方', src: ['D2'], rate: true, done: false },
     { id: 'shogu-base', title: '処遇改善加算の一部を基本報酬へ入れる見直し', from: '2027-06-01', fromNote: '令和9年度の改定と同じ日として（項目ごとの施行の日は資料に未記載）',
-      stage: '審議報告', need: '数え方', src: ['D1', 'D2'], done: false },
+      stage: '審議報告', need: '数え方', src: ['D1', 'D2'], rate: true, done: false },
     { id: 'futan', title: '2割負担の対象の見直しと増える額の上限・遺族厚生年金を判定に入れる', from: '2027-08-01', fromNote: '8月1日として・施行予定',
-      stage: '政府決定・告示前', need: '数え方', src: ['D3', 'D6'], done: false },
+      stage: '政府決定・告示前', need: '数え方', src: ['D3', 'D6'], rate: false, done: false },
     { id: 'home-touroku', title: '有料老人ホームの登録制（予定）', from: '2027-12-01', fromNote: '',
-      stage: '予定', need: 'アプリの外', src: ['D5', 'D7'], done: false },
+      stage: '予定', need: 'アプリの外', src: ['D5', 'D7'], rate: false, done: false },
     { id: 'hoshu-r10', title: '令和10年度分の引き上げ（2段目）', from: '2028-06-01', fromNote: '',
-      stage: '政府決定・告示前', need: '値', src: ['D1', 'D3'], done: false }
+      stage: '政府決定・告示前', need: '値', src: ['D1', 'D3'], rate: true, done: false }
     , { id: 'home-shien', title: '登録施設介護支援（登録したホームの入居者向けの新しい相談支援・予定）', from: '2028-12-01', fromNote: '',
-      stage: '予定', need: 'アプリの外', src: ['D5', 'D7'], done: false }
+      stage: '予定', need: 'アプリの外', src: ['D5', 'D7'], rate: false, done: false }
   ];
 
   /* 'YYYY-MM-DD' を日の通し番号にする（UTC で数え、時差・夏時間でずれない）。形が違う・暦に無い日は null */
