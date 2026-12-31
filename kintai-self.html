@@ -15,8 +15,8 @@
 <link rel="preload" as="script" href="shift-symbols.js?v=2026-12-01">
 <link rel="preload" as="script" href="kintai-calc.js?v=2026-12-26">
 <link rel="preload" as="script" href="kintai-leave.js?v=2026-12-24">
-<link rel="preload" as="script" href="kintai-self-calc.js?v=2026-12-31">
-<link rel="preload" as="script" href="kintai-self.js?v=2026-12-31.2">
+<link rel="preload" as="script" href="kintai-self-calc.js?v=2026-12-31.2">
+<link rel="preload" as="script" href="kintai-self.js?v=2026-12-31.3">
 <link rel="preload" as="script" href="kintai-extras.js?v=2026-11-25">
 <link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-self-board.js?v=2026-12-30">
@@ -125,7 +125,13 @@
       <div class="who-box"><p class="who" id="who" hidden></p></div>
       <!-- 打刻（統合 0279・2026-12-30 本人指示・中身は kintai-self-punch.js が作る・勤怠管理で「スマホで打刻」をオンにした人だけ） -->
       <div id="punch-box" class="vs-now pn-box" hidden></div>
-      <nav class="menu" aria-label="メニュー">
+      <!-- 準備中（2026-12-31 本人指示）: 登録しても、代表者が出してよいと言うまでメニューと中身を出さない（kintai-self-calc.js の MENU_OPEN） -->
+      <div class="cd" id="prep-box">
+        <h2>ただいま準備中です</h2>
+        <p>このスマホの登録はできています。もう一度登録する必要はありません。</p>
+        <p>勤怠や給与明細などは、まだ見られません。使えるようになったら、事務所からお知らせします。</p>
+      </div>
+      <nav class="menu" id="menu-nav" aria-label="メニュー" hidden>
         <button type="button" class="tab" id="t-days" data-tab="days" aria-controls="p-days">タイムカード（打刻の確認）</button>
         <button type="button" class="tab" id="t-leave" data-tab="leave" aria-controls="p-leave">休暇残数（有給）</button>
         <button type="button" class="tab" id="t-req" data-tab="req" aria-controls="p-req" hidden>各種申請</button>
@@ -347,8 +353,8 @@
 <script src="shift-symbols.js?v=2026-12-01"></script>
 <script src="kintai-calc.js?v=2026-12-26"></script>
 <script src="kintai-leave.js?v=2026-12-24"></script>
-<script src="kintai-self-calc.js?v=2026-12-31"></script>
-<script src="kintai-self.js?v=2026-12-31.2"></script>
+<script src="kintai-self-calc.js?v=2026-12-31.2"></script>
+<script src="kintai-self.js?v=2026-12-31.3"></script>
 <script src="kintai-extras.js?v=2026-11-25"></script>
 <script src="kintai-board-calc.js?v=2026-12-23"></script>
 <script src="kintai-self-board.js?v=2026-12-30"></script>

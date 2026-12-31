@@ -173,6 +173,11 @@
     show('app');
     touch();
     setTab(tab);
+    /* 準備中（2026-12-31 本人指示）: 中身は1つも読みに行かない。「スマホで打刻」をオンにした人の出勤・退勤だけを出す */
+    if (S.MENU_OPEN !== true) {
+      if (window.KintaiSelfPunch) window.KintaiSelfPunch.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth, null, false);
+      return;
+    }
     loadNotices();
     /* 段B（統合 0130・kintai-self-board.js）: お知らせと補助項目の申請。鍵と開いている印はここで足して渡す（部品には持たせない） */
     if (window.KintaiSelfBoard) window.KintaiSelfBoard.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth);
@@ -282,8 +287,10 @@
 
   // ── 画面の切り替え（メニュー・タイムカード・休暇残数・各種申請・給与明細・打刻のパスコード）──
   function setTab(t) {
-    if (PANES.indexOf(t) < 0 || (t === 'req' && !reqOn)) t = 'menu';
+    if (PANES.indexOf(t) < 0 || (t === 'req' && !reqOn) || S.MENU_OPEN !== true) t = 'menu';
     tab = t; lsSet(TAB_LS, t);
+    var nav = $('menu-nav') || document.querySelector('#p-menu .menu'), prep = $('prep-box');   /* 前の版の画面が端末に残っていても、止まらずにメニューを隠す */
+    if (nav) nav.hidden = S.MENU_OPEN !== true; if (prep) prep.hidden = S.MENU_OPEN === true;   /* 準備中の間はメニューのボタンを出さない（2026-12-31） */
     $('p-menu').hidden = t !== 'menu';
     TABS.forEach(function (x) {
       var b = $('t-' + x);
@@ -292,7 +299,7 @@
     });
     headBtns(!!open);
     msg('app-msg', ''); clearPass(); clearMyPin();   /* 入れかけのパスコードは、画面を移ったら捨てる */
-    scr(TITLE[t]);
+    scr(S.MENU_OPEN === true ? TITLE[t] : '準備中');
     try { window.scrollTo(0, 0); } catch (e) { /* 古い端末はそのまま */ }
     if (t === 'menu' || t === 'mypin') return;   /* メニューは何も読まない */
     if (t === 'days') loadDays(viewYm);

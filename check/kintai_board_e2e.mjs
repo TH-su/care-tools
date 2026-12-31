@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, startServer, FIXED_TIME } from './lib.mjs';
 import * as FX from './fixtures/kintai.mjs';
+import { openMenu } from './self-menu-open.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..');
@@ -114,6 +115,7 @@ async function openSelf(browser, base, st) {
     }
     return route.abort();
   });
+  await openMenu(context);   /* 公開の画面は準備中（MENU_OPEN・2026-12-31）。メニューの中の試験なので開いた形にする */
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e && e.message || e)));
