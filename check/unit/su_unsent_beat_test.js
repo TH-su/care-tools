@@ -1,5 +1,5 @@
 /* 端末に24時間以上残った送信待ちを、件数といちばん古い日だけで知らせる部品（su-unsent-beat.js）・数え方（unsent-calc.js の stale）・
-   メニューの札（su-undev-badge.js）・「アプリの使える人」の端末の一覧（app-access-devices.js）の試験（2027-01-01 新設・代表者の決定・統合 0294）
+   メニューの札（su-undev-badge.js）・「アプリの使える人」の端末の一覧（app-access-devices.js）の試験（2027-01-01 新設・代表者の決定・統合 0296）
    実行: node check/unit/su_unsent_beat_test.js
    守ること:
      A 送る本文は {k, app, un, od} の4つだけ。氏名・種類・中身・時刻・用途・アカウントは入らない

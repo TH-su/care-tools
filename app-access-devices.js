@@ -5,7 +5,7 @@
  * ★読める・書けるかはデータベース（device_role_list・device_role_set・管理者＋2段階認証だけ）が決める。この画面は見せ方を整えるだけ。
  * ★画面に出す印は頭の8文字だけ（その端末の「使い方・困った時」にも同じ番号が出る）。表示はすべて textContent。
  * 24時間以上の送信待ちが残っている端末は、端末が知らせた件数・いちばん古い日・最後に知らせた日を先頭に並べ、3日以上残った端末を赤で出す
- *   （2027-01-01 代表者の決定・統合 0294・知らせるのは su-unsent-beat.js とケアログ・排泄ケア記録）。
+ *   （2027-01-01 代表者の決定・統合 0296・知らせるのは su-unsent-beat.js とケアログ・排泄ケア記録）。
  * ★端末には何も残さない。上の「アプリ × 人」の表とは別に、1台ずつ保存する。
  */
 (function () {
@@ -18,7 +18,7 @@
   var YMD = /^\d{4}-\d{2}-\d{2}$/;
   var rows = [];
   var today = '';       // データベースの今日（日本時間）
-  var hasUnsent = false; // 答えに未送信の項目があるか（統合 0294 の前は出さない）
+  var hasUnsent = false; // 答えに未送信の項目があるか（統合 0296 の前は出さない）
   var edits = {};       // {key: {role, label}}（保存していない変更）
   var busy = false;
 
@@ -67,7 +67,7 @@
       unsent: cleanUnsent(r)
     };
   }
-  /* 未送信の知らせ（統合 0294）。形の違う・0件の行は null */
+  /* 未送信の知らせ（統合 0296）。形の違う・0件の行は null */
   function cleanUnsent(r) {
     if (!r || typeof r.unsent !== 'number' || !(r.unsent > 0) || Math.floor(r.unsent) !== r.unsent || !isStr(r.unsentOldest) || !YMD.test(r.unsentOldest)) return null;
     return {

@@ -83,7 +83,7 @@ main.aac { max-width: 1560px; }
 .dv-form select, .dv-form input { min-height: 44px; padding: 6px 10px; border: 1px solid var(--g3); border-radius: 8px; font: inherit; font-size: 1rem; background: #fff; color: var(--g9); }
 .dv-form input { width: 16em; max-width: 100%; }
 .dv-form .btn { min-height: 44px; }
-/* 端末が知らせた未送信（2027-01-01・統合 0294）。3日以上残った端末は赤（色だけに頼らず「n日前」「3日以上」の文字も出す） */
+/* 端末が知らせた未送信（2027-01-01・統合 0296）。3日以上残った端末は赤（色だけに頼らず「n日前」「3日以上」の文字も出す） */
 .dv-sum { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--g2); border-radius: 10px; background: #fff; color: var(--g9); }
 .dv-un { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 0.875rem; color: var(--g9); }
 .dv-red { color: #8f0c0c; }
