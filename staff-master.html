@@ -890,7 +890,10 @@ dialog.cmtm-dlg{width:min(880px,96vw)}
 }
 /* 介護福祉士の割合（通所）の窓と紙（2026-12-31）。表は線だけで区切り、数字は右寄せ */
 #kyokaBox[hidden]{display:none}
+#kyokaBtn{white-space:normal}   /* 文字を大きくした時に字が切れてページが横に広がるのを防ぐ */
 dialog.kyk-dlg{width:min(1180px,96vw)}
+.kyk-dlg .fd-head{flex-wrap:wrap}
+.kyk-dlg .fd-head h2{min-width:min(6em,100%)}   /* 狭い時は題を上・ボタンを下に回す */
 .kyk-limit{margin:0 0 var(--sp-2);font-size:var(--fs-sm)}
 .kyk-who{font-size:var(--fs-sm)}
 .kyk-who summary{display:list-item;line-height:var(--tap-min);cursor:pointer;color:var(--c-link);font-weight:var(--fw-bold)}
@@ -917,6 +920,7 @@ dialog.kyk-dlg{width:min(1180px,96vw)}
 .kyk-lines .kyk-warn::before{content:"注意："}
 .kyk-notes{margin:0;padding-left:1.4em;font-size:var(--fs-sm);line-height:var(--lh-base)}
 #kykNames{margin-bottom:var(--sp-3);font-size:var(--fs-sm)}
+@media print{#kyokaDlg{display:none !important}}   /* 開いたままブラウザの印刷をしても、窓の氏名を紙に出さない */
 @page kyoka{size:A4 portrait;margin:9mm 10mm}
 #kyoka-print{display:none}
 @media print{

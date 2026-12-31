@@ -375,6 +375,7 @@ console.log('\n— 職員マスタの介護福祉士の割合（2026-12-31 本�
   const KY = require('../../svc-kyoka-calc.js');
   const st = (o) => JSON.stringify(Object.assign({ v: 2, stf: true, day: '2026-10-24', pct: 53.4, line: 50, gap: 3.4, side: 'over', near: true }, o));
   t('介護福祉士の割合: 管理者に、線の上と下の文を出す', dueText(st({}), TODAY, 'admin') === '介護福祉士の割合 50%の線を上回るのは3.4ポイントだけ' && dueText(st({ side: 'under', gap: 2 }), TODAY, 'admin') === '介護福祉士の割合 50%の線を2ポイント下回っています', dueText(st({}), TODAY, 'admin'));
+  t('介護福祉士の割合: 線ちょうど（差0）の文', dueText(st({ pct: 70, line: 70, gap: 0 }), TODAY, 'admin') === '介護福祉士の割合 70%の線ちょうど', dueText(st({ pct: 70, line: 70, gap: 0 }), TODAY, 'admin'));
   t('介護福祉士の割合: 事務所・現場・役割がまだ分からない時は出さない', ['office', 'field', '', undefined, null].every((r) => dueText(st({}), TODAY, r) === ''));
   t('介護福祉士の割合: 45日までは出し、46日で消える・数えた日が先なら出さない', dueText(st({}), '2026-12-08', 'admin') !== '' && dueText(st({}), '2026-12-09', 'admin') === '' && dueText(st({}), '2026-10-23', 'admin') === '');
   const cases = [{}, { near: false }, { near: 1 }, { line: 70, gap: 0 }, { line: 40, gap: 5 }, { line: 60 }, { gap: -1 }, { gap: '3' }, { gap: null }, { stf: 1 }, { v: 1 }, { v: 1, admin: true }, { v: 3 }, { side: 'under' }, { side: 'under', line: 40, gap: 20 }, { side: '' }, { side: undefined }, { day: '2026-02-30' }, { day: 20261024 }, { day: '2026-11-01' }, { day: '2026-09-01' }];

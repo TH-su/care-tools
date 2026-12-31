@@ -70,8 +70,11 @@
   }
 
   /* 職種の自由文から、介護職員か・ほかの職種を兼ねているか */
+  /* 「介護福祉士」は資格の名前なので取り除いてから読む（生活相談員（介護福祉士）を介護職員にしない）。働き方と役の語は職種に数えない */
+  var NOT_JOB = ['常勤', '非常勤', 'パート', 'リーダー', '主任', '正社員', '兼務'];
   function careRole(jobTitle) {
-    var words = str(jobTitle).split(/(?:兼務|[・／\/、,\s兼（）()])+/).filter(Boolean);
+    var words = str(jobTitle).split(/(?:兼務|[・／\/、，,＆&＋+\s兼（）()])+/)
+      .map(function (w) { return w.split('介護福祉士').join(''); }).filter(function (w) { return w && NOT_JOB.indexOf(w) < 0; });
     var care = words.filter(function (w) { return w.indexOf('介護') >= 0 && !/介護支援専門員|ケアマネ|事務|タクシー|保険/.test(w); });
     return { care: care.length > 0, multi: care.length > 0 && words.length > care.length };
   }
@@ -168,10 +171,12 @@
   /* 直近の続いた3か月の割合と、いちばん近い線までの差。side: 'over' 線の上（ちょうどを含む）・'under' 線の下。
      続いていない・いちばん新しい月が今日の月から2か月より前（か先）の時は ok:false */
   function monitor(months, today) {
-    var list = (Array.isArray(months) ? months : []).filter(function (m) { return m && !m.missing && m.pct !== null && m.pct !== undefined; })
-      .sort(function (a, b) { return a.ym < b.ym ? 1 : a.ym > b.ym ? -1 : 0; }).slice(0, DEF.monitorMonths);
+    var closed = (Array.isArray(months) ? months : []).filter(function (m) { return m && !m.missing; })
+      .sort(function (a, b) { return a.ym < b.ym ? 1 : a.ym > b.ym ? -1 : 0; });
+    function has(m) { return m.pct !== null && m.pct !== undefined; }
+    var list = closed.filter(has).slice(0, DEF.monitorMonths);
     var res = { ok: false, pct: null, line: null, gap: null, side: '', near: false, yms: list.map(function (m) { return m.ym; }) };
-    if (list.length < DEF.monitorMonths || dayNo(today) === null) return res;
+    if (list.length < DEF.monitorMonths || !has(closed[0]) || dayNo(today) === null) return res;   /* いちばん新しい締めた月の介護職員が0なら、前の3か月で代えない */
     var top = monthNo(list[0].ym), age = monthNo(today) - top;
     if (age < 0 || age > DEF.staleMonths || list.some(function (m, i) { return monthNo(m.ym) !== top - i; })) return res;
     var d = 0, u = 0;
@@ -204,6 +209,7 @@
   }
 
   function lineText(line, gap, side, near) {
+    if (+gap === 0) return line + '%の線ちょうど';
     return line + '%の線を' + (side === 'under' ? gap + 'ポイント下回っています' : near ? '上回るのは' + gap + 'ポイントだけ' : gap + 'ポイント上回っています');
   }
   /* メニューの札の控え（数だけ。氏名も id も入れない） */

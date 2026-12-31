@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-81zXJI/EGhKlBNZY68HtAnotJ70s/lshGx3bRaVcHME=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-YLLoeglWSEYp5GQ+6aUB+uG+H2DHjrEW9LI9MNXrwLU=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -977,7 +977,7 @@ main {
        市への最終報告（2026-12-16 本人指示）: 任意の "c2":[市への報告が要る事故で最終報告を出していない事故の最終報告の期限…（500件まで・due の内数ではない）] は、
        同じ赤の札の後ろに「市への最終報告 期限切れc」と足す（今日より前の日付の数・c2 の形が違えば c2 の分だけ出さない）
      stf（2026-12-31 本人指示・職員マスタの介護福祉士の割合（通所）・文と45日は仮置き）: {"v":2,"stf":true,"day":"YYYY-MM-DD","pct":n,"line":n,"gap":n,"side":"over"か"under","near":true} は
-     直近の続いた3か月の割合と、いちばん近い線（70・50・40%）との差（数えた日は at でなく day）。管理者にだけ、線の上でも下でも5ポイント以内か、40%に届かない時（near）だけ出す。
+     直近の続いた3か月の割合と、いちばん近い線（70・50・40%）との差（数えた日は at でなく day）。管理者にだけ、線の上でも下でも5ポイント以内か、40%に届かない時（near）だけ出す。差が0の時は「n%の線ちょうど」。
      v:1 の控えは読まない。数えて45日より前・形が違う時は出さない。
      文は svc-kyoka-calc.js の badgeText と同じ（メニューに計算の部品を読ませないため、ここにも同じ文を持つ。同じである事は試験で確かめる） */
   function dueText(raw, today, role) {
@@ -988,7 +988,7 @@ main {
       var sfd = typeof d.day === 'string' ? dueDay(d.day) : null, sft = dueDay(String(today || ''));
       if (sfd === null || sft === null || sfd > sft || sft - sfd > 45) return '';
       if ([70, 50, 40].indexOf(d.line) < 0 || (d.side !== 'over' && d.side !== 'under') || typeof d.gap !== 'number' || !(d.gap >= 0 && d.gap <= 100)) return '';
-      return '介護福祉士の割合 ' + d.line + '%の線を' + (d.side === 'under' ? d.gap + 'ポイント下回っています' : '上回るのは' + d.gap + 'ポイントだけ');
+      return '介護福祉士の割合 ' + d.line + (d.gap === 0 ? '%の線ちょうど' : '%の線を' + (d.side === 'under' ? d.gap + 'ポイント下回っています' : '上回るのは' + d.gap + 'ポイントだけ'));
     }
     if (!d || typeof d !== 'object' || !(d.v === 1 || (d.v === 2 && d.admin === true))) return '';
     var ymd = /^(\d{4})-(\d{2})-(\d{2})$/, m = ymd.exec(String(d.at || '')), tm = ymd.exec(String(today || ''));

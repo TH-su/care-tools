@@ -39,7 +39,7 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const srv = await startServer(repoDir), browser = await loadPlaywright().chromium.launch();
 async function openPage(o) {
   const op = Object.assign({ w: 1280, scheme: 'light', answer: { status: 200, body: { ok: true, months: MONTHS, rows: ROWS } } }, o), acts = [], calls = [], errs = [];
-  const ctx = await browser.newContext({ viewport: { width: op.w, height: op.w < 700 ? 800 : 900 }, colorScheme: op.scheme });
+  const ctx = await browser.newContext({ viewport: { width: op.w, height: op.w < 700 ? 800 : 900 }, colorScheme: op.scheme, isMobile: !!op.touch, hasTouch: !!op.touch });
   await ctx.route(fx.match, (route) => {
     let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) { b = {}; }
     acts.push(b.action || 'ping');
@@ -98,7 +98,7 @@ try {
   await page.emulateMedia({ media: null });
   await page.pdf({ path: path.join(OUT, 'paper.pdf'), preferCSSPageSize: true });
   t('A4 1ページ・字9pt以上・横にはみ出さない・ほかの物は刷らない', pdfPages(path.join(OUT, 'paper.pdf')) === 1 && pr.min >= 8.99 && pr.over <= 0 && pr.other === 0, { pages: pdfPages(path.join(OUT, 'paper.pdf')), min: pr.min, over: pr.over, other: pr.other });
-  t('紙に氏名と職員の番号が無い・題・年度・印刷日・様式でない事がある', !/見本 [甲-癸]|S00\d\d/.test(pr.text) && !DEF.some((d) => pr.text.includes(d[0])) && ['介護福祉士の割合の根拠', '令和7年度', '印刷日：2026年3月20日', 'この紙は様式ではありません'].every((s) => pr.text.includes(s)), pr.text);
+  t('紙に氏名と職員の番号が無い・題・年度・印刷日・様式でない事がある', !/見本 [甲乙丙丁戊己庚辛壬癸]|S00\d\d/.test(pr.text) && !DEF.some((d) => pr.text.includes(d[0])) && ['介護福祉士の割合の根拠', '令和7年度', '印刷日：2026年3月20日', 'この紙は様式ではありません'].every((s) => pr.text.includes(s)), pr.text);
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   t('印刷の後に紙が空・印が外れる', await page.evaluate(() => !document.getElementById('kyoka-print').textContent && !document.body.classList.contains('kyoka-print')));
 
@@ -111,6 +111,11 @@ try {
   const who = await page.textContent('#kykWho');
   t('畳んだ欄に、数えた方8人・兼ねる方・数えなかった方（職種つき）が出る', who.includes('数えた方（8人）') && who.includes('見本 庚（生活相談員・介護職員）') && who.includes('見本 辛（看護職員）') && !who.includes('見本 壬'), who);
   await page.locator('.kyk-who').scrollIntoViewIfNeeded(); await page.locator('#kyokaDlg').screenshot({ path: path.join(OUT, 'dialog-who.png') });
+  /* 「A4で刷る」を通さずにブラウザの印刷をした時。氏名の節点（窓の中で「見本」を含む文字）が画面では出ていて、印刷では1つも出ない */
+  const shown = () => page.evaluate(() => { const d = document.getElementById('kyokaDlg'), w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT), out = { names: 0, seen: 0, dlg: getComputedStyle(d).display };
+    while (w.nextNode()) { const n = (w.currentNode.data.match(/見本 [甲乙丙丁戊己庚辛壬癸]/g) || []).length; out.names += n; if (w.currentNode.parentElement.getClientRects().length) out.seen += n; } return out; });
+  const scr = await shown(); await page.emulateMedia({ media: 'print' }); const prn = await shown(); await page.emulateMedia({ media: null });
+  t('窓を開いたままのブラウザの印刷に、氏名も窓も出ない（画面では出ている）', scr.names >= 10 && scr.seen === scr.names && prn.names === scr.names && prn.seen === 0 && prn.dlg === 'none', [scr, prn]);
   await page.click('#kykNames button');
   t('氏名を押すと窓が閉じて詳細が開く', await page.evaluate(() => !document.getElementById('kyokaDlg').open && document.getElementById('f_name').value === '見本 己'));
   /* 詳細の欄に取得日を入れた時に保存へ送る形（collect の qualsJson）を、数え方の部品がそのまま読める */
@@ -146,6 +151,18 @@ try {
   t('幅390・暗い表示: 窓は横にはみ出さない（表だけ横に送れる）', await nar.page.evaluate(() => { const d = document.getElementById('kyokaDlg'); return d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth; }));
   await nar.page.screenshot({ path: path.join(OUT, 'narrow-dark.png') });
   await nar.ctx.close();
+  /* 文字を大きくした表示。195px は 390px の端末の 200%・root200 は文字だけ 200% */
+  for (const [name, o] of [['PC', {}], ['390', { w: 390 }], ['195', { w: 195 }], ['390・文字200%', { w: 390, root: 1 }], ['195・タッチ', { w: 195, touch: true }], ['390・文字200%・タッチ', { w: 390, root: 1, touch: true }]]) {
+    const z = await openPage(o);
+    if (o.root) await z.page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+    const fit = (sels) => z.page.evaluate((ss) => ss.map((s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return { s, w: Math.round(r.width), h: Math.round(r.height), over: e.scrollWidth - e.clientWidth }; }), sels);
+    const btn = await fit(['#kyokaBtn']);
+    let opened = true; try { await z.page.click('#kyokaBtn', { timeout: 5000 }); await z.page.waitForSelector('#kykTable table'); } catch (e) { opened = false; }
+    const box = opened ? await fit(['#kyokaDlg', '#kyokaDlg .fd-head', '#kykTtl', '#kykPrint', '#kykClose']) : [];
+    t(name + ': 押して開け、ボタンと窓の見出しの字が切れない・題が縦並びにならない', opened && btn.concat(box).every((b) => b.over <= 0) && box[2].w >= 100 && box[3].h >= 44 && box[4].h >= 44, [opened, btn, box]);
+    if (opened) await z.page.locator('#kyokaDlg').screenshot({ path: path.join(OUT, 'zoom-' + name.replace(/[・%]/g, '_') + '.png') });
+    await z.ctx.close();
+  }
 
   console.log('5. メニューの札（管理者）');
   const day = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -163,8 +180,8 @@ try {
   const mp = await day.newPage(); await mp.clock.setFixedTime(new Date('2026-12-31T10:00:00+09:00'));
   await mp.goto(srv.url + '/index.html', { waitUntil: 'load' }); await mp.waitForTimeout(1200);
   const tag = await mp.evaluate(() => ({ tile: [...document.querySelectorAll('main a.tile[href="staff-master.html"] .due')].map((e) => e.textContent), other: [...document.querySelectorAll('main a.tile:not([href="staff-master.html"]) .due')].length,
-    all: document.body.innerText.split('\n').filter((s) => s.includes('介護福祉士の割合')) }));
-  t('職員マスタのタイルに札が付き、「今日やること」にも文が出る', tag.tile.includes('介護福祉士の割合 50%の線を2ポイント下回っています') && tag.all.length >= 1, tag);
+    band: [...document.querySelectorAll('#todayBand:not([hidden]) li a')].filter((a) => a.getClientRects().length).map((a) => [a.getAttribute('href')].concat([...a.children].map((e) => e.textContent)).join('|')) }));
+  t('職員マスタのタイルに札が付き、「今日やること」にも文が出る', tag.tile.includes('介護福祉士の割合 50%の線を2ポイント下回っています') && tag.band.filter((s) => s === 'staff-master.html|職員マスタ|介護福祉士の割合 50%の線を2ポイント下回っています').length === 1, tag);
   await mp.screenshot({ path: path.join(OUT, 'menu.png') });
   await day.close();
 } finally { await browser.close(); await srv.close(); }
