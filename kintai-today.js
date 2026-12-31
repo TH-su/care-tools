@@ -113,7 +113,43 @@
     return { rows: rows, counts: counts, tally: tally, total: rows.length };
   }
 
-  var api = { board: board, ORDER: ORDER, LABEL: LABEL };
+  /* 始まりの時刻から30分たっても打刻が1つも無い人（本人指示 2026-12-31・数え方は仮置き）。
+     上の「まだ出勤していない」（15分・予定の終わりまで）とは別の数で、予定の終わりを過ぎても、その日のうちは数え続ける。
+     数えない: 欠勤・確認済み・1日の特別休暇や代休・その予定に打刻が1つでもある（事務所が足した分も）・その日に予定と結びつかない打刻がある人（来てはいる＝要確認に出る）。
+     手で入れた有休の日も数えない。半日・時間単位の休みの日は、休む時間帯が分からないので、予定の終わりを過ぎても打刻が無い時だけ数える。
+     free(職員ID, 日付) は、予定を使わず打刻どおりに数える人の表示だけの予定（kintai.js の freeSched）。計算の塊には予定が無いので、ここから足す。
+     前の日に始まって、まだ終わりの時刻が来ていない夜勤も数える（月分の最初の日だけは、前の日が別の月分なので数えない）。1人は1回だけ（予定が2つあれば早い方の時刻を出す）。事業所では絞らない
+     返す: [{ staff_id, name, office, date, schedStart, schedEnd }]（始まりの早い順） */
+  var NOPUNCH_MS = 30 * 60000;
+  function noPunch30(month, today, nowMs, free) {
+    var out = [], td = isDate(today) ? today : '', yday = td ? prevDate(td) : '';
+    if (!td || typeof nowMs !== 'number' || !isFinite(nowMs)) return out;
+    ((month && month.people) || []).forEach(function (p) {
+      var st = p.staff || {}, hit = null, days = p.days || [];
+      /* 打刻も有休も無い日は、計算が日の行を作らない（free の人の予定は計算の前に捨てられる）ので、空の日を足して free を見る */
+      if (typeof free === 'function') [yday, td].forEach(function (d) { if (!days.some(function (x) { return x.date === d; })) days = days.concat([{ date: d, blocks: [] }]); });
+      days.forEach(function (dd) {
+        if (dd.date !== td && dd.date !== yday) return;
+        var bl = dd.blocks || [];
+        if (dayOff(dd) || bl.some(function (b) { return !b.sched && (b.punches || []).length > 0; })) return;
+        var lu = dd.leaveUse ? +dd.leaveUse.days : 0;
+        if (lu >= 1 || dd.absent) return;
+        var part = lu > 0 || (dd.absences || []).some(function (x) { return x && x.minutes != null; });
+        var fr = typeof free === 'function' && !bl.some(function (b) { return b.checked || b.absent; }) ? (free(st.staff_id, dd.date) || []) : [];
+        bl.concat(fr.map(function (x) { return { sched: true, schedStart: x.schedStart, schedEnd: x.schedEnd, office: x.office }; })).forEach(function (b) {
+          if (part && !(typeof b.schedEnd === 'number' && b.schedEnd <= nowMs)) return;
+          if (!b.sched || typeof b.schedStart !== 'number' || b.absent || b.checked || (b.punches || []).length) return;
+          if (b.schedStart + NOPUNCH_MS > nowMs) return;
+          if (dd.date === yday && !(typeof b.schedEnd === 'number' && b.schedEnd > nowMs)) return;
+          if (!hit || b.schedStart < hit.schedStart) hit = { staff_id: st.staff_id, name: dispName(st), office: b.office || null, date: dd.date, schedStart: b.schedStart, schedEnd: typeof b.schedEnd === 'number' ? b.schedEnd : null };
+        });
+      });
+      if (hit) out.push(hit);
+    });
+    return out.sort(function (a, b) { return a.schedStart - b.schedStart; });
+  }
+
+  var api = { board: board, noPunch30: noPunch30, ORDER: ORDER, LABEL: LABEL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.KintaiToday = api;
 })(typeof window !== 'undefined' ? window : this);

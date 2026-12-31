@@ -185,6 +185,47 @@ console.log('\n— 6. 0人の日・崩れた入力 —');
   t('日付が崩れている時は 0 行', T.board(M1, '2026/12/15', '').total === 0);
 }
 
+console.log('\n— 6b. 始まりの時刻から30分たっても打刻が無い人（本人指示 2026-12-31） —');
+{
+  const np = (m, d, iso) => T.noPunch30(m, d, Date.parse(iso));
+  const ids = (l) => l.map((r) => r.staff_id).join();
+  const c = { sT02: { 15: '早' }, sT07: { 15: '遅' } }, D = '2026-12-15T';
+  const st0 = month(c, [], D + '07:10:00+09:00').people.find((p) => p.staff.staff_id === 'sT02').days.find((x) => x.date === TODAY).blocks[0].schedStart;
+  const iso = (ms) => new Date(ms).toISOString();
+  const mAt = (ms, pun, days) => month(c, pun || [], iso(ms), days);
+  t('29分59秒までは数えず、30分ちょうどから数える', ids(np(mAt(st0 + 1799000), TODAY, iso(st0 + 1799000))) === '' && ids(np(mAt(st0 + 1800000), TODAY, iso(st0 + 1800000))) === 'sT02');
+  const night = D + '23:30:00+09:00', mN = month(c, [], night);
+  t('予定の終わりを過ぎても、その日のうちは数え続ける・始まりの早い順・名前と時刻だけ', ids(np(mN, TODAY, night)) === 'sT02,sT07' && np(mN, TODAY, night)[0].name === '試験 乙', np(mN, TODAY, night));
+  t('打刻が1つでもあれば数えない（出勤・退勤だけ・事務所が足した分）', ['in', 'out'].every((k) => ids(np(month(c, [Object.assign(P('sT02', k, TODAY, k === 'in' ? '9:00' : '15:50'), { source: 'office' })], night), TODAY, night)) === 'sT07'));
+  t('欠勤・確認済みは数えない', ids(np(month(c, [], night, [{ staff_id: 'sT02', work_date: TODAY, day_mark: 'absent' }, { staff_id: 'sT07', work_date: TODAY, day_mark: 'checked' }]), TODAY, night)) === '');
+  const mL = JSON.parse(JSON.stringify(mN)); mL.people.find((p) => p.staff.staff_id === 'sT02').days.find((x) => x.date === TODAY).absences = [{ kind: 'comp', minutes: null }];
+  t('1日の代休・特別休暇の日は数えない', ids(np(mL, TODAY, night)) === 'sT07');
+  const mU = (days) => C.computeMonth({ ym: YM, staff: K_STAFF, schedule: sch(c), punches: [], days: [], config: {}, now: Date.parse(night), leave_uses: [{ id: 'u1', staff_id: 'sT02', use_date: TODAY, days }] });
+  t('手で入れた1日の有休の日は数えない・半日の日は予定の終わりを過ぎてから', ids(np(mU(1), TODAY, night)) === 'sT07' && ids(T.noPunch30(mU(0.5), TODAY, st0 + 3600000)) === '' && /sT02/.test(ids(np(mU(0.5), TODAY, night))), [ids(np(mU(1), TODAY, night)), ids(np(mU(0.5), TODAY, night))]);
+  const mF = JSON.parse(JSON.stringify(mN)), dF = mF.people.find((p) => p.staff.staff_id === 'sT02').days.find((x) => x.date === TODAY); dF.blocks = [];
+  const fr = (sid, date) => (sid === 'sT02' && date === TODAY ? [{ schedStart: st0, schedEnd: st0 + 9 * 3600000, office: 'day' }] : undefined);
+  const nF = Date.parse(night), one = T.noPunch30(mF, TODAY, nF, fr); dF.blocks = [{ sched: false, punches: [{ kind: 'in', at: st0 }], flags: [] }];
+  const mR = C.computeMonth({ ym: YM, staff: K_STAFF, schedule: sch(c), punches: [], days: [], config: { freeStaff: { sT02: true } }, now: nF });
+  t('計算が日の行を作らなかった日（本物の計算の結果）でも、表示だけの予定で数える', !mR.people.find((p) => p.staff.staff_id === 'sT02').days.some((x) => x.date === TODAY) && ids(T.noPunch30(mR, TODAY, nF, fr)) === 'sT02,sT07' && ids(np(mR, TODAY, night)) === 'sT07', ids(T.noPunch30(mR, TODAY, nF, fr)));
+  t('予定を使わず打刻どおりに数える人は、表示だけの予定で数える・打刻があれば数えない', ids(one) === 'sT02,sT07' && ids(T.noPunch30(mF, TODAY, nF, fr)) === 'sT07', ids(one));
+  const mX = JSON.parse(JSON.stringify(mN)), bx = mX.people.find((p) => p.staff.staff_id === 'sT02').days.find((x) => x.date === TODAY).blocks;
+  bx.push(Object.assign({}, bx[0], { schedStart: bx[0].schedStart + 3600000 }));
+  t('同じ人の予定が2つあっても1人・早い方の時刻', np(mX, TODAY, night).filter((r) => r.staff_id === 'sT02').length === 1 && np(mX, TODAY, night)[0].schedStart === st0);
+  bx.push({ sched: false, punches: [{ kind: 'in', at: st0 }], flags: ['no_schedule'] });
+  t('予定と結びつかない打刻がその日にある人は数えない（来てはいる）', ids(np(mX, TODAY, night)) === 'sT07');
+  const cn = { sT03: { 14: '(22', 15: '8)' } }, y = (h) => D + h + ':00+09:00';
+  const nb = month(cn, [], y('01:00')).people.find((p) => p.staff.staff_id === 'sT03');
+  if (nb && nb.days.some((x) => x.date === '2026-12-14' && x.blocks.some((b) => b.sched))) {
+    t('前の日に始まった夜勤は、終わりの時刻までは数え、過ぎたら数えない', ids(np(month(cn, [], y('01:00')), TODAY, y('01:00'))) === 'sT03' && ids(np(month(cn, [], y('12:00')), TODAY, y('12:00'))) === '');
+  } else t('夜勤の材料が組める', false);
+  let ok = true; try { ok = [T.noPunch30(null, TODAY, 1), T.noPunch30({}, 'x', 1), T.noPunch30(mN, TODAY, NaN), T.noPunch30({ people: [{ days: [{ date: TODAY, blocks: [{}] }] }] }, TODAY, 1)].every((l) => l.length === 0); } catch (e) { ok = false; }
+  t('崩れた入力では0人・例外を出さない', ok);
+  const K = fs.readFileSync(path.join(ROOT, 'kintai.js'), 'utf8'), i = K.indexOf('function noPunchHtml('), body = K.slice(i, K.indexOf('\n  }\n', i));
+  t('画面: 文は指示どおり・氏名は esc を通す・画面だけ・端末に残さない', i > 0 && /始まりの時刻から30分たっても打刻が無い人/.test(body) && /esc\(r\.name\)/.test(body) && (body.match(/no-print/g) || []).length === 2 && !/localStorage|sessionStorage|location/.test(body));
+  t('氏名のボタンから移る時は、日ごとの札と事業所の絞り込みを外す', /data-tdr="1" data-allof="1"/.test(body) && /hasAttribute\('data-allof'\)\) officeFilter = '';/.test(K));
+  t('打刻のタブレットには出さない', !/noPunch30|kintai-today/.test(fs.readFileSync(path.join(ROOT, 'kintai-clock.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'kintai-clock.html'), 'utf8')));
+}
+
 console.log('\n— 7. 画面の読み込み —');
 {
   const H = fs.readFileSync(path.join(ROOT, 'kintai.html'), 'utf8');

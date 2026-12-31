@@ -25,7 +25,7 @@ async function settle(n) { for (let i = 0; i < (n || 20); i++) await tick(); }
 
 const TAIL = '\n  boot();\n})();';
 if (SRC.lastIndexOf(TAIL) < 0) throw new Error('kintai-clock.js の終わりの形が見つかりません');
-const HOOK = '\n  globalThis.__clk = { set: function (o) { if ("who" in o) who = o.who; if ("view" in o) view = o.view; if ("code" in o) code = o.code; }, view: function () { return view; }, punch: punch, startUndo: startUndo, press: press, reset: reset, undos: function () { return undoList; }, on: function () { return undoOn; }, home: paintHome, code: function () { return code; } };';
+const HOOK = '\n  globalThis.__clk = { set: function (o) { if ("who" in o) who = o.who; if ("view" in o) view = o.view; if ("code" in o) code = o.code; }, view: function () { return view; }, punch: punch, startUndo: startUndo, press: press, reset: reset, undos: function () { return undoList; }, on: function () { return undoOn; }, home: paintHome, code: function () { return code; }, toCode: toCode, name: function (st, k) { roster = [st]; pickKind = k; pickStaff(st.id); } };';
 const CODE = SRC.slice(0, SRC.lastIndexOf(TAIL)) + HOOK + SRC.slice(SRC.lastIndexOf(TAIL));
 
 let SKEW = 0;
@@ -229,6 +229,30 @@ const undoCalls = (L) => L.calls.filter((c) => c.name === 'kintai_clock_undo');
     const src = SRC.replace(/\/\*[\s\S]*?\*\//g, '');
     t('kintai-clock.js に innerHTML・insertAdjacentHTML・outerHTML・document.write が無い', !/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(SRC));
     t('取り消しの一覧・名前を端末（localStorage・sessionStorage）に書く所が無い', !/setItem\([^)]*undo/i.test(src) && (src.match(/localStorage\.setItem\(/g) || []).length === (src.match(/localStorage\.setItem\((key|O_KEY|'su_device_key')/g) || []).length, src.match(/localStorage\.setItem\([^,]*/g));
+  }
+
+  console.log('\n— 6. 3回続けて合わなかった人への案内（本人指示 2026-12-31・文は一字も変えない） —');
+  {
+    const ASK = '事務所でパスコードをはじめの物へ戻せます', has = (L) => L.panel().textContent.includes(ASK);
+    const L = load();
+    L.answers.kintai_clock_roster = () => Promise.resolve(asData({ ok: true, staff: [] }));
+    L.answers.kintai_clock_check = () => Promise.resolve(asData({ ok: false, error: 'mismatch' }));
+    L.C.name({ id: 's1', name: '架空 一郎' }, 'in');
+    const seen = [];
+    for (let i = 0; i < 3; i++) { type(L, '9999'); L.C.press('ok'); await settle(); seen.push(has(L)); }
+    t('名前から: 1・2回目は出さず、3回目に最初の画面で出す', seen.join() === 'false,false,true' && L.C.view() === 'home' && /パスコードが3回違いました。もう一度、名前から選んでください。事務所でパスコードをはじめの物へ戻せます。/.test(L.panel().textContent), [seen, L.panel().textContent]);
+    const N = load(); let ans = { ok: false, error: 'notfound' };
+    N.answers.kintai_clock_lookup = () => (ans === 'net' ? Promise.reject(new Error('Failed to fetch')) : Promise.resolve(asData(ans)));
+    N.C.toCode();
+    const s2 = [], go = async () => { type(N, '9999'); N.C.press('ok'); await settle(); };
+    for (let i = 0; i < 4; i++) { await go(); s2.push(has(N)); }
+    t('番号から: 3回目から出し、番号の画面のまま', s2.join() === 'false,false,true,true' && N.C.view() === 'code' && /その番号は見つかりませんでした。/.test(N.panel().textContent), s2);
+    N.C.reset(); N.C.toCode(); await go();
+    t('最初の画面へ戻ると数え直す（次の人には出さない）', !has(N));
+    N.C.reset(); N.C.toCode(); await go(); await go(); ans = { ok: false, error: 'many' }; await go();
+    t('同じ番号が2人いる時は数えない・案内も出さない', !has(N) && /同じ番号の人が2人以上います/.test(N.panel().textContent));
+    t('打刻の画面に QR コードを出さない（部品を読まない・文字にも書かない・本人指示 2026-12-31）', !/su-qr|SUQr|QR ?コード/i.test((SRC + fs.readFileSync(path.join(ROOT, 'kintai-clock.html'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '')));
+    t('番号の決まり（誕生日・月日）を打刻の画面に書かない', !/誕生日|月日4桁|生年月日/.test((SRC + fs.readFileSync(path.join(ROOT, 'kintai-clock.html'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '')));
   }
 
   console.log('\n' + pass + ' 件合格 / ' + fail + ' 件不合格');

@@ -16,6 +16,8 @@
 <link rel="preload" as="script" href="help-alias.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-find.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-start.js?v=2026-12-15">
+<link rel="preload" as="script" href="su-print.js?v=2026-11-13">
+<link rel="preload" as="script" href="help-sheet.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-appnav.js?v=2026-12-31">
@@ -178,7 +180,41 @@ main { max-width: 1120px; }
 dt.hf-lit { background: #fff4cc; border-radius: 4px; box-shadow: 0 0 0 4px #fff4cc; }
 dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
 @media print { #hf-box { display: none !important; } }
+/* 書き込む表（iPad の実機で確かめる表・2026-12-31）。画面は狭い幅で1行ずつの塊に、紙は罫線の表にする */
+.kcs { --kcs-fs: 12.5px; }
+.kcs-p { margin: 8px 0; }
+.kcs-w { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 8px 0; }
+.kcs-l { margin: 8px 0; }
+.kcs-t { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.kcs-t th, .kcs-t td { border: 1px solid var(--g7); padding: 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.kcs-t th:nth-child(1) { width: 3em; } .kcs-t th:nth-child(4) { width: 3.4em; } .kcs-t th:nth-child(5) { width: 20%; }
+.kcs-g th { background: var(--g2); }
+@media screen and (max-width: 1199px) {
+  .kcs-t, .kcs-t tbody, .kcs-t tr, .kcs-t th, .kcs-t td { display: block; }
+  .kcs-t thead, .kcs-t .kcs-r, .kcs-t .kcs-m { display: none; }
+  .kcs-t tr { margin: 0 0 8px; border: 1px solid var(--g7); border-radius: 8px; padding: 6px 10px; }
+  .kcs-t th, .kcs-t td { border: 0; padding: 2px 0; }
+  .kcs-t .kcs-g { background: var(--g2); }
+  .kcs-t td:nth-child(3)::before { content: 'こうなれば ○：'; font-weight: 700; }
+  .kcs-t .kcs-n::before { content: '手順 '; }
+  .kcs-t .kcs-g th { width: auto; }
+}
+@media print {
+  .kcs { font-size: var(--kcs-fs); line-height: 1.35; border: 0; padding: 0; }
+  .kcs .hs-h { margin: 0 0 1mm !important; padding: 0; border: 0; font-size: 1.3em; }
+  .kcs .kcs-w { margin: 1mm 0; gap: 0 4mm; } .kcs-w span { flex: 1 1 40mm; border-bottom: 1px solid #000; padding-top: 2mm; }
+  .kcs .kcs-l { margin: 1mm 0; }
+  .kcs .key { padding: 0 3px; border-color: #000; background: none; }
+  .kcs-t th, .kcs-t td { border-color: #000; padding: 0.8mm 1.2mm; }
+  .kcs-t thead { display: table-header-group; }
+  .kcs-t .kcs-g { break-after: avoid; page-break-after: avoid; }
+  /* この表だけを刷る時は、外側の枠と地の色を紙に出さない */
+  body.su-print-kclock-check { background: #fff !important; }
+  body.su-print-kclock-check .cd { margin: 0; padding: 0; border: 0; box-shadow: none; }
+}
 </style>
+<!-- 印刷の部品の見た目（書き込む表だけに効く・2026-12-31） -->
+<link rel="stylesheet" href="su-print.css?v=2026-11-13">
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-26">
 </head>
@@ -2112,6 +2148,49 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
               <figcaption>朝、この画面が出ていれば使えます（架空のデータ）</figcaption></figure>
           </div>
           <p>置いた日（施設情報に書いた日付。書いていない時は、その端末で最初に打刻した日）から3日の間は、管理者のメニューの <span class="key">勤怠管理</span> のボタンの右上に赤い星が付きます。星に合わせる（指で使う端末では星を押す）と「打刻 5／12人」のように、左に、始業の時刻を過ぎた出勤の予定の人のうちタブレットで出勤を押した人数、右に、その予定の人数が出ます（数だけで、名前は出ません。夜勤の方は、入りの時刻を過ぎてから数えます。休止にした方は数えません）。少ない日は、押し忘れの声かけに使ってください。</p>
+          <p>3日が過ぎた後は、月に1回、月分（勤怠の締め日で区切った1か月）が終わった翌日から7日の間だけ、「1月分 1回も押していない人 2人」のように、その月分に自分で1回も打刻を押していない人の数が、同じ星の中に出ます（数だけ。0人の時は出ません。打刻の画面に名前を出していない方・休職中の方は数えません。事務所が足した打刻は「押した」に数えません）。だれかは、勤怠管理の <span class="key">月の一覧</span> で名前を押して確かめます。</p>
+        </div>
+        <!-- iPad の実機で確かめる表（2026-12-31 本人指示・文と位置は仮置き）。ボタンはこの表だけを刷る（help-sheet.js） -->
+        <div class="hs-setup kcs" id="kclock-check">
+          <div class="kcs-hd su-print-head-host"><p class="hs-h">iPad の実機で確かめる表（打刻のタブレット）</p><span class="su-print-head su-print-head-abs" data-su-print-head="name date"></span></div>
+          <p class="kcs-p su-print-noprint"><button type="button" class="fs-btn" id="kclock-check-print" hidden>この表だけを印刷する（A4・2枚）</button> <span id="kclock-check-msg" role="status"></span></p>
+          <p class="kcs-w"><span>確かめた日：</span><span>置き場所：</span><span>iPadOS の版：</span><span>確かめた人：</span></p>
+          <p class="kcs-l">上から順に行い、結果に ○ か × を書きます。画面の固定（アクセスガイド）は外してから始めます。全部で30分ほどかかります。本物の打刻が記録されるので、人の少ない時間に自分の名前で行い、終わったら残った打刻を事務所PCの勤怠管理の「月の一覧」で取り消します。ほかの人の名前・パスコードは書きません。</p>
+          <table class="kcs-t">
+            <thead><tr><th scope="col">番号</th><th scope="col">すること</th><th scope="col">こうなれば ○</th><th scope="col">結果</th><th scope="col">メモ</th></tr></thead>
+            <tbody>
+                <tr class="kcs-g"><th colspan="5" scope="colgroup">取り消しの帯</th></tr>
+                <tr><td class="kcs-n">1</td><td><span class="key">出勤</span> を押し、自分の名前を選び、パスコードを入れて <span class="key">決定</span> を押す（「もう出勤しています」と聞かれたら <span class="key">はい</span>）</td><td>色の付いた画面に <span class="key">いまの打刻を取り消す</span> が出る</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">2</td><td>触らずに5秒待つ</td><td>最初の画面に戻り、<span class="key">いまの打刻を取り消す</span> が、自分の名前と時刻つきで出ている</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">3</td><td>そのまま触らずに1分待つ</td><td>帯が自分で消える</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">4</td><td>同じように <span class="key">退勤</span> を打刻し、最初の画面に戻ってから帯を押す</td><td>「この打刻を取り消します。本人のパスコードを入れてください」と出る</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">5</td><td>正しいパスコードを入れて <span class="key">決定</span> を押す</td><td>「退勤を取り消しました」と出て、帯が消える</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">6</td><td>もう一度 <span class="key">退勤</span> を打刻して帯を押し、わざと違う番号を入れて <span class="key">決定</span> を押す</td><td>「パスコードが違います。もう一度入れてください（あと 2 回）。」と出る</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">7</td><td>続けてあと2回、違う番号を入れて <span class="key">決定</span> を押す</td><td>「パスコードが3回違いました。取り消しは事務所に頼んでください。」と出て、帯が消える</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">8</td><td>1分待ってから、もう一度 <span class="key">退勤</span> を打刻する（「もう退勤しています」と聞かれたら <span class="key">はい</span>）。帯が出たら、画面の右上の角から下へなぞり、飛行機の印を押して通信を切る（Wi-Fi の印に色が残っていたら、それも押して消す）</td><td>飛行機の印に色が付き、打刻の画面に戻ると帯が残っている（1分以内に次へ進む）</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">9</td><td>帯を押し、正しいパスコードを入れて <span class="key">決定</span> を押す</td><td>「通信できないため、取り消せたか確かめられませんでした。」と出て、帯が残る</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">10</td><td>飛行機の印（消した時は Wi-Fi の印も）をもう一度押して通信を戻し、Wi-Fi につながってから、帯を押して正しいパスコードを入れる（1分以内）</td><td>「退勤を取り消しました」と出る</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr class="kcs-g"><th colspan="5" scope="colgroup">番号が合わない時の案内</th></tr>
+                <tr><td class="kcs-n">11</td><td><span class="key">出勤</span> を押し、自分の名前を選び、わざと違う番号を3回入れる</td><td>3回目に最初の画面へ戻り、「事務所でパスコードをはじめの物へ戻せます」と出る</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr class="kcs-g"><th colspan="5" scope="colgroup">5分で画面が消える</th></tr>
+                <tr><td class="kcs-n">12</td><td>最初の画面のまま、5分触らずに待つ</td><td>画面が真っ黒になる</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">13</td><td>黒い画面を1回押す（本体の画面も消えて点かない時は、電源ボタンを1回押す）</td><td>打刻の最初の画面に戻る。1回目の押しで出勤・退勤は選ばれない</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr class="kcs-g"><th colspan="5" scope="colgroup">下へ送った時の押し間違い</th></tr>
+                <tr><td class="kcs-n">14</td><td>1分たってから <span class="key">出勤</span> を打刻し、最初の画面に戻ったら、画面を指で上へなぞって、いちばん下まで送る（動かない時は、メモに「送れない」と書いて次へ）</td><td>下まで送れて、帯が見えている</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">15</td><td>帯が消えるまで1分待ち、消えたらすぐに、<span class="key">退勤</span> があった場所を1回押す</td><td>何も起きないか、押した所に見えているボタンの画面だけが開く（思っていないボタンの画面が開いたら ×）</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr class="kcs-g"><th colspan="5" scope="colgroup">画面を打刻のまま固定する</th></tr>
+                <tr><td class="kcs-n">16</td><td>ホーム画面の「設定」→「アクセシビリティ」→「アクセスガイド」を開き、「アクセスガイド」を入にする</td><td>「アクセスガイド」のスイッチが緑になる</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">17</td><td>同じ画面の「パスコード設定」→「アクセスガイドのパスコードを設定」を押し、外す時の番号を2回入れる（番号はこの紙に書かない）</td><td>番号を決められる</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">18</td><td>同じ画面の「ディスプレイの自動ロック」を押し、「2分」などの短い時間を選ぶ</td><td>選んだ時間が出る（「なし」になっていない）</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">19</td><td>打刻の画面を開き、上のボタン（ホームボタンのある iPad はホームボタン）を続けて3回押す</td><td>「アクセスガイド」の画面が出る</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">20</td><td>「オプション」（「セッション設定」と出る版もあります）を押し、「トップボタン」（または「スリープ/スリープ解除ボタン」）を入にして「完了」を押す</td><td>画面が消えた後に電源ボタンで点けられる設定になる</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">21</td><td>「開始」を押す</td><td>「アクセスガイド」が始まり、打刻の画面のままになる</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">22</td><td>画面の下の端から上へなぞる（ホームボタンのある iPad は、ホームボタンを1回押す）</td><td>ほかの画面へ移らない</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">23</td><td>電源ボタンを1回押して画面を消し、もう1回押して点ける</td><td>打刻の画面のまま戻る</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+                <tr><td class="kcs-n">24</td><td>上のボタン（またはホームボタン）を続けて3回押し、決めた番号を入れて「終了」を押す</td><td>固定が外れる。確かめたら、もう一度続けて3回押して「開始」を押し、固定しておく</td><td class="kcs-r"></td><td class="kcs-m"></td></tr>
+            </tbody>
+          </table>
+          <p class="kcs-l">× があった時は、番号とメモの内容を、「不具合を報告」で送ってください。</p>
         </div>
         <dl class="sup">
           <dt>画面が真っ黒になっている</dt>
@@ -2556,6 +2635,9 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
 <script src="help-find.js?v=2026-12-08"></script>
 <!-- 最初の30分で覚える5つ（2026-12-09 本人指示）。役割ごとの手順を1つずつ送り、最後まで見た回数だけを使い方で探した回数と同じ控えに足す -->
 <script src="help-start.js?v=2026-12-15"></script>
+<!-- 書き込む表だけを刷るボタン（iPad の実機で確かめる表・2026-12-31 本人指示） -->
+<script src="su-print.js?v=2026-11-13"></script>
+<script src="help-sheet.js?v=2026-12-31"></script>
 <script src="su-device-role.js?v=2026-11-08" data-mode="show"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-appnav.js?v=2026-12-31"></script>
