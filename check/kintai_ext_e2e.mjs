@@ -142,21 +142,27 @@ try {
   const st = fake(), s = await openSelf(st), page = s.page;
   await page.waitForSelector('#t-ext:not([hidden])', { timeout: 8000 });
   t('B. メニューに「予定と打刻（外の支援）」が出る', (await page.textContent('#t-ext')) === '予定と打刻（外の支援）');
-  await page.click('#t-ext'); await page.waitForSelector('#ext-grid .xg-s');
+  await page.click('#t-ext'); await page.waitForSelector('#ext-list .xr-row');
   await settle(page);
+  t('B. 上に「一覧」「カレンダー」が左右に並び、初めは一覧だけが出る', await page.evaluate(() => { const a = document.getElementById('ext-v-list'), c = document.getElementById('ext-v-cal'), ra = a.getBoundingClientRect(), rc = c.getBoundingClientRect(); return a.textContent === '一覧' && c.textContent === 'カレンダー' && a.getAttribute('aria-pressed') === 'true' && c.getAttribute('aria-pressed') === 'false' && Math.abs(ra.top - rc.top) < 2 && ra.right <= rc.left && ra.height >= 44 && rc.height >= 44 && document.getElementById('ext-cal').hidden && document.getElementById('ext-grid').getBoundingClientRect().height === 0 && ra.top < document.getElementById('ext-list').getBoundingClientRect().top; }));
   const rd = await page.$$eval('.xr-row .xr-when', (a) => a.map((x) => x.textContent));
-  t('B. 打刻できる予定は、終わった予定だけ（昨日の1件・今日の午前の2件）', rd.length === 3 && /16:00〜17:00/.test(rd[0]) && /^9:00〜10:00　見本 様/.test(rd[1]) && /^10:00〜10:30　架空 花 様/.test(rd[2]), rd);
-  t('B. 日付が変わる所に日の見出し（日付と件数）が入り、2つ目からは太い線で区切る', await page.evaluate(() => { const h = Array.from(document.querySelectorAll('.xr h3.xr-day')); return h.length === 2 && /件$/.test(h[0].textContent) && /^今日/.test(h[1].textContent) && /2件$/.test(h[1].textContent) && parseFloat(getComputedStyle(h[1]).borderTopWidth) >= 3 && parseFloat(getComputedStyle(h[0]).borderTopWidth) === 0; }));
-  t('B. 見出しに件数', (await page.textContent('.xr .bar')) === '打刻できる予定 3件');
+  t('B. 一覧は今日の予定だけ（きのうの終わった予定は出ない）・始まりの順', rd.length === 3 && /^9:00〜10:00　見本 様/.test(rd[0]) && /^10:00〜10:30　架空 花 様/.test(rd[1]) && /^14:00〜15:00/.test(rd[2]), rd);
+  t('B. 「打刻」が出るのは終わった2件だけ・まだの予定には終わりの時刻', await page.evaluate(() => { const r = Array.from(document.querySelectorAll('.xr-row')); return !!r[0].querySelector('.xr-do') && !!r[1].querySelector('.xr-do') && !r[2].querySelector('.xr-do') && r[2].querySelector('.xr-st').textContent === '15:00 から'; }));
+  t('B. 見出しに今日の日付と件数・打刻できる件数', /^今日　\d+\/\d+（.）の予定 3件$/.test(await page.textContent('.xr .bar')) && (await page.textContent('.xr .xr-n')) === '打刻できる予定 2件', await page.textContent('.xr .bar'));
+  await shot(page, '0-list');
+  await page.click('#ext-v-cal'); await page.waitForSelector('#ext-grid .xg-s'); await settle(page);
+  t('B. 「カレンダー」を押すと盤面だけになる', await page.evaluate(() => document.getElementById('ext-list').hidden && !document.getElementById('ext-cal').hidden && document.getElementById('ext-v-cal').getAttribute('aria-pressed') === 'true' && document.activeElement === document.getElementById('ext-v-cal')));
   const g0 = await page.$$eval('#ext-grid .xg-s', (a) => a.map((x) => x.querySelector('.xg-l1').textContent + '／' + x.querySelector('.xg-l2').textContent));
   t('B. 盤面に今日の3件が、時間・名前・区分と内容つきで出る', g0.length === 3 && g0[0] === '9:00〜10:00　見本／生活３　調理・買い物' && g0[2] === '14:00〜15:00　架空 太／身体１生活１　入浴の見守り・掃除', g0);
   await shot(page, '1-day');
-  await page.click('.xr-row:nth-of-type(2) .xr-do', { clickCount: 2, delay: 20 }).catch(() => {});
+  await page.click('#ext-v-list'); await page.waitForSelector('#ext-list .xr-do');
+  await page.click('.xr-row >> nth=0 >> .xr-do', { clickCount: 2, delay: 20 }).catch(() => {});
   await msgOk(page); await settle(page);
   const d1 = st.sent('ext_done');
   t('B. 「打刻」は1回だけ送る・送るのは予定を指す3つだけ（時刻・職員は送らない）', d1.length === 1 && JSON.stringify(Object.keys(d1[0]).sort()) === JSON.stringify(['ev', 'key', 'op', 'open', 'pd', 'res']) && d1[0].ev === 'e1', d1);
   t('B. できた文に出勤と退勤の時刻', /見本 \d+\/\d+（.） 出勤 9:00・退勤 10:00 で記録しました。/.test(await page.textContent('#ext-msg')), await page.textContent('#ext-msg'));
-  t('B. 枠が打刻済みになり、打刻できる予定は2件に減る', await page.evaluate(() => !!document.querySelector('#ext-grid .xg-s.st-done .xg-tag') && document.querySelectorAll('.xr-row').length === 2));
+  t('B. 枠が打刻済みになり、一覧のその行は「打刻済み」・「打刻」は1件に減る', await page.evaluate(() => !!document.querySelector('#ext-grid .xg-s.st-done .xg-tag') && document.querySelectorAll('.xr-row').length === 3 && document.querySelectorAll('.xr-do').length === 1 && document.querySelector('.xr-row .xr-st.done').textContent === '打刻済み'));
+  await page.click('#ext-v-cal'); await page.waitForSelector('#ext-grid .xg-s'); await settle(page);
 
   say('C. 枠を押すと内容が開く');
   await page.click('#ext-grid .xg-s:nth-of-type(3)').catch(async () => { await page.click('#ext-grid .xg-s >> nth=2'); });
@@ -168,13 +174,22 @@ try {
   await page.keyboard.press('Escape');
   t('C. Esc で閉じる', await page.evaluate(() => !document.getElementById('ext-sheet') && !document.documentElement.classList.contains('xs-open')));
 
+  say('C2. 予定の打刻は当日だけ');
+  await page.click('.xn-b[aria-label="前へ"]'); await page.waitForSelector('#ext-grid .xg-s'); await settle(page);
+  await page.click('#ext-grid .xg-s'); await page.waitForSelector('#ext-sheet .xs');
+  const pv = await page.evaluate(() => ({ dis: document.getElementById('ext-do').disabled, why: document.getElementById('ext-why').textContent }));
+  t('C2. きのうの終わった予定は押せず、「当日だけ」の理由が出る', pv.dis === true && /当日だけ/.test(pv.why) && /事務所に伝えて/.test(pv.why), pv);
+  await page.keyboard.press('Escape');
+  t('C2. 押せない予定からは何も送らない', st.sent('ext_done').length === 1);
+  await page.click('.xn button:has-text("今日")'); await page.waitForSelector('#ext-grid .xg-s'); await settle(page);
+
   say('D. 窓から日時・内容を変える');
   await page.click('#ext-grid .xg-s >> nth=2'); await page.click('#ext-sheet button:has-text("日時・内容を変える")');
   await page.fill('#ext-f-s', '10:30'); await page.fill('#ext-f-e', '11:15'); await page.selectOption('#ext-f-c', '生活３'); await page.fill('#ext-f-t', '調理・買い物'); await page.fill('#ext-f-r', '時間の変更');
   await page.click('#ext-sheet button:has-text("この内容で変える")'); await msgOk(page); await settle(page);
   const mv = st.sent('ext_move')[0];
   t('D. 変更は元の予定を指して送る（その日のその予定だけ）', mv && mv.res === 'r3' && mv.ev === 'e3' && mv.pd === TODAY && mv.date === TODAY && mv.start_min === 630 && mv.end_min === 675 && mv.cat === '生活３' && mv.detail === '調理・買い物' && mv.reason === '時間の変更' && !('rev' in mv) && !('id' in mv), mv);
-  t('D. 枠に「変更あり」の札・終わった時刻になったので打刻できる予定に入る', await page.evaluate(() => !!document.querySelector('#ext-grid .xg-s.mv') && /変更あり/.test(document.querySelector('#ext-grid .xg-s.mv .xg-tag').textContent) && document.querySelectorAll('.xr-row').length === 3));
+  t('D. 枠に「変更あり」の札・終わった時刻になったので打刻できる予定に入る', await page.evaluate(() => !!document.querySelector('#ext-grid .xg-s.mv') && /変更あり/.test(document.querySelector('#ext-grid .xg-s.mv .xg-tag').textContent) && document.querySelectorAll('.xr-do').length === 2));
 
   say('E. 長押しで枠を動かす');
   await page.click('.xn-b[aria-label="次へ"]'); await page.waitForSelector('#ext-grid .xg-s'); await settle(page);
@@ -227,8 +242,13 @@ try {
     await shot(page, '5-' + n + 'days');
   }
   await page.click('.xn-seg button:has-text("1日")'); await page.waitForSelector('#ext-grid.d1 .xg-s'); await settle(page);
-  const small = await page.evaluate(() => Array.prototype.filter.call(document.querySelectorAll('#ext-box button'), (b) => { const r = b.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map((b) => b.className + ':' + Math.round(b.getBoundingClientRect().height)));
+  const smallOf = () => page.evaluate(() => Array.prototype.filter.call(document.querySelectorAll('#ext-box button'), (b) => { const r = b.getBoundingClientRect(); return b.offsetParent !== null && (r.height < 43.5 || r.width < 43.5); }).map((b) => b.className + ':' + Math.round(b.getBoundingClientRect().height)));
+  const small = await smallOf();
   t('H. 1日の表示: 押す所は 44px 以上・横にはみ出さない', small.length === 0 && await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), small);
+  await page.click('#ext-v-list'); await page.waitForSelector('#ext-list .xr-row'); await settle(page);
+  const small2 = await smallOf();
+  t('H. 一覧の表示: 押す所は 44px 以上・横にはみ出さない・盤面は出ない', small2.length === 0 && await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.getElementById('ext-cal').hidden), small2);
+  await page.click('#ext-v-cal'); await page.waitForSelector('#ext-grid .xg-s'); await settle(page);
   t('H. 画面に HTML の代入・style の属性なし・エラーなし・外への通信なし', s.errors.length === 0 && st.outside.length === 0, { e: s.errors, o: st.outside });
   await page.click('#b-top-menu'); await page.click('#b-close'); await page.waitForSelector('#v-pin:not([hidden])', { timeout: 10000 });
   const left = await page.evaluate(() => ({ n: document.getElementById('ext-box').childElementCount, hid: document.getElementById('t-ext').hidden, ls: Object.keys(localStorage).sort().join(), ss: sessionStorage.length }));
@@ -238,8 +258,10 @@ try {
   if (shots) {   /* 暗い表示と、文字の多い時の絵 */
     const st2 = fake(), c2 = await openSelf(st2);
     await c2.page.emulateMedia({ colorScheme: 'dark' });
-    await c2.page.waitForSelector('#t-ext:not([hidden])'); await c2.page.click('#t-ext'); await c2.page.waitForSelector('#ext-grid .xg-s'); await settle(c2.page);
+    await c2.page.waitForSelector('#t-ext:not([hidden])'); await c2.page.click('#t-ext'); await c2.page.waitForSelector('#ext-list .xr-row'); await settle(c2.page);
     await shot(c2.page, '6-dark');
+    await c2.page.click('#ext-v-cal'); await c2.page.waitForSelector('#ext-grid .xg-s'); await settle(c2.page);
+    await shot(c2.page, '7-dark-cal');
     await c2.context.close();
   }
 } finally { await browser.close(); srv.close(); }

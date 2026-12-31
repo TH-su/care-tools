@@ -18,6 +18,7 @@
   var callFn = null, authFn = null, doneFn = null, gen = 0, data = null, loadedAt = 0, busy = false;
   var cool = 0;   /* 打刻できた直後に、同じ場所へ続けて当たった指で別の予定を打刻しないための間（ミリ秒の時計） */
   var viewStart = null, viewDays = 1, moved = false, sheet = null, drag = null, press = null, addCid = null, loadSeq = 0, tick = null, skipClick = false, firstPaint = true;
+  var mode = 'list';   /* 上の切り替え: list＝今日の予定の一覧 / cal＝カレンダー（端末には残さない・開くたびに一覧から） */
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
   function btn(cls, text, fn) { var b = el('button', cls, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; }
@@ -54,7 +55,7 @@
     drag = null;
   }
   function reset() {
-    gen++; callFn = null; authFn = null; doneFn = null; data = null; busy = false; cool = 0; viewStart = null; viewDays = 1; moved = false; addCid = null; firstPaint = true;
+    gen++; callFn = null; authFn = null; doneFn = null; data = null; busy = false; cool = 0; viewStart = null; viewDays = 1; moved = false; addCid = null; firstPaint = true; mode = 'list';
     endDrag(); closeSheet();
     if (tick) { clearInterval(tick); tick = null; }
     var b = box(); if (b) clear(b);
@@ -149,6 +150,8 @@
     var e = r && r.ok !== true ? r.error : 'server';
     (inSheet ? sheetSay : say)(C.errText(e));
     if (e === 'notfound' || e === 'conflict') { if (r && r.row) put(r.row); closeSheet(); load(true).then(function () { say(C.errText(e)); }); }
+    /* 日付・時刻で断られた時は、画面が古い（0時をまたいだ等）ので読み直す */
+    if (e === 'pastday' || e === 'notyet' || e === 'future') { closeSheet(); load(true).then(function () { say(C.errText(e)); }); }
     if (e === 'noperm') gone(C.errText(e));
   }
   function lockBtns(on) {
@@ -262,7 +265,7 @@
     } else {
       s.appendChild(btn('btn sub wide', '打刻の時間を直す', function () { openFix(x, from); }));
       s.appendChild(btn('btn link wide', '打刻を取り消す', function () {
-        if (!root.confirm('この支援の打刻（出勤 ' + C.hm(x.s) + '・退勤 ' + C.hm(x.e) + '）を取り消しますか？')) return;
+        if (!root.confirm('この支援の打刻（出勤 ' + C.hm(x.s) + '・退勤 ' + C.hm(x.e) + '）を取り消しますか？' + (x.d < data.today ? '\n前の日の予定は、取り消すと、ここからは打刻し直せません。' : ''))) return;
         send('ext_undo', { id: x.id }, '打刻を取り消しました。', true);
       }));
     }
@@ -323,7 +326,7 @@
     var sel = el('select'); on.forEach(function (r) { var o = el('option', null, r.name + ' 様'); o.value = r.id; sel.appendChild(o); });
     field(s, '利用者', sel, 'ext-f-res');
     var st = Math.min(1380, Math.ceil(nowMin() / 60) * 60);
-    var fd = field(s, '日付', inp('date', viewStart), 'ext-f-d');
+    var fd = field(s, '日付', inp('date', mode === 'list' ? data.today : viewStart), 'ext-f-d');
     var fs = field(s, '始まり', inp('time', C.hm2(st)), 'ext-f-s'); fs.step = 300;
     var fe = field(s, '終わり', inp('time', endVal(st + 60)), 'ext-f-e'); fe.step = 300;
     var fc = field(s, '区分', catSel(''), 'ext-f-c');
@@ -342,6 +345,14 @@
   }
 
   /* ── 盤面 ── */
+  /* 一覧とカレンダーの切り替え。一覧は今日の予定を出すので、今日を読んでいない時（遠くの日を見ていた時）は今日へ戻して読み直す */
+  function setMode(m) {
+    if (busy || drag || sheet || !data || mode === m) return;
+    mode = m; firstPaint = true; refocus = { vid: 'ext-v-' + m };
+    /* 手元の予定が今日を含まない時（遠くの日を見ていた・日を移した読み込みの途中）は、今日へ戻して読み直す */
+    if (m === 'list' && (data.today < data.from || data.today > data.to || !inRange())) { viewStart = data.today; moved = false; load(); return; }
+    paint();
+  }
   function go(n) { viewStart = n === 0 ? data.today : C.addDays(viewStart, n); moved = n !== 0; firstPaint = true; load(); }
   function pxOf(min, h) { return (min - h.from * 60) * HOUR_PX / 60; }
   function slotEl(it, h, wide) {
@@ -372,39 +383,49 @@
     var b = box(); if (!b || !data) return;
     var keepMsg = $('ext-msg'), kt = keepMsg && !keepMsg.hidden ? [keepMsg.textContent, keepMsg.className] : null;
     /* 描き直す前に焦点があった枠（読み直しの描き直しでも焦点を失わないため） */
-    var ae0 = document.activeElement, held = ae0 && b.contains(ae0) ? { key: ae0.getAttribute('data-key'), add: ae0.id === 'ext-add' } : null;
-    if (held && !held.key && !held.add) held = null;
+    var ae0 = document.activeElement, held = ae0 && b.contains(ae0) ? { key: ae0.getAttribute('data-key'), add: ae0.id === 'ext-add', vid: /^ext-v-/.test(ae0.id) ? ae0.id : null } : null;
+    if (held && !held.key && !held.add && !held.vid) held = null;
     clear(b);
     var dates = C.days(viewStart, viewDays), nm = nowMin();
     var m = el('div', 'msg'); m.id = 'ext-msg'; m.setAttribute('role', 'status'); m.hidden = true; b.appendChild(m);
     if (kt) { m.textContent = kt[0]; m.className = kt[1]; m.hidden = false; }
 
-    /* 打刻できる予定（次に押す物）: 終わりの時刻を過ぎた、まだ打刻していない予定 */
-    var rd = C.ready(data.slots, data.today, nm), sec = el('section', 'xr');
-    sec.appendChild(el('h2', 'bar', '打刻できる予定 ' + rd.length + '件'));
-    if (!rd.length) sec.appendChild(el('p', 'help xr-none', '今、打刻できる予定はありません（支援の終わりの時刻を過ぎると、ここに出ます）。'));
-    var lastDay = null;
-    rd.forEach(function (x) {
-      /* 日付が変わる所に、日の見出し（日付と件数）と太い線を入れる（本人指示 2026-12-31） */
-      if (x.d !== lastDay) {
-        lastDay = x.d;
-        var dh = el('h3', 'xr-day', (x.d === data.today ? '今日　' : '') + C.dayLabel(x.d));
-        dh.appendChild(el('span', 'xr-dayn', rd.filter(function (y) { return y.d === x.d; }).length + '件'));
-        sec.appendChild(dh);
-      }
-      var r = el('div', 'xr-row'), t = el('button', 'xr-txt');
+    /* 上の切り替え: 一覧（今日の予定と打刻）とカレンダー（時間の盤面）のどちらかだけを出す（本人指示 2026-12-31） */
+    var vs = el('div', 'seg xv-seg'); vs.setAttribute('role', 'group'); vs.setAttribute('aria-label', '表示の切り替え');
+    [['list', '一覧'], ['cal', 'カレンダー']].forEach(function (v) {
+      var vb = btn('btn', v[1], function () { setMode(v[0]); });
+      vb.id = 'ext-v-' + v[0]; vb.setAttribute('aria-pressed', String(mode === v[0])); vs.appendChild(vb);
+    });
+    b.appendChild(vs);
+
+    /* 一覧: 今日の予定を始まりの順に。打刻できるのは、今日の、終わりの時刻を過ぎた予定だけ（当日だけ・本人指示 2026-12-31） */
+    var tl = C.todayList(data.slots, data.today), rd = C.ready(data.slots, data.today, nm), sec = el('section', 'xr');
+    sec.id = 'ext-list'; sec.hidden = mode !== 'list';
+    var bar = el('h2', 'bar', '今日　' + C.dayLabel(data.today) + 'の予定 ' + tl.length + '件');
+    sec.appendChild(bar);
+    sec.appendChild(el('p', 'xr-n', '打刻できる予定 ' + rd.length + '件'));
+    if (!tl.length) sec.appendChild(el('p', 'help xr-none', '今日の予定はありません。'));
+    tl.forEach(function (x) {
+      var r = el('div', 'xr-row'), t = el('button', 'xr-txt'), wt = C.waitText(x, data.today, nm);
       t.type = 'button'; t.setAttribute('data-key', C.keyOf(x));
-      /* 日付は日の見出しに出すので、行は時間と名前だけ（読み上げの名前には日付も入れる） */
       t.appendChild(el('span', 'xr-when', C.range(x.s, x.e) + '　' + nameOf(x.res) + ' 様'));
-      t.setAttribute('aria-label', (x.d === data.today ? '今日' : C.dayLabel(x.d)) + ' ' + C.range(x.s, x.e) + ' ' + nameOf(x.res) + ' 様 ' + C.what(x));
+      t.setAttribute('aria-label', '今日 ' + C.range(x.s, x.e) + ' ' + nameOf(x.res) + ' 様 ' + C.what(x) + ' ' + C.stateText(x));
       t.appendChild(el('span', 'xr-what', C.what(x)));
       t.addEventListener('click', function () { if (!busy) openView(x, t); });
-      var p = btn('btn pri xr-do', '打刻', function () { punch(x, false); });
-      p.setAttribute('aria-label', (x.d === data.today ? '今日' : C.dayLabel(x.d)) + ' ' + C.range(x.s, x.e) + ' ' + nameOf(x.res) + ' 様を打刻');
-      r.appendChild(t); r.appendChild(p); sec.appendChild(r);
+      r.appendChild(t);
+      if (wt === null) {
+        var p = btn('btn pri xr-do', '打刻', function () { punch(x, false); });
+        p.setAttribute('aria-label', '今日 ' + C.range(x.s, x.e) + ' ' + nameOf(x.res) + ' 様を打刻');
+        r.appendChild(p);
+      } else r.appendChild(el('span', 'xr-st' + (x.st === 'done' ? ' done' : ''), wt));
+      sec.appendChild(r);
     });
+    sec.appendChild(el('p', 'help', '予定の打刻は、その支援の当日だけです（支援の終わりの時刻を過ぎると「打刻」が出ます）。押し忘れた時は、事務所に伝えてください。'));
     b.appendChild(sec);
 
+    var cal = el('div', 'xc'); cal.id = 'ext-cal'; cal.hidden = mode !== 'cal';
+    b.appendChild(cal);
+    var b0 = b; b = cal;
     /* 日の移動と、見る日数 */
     var nav = el('div', 'xn');
     var pv = btn('btn sub xn-b', '＜', function () { go(-viewDays); }); pv.setAttribute('aria-label', '前へ');
@@ -443,23 +464,25 @@
       body.appendChild(col);
     });
     grid.appendChild(body); b.appendChild(grid);
+    b.appendChild(el('p', 'help', '枠を押すと、内容（区分と支援の内容）が開きます。枠を長押しして動かすと日時を変えられ、枠の下の端を引くと長さを変えられます。変えた内容は事務所に伝わります。'));
     grid.addEventListener('touchmove', function (e) { if (drag) e.preventDefault(); }, { passive: false });
     if (!dates.some(function (d) { return C.layout(data.slots, d).length > 0; })) b.insertBefore(el('p', 'help xg-none', 'この' + (viewDays === 1 ? '日' : '期間') + 'の予定はありません。'), grid);
 
     var addBtn = btn('btn sub wide', '予定に無い支援を足す', function (e) { if (!busy) openAdd(e.currentTarget); });
+    b = b0;
     addBtn.id = 'ext-add'; b.appendChild(addBtn);
-    b.appendChild(el('p', 'help', '枠を押すと、内容（区分と支援の内容）が開きます。枠を長押しして動かすと日時を変えられ、枠の下の端を引くと長さを変えられます。変えた内容は事務所に伝わります。'));
     b.appendChild(el('p', 'help', '「打刻」を押すと、その支援の始まりの時刻が出勤、終わりの時刻が退勤として入ります。実際の時間が違った時は、枠を押して「打刻の時間を直す」で直せます。'));
-    /* 打刻できる予定が無い時だけ、初めの1回、最初の枠が見える所まで送る（押す物がある時は上を見せたままにする） */
-    if (firstPaint && !rd.length && first && first.scrollIntoView) { try { first.scrollIntoView({ block: 'center' }); } catch (e) { /* 古い端末はそのまま */ } }
+    /* カレンダーを開いた初めの1回、最初の枠が画面の下に隠れている時だけ、見える所まで送る（上の切り替えは見せたままにする） */
+    if (firstPaint && mode === 'cal' && first && first.scrollIntoView && first.getBoundingClientRect().top > (root.innerHeight || 0) - 120) { try { first.scrollIntoView({ block: 'nearest' }); } catch (e) { /* 古い端末はそのまま */ } }
     firstPaint = false;
     /* 窓を閉じた直後・読み直しの描き直しで焦点が消えた時だけ戻す（窓が開いている間・ほかの所に焦点がある時は動かさない） */
     var want = refocus || held; refocus = null;
     if (want && !sheet) {
       var ae = document.activeElement;
       if (!ae || ae === document.body || !ae.isConnected) {
-        var to = want.key ? Array.prototype.filter.call(b.querySelectorAll('[data-key]'), function (n) { return n.getAttribute('data-key') === want.key; })[0] : null;
-        try { (to || addBtn).focus({ preventScroll: !to }); } catch (e) { /* 戻せない時はそのまま */ }
+        var to = want.key ? Array.prototype.filter.call(b.querySelectorAll(mode === 'list' ? '#ext-list [data-key]' : '#ext-cal [data-key]'), function (n) { return n.getAttribute('data-key') === want.key; })[0] : null;
+        if (!to && want.vid) to = $(want.vid);
+        try { (to || addBtn).focus({ preventScroll: !to || !!want.vid }); } catch (e) { /* 戻せない時はそのまま */ }
       }
     }
   }
