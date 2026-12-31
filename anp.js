@@ -105,14 +105,15 @@
   function watchFrom() { return S.cfg.watchFrom || A.fyRange(nowFy(), S.cfg.start).from; }
   function ctx(all) { return { sec: S.sec, cfg: S.cfg, cmtDefs: cmtDefs(), cmtMonths: cmtMonths, dayLocal: dayLocal(), all: !!all }; }
   function itemsBySite(all) { var o = {}; sites().forEach(function (s) { o[s] = A.itemsFor(s, ctx(all)); }); return o; }
-  function rowsFor(site, fr) {
-    fr = fr || fyr();
+  /* wf: 見張りを始める日を仮に置き換えて数える時だけ渡す（「ひな形と回数」の、決める前と後の数） */
+  function rowsFor(site, fr, wf) {
+    fr = fr || fyr(); wf = wf || watchFrom();
     return A.itemsFor(site, ctx()).map(function (it) {
       var slots;
       if (it.cmt) {
         var cr = cmtCfg(it.cmt), ms = meetsOf(it.cmt);
-        slots = A.cmtSlots(C.periods(C.startOf(cr ? cr.body : null, cmtDef(it.cmt)), it.months, fr.to, ms), ms, fr, S.today, watchFrom());
-      } else slots = A.slotsOf(it, fr, S.recs, S.today, site, watchFrom());
+        slots = A.cmtSlots(C.periods(C.startOf(cr ? cr.body : null, cmtDef(it.cmt)), it.months, fr.to, ms), ms, fr, S.today, wf);
+      } else slots = A.slotsOf(it, fr, S.recs, S.today, site, wf);
       return { it: it, slots: slots, site: site };
     });
   }
@@ -126,7 +127,7 @@
   function lateDays() { return S.cfg.lateDays || S.sec.lateDays || A.LATE_DAYS; }
   function hireDays() { return S.cfg.hireDays || S.sec.hireDays || 0; }
   function followups() { return A.followups(S.recs, S.staff, S.today, { lateDays: lateDays(), exemptOf: exemptOf, typeOf: typeOf }); }
-  function newcomers() { return A.newcomers(S.staff, itemsBySite(), S.recs, S.today, { since: A.addDays(S.today, -366), from: watchFrom(), hireDays: hireDays(), exemptOf: exemptOf }); }
+  function newcomers(wf) { return A.newcomers(S.staff, itemsBySite(), S.recs, S.today, { since: A.addDays(S.today, -366), from: wf || watchFrom(), hireDays: hireDays(), exemptOf: exemptOf }); }
   function nameOf(id) { var r = S.byId[txt(id)]; return r ? (txt(r.name) || '（氏名未入力）') : '（職員マスタに無い方）'; }
   function filesOf(ref) { return S.files.filter(function (f) { return f.ref === ref; }); }
 
@@ -238,14 +239,22 @@
 
   /* ── 見張りの控え（管理者の札の材料）。日付と数だけを共通 DB に置く。中身が変わった時だけ書く ── */
   var watchBusy = false, watchAgain = false;
-  function watchNow() {
-    var by = {}, f0 = A.fyOf(watchFrom(), S.cfg.start), f1 = nowFy();
+  function watchRows(wf) {
+    var by = {}, f0 = A.fyOf(wf || watchFrom(), S.cfg.start), f1 = nowFy();
     if (f1 - f0 > 3) f0 = f1 - 3;
     sites().forEach(function (s) {
       by[s] = [];
-      for (var fy = f0; fy <= f1 + 1; fy++) by[s] = by[s].concat(rowsFor(s, fyr(fy)));   /* 次の年度の回も入れておく（年度が替わってから誰も開かなくても、期限を過ぎたら札に出るように） */
+      for (var fy = f0; fy <= f1 + 1; fy++) by[s] = by[s].concat(rowsFor(s, fyr(fy), wf));   /* 次の年度の回も入れておく（年度が替わってから誰も開かなくても、期限を過ぎたら札に出るように） */
     });
-    return A.watch({ rowsBySite: by, followups: S.staffState ? [] : followups(), newcomers: S.staffState ? [] : newcomers().filter(function (n) { return n.watch; }), today: S.today });
+    return by;
+  }
+  function watchNow(wf) {
+    return A.watch({ rowsBySite: watchRows(wf), followups: S.staffState ? [] : followups(), newcomers: S.staffState ? [] : newcomers(wf).filter(function (n) { return n.watch; }), today: S.today });
+  }
+  /* 見張りを始める日を wf にした時の、札と同じ数え方の数（保存はしない・数えるだけ）。答え: { over, staff, list:[期限を過ぎて開いていない回] } */
+  function watchCount(wf) {
+    var w = watchNow(wf);
+    return { over: w.over, staff: w.staff, list: A.overList(watchRows(wf)) };
   }
   function syncWatch() {
     if (S.state !== 'ok' || S.noDb || !S.meetsOk || S.staffState === 'ng') return;   /* 会議・名簿を読めなかった回は書かない（数を0で上書きしない） */
@@ -371,6 +380,16 @@
     });
   }
 
+  function muniName() { try { return txt(F().municipality()); } catch (e) { return ''; } }
+  /* 年度の実施状況の一覧（A4 縦 1枚）。事業所ごと・種類ごとの 決まった回数・開いた回数・次の予定・記録の有無 と、根拠の条・一次資料を確かめた日 */
+  function printStatus() {
+    printHtml(function () {
+      var fr = fyr();
+      return A.statusSheet({ fyr: fr, today: S.today, facility: facilityName(), printedOn: S.today, muni: muniName(), nFiles: function (id) { return filesOf(id).length; },
+        blocks: sites().map(function (s) { return { title: siteLabel(s) + '（' + A.SITE_KIND[s] + '）', rows: rowsFor(s, fr) }; }) });
+    });
+  }
+
   /* ── 描く ── */
   function paintBand() {
     var b = $('anp-band'), parts = [];
@@ -440,7 +459,8 @@
       h('li', { class: nStaff ? 'dg' : '' }, ['受けていない職員', h('b', null, nStaff), '人'])]));
     sum.appendChild(h('div', { class: 'ops' }, [
       seg('表示', [['table', '年間の表'], ['list', '期限の順の一覧']], S.mode, function (v) { go(function () { S.mode = v; S.win = null; try { localStorage.setItem(VIEW_KEY, v); } catch (e) { note('表示の控え', e); } }); }),
-      h('button', { type: 'button', class: 'btn', onclick: printYear }, '年度の一覧を刷る（A4）')]));
+      h('button', { type: 'button', class: 'btn', onclick: printYear }, '年度の一覧を刷る（A4）'),
+      h('button', { type: 'button', class: 'btn', onclick: printStatus }, '実施状況の一覧を刷る（A4）')]));
     if (S.mode === 'table') {
       if (S.win) { X.win.render(main, { wide: true }); return; }
       main.appendChild(h('div', { class: 'scroll' }, yearTable(rows, fr)));
@@ -616,7 +636,7 @@
   }
 
   var X = root.Anp = { S: S, A: A, C: C, h: h, clear: clear, $: $, txt: txt, note: note, icon: icon, seg: seg, siteSeg: siteSeg, confirm: confirmAsk, setMsg: setMsg, render: render, load: load, go: go,
-    rpc: rpc, putAnp: putAnp, putMeet: putMeet, saveCfg: saveCfg, sites: sites, siteLabel: siteLabel, facilityName: facilityName, fyr: fyr, nowFy: nowFy, watchFrom: watchFrom,
+    rpc: rpc, putAnp: putAnp, putMeet: putMeet, saveCfg: saveCfg, sites: sites, siteLabel: siteLabel, facilityName: facilityName, fyr: fyr, nowFy: nowFy, watchFrom: watchFrom, watchCount: watchCount, syncWatch: syncWatch,
     rowsFor: rowsFor, itemsBySite: itemsBySite, itemOf: itemOf, typeOf: typeOf, exemptOf: exemptOf, lateDays: lateDays, followups: followups, newcomers: newcomers, nameOf: nameOf,
     cmtDef: cmtDef, cmtCfg: cmtCfg, cmtMonths: cmtMonths, meetsOf: meetsOf, cmtMembers: cmtMembers, roleLabel: roleLabel, filesOf: filesOf, fileBox: fileBox, printHtml: printHtml,
     openSlot: openSlot, slotKey: slotKey, db: db, win: null, tabs: {} };

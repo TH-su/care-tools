@@ -41,6 +41,8 @@ main.aac { max-width: 1560px; }
 .mx thead th.col.adm { width: 58px; }
 .mx thead th.col .nm, .mx thead th.col .sub { overflow-wrap: anywhere; white-space: normal; }
 .mx td.adm, .mx td.na { color: var(--g7); font-size: 0.8125rem; white-space: nowrap; }
+/* 1つのセルにまとめた行の文字。中央に出し、表が横に長い幅では見えている範囲に留める（left はアプリの列の幅＋余白） */
+.mx td.same .t { display: inline-block; position: sticky; left: 208px; right: 8px; }
 .mx th.hl, .mx td.hl { background: var(--pri-l); }
 .mx th.pcol, .mx td.pcol { border-left: 2px solid var(--pri); }
 .mx thead th.col.pcol { width: 96px; }
@@ -88,5 +90,7 @@ main.aac { max-width: 1560px; }
   .cell { min-height: 44px; }
   .pp-sel { min-height: 44px; font-size: 1rem; max-width: 10.5em; }
   .mx thead th.appc { width: 150px; }
+  .mx td.same .t { left: 158px; }
 }
+@media (max-width: 480px) { .mx td.same .t { white-space: normal; max-width: 8.5em; } }   /* 見えている幅に1行で入らないので2行に折り返す */
 @media print { .sticky-acts, .hdr .back, #v-devices { display: none !important; } .aa-grid { display: block; } }
