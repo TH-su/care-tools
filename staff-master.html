@@ -17,8 +17,8 @@
 <link rel="preload" as="script" href="staff-actual-calc.js?v=2026-12-08">
 <link rel="preload" as="script" href="su-staff-names.js?v=2026-11-16">
 <link rel="preload" as="script" href="staff-roster.js?v=2026-12-25">
-<link rel="preload" as="script" href="svc-kyoka-calc.js?v=2026-12-31">
-<link rel="preload" as="script" href="staff-kyoka.js?v=2026-12-31">
+<link rel="preload" as="script" href="svc-kyoka-calc.js?v=2027-01-01">
+<link rel="preload" as="script" href="staff-kyoka.js?v=2027-01-01">
 <link rel="preload" as="script" href="cmt-meet-calc.js?v=2026-12-26.3">
 <link rel="preload" as="script" href="cmt-meet.js?v=2026-12-26.4">
 <link rel="preload" as="script" href="staff-master.js?v=2026-12-31">
@@ -919,6 +919,11 @@ dialog.kyk-dlg{width:min(1180px,96vw)}
 .kyk-lines .kyk-warn{font-weight:var(--fw-bold);color:var(--c-warn)}
 .kyk-lines .kyk-warn::before{content:"注意："}
 .kyk-notes{margin:0;padding-left:1.4em;font-size:var(--fs-sm);line-height:var(--lh-base)}
+.kyk-lines .kyk-copy{font-weight:var(--fw-bold);padding:var(--sp-2);border:1px solid var(--c-ink2)}
+#kykHand .kyk-tbl{min-width:680px;width:auto}
+#kykHand .inp{min-height:var(--tap-min);padding:0 var(--sp-2);font:inherit;font-size:16px;color:var(--c-ink);background:var(--c-surface);border:1px solid var(--c-ink2);border-radius:6px}
+#kykHand input.inp{width:6.5em;text-align:right}
+#kykHand .kyk-msg.ng td{color:var(--c-warn);font-weight:var(--fw-bold)}
 #kykNames{margin-bottom:var(--sp-3);font-size:var(--fs-sm)}
 @media print{#kyokaDlg{display:none !important}}   /* 開いたままブラウザの印刷をしても、窓の氏名を紙に出さない */
 @page kyoka{size:A4 portrait;margin:9mm 10mm}
@@ -932,7 +937,7 @@ dialog.kyk-dlg{width:min(1180px,96vw)}
   #kyoka-print h2{font-size:10.5pt;font-weight:700;margin:3mm 0 1mm;color:#000}
   #kyoka-print .kyk-fy{font-size:11pt;margin:0 0 2mm}
   #kyoka-print table{table-layout:fixed;width:100%;border-collapse:collapse}
-  #kyoka-print th,#kyoka-print td{padding:.45mm 1.3mm;height:6mm;text-align:left;font-weight:400;border-bottom:.2mm solid #999;vertical-align:middle;line-height:1.2}
+  #kyoka-print th,#kyoka-print td{padding:.15mm 1.3mm;height:6mm;text-align:left;font-weight:400;border-bottom:.2mm solid #999;vertical-align:middle;line-height:1.2}
   #kyoka-print thead th:nth-child(1){width:23.5mm}
   #kyoka-print thead th:nth-child(2){width:22mm}
   #kyoka-print thead th:nth-child(3){width:26mm}
@@ -946,7 +951,9 @@ dialog.kyk-dlg{width:min(1180px,96vw)}
   #kyoka-print .kyk-lines{margin:2mm 0 0}
   #kyoka-print .kyk-lines li{padding:.2mm 0}
   #kyoka-print .kyk-lines,#kyoka-print .kyk-lines .kyk-warn{font-size:9.5pt;color:#000}
-  #kyoka-print .kyk-notes{font-size:9pt;line-height:1.27}
+  #kyoka-print .kyk-lines .kyk-copy{font-weight:700;font-size:10pt;border:.4mm solid #000;padding:.8mm 1.5mm;margin-bottom:1mm}
+  #kyoka-print .kyk-hand th,#kyoka-print .kyk-hand td{font-weight:700}
+  #kyoka-print .kyk-notes{font-size:9pt;line-height:1.25}
   #kyoka-print .kyk-form{margin:3mm 0 0;font-weight:700}
 }
 @page roster{size:A4 portrait;margin:0}
@@ -1771,12 +1778,16 @@ body.cmt-print{page:cmt}
     <input type="radio" name="kykFy" id="kykPrev" checked><label for="kykPrev" id="kykPrevTx">前年度</label>
     <input type="radio" name="kykFy" id="kykThis"><label for="kykThis" id="kykThisTx">今年度</label>
   </fieldset>
-  <p class="kyk-limit">読めるのは締めた月の新しい方から12か月です。11か月がそろうのは3月と4月だけなので、そろった時に刷って残してください。</p>
+  <p class="kyk-limit">読めるのは締めた月の新しい方から12か月です。締めた月だけで11か月がそろうのは3月と4月だけなので、そろった時に刷って残してください。無い月は、下の「アプリの外の月を手で入れる」で足せます。</p>
   <div id="kykState" class="state" role="status" hidden></div>
   <div id="kykBody" hidden>
     <div class="kyk-wrap" id="kykTable" tabindex="0" role="region" aria-label="月ごとの介護福祉士の割合の表"></div>
     <ul class="kyk-lines" id="kykLines"></ul>
     <div id="kykNames"></div>
+    <details class="kyk-who"><summary>アプリの外の月を手で入れる</summary>
+      <p class="kyk-limit">勤怠の締めた月がアプリに無い月に、2つの数字（小数第1位まで・第2位以下は切り捨て）と出どころを入れます。数字だけをこの端末に残します。表と紙に「手で入れた月」と出ます。メニューの札には使いません。</p>
+      <div class="kyk-wrap" id="kykHand" tabindex="0" role="region" aria-label="手で入れる月の表"></div>
+    </details>
     <details class="kyk-who"><summary>数えた方と、数えなかった方の氏名を見る</summary><div id="kykWho"></div></details>
     <h3 class="sub">数え方と材料</h3>
     <ul class="kyk-notes" id="kykNotes"></ul>
@@ -1811,8 +1822,8 @@ body.cmt-print{page:cmt}
 <script src="su-staff-names.js?v=2026-11-16"></script>
 <script src="staff-roster.js?v=2026-12-25"></script>
 <!-- 介護福祉士の割合（通所・2026-12-31）。読み込めなくても今までの画面は動く -->
-<script src="svc-kyoka-calc.js?v=2026-12-31"></script>
-<script src="staff-kyoka.js?v=2026-12-31"></script>
+<script src="svc-kyoka-calc.js?v=2027-01-01"></script>
+<script src="staff-kyoka.js?v=2027-01-01"></script>
 <!-- 委員会の会議と議事録（2026-12-25）。読み込めなくても今までの画面は動く -->
 <script src="cmt-meet-calc.js?v=2026-12-26.3"></script>
 <script src="cmt-meet.js?v=2026-12-26.4"></script>

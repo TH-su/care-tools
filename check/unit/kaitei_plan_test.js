@@ -59,7 +59,7 @@ const MIX = [it('2027-04-01', false, '様式・要件'), it('2027-05-01', false,
   say('■ 出荷する表');
   const DOC = read('check/kaitei/kaitei-r9.md'), I = K.ITEMS;
   const rowsOf = (head) => { const i = DOC.indexOf('\n' + head), rest = DOC.slice(i + 1 + head.length), j = rest.search(/\n#{2,3} /); return i < 0 ? [] : (j < 0 ? rest : rest.slice(0, j)).split('\n').filter((l) => /^\|/.test(l)).slice(2); };
-  t('8項目・印が重ならない・題がある', I.length === 8 && new Set(I.map((x) => x.id)).size === 8 && I.every((x) => x.id && x.title), I.map((x) => x.id));
+  t('9項目・印が重ならない・題がある', I.length === 9 && new Set(I.map((x) => x.id)).size === 9 && I.every((x) => x.id && x.title), I.map((x) => x.id));
   t('段階・要る物が決まった語', I.every((x) => ['確定', '政府決定・告示前', '審議報告', '予定'].includes(x.stage) && ['値', '数え方', '様式・要件', 'アプリの外'].includes(x.need)), I.map((x) => [x.stage, x.need]));
   t('単位の版にかかわるかの印が全部の項目にあり、値か数え方の項目だけに付く', I.every((x) => typeof x.rate === 'boolean' && (!x.rate || ['値', '数え方'].includes(x.need))), I.map((x) => [x.id, x.rate, x.need]));
   eq('単位の版にかかわる項目（人ごとの負担割合・様式・アプリの外は入れない）', I.filter((x) => x.rate).map((x) => x.id), ['hoshu-r9', 'same-building', 'shogu-base', 'hoshu-r10']);

@@ -13,6 +13,7 @@
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-sa.js?v=2026-11-14">
 <link rel="preload" as="script" href="shift-parse.js?v=91b26e64c815">
+<link rel="preload" as="script" href="haken-slot.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-appnav.js?v=2026-12-30.2">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-31">
@@ -163,6 +164,9 @@ code{background:#eef1f4;border-radius:4px;padding:1px 5px;font-size:12px}
       <li><b>「この月を保存」</b><br>月ラベル（例 2026-04）を入れて保存すると、あとから見返せて、前3月・前年度の平均も出せます。ほかの端末と共有する時は「クラウド同期」を使います。</li>
     </ol>
   </section>
+
+  <!-- 派遣の枠（管理者だけ・2026-12-31 本人指示）。中身は haken-slot.js が描く。押すまで通信しない・現場の端末では出ない -->
+  <section class="card noprint" id="hakenSlots" aria-label="派遣の枠" hidden></section>
 
   <section class="card noprint">
     <h2>1. 勤務表を貼り付け</h2>
@@ -1930,6 +1934,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
 </script>
+<!-- 派遣の枠の回数・時間・費用と、直接雇用で置き換える求人の条件の案（管理者だけ・2026-12-31 本人指示）。読めなくても画面は今までどおり -->
+<script src="haken-slot.js?v=2026-12-31"></script>
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
 <!-- ほかのアプリを開く右上の丸（全画面共通・2026-12-26）。入口の整理だけで、画面の動き・保存・印刷には触れない -->

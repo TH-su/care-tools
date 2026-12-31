@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ePM9diFK2+HfiRpXF/Y3Ot8bmFZTE6lbMCyq0UA11rQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-ETemXxm7pbJoOBeB7CdSDy0JHr4tFI3R2FSdUcevvqA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-gas-auth.js?v=2026-11-17">
@@ -513,6 +513,7 @@ body:has(#a-gate:not([hidden])) .sui-band{display:none}
 <link rel="stylesheet" href="su-theme.css?v=2026-12-26">
 <!-- 見出しの右のログイン中の役割の札の見た目（画面だけ・印刷しない・2026-11-12） -->
 <link rel="stylesheet" href="su-shell.css?v=2026-12-23">
+<link rel="stylesheet" href="haken-slot.css?v=2026-12-31">
 </head>
 <body>
 
@@ -536,6 +537,7 @@ body:has(#a-gate:not([hidden])) .sui-band{display:none}
       <button type="button" class="tab" role="tab" id="t-follow" data-tab="follow" aria-controls="p-follow">定着面談</button>
       <button type="button" class="tab" role="tab" id="t-cmp" data-tab="cmp" aria-controls="p-cmp">評価の比較</button>
       <button type="button" class="tab" role="tab" id="t-dash" data-tab="dash" aria-controls="p-dash">集計</button>
+      <button type="button" class="tab" role="tab" id="t-job" data-tab="job" aria-controls="p-job">求人の下書き</button>
       <button type="button" class="tab" role="tab" id="t-import" data-tab="import" aria-controls="p-import">取り込み</button>
       <button type="button" class="tab" role="tab" id="t-expire" data-tab="expire" aria-controls="p-expire">保管期限</button>
       <button type="button" class="tab" role="tab" id="t-settings" data-tab="settings" aria-controls="p-settings">設定</button>
@@ -547,6 +549,7 @@ body:has(#a-gate:not([hidden])) .sui-band{display:none}
     <section class="cd" id="p-follow" role="tabpanel" aria-labelledby="t-follow" hidden></section>
     <section class="cd" id="p-cmp" role="tabpanel" aria-labelledby="t-cmp" hidden></section>
     <section class="cd" id="p-dash" role="tabpanel" aria-labelledby="t-dash" hidden></section>
+    <section class="cd" id="p-job" role="tabpanel" aria-labelledby="t-job" hidden></section>
     <section class="cd" id="p-import" role="tabpanel" aria-labelledby="t-import" hidden></section>
     <section class="cd" id="p-expire" role="tabpanel" aria-labelledby="t-expire" hidden></section>
     <section class="cd" id="p-settings" role="tabpanel" aria-labelledby="t-settings" hidden></section>
@@ -595,7 +598,7 @@ var CAL_YM_KEY='ats_cal_ym';           // カレンダーの月だけ（sessionS
 var CMP_JOB_KEY='ats_cmp_job';         // 評価の比較で選んだ職種の名前だけ（sessionStorage・点・所見・氏名は残さない）
 var CAL_KINDS_KEY='ats_cal_kinds';     // カレンダーに出す種類の id だけ（localStorage）
 var STF_CFG_KEY='stfm_cfg';            // 職員マスタの接続設定（読むだけ・書かない）
-var TABS=['board','sched','follow','cmp','dash','import','expire','settings'];
+var TABS=['board','sched','follow','cmp','dash','job','import','expire','settings'];
 var ID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var STF_URL_OK_RE=/^(https:\/\/|http:\/\/127\.0\.0\.1[:\/])/;
 /* 職員マスタの GAS（staff-api.gs）の FLUSH_FAIL_MSG の写し。★1文字も違えない（違うと「確かめ中」を見分けられない） */
@@ -892,7 +895,7 @@ function onStorage_(e){
   if(!e||e.key!==DEVICE_KEY) return;
   if(e.newValue==='field'){
     gen++; apps=[]; ivs=[]; contacts=[]; importPlan=null; evalCtx=null; cmpData=null; followBy=null; followSt='';
-    try{ $('a-pane').innerHTML=''; $('a-print').innerHTML=''; }catch(_){}
+    try{ $('a-pane').innerHTML=''; $('a-print').innerHTML=''; if(window.SUHakenJob) SUHakenJob.drop(); }catch(_){}
     try{ location.reload(); }catch(err){ atsNote_('読み込み直し', err); }
   }
 }
@@ -950,6 +953,7 @@ function paintAll_(){
   else if(tab==='follow') paintFollow_();
   else if(tab==='cmp') paintCmp_();
   else if(tab==='dash') paintDash_();
+  else if(tab==='job') paintJob_();
   else if(tab==='import') paintImport_();
   else if(tab==='expire') paintExpire_();
   else if(tab==='settings') paintSettings_();
@@ -3127,6 +3131,23 @@ function drawChart_(f){
   chartLoading.then(go,function(e){ chartLoading=null; atsNote_('グラフの部品', e); });
 }
 
+/* ═══════════ 求人の下書き（派遣の枠から組んだ条件で、決まった型の文を作る・2026-12-31 本人指示） ═══════════
+   中身は後から読む部品（haken-calc.js・haken-job.js）が描く。外へ送らない・下書きは端末にも共通 DB にも残さない */
+var jobLoading=null;
+function paintJob_(){
+  var p=$('p-job'); if(!p) return;
+  if(window.SUHakenJob&&window.HakenCalc){ window.SUHakenJob.mount(p,{rpc:rpc_}); return; }
+  p.innerHTML='<h2>求人の下書き</h2><p class="muted" role="status">読み込んでいます…</p>';
+  if(!jobLoading) jobLoading=['haken-calc.js?v=2026-12-31','haken-job.js?v=2026-12-31'].reduce(function(q,src){
+    return q.then(function(){ return new Promise(function(ok,ng){ var s=document.createElement('script'); s.src=src; s.onload=function(){ ok(); }; s.onerror=function(){ ng(new Error('haken')); }; document.head.appendChild(s); }); });
+  },Promise.resolve());
+  var my=gen;
+  jobLoading.then(function(){ if(my===gen&&tab==='job') paintJob_(); },function(e){
+    jobLoading=null; atsNote_('求人の下書きの部品', e);
+    if(my===gen&&tab==='job') p.innerHTML='<h2>求人の下書き</h2><p class="msg warn" role="alert">部品を読み込めませんでした。通信を確かめて、もう一度タブを押してください。</p>';
+  });
+}
+
 /* ═══════════ 取り込み ═══════════ */
 function paintImport_(){
   var p=$('p-import'); if(!p) return;
@@ -3702,7 +3723,7 @@ function onKey_(e){
   }
 }
 function onEvCancel_(e){ e.preventDefault(); closeEval_(false); }
-function onBeforeUnload_(e){ if(edDirty||hasDraft_()||(evalCtx&&evalCtx.dirty)){ e.preventDefault(); e.returnValue=''; } }
+function onBeforeUnload_(e){ if((window.SUHakenJob&&SUHakenJob.dirty())||edDirty||hasDraft_()||(evalCtx&&evalCtx.dirty)){ e.preventDefault(); e.returnValue=''; } }
 function wire_(){
   document.addEventListener('click',onClick_);
   document.addEventListener('change',onChange_);

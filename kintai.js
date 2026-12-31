@@ -260,7 +260,7 @@
     var ym0 = ym, p0 = per(), cms = [p0.from.slice(0, 7)];
     if (p0.to.slice(0, 7) !== cms[0]) cms.push(p0.to.slice(0, 7));
     var cur = todayYm(), keys = ['staff', 'symbols', 'settings'];
-    cms.forEach(function (cm) { [cm, C.nextYm(cm)].forEach(function (k) { if (keys.indexOf('sched:' + k + ':plan') < 0) keys.push('sched:' + k + ':plan'); }); });
+    cms.forEach(function (cm) { [cm, C.nextYm(cm), C.prevYm(cm)].forEach(function (k) { if (keys.indexOf('sched:' + k + ':plan') < 0) keys.push('sched:' + k + ':plan'); }); });
     if (keys.indexOf('sched:' + cur + ':plan') < 0) keys.push('sched:' + cur + ':plan');   /* 休止かを決める今月のシフト */
     return pullShift(keys).then(function (r) {
       if (my !== gen) return null;
@@ -276,7 +276,7 @@
       var ss = ent('settings') || {}, builts = [], warnings = [], nrows = 0, confirmed = true, staffU = [], seen = {};
       have.forEach(function (cm) {
         var plan = ent('sched:' + cm + ':plan');
-        var b = C.buildSchedule({ ym: cm, plan: plan, nextPlan: ent('sched:' + C.nextYm(cm) + ':plan') || {}, staff: ent('staff') || [], symbols: ent('symbols') || [], settings: ss });
+        var b = C.buildSchedule({ ym: cm, plan: plan, nextPlan: ent('sched:' + C.nextYm(cm) + ':plan') || {}, prevPlan: ent('sched:' + C.prevYm(cm) + ':plan') || null, staff: ent('staff') || [], symbols: ent('symbols') || [], settings: ss });
         builts.push({ cm: cm, rows: b.rows, plan: plan, nextPlan: ent('sched:' + C.nextYm(cm) + ':plan') || {} });
         warnings = warnings.concat(b.warnings); nrows += b.rows.length;
         if (!(plan.meta && (plan.meta.confirmedAt || plan.meta.locked))) confirmed = false;   /* シフト作成で月をロックした時も確定とみなす（本人指示 2026-12-10） */
@@ -359,7 +359,12 @@
     if ((tab === 'person' || tab === 'shift') && (changed || Date.now() - offAt > 300000)) loadOff();
   }
   /* その日の休みの文字（予定の手直しがある日は手直しが先） */
-  function offDay(sid, date) { var e = schedEditOf(sid, date); return e ? (e.off ? '休み' : '') : offMap[sid + '|' + date] || ''; }
+  function offDay(sid, date) { var e = schedEditOf(sid, date); return e ? (e.off ? '休み' : '') : offMap[sid + '|' + date] || (fixedOffDay(sid, date) ? '公休' : ''); }
+  /* 前提の時間（土日祝休みなど）で入れている人の休みの日（本人指示 2026-12-31・表示だけ） */
+  function fixedOffDay(sid, date) {
+    var S = window.KintaiShiftCheck, H = window.KintaiHoliday, fx = S && S.fixedOff ? fixedOf(sid) : [];
+    return !!fx.length && S.fixedOff(fx, date, function (d) { return !!H && H.dayInfo(null, d).national; });
+  }
 
   function leakName(x) { return personOf(x.staff_id) ? nameOf(x.staff_id) : x.name; }
 

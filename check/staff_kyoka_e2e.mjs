@@ -107,10 +107,10 @@ try {
   await page.click('label[for=kykPrev]');
   t('前年度に替わり、読み直さない・1か月も無いので刷れない', (await cells(page, '#kykTable'))[1].startsWith('2024年4月|—') && calls.length === 1 && await page.isDisabled('#kykPrint'));
   await page.click('label[for=kykThis]');
-  await page.click('.kyk-who summary');
+  await page.click('.kyk-who:has(#kykWho) summary');
   const who = await page.textContent('#kykWho');
   t('畳んだ欄に、数えた方8人・兼ねる方・数えなかった方（職種つき）が出る', who.includes('数えた方（8人）') && who.includes('見本 庚（生活相談員・介護職員）') && who.includes('見本 辛（看護職員）') && !who.includes('見本 壬'), who);
-  await page.locator('.kyk-who').scrollIntoViewIfNeeded(); await page.locator('#kyokaDlg').screenshot({ path: path.join(OUT, 'dialog-who.png') });
+  await page.locator('.kyk-who:has(#kykWho)').scrollIntoViewIfNeeded(); await page.locator('#kyokaDlg').screenshot({ path: path.join(OUT, 'dialog-who.png') });
   /* 「A4で刷る」を通さずにブラウザの印刷をした時。氏名の節点（窓の中で「見本」を含む文字）が画面では出ていて、印刷では1つも出ない */
   const shown = () => page.evaluate(() => { const d = document.getElementById('kyokaDlg'), w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT), out = { names: 0, seen: 0, dlg: getComputedStyle(d).display };
     while (w.nextNode()) { const n = (w.currentNode.data.match(/見本 [甲乙丙丁戊己庚辛壬癸]/g) || []).length; out.names += n; if (w.currentNode.parentElement.getClientRects().length) out.seen += n; } return out; });
@@ -138,7 +138,35 @@ try {
   await full.page.pdf({ path: path.join(OUT, 'paper-full.pdf'), preferCSSPageSize: true });
   t('11か月そろい、注記がいちばん多い紙も A4 1ページ・「届出には使えません」を出さない', pdfPages(path.join(OUT, 'paper-full.pdf')) === 1 && !ft.includes('使えません') && ft.includes('暦月でない') && hmm < 272, { hmm, pages: pdfPages(path.join(OUT, 'paper-full.pdf')), ft });
   console.log('    いちばん長い紙の高さ ' + hmm.toFixed(1) + 'mm（紙の中は 279mm）');
+  /* 上の紙に、締めた月もある月へ手の数字を入れた時の2つの注意が足された紙 */
+  await full.page.setViewportSize({ width: 1280, height: 900 }); await full.page.click('.kyk-who:has(#kykHand) summary');
+  for (const m of ['2025-10', '2025-11', '2025-12']) { await full.page.fill('#kykHand_den_' + m, '3.7'); await full.page.fill('#kykHand_num_' + m, '1.4'); await full.page.selectOption('#kykHand_src_' + m, 'form'); }
+  await full.page.click('#kykPrint'); await full.page.waitForFunction(() => window.__printed === 2);
+  const f2 = await full.page.evaluate(() => document.getElementById('kyoka-print').textContent);
+  await full.page.pdf({ path: path.join(OUT, 'paper-full-hand.pdf'), preferCSSPageSize: true });
+  t('その紙に手で入れた月が混ざっても A4 1ページ', pdfPages(path.join(OUT, 'paper-full-hand.pdf')) === 1 && f2.includes('勤怠の締めた月もある月に、手で入れた数字を使っています'), f2);
   await full.ctx.close();
+
+  /* アプリの外の月を手で入れる: 2025年4〜11月の8か月を入れると、締めた3か月と合わせて11か月がそろう。
+     合計 14.4＋5.0×8＝54.4・8.0＋3.0×8＝32.0 → 平均 4.94…→4.9・2.90…→2.9・2.9÷4.9＝59.1% */
+  console.log('3-2. アプリの外の月を手で入れる');
+  const hd = await openPage();
+  await hd.page.click('#kyokaBtn'); await hd.page.waitForSelector('#kykTable table'); await hd.page.click('.kyk-who:has(#kykHand) summary');
+  for (const m of ['04', '05', '06', '07', '08', '09', '10', '11']) {
+    await hd.page.fill('#kykHand_den_2025-' + m, '5.0'); await hd.page.fill('#kykHand_num_2025-' + m, '3.0'); await hd.page.selectOption('#kykHand_src_2025-' + m, 'plus');
+  }
+  const hl = await hd.page.textContent('#kykLines');
+  t('8か月を入れると11か月がそろい、届出へ写す値が出る', hl.includes('届出へ写す値（11か月の平均）：介護職員 4.9人・うち介護福祉士 2.9人・割合 59.1%') && !hl.includes('使えません') && hl.includes('手で入れた月が8か月あります'), hl);
+  const hf = await hd.page.evaluate(() => { const d = document.getElementById('kyokaDlg'); return { over: d.scrollWidth - d.clientWidth, h: Math.min(...[...d.querySelectorAll('#kykHand input,#kykHand select,#kykHand button')].map((e) => e.getBoundingClientRect().height)), fs: Math.min(...[...d.querySelectorAll('#kykHand input,#kykHand select,#kykHand td,#kykHand th')].map((e) => parseFloat(getComputedStyle(e).fontSize))) }; });
+  t('手で入れる欄: 横にはみ出さない・押す所44px以上・字15px以上', hf.over <= 0 && hf.h >= 44 && hf.fs >= 15, hf);
+  await hd.page.locator('#kykHand').scrollIntoViewIfNeeded(); await hd.page.locator('#kyokaDlg').screenshot({ path: path.join(OUT, 'hand.png') });
+  await hd.page.evaluate(() => { document.getElementById('kyokaDlg').scrollTop = 0; }); await hd.page.locator('#kyokaDlg').screenshot({ path: path.join(OUT, 'hand-top.png') });
+  await hd.page.click('#kykPrint'); await hd.page.waitForFunction(() => window.__printed === 1);
+  const hp = await hd.page.evaluate(() => document.getElementById('kyoka-print').textContent);
+  await hd.page.pdf({ path: path.join(OUT, 'paper-hand.pdf'), preferCSSPageSize: true });
+  t('手で入れた月のある紙も A4 1ページ・印が出る', pdfPages(path.join(OUT, 'paper-hand.pdf')) === 1 && hp.includes('★手で入れた月（勤怠管理Plusの書き出し）') && hp.includes('届出へ写す値'), hp);
+  t('保存を送らない・端末に残るのは数字と決まった語だけ・画面の例外 0', !hd.acts.some((x) => /save|set|delete|import/i.test(x)) && !hd.errs.length && await hd.page.evaluate(() => /^\{("2025-\d\d":\{"den":5,"num":3,"src":"plus"\},?){8}\}$/.test(localStorage.getItem('stf_kyoka_hand_v1'))), [hd.acts, hd.errs]);
+  await hd.ctx.close();
 
   console.log('4. 読めない・狭い幅・暗い表示');
   const den = await openPage({ answer: { status: 403, body: { code: '42501', message: 'x' } } });
