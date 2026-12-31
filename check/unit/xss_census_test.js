@@ -219,6 +219,8 @@ const CENSUS = {
   ],
   "su-paper-badge.js": [],   // メニューの書類の台帳の札（2026-12-26）: 代入なし（su-tile-badge.js が textContent で出す）
   "su-cert-badge.js": [],   // メニューの認定の申請の札（2026-12-30）: 代入なし（su-tile-badge.js が textContent で出す）
+  "kaitei-plan.js": [],   // 介護報酬の改定の予定の表と数え方の純関数（2026-12-31）: 画面に触らない
+  "su-kaitei-badge.js": [],   // メニューの改定の札（2026-12-31）: 代入なし（su-tile-badge.js が textContent で出す）
   "res-cert-calc.js": [],   // 認定の申請の並べ方・入力の確かめの純関数（2026-12-30）: 画面に触らない
   "res-paper-calc.js": [],   // 書類の台帳の並べ方・居宅へ聞く文の純関数（2026-12-26）: 画面に触らない
   "res-svc-calc.js": [],   // 自費サービスの月の額と入力の読み取りの純関数（2026-12-26）: 画面に触らない
@@ -490,6 +492,10 @@ const CENSUS = {
   "month-bill-calc.js": [],   // 月の請求の下書きの計算の純関数（2026-12-26）: 画面に触らない
   "rm-bill.js": [
     [E, "box.innerHTML = h"],   // 月の請求の下書き（2026-12-26）: 氏名・番号・品目名・知らせの文・日付は全部 esc、金額は数だけ（RevenueCalc.yen）を esc、違いの種類は決まった語
+  ],
+  "samebld-diff-calc.js": [],   // 同一建物減算の差の見込みの計算の純関数（2026-12-31）: 画面に触らない
+  "rm-samebld.js": [
+    [E, "box.innerHTML = h"],   // 同一建物減算の差の見込み（2026-12-31）: 率・月・金額・文は全部 esc
   ],
   "res-photo-calc.js": [],   // 顔写真の純関数（2026-12-02）: 代入なし
   "fs-aud-calc.js": [],   // フェイスシートの渡す相手と渡した控えの純関数（2026-12-20）: 代入なし
