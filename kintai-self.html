@@ -15,12 +15,12 @@
 <link rel="preload" as="script" href="shift-symbols.js?v=2026-12-01">
 <link rel="preload" as="script" href="kintai-calc.js?v=2026-12-26">
 <link rel="preload" as="script" href="kintai-leave.js?v=2026-12-24">
-<link rel="preload" as="script" href="kintai-self-calc.js?v=2026-12-30.2">
-<link rel="preload" as="script" href="kintai-self.js?v=2026-12-31.1">
+<link rel="preload" as="script" href="kintai-self-calc.js?v=2026-12-31">
+<link rel="preload" as="script" href="kintai-self.js?v=2026-12-31.2">
 <link rel="preload" as="script" href="kintai-extras.js?v=2026-11-25">
 <link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-self-board.js?v=2026-12-30">
-<link rel="preload" as="script" href="kintai-self-slip.js?v=2026-11-28">
+<link rel="preload" as="script" href="kintai-self-slip.js?v=2026-12-31">
 <link rel="preload" as="script" href="kintai-visit-calc.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-self-visit.js?v=2026-12-10">
 <link rel="preload" as="script" href="kintai-self-punch.js?v=2026-12-30.2">
@@ -72,7 +72,7 @@
   <!-- 登録（この端末に鍵が無い時） -->
   <section class="cd" id="v-enroll" hidden>
     <h2>このスマホを登録する</h2>
-    <p>管理者が出した「登録の番号」（8文字）を入れるか、QR をカメラで読んで開いてください。次に、この画面を開く時に使う4桁の暗証番号を決めます。</p>
+    <p>打刻のタブレットで出勤・退勤を押した後に「スマホに登録」を押し、出た QR をこのスマホのカメラで読んでください（管理者が出した8文字の「登録の番号」でも登録できます）。次に、この画面を開く時に使う4桁の暗証番号を決めます。</p>
     <form id="f-enroll" novalidate>
       <div class="fld" id="fld-code">
         <label for="in-code">登録の番号（8文字）</label>
@@ -107,7 +107,7 @@
     <!-- 登録を外すボタンは、番号を忘れた時だけ開く所へ移した（2026-12-30 本人指示） -->
     <details class="fg">
       <summary>暗証番号を忘れた時</summary>
-      <p class="help">事務所に新しい登録の番号（QR）を出してもらい、登録し直してください。8文字の番号で登録し直す時は、先に下のボタンで今の登録を外します。</p>
+      <p class="help">先に下のボタンで今の登録を外し、打刻のタブレットの「スマホに登録」か、事務所の登録の番号で登録し直してください。</p>
       <div class="acts"><button type="button" class="btn sub wide" id="b-forget-pin">このスマホの登録を外す</button></div>
     </details>
   </section>
@@ -230,7 +230,7 @@
       </div>
       <div class="cd">
         <h2>このスマホの登録</h2>
-        <p class="help">スマホを替える時・手放す時だけ使います。外すと、もう一度使う時に事務所の登録の番号が要ります。</p>
+        <p class="help">スマホを替える時・手放す時だけ使います。外すと、もう一度使う時は、打刻のタブレットの「スマホに登録」か事務所の登録の番号で登録し直します。</p>
         <div class="acts"><button type="button" class="btn sub wide" id="b-forget">このスマホの登録を外す</button></div>
       </div>
       <div class="nav"><button type="button" class="btn b-menu">メニューへ</button></div>
@@ -347,12 +347,12 @@
 <script src="shift-symbols.js?v=2026-12-01"></script>
 <script src="kintai-calc.js?v=2026-12-26"></script>
 <script src="kintai-leave.js?v=2026-12-24"></script>
-<script src="kintai-self-calc.js?v=2026-12-30.2"></script>
-<script src="kintai-self.js?v=2026-12-31.1"></script>
+<script src="kintai-self-calc.js?v=2026-12-31"></script>
+<script src="kintai-self.js?v=2026-12-31.2"></script>
 <script src="kintai-extras.js?v=2026-11-25"></script>
 <script src="kintai-board-calc.js?v=2026-12-23"></script>
 <script src="kintai-self-board.js?v=2026-12-30"></script>
-<script src="kintai-self-slip.js?v=2026-11-28"></script>
+<script src="kintai-self-slip.js?v=2026-12-31"></script>
 <script src="kintai-visit-calc.js?v=2026-12-10"></script>
 <script src="kintai-self-visit.js?v=2026-12-10"></script>
 <script src="kintai-self-punch.js?v=2026-12-30.2"></script>

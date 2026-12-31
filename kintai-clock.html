@@ -8,7 +8,7 @@
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-31">
 <link rel="preload" as="script" href="kintai-calc.js?v=2026-12-26">
-<link rel="preload" as="script" href="kintai-clock.js?v=2026-12-31">
+<link rel="preload" as="script" href="kintai-clock.js?v=2026-12-31.2">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-28">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-appnav.js?v=2026-12-31">
@@ -302,6 +302,14 @@ main[data-v="undo"] #k-panel .lbl{word-break:keep-all;overflow-wrap:anywhere;tex
 @media screen and (min-width: 900px){
   main[data-v="undo"] #k-panel .who{font-size:clamp(24px,3.2vw,34px)}
 }
+/* スマホに登録（2026-12-31 代表者の決定・位置と色は仮置き）: 完了の画面のボタンと、登録の QR。QR は暗い表示でも白地のまま。画面だけ */
+#k-panel .d-enr{margin-top:0}
+main[data-v="enr"] #k-panel .lbl,main[data-v="qr"] #k-panel .lbl{word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
+main[data-v="enr"] #k-panel .back{margin-top:24px;color:var(--sub);border-style:dashed}
+.qr{display:flex;justify-content:center;margin:4px 0 10px}
+.qr svg{display:block;width:min(300px,42vh,70vw);height:auto;border-radius:8px}
+.qr-t{margin:6px 0;font-size:17px;line-height:1.5}
+@media print{main[data-v="qr"] #k-panel{display:none}}
 </style>
 </head>
 <body>
@@ -335,7 +343,7 @@ main[data-v="undo"] #k-panel .lbl{word-break:keep-all;overflow-wrap:anywhere;tex
   <p class="sr" id="k-sr" role="status" aria-live="assertive"></p>
 </main>
 <button type="button" id="k-rest" hidden>画面を押すと戻ります</button>
-<script src="kintai-clock.js?v=2026-12-31"></script>
+<script src="kintai-clock.js?v=2026-12-31.2"></script>
 <script src="su-shell.js?v=2026-12-28"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-appnav.js?v=2026-12-31"></script>

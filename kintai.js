@@ -900,6 +900,7 @@
     if (!reqSum || reqSum.ym !== ym) out.push(waitBox('申請の承認待ち', '読み込み中…', false));
     else if (reqSum.err) out.push(waitBox('申請の承認待ち', reqSum.err, false));
     var shb = shBoxHtml(); if (shb) out.push(shb);   /* 社保の知らせ（入れた時だけ） */
+    var enb = window.KintaiEnroll && !reqNoDb && !ntNoDb ? window.KintaiEnroll.homeBox(enrCtx()) : null; if (enb) out.push(boxHtml(enb, 'data-tab="staff"'));   /* スマホの登録の確かめ待ち（ある時だけ） */
     var ctb = (typeof CT !== 'undefined' && CT) ? CT.homeBox(ctCtx(), boxHtml, waitBox) : ''; if (ctb) out.push(ctb);   /* 資格の期限（入れた時だけ） */
     var dtb = dtBoxHtml(); if (dtb) out.push(dtb);   /* 代替休暇（入れた時だけ） */
     return h + '<h2 style="font-size:16px;margin:0 0 4px">' + esc(perLabel()) + 'のようす</h2><p class="help">箱を押すと、その一覧の画面へ移ります。今日・要確認・勤務の決まりは30秒ごとに読み直します。勤務の決まり（休憩・勤務の間・続けて働いた日）は知らせだけで、数えた時間は変えません。</p>' +
@@ -1096,6 +1097,7 @@
   function paintStaff() {
     if (!passSt && !passBusy) loadPass();
     var list = staffByEmp();
+    devLoad();   /* スマホの登録の進み具合（読めたら描き直す・2026-12-31） */
     var rows = list.map(function (s) {
       return '<tr><td>' + esc(dispName(s)) + (s.display_name ? '<br><span class="raw">シフトの名前：' + esc(s.name) + '</span>' : '') + '</td><td>' + esc(officeName(s.office)) + '</td><td class="num">' + passCell(s) + '</td><td>' + esc(s.emp_code || '') + (s.emp_code ? '' : '<span class="tag rv">従業員コードなし</span>') + '</td><td>' + (s.active === false ? '<span class="tag">休止中</span>' : '') + '</td>' +
         staffMasterCells(s) +
@@ -1109,11 +1111,12 @@
     var printable = list.filter(function (s) { return s.active !== false; });   /* 表と同じ従業員コードの順（2026-11-20） */
     return printHead('打刻の番号') + '<div class="print-only"><h2>打刻の番号（本人にだけ伝えてください）</h2><table><thead><tr><th>番号</th><th>氏名</th></tr></thead><tbody>' +
       printable.map(function (s) { return '<tr><td>' + passCell(s) + '</td><td>' + esc(dispName(s)) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      (window.KintaiEnroll && !reqNoDb && !ntNoDb ? window.KintaiEnroll.html(enrCtx()) : '') +
       masterHtml() +
       '<div class="cd no-print"><div class="row"><button type="button" class="btn sm" data-act="import">シフトから職員と予定を取り込む</button><button type="button" class="btn sm" data-act="print">番号の表を印刷（番号と名前だけ・休止中の人は出しません）</button></div>' +
       '<p class="help">' + (passSt && passSt.none ? '打刻の番号は、' : 'はじめの打刻の番号（パスコード）は、誕生日の月日4桁（4月5日なら 0405）です。職員マスタの誕生日から自動で決まり、職員マスタを直すとすぐ変わります。本人が「自分の勤怠」で英数字4〜6文字に変えると「本人が決めたパスコード」と出ます（中身は事務所にも分かりません。忘れた時は「はじめのパスコードに戻す」を押します）。「同じ番号の人あり」の人は、タブレットで名前を選んで打刻します（番号だけの打刻は使えません）。職員マスタに誕生日が無い人・結んでいない人だけは、この表に出ている今までの番号で打刻します。今までの番号は、') +
       '職員マスタと結んだ人は職員マスタの職員No の頭に 0 を付けた番号（職員No 001 なら 0001）です。結んでいない人・職員No の無い人には自動で番号を振ります。' + (passSt && passSt.none ? 'タブレットではこの番号を入れて打刻します。' : '') + '番号は本人にだけ伝えてください。従業員コードはシフトアプリの職員の設定（freee の従業員コード）から取り込み、頭の A を抜いた4桁（A001 なら 0001）にして給与への出力に使います。この表は従業員コードの順です。シフトアプリで退職・休職・非表示にした人は「休止中」になり、タブレットで番号を入れても見つかりません。</p>' +
-      '<p class="help">「スマホで打刻」をオンにした人だけが、自分のスマホの「自分の勤怠」で出勤・退勤を打刻できます（初めは全員オフ。先に「スマホを登録」が要ります）。押すとすぐ保存します。オフにしても、それまでの打刻は残ります。「各種申請」を「表示」にした人だけ、「自分の勤怠」に打刻の直し・残業・休暇などの申請の画面が出ます（初めは全員「非表示」）。どちらも、本人が次に開いた時から変わります。</p>' +
+      '<p class="help">「スマホで打刻」をオンにした人だけが、自分のスマホの「自分の勤怠」で出勤・退勤を打刻できます（初めは全員オフ。先に本人のスマホの登録が要ります）。押すとすぐ保存します。オフにしても、それまでの打刻は残ります。「各種申請」を「表示」にした人だけ、「自分の勤怠」に打刻の直し・残業・休暇などの申請の画面が出ます（初めは全員「非表示」）。どちらも、本人が次に開いた時から変わります。</p>' +
       (passSt && passSt.err ? '<div class="band warn" role="status">打刻の番号が誕生日か今までの番号かを読めませんでした。<button type="button" class="btn sm" data-act="m-reload">もう一度読む</button></div>' : '') +
       '<div class="tw"><table class="kl-pin"><thead><tr><th>氏名</th><th>主事業所</th><th class="num">打刻の番号</th><th>従業員コード</th><th>状態</th><th>元</th><th>職員マスタ</th><th>打刻画面</th><th class="no-print"></th></tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="empty">まだ職員がいません。シフトから取り込んでください。</td></tr>') + '</tbody></table></div></div>' + (w ? '<div class="no-print">' + w + '</div>' : '') + (lkw ? '<div class="no-print">' + lkw + '</div>' : '');
   }
@@ -4956,6 +4959,25 @@
       '<p class="help">承認待ちの申請や、確かめていない人がいても締められます。締めた月分の日の申請は承認できなくなるので、締める前に確かめてください。</p></div>';
   }
   /* 「職員と番号」の行のボタン。登録の番号を出すのは管理者（二段階）だけ・お休み中の人には出さない（仮置き）。一覧と取り消しは勤怠の管理者ならだれでも */
+  /* スマホの登録の進み具合（kintai-enroll.js・2026-12-31） */
+  function enrCtx() { return { esc: esc, name: dispName, office: officeName, staff: data && data.staff || [], st: devSt, now: Date.now() }; }
+  function enrReload() { devSt = null; devGen++; devBusy = false; if (view === 'app' && !busy && (tab === 'staff' || tab === 'home')) paint(); }
+  function enrConfirm(btn) {
+    var ids = window.KintaiEnroll ? window.KintaiEnroll.pickedIds() : [];
+    if (busy || !ids.length) return;
+    ntAsk('次の ' + ids.length + ' 台を「本人に確かめた」にします。\n' + window.KintaiEnroll.pickedText(dispName) + '\nこのスマホで、本人の給与明細が開けるようになります。よろしいですか？').then(function (yes) {
+      if (!yes || busy) return;
+      busy = true; var restore = pressBusy(btn, '保存しています…');
+      rpc('kintai_self_devices_confirm', { p_ids: ids.map(Number) }).then(okOr).then(function (r) {
+        busy = false; window.KintaiEnroll.clear(); toast((r.n || 0) + ' 台を「本人に確かめた」にしました'); enrReload();
+      })['catch'](function (e) {
+        busy = false; restore();
+        if (e && e.kintai === 'notfound') { window.KintaiEnroll.clear(); toast('もう確かめ済みか、取り消されています。読み直しました'); enrReload(); return; }
+        if (!isNetErr(e) && !noDb(e) && !(e && e.code === '42501')) note('スマホの登録の確かめ', e);
+        toast(e && e.code === '42501' ? '「本人に確かめた」にできるのは、管理者と総務（2段階認証まで済ませた人）だけです。' : selfMsg(e));
+      });
+    });
+  }
   function selfBtns(s) {
     return (isAdmin() && s.active !== false ? '<button type="button" class="btn sm k5" data-act="sp-enroll" data-sid="' + esc(s.staff_id) + '">スマホを登録</button>' : '') +
       '<button type="button" class="btn sm k5" data-act="sp-list" data-sid="' + esc(s.staff_id) + '">スマホの一覧</button>';
@@ -5069,11 +5091,11 @@
       var open = (Array.isArray(r.codes) ? r.codes : []).filter(function (c) { return c && c.staff_id === sid && c.state === 'open'; }).length;
       var rows = devs.map(function (d) {
         var stt = DEV_ST[d.state] || String(d.state || '');
-        return '<tr><td>' + esc(dtTxt(d.created_at)) + '</td><td>' + esc(dtTxt(d.last_used_at)) + '</td><td>' + esc(stt) + (d.state === 'revoked' && d.revoked_at ? '（' + esc(dtTxt(d.revoked_at)) + '）' : '') + '</td>' +
+        return '<tr><td>' + esc(dtTxt(d.created_at)) + '</td><td>' + esc(window.KintaiEnroll ? window.KintaiEnroll.viaTxt(d) : '') + '</td><td>' + esc(dtTxt(d.last_used_at)) + '</td><td>' + esc(stt) + (d.state === 'revoked' && d.revoked_at ? '（' + esc(dtTxt(d.revoked_at)) + '）' : '') + '</td>' +
           '<td>' + (d.revoked_at ? '' : '<button type="button" class="btn sm ng k5" data-act="sp-revoke" data-id="' + esc(d.id) + '">取り消す</button>') + '</td></tr>';
       }).join('');
       openDlg(title, '<p class="help">この人が「自分の勤怠」を登録したスマホです（取り消してから90日を過ぎた行は出しません）。暗証番号を忘れた時・スマホを替えた時は、取り消してから管理者が「スマホを登録」で登録し直します。</p>' +
-        '<div class="tw"><table><thead><tr><th>登録した日時</th><th>最後に使った日</th><th>状態</th><th></th></tr></thead><tbody>' + (rows || '<tr><td colspan="4" class="empty">まだスマホを登録していません</td></tr>') + '</tbody></table></div>' +
+        '<div class="tw"><table><thead><tr><th>登録した日時</th><th>登録の道</th><th>最後に使った日</th><th>状態</th><th></th></tr></thead><tbody>' + (rows || '<tr><td colspan="5" class="empty">まだスマホを登録していません</td></tr>') + '</tbody></table></div>' +
         (open ? '<p class="help">使われていない登録の番号が ' + esc(String(open)) + ' つあります（出してから10分で使えなくなります）。</p>' : ''), true);
       dlgCtx = ctx;
     })['catch'](function (e) {
@@ -5098,7 +5120,7 @@
     if (!reason) return;
     busy = true; var restore = pressBusy(btn, '取り消しています…', $('g-dlg-f'));
     rpc('kintai_self_device_revoke', { p_id: Number(ctx.id), p_reason: reason }).then(okOr).then(function () {
-      busy = false; toast('スマホの登録を取り消しました');
+      busy = false; toast('スマホの登録を取り消しました'); enrReload();
       openDevices(ctx.sid);
     })['catch'](function (e) {
       busy = false; restore();
@@ -5154,7 +5176,7 @@
       if (my !== devGen) return;
       var has = {};
       (Array.isArray(r.devices) ? r.devices : []).forEach(function (d) { if (d && d.state === 'active' && !d.revoked_at && typeof d.staff_id === 'string') has[d.staff_id] = true; });
-      devSt = { at: Date.now(), has: has };
+      devSt = { at: Date.now(), has: has, devices: Array.isArray(r.devices) ? r.devices : [], canConfirm: r.can_confirm === true };
     })['catch'](function (e) {
       if (my !== devGen) return;
       if (!isNetErr(e) && !reqKnown(e) && !noDb(e)) note('スマホの一覧（知らせ）', e);
@@ -5162,7 +5184,7 @@
     }).then(function () {
       if (my !== devGen) return;
       devBusy = false;
-      if (view === 'app' && !busy && !printAll && tab === 'home') paint();
+      if (view === 'app' && !busy && !printAll && (tab === 'home' || tab === 'staff')) paint();
     });
   }
   /* 知らせる相手の行。kind 'not_in'＝今日の塊に not_in_yet の印がある人（ホームの「今日」の箱と同じ）・'missing'＝要確認の一覧の missing_in／missing_out の塊（14日以内の日・新しい日から）。
@@ -5421,9 +5443,14 @@
       else if (a === 'sp-mark') setMark(b.getAttribute('data-sid'), b.getAttribute('data-key'), b.getAttribute('data-on') === '1', b);
       else if (a === 'sp-revoke') openRevoke(b.getAttribute('data-id'));
       else if (a === 'sp-revoke-go') saveRevoke(b);
+      else if (a === 'enr-reload') enrReload();
+      else if (a === 'enr-go') enrConfirm(b);
     });
+    document.addEventListener('toggle', function (e) { if (e.target && e.target.id === 'g-enr-all' && window.KintaiEnroll) window.KintaiEnroll.setOpen(e.target.open); }, true);
     document.addEventListener('change', function (e) {
       var id = e.target && e.target.id;
+      var ei = e.target && e.target.getAttribute && e.target.getAttribute('data-enr');
+      if (ei && window.KintaiEnroll) { window.KintaiEnroll.pick(ei, e.target.checked); var eon = window.KintaiEnroll.pickedIds(); Array.prototype.forEach.call(document.querySelectorAll('[data-enr]'), function (x) { x.checked = eon.indexOf(x.getAttribute('data-enr')) >= 0; }); if ($('g-enr-go')) $('g-enr-go').disabled = !window.KintaiEnroll.pickedIds().length; return; }   /* スマホの登録の「確かめた」の✔︎ */
       if (e.target && e.target.getAttribute && e.target.getAttribute('data-al-day') === '1') { alDayToggle(e.target); return; }   /* 個人の月の「早遅手当」の✔︎（2026-12-08） */
       if (id && id.indexOf('als-p-') === 0) fsTouched = true;   /* 人ごとの「打刻どおりに数える」（手当の鍵は決めない・2026-12-20） */
       else if (id && id.indexOf('als-f-') === 0) ofTouched = true;   /* 人ごとの残業の切り捨て（手当の鍵は決めない） */

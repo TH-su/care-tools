@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   var WAIT_MS = 12000, EVERY_MS = 5 * 60000, AGAIN_MS = 60000;
-  var WHY = { mismatch: 'パスコードが、選んだ名前と合いませんでした', stale: '届くまでに72時間を過ぎました（または端末の時計が進んでいます）', notfound: '打刻の番号が見つかりませんでした', many: '同じ番号の人が2人以上います', clientid: 'ほかの人の打刻と控えの番号が重なりました' };
+  var WHY = { mismatch: 'パスコードが、選んだ名前と合いませんでした（打刻の後にパスコードを変えた時も出ます）', stale: '届くまでに72時間を過ぎました（または端末の時計が進んでいます）', notfound: '打刻の番号が見つかりませんでした', many: '同じ番号の人が2人以上います', clientid: 'ほかの人の打刻と控えの番号が重なりました' };
   var host = null, opt = {}, rows = [], errs = {}, msg = '', busyId = null, off = false, shut = 0, reading = false, readAt = 0, seq = 0;
 
   function rpc(name, args) {

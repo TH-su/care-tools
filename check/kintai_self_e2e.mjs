@@ -567,6 +567,20 @@ try {
     t('N. 閉じると明細を画面から捨てる', (await page.evaluate(() => document.getElementById('slip-box').textContent)) === '');
     t('N. 画面のエラーなし', errors.length === 0, errors);
     await context.close();
+    /* 打刻のタブレットで登録し、事務所がまだ確かめていないスマホ（統合 0293）: 給与明細だけが開かず、理由と頼み先を出す */
+    {
+      const stU = fake(), baseU = stU.handle;
+      stU.handle = (b) => (b.op === 'payslips' || b.op === 'payslip' ? { ok: false, error: 'unconfirmed' } : baseU(b));
+      const u = await openPage(stU, '/kintai-self.html');
+      await u.page.evaluate((k) => { localStorage.setItem('kintai_self_key', k); }, KEY);
+      await u.page.reload(); await u.page.fill('#in-pin', '1357'); await u.page.click('#b-pin'); await u.page.waitForSelector('#p-menu:visible, #days-list .day', { timeout: 10000 });
+      await goTab(u.page, 'slip'); await u.page.waitForFunction(() => /事務所がまだ本人に確かめていない/.test(document.getElementById('p-slip').textContent), null, { timeout: 10000 }).catch(() => {});
+      const ut = await u.page.textContent('#p-slip');
+      t('N. 事務所の確かめがまだのスマホは、給与明細の代わりに理由と頼み先を出す', /事務所がまだ本人に確かめていないため、給与明細はまだ開けません/.test(ut) && /「スマホを登録しました」と伝えて/.test(ut) && !/円/.test(ut), ut);
+      await goTab(u.page, 'days'); await u.page.waitForSelector('#days-list .day', { timeout: 10000 });
+      t('N. 事務所の確かめがまだでも、タイムカードは見られる・エラーなし', u.errors.length === 0, u.errors);
+      await u.context.close();
+    }
     /* 古い受け口（0145 の前・知らない op を format で断る） */
     const stO = fake();
     ({ context, page, errors } = await openPage(stO, '/kintai-self.html'));

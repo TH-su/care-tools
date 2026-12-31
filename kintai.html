@@ -42,11 +42,12 @@
 <link rel="preload" as="script" href="kintai-ext.js?v=2026-12-31">
 <link rel="preload" as="script" href="kintai-sched-hist.js?v=2026-12-17">
 <link rel="preload" as="script" href="kintai-names.js?v=2026-12-24">
-<link rel="preload" as="script" href="kintai-rejects.js?v=2026-12-26">
+<link rel="preload" as="script" href="kintai-rejects.js?v=2026-12-31">
+<link rel="preload" as="script" href="kintai-enroll.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-xlsx.js?v=2026-12-25">
 <link rel="preload" as="script" href="kintai-freee-forms.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
-<link rel="preload" as="script" href="kintai.js?v=2026-12-31">
+<link rel="preload" as="script" href="kintai.js?v=2026-12-31.2">
 <link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-board.js?v=2026-11-25">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-28">
@@ -174,6 +175,15 @@ legend{font-weight:600;padding:0 6px}
 .kr-act{display:flex;flex-wrap:wrap;gap:8px}
 .kr-act .btn{min-height:44px}
 /* 打刻画面の名前（kintai-names.js・2026-12-23 本人指示・見た目は仮置き） */
+.enr-n{display:flex;flex-wrap:wrap;gap:10px}
+.enr-n p{flex:1 1 200px;margin:0;padding:10px 14px;border:1px solid var(--line);border-radius:10px;font-size:16px}
+.enr-n p.on{background:var(--warn-bg);color:var(--warn)}
+.enr-n b{font-size:28px;font-variant-numeric:tabular-nums}
+.enr-n span{display:block;font-size:14px}
+.enr-h{font-size:16px;margin:14px 0 4px}
+.enr-ck{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+.enr-ck input{width:22px;height:22px}
+#g-enr details{margin-top:10px}#g-enr summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
 .kn-lead{margin:0 0 4px}
 .kn-bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
 .kn-msg{display:block;position:sticky;top:0;z-index:1;background:var(--card);min-height:24px;margin:4px 0 0;padding:4px 0;font-weight:700;color:var(--ok)}
@@ -460,11 +470,12 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
 <script src="kintai-ext.js?v=2026-12-31"></script>
 <script src="kintai-sched-hist.js?v=2026-12-17"></script>
 <script src="kintai-names.js?v=2026-12-24"></script>
-<script src="kintai-rejects.js?v=2026-12-26"></script>
+<script src="kintai-rejects.js?v=2026-12-31"></script>
+<script src="kintai-enroll.js?v=2026-12-31"></script>
 <script src="su-xlsx.js?v=2026-12-25"></script>
 <script src="kintai-freee-forms.js?v=2026-12-25"></script>
 <script src="su-qr.js?v=2026-11-08"></script>
-<script src="kintai.js?v=2026-12-31"></script>
+<script src="kintai.js?v=2026-12-31.2"></script>
 <script src="kintai-board-calc.js?v=2026-12-23"></script>
 <script src="kintai-board.js?v=2026-11-25"></script>
 <script src="su-shell.js?v=2026-12-28"></script>
