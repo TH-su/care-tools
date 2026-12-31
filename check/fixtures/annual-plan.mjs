@@ -1,7 +1,7 @@
 /* check/fixtures/annual-plan.mjs — 「委員会・研修・訓練」を、架空の職員・架空の記録で開くための材料（2026-12-26 新設）
  *
  * snap.mjs の材料の形（URL・match・storage・routes・sheets・respond）。時計は snap.mjs の固定の時刻（2026-01-14＝2025年度）に合わせて材料を置く。
- *   sheets … 年度の一覧（A4 横）・研修の回の記録（A4 縦）・研修の受講の一覧（A4 横）の3枚
+ *   sheets … 年度の一覧（A4 横）・研修の回の記録（A4 縦）・研修の受講の一覧（A4 横）・年度の実施状況の一覧（A4 縦）の4枚
  *   routes … Supabase への通信を全部横取りし、ログインの確かめ・アプリの使える人・この画面の口（anp_list・anp_put・anp_staff・anp_file_add・anp_file_remove・anp_badge）・
  *            委員会の会議の口（cmt_meet_list・cmt_meet_put）・事故報告書の表の読み取り・添付の置き場に、共通 DB の契約どおりの架空の応答を返す。
  *            保存は横取りの間だけメモリに覚える。opt.log に配列を渡すと、口の名前と送った中身を覚える（氏名を送っていないことの確かめに使う）
@@ -165,6 +165,7 @@ function prep(arg) {
     window.print = function () {};
     const X = window.Anp, click = (sel, text) => { const b = [...document.querySelectorAll(sel)].find((x) => x.textContent.indexOf(text) >= 0); if (b) b.click(); return !!b; };
     if (a.kind === 'year') { if (!click('#anp-sum button', '年度の一覧を刷る')) return false; }
+    if (a.kind === 'status') { if (!click('#anp-sum button', '実施状況の一覧を刷る')) return false; }
     if (a.kind === 'staff') {
       document.querySelector('#anp-tabs [data-tab="staff"]').click();
       if (!(await wait(() => document.getElementById('anp-staff')))) return false;
@@ -183,5 +184,6 @@ export const sheets = [
   { key: 'year', arg: { kind: 'year' }, ready: '#anp-print .anps-year', prepare: prep },
   { key: 'rec', arg: { kind: 'rec' }, ready: '#anp-print .anps-rec', prepare: prep },
   { key: 'staff', arg: { kind: 'staff' }, ready: '#anp-print .anps-staff', prepare: prep },
+  { key: 'status', arg: { kind: 'status' }, ready: '#anp-print .anps-st', prepare: prep },
 ];
 export function respond() { return { ok: true, rows: seed().map((r) => ({ id: r.id, kind: r.kind, item: r.item, date: r.date, body: r.body, rev: r.rev, at: '2026-01-14T00:00:00Z' })), files: [] }; }

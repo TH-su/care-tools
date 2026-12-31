@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-m+fSNaG8XearMwyiY+mF7+/Nwcl9YbVckP7gWjuP7zM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-q5xqtgcHufB3kMQkk/lYc4O82zyY3bjKK6PSKW+CVn8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
@@ -15,7 +15,7 @@
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
 <link rel="preload" as="script" href="su-appnav.js?v=2026-12-30.2">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-30">
+<link rel="preload" as="script" href="su-report.js?v=2026-12-31">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
 <meta http-equiv="Cache-Control" content="no-store">
@@ -772,6 +772,28 @@ body.printing .b-axis:not(.r), body.printing .b-heads > .b-head:first-child { po
 #stSameBldOut th, #stSameBldOut td { border: 1px solid #c9c9c9; padding: 2px 6px; text-align: right; white-space: nowrap; }
 #stSameBldOut th { background: #f3f3f3; text-align: center; }
 #stSameBldOut td:first-child { text-align: left; }
+/* 熊本市の計算書（別紙10）に写す値・手で入れる欄・内訳（2026-12-31・画面だけ） */
+#sbSheet[hidden], #sbManual[hidden], #sbNames[hidden], #sbManualRows tr[hidden] { display: none; }
+#sbSheet { margin-top: 8px; font-size: 0.8125rem; line-height: 1.5; }
+#sbSheet .sb-h { font-weight: 700; color: var(--g8); }
+#sbSheet .sb-p { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--g3); overflow-x: auto; }
+#sbSheet table { border-collapse: collapse; font-size: 0.75rem; margin: 4px 0; }
+#sbSheet th, #sbSheet td { border-bottom: 1px solid var(--g3); padding: 3px 6px; text-align: right; white-space: nowrap; }
+#sbSheet th { color: var(--g7); white-space: normal; vertical-align: bottom; }
+#sbTables th:last-child, #sbTables td:last-child { white-space: normal; min-width: 7.5em; }
+#sbSheet th:first-child, #sbSheet td:first-child, #sbSheet .sb-l { text-align: left; }
+#sbSheet .sb-sum td { font-weight: 700; border-top: 1px solid var(--g7); }
+#sbSheet .sb-over { color: #c62828; font-weight: 700; }
+#sbMsg:empty { display: none; }
+#sbMsg.sb-ng, #sbSheet .sb-ng { color: #c62828; }
+#sbSheet .sb-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+#sbSheet .sb-tools label { margin: 0; }
+#sbSheet .sb-tools select.inp { width: auto; padding: 4px 8px; font-size: 0.8125rem; }
+#sbManualRows { overflow-x: auto; position: relative; }
+#sbManual, #sbNames { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--g3); }
+#sbManual input.inp { width: 5.5em; padding: 4px 8px; text-align: right; }
+#sbManual .sb-vh { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+#sbNames .sb-m { padding: 6px 0; border-bottom: 1px solid var(--g2); }
 
 /* ===== 24時間配置・食事対応表（A4縦・2026-10-27 本人指示） =====
  * 紙面 #rp-print は画面では出さず、su-print が印刷の間だけ body に su-print-staff24 を付けて出す（盤面の A3 印刷の規則は変えない）。
@@ -780,6 +802,16 @@ body.printing .b-axis:not(.r), body.printing .b-heads > .b-head:first-child { po
 #btnStaff24[hidden] { display: none; }
 #rp-print { display: none; }
 body.su-print-staff24 #rp-print, body.su-print-staff24range #rp-print { display: block; }
+/* 同一建物減算の計算書に写す値（A4縦1枚・2026-12-31）も同じ紙面を使う（24時間配置表の規則は変えない） */
+body.su-print-samebld #rp-print { display: block; }
+.sb-paper .rp-title { margin: .6em 0 .8em; }
+.sb-paper table { margin: .8em 0; }
+.sb-paper .sb-num { text-align: right; font-variant-numeric: tabular-nums; }
+.sb-paper tr.sb-sum td { font-weight: 700; border-top-width: 2px; }
+.sb-paper .sb-line { margin-bottom: .3em; }
+.sb-paper .sb-sub { font-weight: 700; margin: 1em 0 .3em; }
+.sb-paper .sb-notes { margin: 0; padding-left: 1.4em; }
+.sb-paper .sb-notes li { margin-bottom: .2em; }
 /* まとめて印刷（2026-10-27）: 1日を1枚にする。文字の大きさは全部の日で同じ（--rp-fs を紙面全体に当てる） */
 .rp-sheet .rp-page { break-after: page; page-break-after: always; }
 .rp-sheet .rp-page:last-child { break-after: auto; page-break-after: auto; }
@@ -1243,10 +1275,28 @@ body.su-print-staff24 #rp-print, body.su-print-staff24range #rp-print { display:
   <div class="fld" style="margin-top:10px"><label>同一建物減算の割合（訪問介護・総合事業・盤面からの見込み）</label>
     <div class="btn-row" style="margin-top:0">
       <button class="btn sm" id="stSameBld">前6月を盤面から数える</button>
+      <button class="btn sm" id="sbPrint" type="button">計算書に写す値を印刷（A4）</button>
       <span class="sp"></span><span class="hint" id="stSameBldMsg"></span>
     </div>
+    <div class="hint sb-ng" id="sbMsg" role="status"></div>
+    <!-- 熊本市の計算書（別紙10）に写す値（2026-12-31）。数えた後に出す。氏名は「内訳を見る」の画面の中だけ -->
+    <div id="sbSheet" hidden>
+      <div class="sb-h">熊本市の計算書（別紙10）に写す値</div>
+      <div id="sbTables"></div>
+      <div class="sb-tools">
+        <label for="sbPeriod">印刷・内訳の判定期間</label>
+        <select class="inp" id="sbPeriod"></select>
+        <button class="btn sm" id="sbManualBtn" type="button" aria-expanded="false" aria-controls="sbManual">人数を手で入れる</button>
+        <button class="btn sm" id="sbNamesBtn" type="button" aria-expanded="false" aria-controls="sbNames">内訳を見る</button>
+      </div>
+      <div id="sbManual" hidden>
+        <div class="hint">盤面の無い月は、請求の実績の人数を入れてください（要支援の方は入れません）。2つとも入れた月は盤面より優先します。人数だけをこの端末に保存します。</div>
+        <div id="sbManualRows"></div>
+      </div>
+      <div id="sbNames" hidden></div>
+    </div>
     <div id="stSameBldOut"></div>
-    <div class="hint">盤面に置いた支援から、判定の期間に訪問した利用者の実人数を、入居者（同一建物）と外部の利用者に分けて数えます（外部かどうかは週間計画の「外部」の印・要支援の方は総合事業として別に数える）。割合が90%以上だと、同一建物の利用者への減算が10%から12%になります（正当な理由がある場合を除く）。訪問の回数は参考です。請求の実績や熊本市の数え方とは違うことがあるので、届出の前に請求で確かめてください。サーバーから読むだけで、何も書き換えません。</div>
+    <div class="hint">盤面に置いた支援から、月ごとに訪問した利用者の実人数を、入居者（同一建物）と外部の利用者に分けて数えます（外部かどうかは週間計画の「外部」の印・要支援の方は総合事業として別に数える）。熊本市の計算書は、月ごとの実人数を6か月分合計して割合を出します（同じ方も月の数だけ数えます・小数第3位まで切り捨て）。割合が90%以上だと、同一建物の利用者への減算が10%から12%になります（正当な理由がある場合を除く）。訪問の回数は参考です。請求の実績とは違うことがあるので、提出の前に請求で確かめてください。入居者か外部か、要介護か要支援かは、週間計画の今の印で過去の月も数えます。判定期間の途中で入居した方・介護度が変わった方が居る月は、人数を手で直してください。盤面に札があれば提供したと数えます。丸1か月入院して訪問が無かった方が居る月は、人数を手で直してください。サーバーから読むだけで、何も書き換えません。</div>
   </div>
   <div class="btn-row">
     <button class="btn" id="stPull">サーバーから取得</button>
@@ -5860,6 +5910,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     sameBuildingKindMap: sameBuildingKindMap,
     sameBuildingPeople: sameBuildingPeople,
     sameBuildingPeriods: sameBuildingPeriods,
+    sameBuildingNames: sameBuildingNames,
+    sameBuildingSheet: sameBuildingSheet,
+    sameBuildingManualNorm: sameBuildingManualNorm,
+    sameBuildingDueIndex: sameBuildingDueIndex,
     careEventsFor: careEventsFor,
     careEvIdOnlyInPlans: careEvIdOnlyInPlans,
     careRefPlanDue: careRefPlanDue,
@@ -5954,7 +6008,9 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (!c) c = String((t && (t.svcCode || t.label)) || '');
     return SVC_ANS_RE.test(c) ? 'sogo' : 'kaigo';
   }
-  function sameBuildingPeople(days, extOf, kindOf, from, to) {
+  /* 期間の中の利用者を分けた集まり（人数の sameBuildingPeople と、内訳の sameBuildingNames が同じ数え方を使う）。
+   * 値は盤面に入っている氏名そのまま（最初に出た書き方） */
+  function sameBuildingSets_(days, extOf, kindOf, from, to) {
     var sets = { kaigo: { inB: {}, ext: {} }, sogo: { inB: {}, ext: {} } }, unk = {}, nDays = 0, i, k;
     for (i = 0; i < (days || []).length; i++) {
       var d = days[i];
@@ -5965,14 +6021,25 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (!t || t.kind !== 'care' || t.staffId === null || t.staffId === undefined || t.parked) continue;
         var nm = normName_(t.residentName), e = extOf(nm), kd = kindOf(nm);
         if (kd === 'code') kd = sameBuildingTaskKind_(t, kindOf && kindOf.evCat);
-        if ((e !== true && e !== false) || !sets[kd]) { unk['.' + nm] = 1; continue; }
-        sets[kd][e ? 'ext' : 'inB']['.' + nm] = 1;
+        if ((e !== true && e !== false) || !sets[kd]) { if (!unk['.' + nm]) unk['.' + nm] = String(t.residentName || '') || '（氏名なし）'; continue; }
+        var g = sets[kd][e ? 'ext' : 'inB'];
+        if (!g['.' + nm]) g['.' + nm] = String(t.residentName || '') || '（氏名なし）';
       }
     }
+    return { days: nDays, sets: sets, unk: unk };
+  }
+  function sameBuildingPeople(days, extOf, kindOf, from, to) {
+    var r = sameBuildingSets_(days, extOf, kindOf, from, to), sets = r.sets;
     function n(o) { return Object.keys(o).length; }
-    return { days: nDays, unk: n(unk),
+    return { days: r.days, unk: n(r.unk),
              kaigo: { inB: n(sets.kaigo.inB), ext: n(sets.kaigo.ext) },
              sogo: { inB: n(sets.sogo.inB), ext: n(sets.sogo.ext) } };
+  }
+  /* 訪問介護の利用者の氏名（同一建物・外部）と、見分けられない利用者の氏名。画面の「内訳を見る」だけが使う（紙・端末・サーバーには出さない） */
+  function sameBuildingNames(days, extOf, kindOf, from, to) {
+    var r = sameBuildingSets_(days, extOf, kindOf, from, to);
+    function v(o) { return Object.keys(o).map(function (k) { return o[k]; }); }
+    return { inB: v(r.sets.kaigo.inB), ext: v(r.sets.kaigo.ext), unk: v(r.unk) };
   }
   /* 割合（%・小数1桁）。分母0は null */
   function sameBuildingPct(a, b) { return (a + b) > 0 ? Math.round(a / (a + b) * 1000) / 10 : null; }
@@ -5988,6 +6055,93 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     else if (mth >= 9) { cur = second(y); prev = first(y); }
     else { cur = second(y - 1); prev = first(y - 1); }
     return [prev, cur];
+  }
+  /* 書類を作る期限（due）がまだ過ぎていない期間のうち、期限がいちばん近い物の番号。
+   * 9/1〜9/15 と 3/1〜3/15 は、今日を含む期間でなく、期限が迫っている1つ前の期間になる */
+  function sameBuildingDueIndex(periods, today) {
+    var best = -1, bestDue = '', i;
+    for (i = 0; i < (periods || []).length; i++) {
+      var p = String(periods[i].due).split('/');
+      var due = p[0] + '-' + (p[1].length < 2 ? '0' : '') + p[1] + '-' + (p[2].length < 2 ? '0' : '') + p[2];
+      if (due >= today && (best < 0 || due < bestDue)) { best = i; bestDue = due; }
+    }
+    return best < 0 ? (periods || []).length - 1 : best;
+  }
+
+  /* ── 熊本市の「（別紙10）訪問介護、訪問型サービスにおける同一建物減算に係る計算書」に写す値（2026-12-31）──
+   * 市の様式は、判定期間の月ごとに (1) 訪問介護を提供した利用者の総数（要支援は含めない）と (2) そのうち同一建物の利用者数を書き、
+   * 6か月を合計して (3) 割合 = 合計(2) ÷ 合計(1) を小数第3位まで（切り捨て）で出す。同じ人は月の数だけ数える
+   * （期間を通した実人数で割る値とも、月ごとの割合の平均とも違う）。
+   * manual（{ 'YYYY-MM': { total, inB } }）に値がある終わった月は盤面より優先する＝盤面の無い月を人が入れるため。途中の月・これからの月の手の値は使わない。
+   * 当日はまだ行っていない訪問の札が数に入るので、月・期間とも最後の日の当日は「途中」とする。
+   * 数える札が1枚も無い日は、盤面のそろった日に入れない（空の盤面だけの月を0名と言い切らないため）。
+   * 盤面から数えた終わった月に見分けられない利用者が居れば 'unsure'。short・unsure の月が1つでもあれば判定しない（reasons に理由）。
+   * 割合は千分率の整数（milli）で持つ＝切り捨て・90%の判定・表示の3つが食い違わない。読むだけで、どのデータも直さない */
+  function sameBuildingManualNorm(obj) {
+    var out = {}, k;
+    function ok(n) { return typeof n === 'number' && isFinite(n) && Math.floor(n) === n && n >= 0; }
+    if (!obj || typeof obj !== 'object') return out;
+    for (k in obj) {
+      if (!Object.prototype.hasOwnProperty.call(obj, k) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(k)) continue;
+      var v = obj[k];
+      if (v && typeof v === 'object' && ok(v.total) && ok(v.inB) && v.inB <= v.total) out[k] = { total: v.total, inB: v.inB };
+    }
+    return out;
+  }
+  function sameBuildingSheet(days, extOf, kindOf, period, to, manual, failedDates) {
+    var man = sameBuildingManualNorm(manual), failed = failedDates || [], months = [], i;
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function failedIn(from, upto) { for (var f = 0; f < failed.length; f++) if (failed[f] >= from && failed[f] <= upto) return true; return false; }
+    var y = Number(period.from.slice(0, 4)), m = Number(period.from.slice(5, 7)), endYm = period.to.slice(0, 7);
+    var upTo = to < period.to ? to : period.to, inPeriod = [];
+    for (i = 0; i < (days || []).length; i++) if (days[i] && typeof days[i].date === 'string' && days[i].date >= period.from && days[i].date <= upTo) inPeriod.push(days[i]);
+    var stats = {}, st = sameBuildingStats(inPeriod, extOf);
+    for (i = 0; i < st.length; i++) stats[st[i].ym] = st[i];
+    var sumTotal = 0, sumInB = 0, reasons = { short: false, unsure: false }, visits = { inB: 0, ext: 0, unk: 0, months: 0, avg: null }, fullVisits = 0;
+    var cardDays = {}, unplaced = {};   /* 月ごとの、数える札のある日・未配置で数えなかった支援の数 */
+    for (i = 0; i < inPeriod.length; i++) {
+      var dt = inPeriod[i].date, mk = dt.slice(0, 7), ts = inPeriod[i].tasks || [];
+      for (var q = 0; q < ts.length; q++) {
+        if (!ts[q] || ts[q].kind !== 'care') continue;
+        if (ts[q].staffId === null || ts[q].staffId === undefined || ts[q].parked) unplaced[mk] = (unplaced[mk] || 0) + 1;
+        else { if (!cardDays[mk]) cardDays[mk] = {}; cardDays[mk][dt] = 1; }
+      }
+    }
+    for (;;) {
+      var ym = y + '-' + pad(m);
+      if (ym > endYm) break;
+      var from = ym + '-01', nLast = new Date(y, m, 0).getDate(), last = ym + '-' + pad(nLast);
+      var row = { ym: ym, total: 0, inB: 0, src: 'board', boardDays: 0, calDays: 0, state: 'future', failed: false, unk: 0, unplaced: 0, sogoTotal: 0, sogoInB: 0 };
+      if (from <= to) {
+        var ended = last < to, mv = ended ? man[ym] : null, end = ended ? last : to, p = sameBuildingPeople(inPeriod, extOf, kindOf, from, end);
+        row.src = mv ? 'manual' : 'board';
+        row.boardDays = Object.keys(cardDays[ym] || {}).length;
+        row.unplaced = unplaced[ym] || 0;
+        row.calDays = ended ? nLast : Number(to.slice(8, 10));
+        row.failed = failedIn(from, end);
+        row.unk = p.unk;
+        row.sogoInB = p.sogo.inB; row.sogoTotal = p.sogo.inB + p.sogo.ext;
+        row.inB = mv ? mv.inB : p.kaigo.inB;
+        row.total = mv ? mv.total : p.kaigo.inB + p.kaigo.ext;
+        var boardOk = row.boardDays >= row.calDays && !row.failed;
+        row.state = !ended ? 'partial' : (mv ? 'ok' : (!boardOk ? 'short' : (row.unk ? 'unsure' : 'ok')));
+        if (ended && !mv) { if (!boardOk) reasons.short = true; if (row.unk) reasons.unsure = true; }
+        sumTotal += row.total; sumInB += row.inB;
+        var v = stats[ym];
+        if (v) { visits.inB += v.inB; visits.ext += v.ext; visits.unk += v.unk; }
+        if (ended && boardOk) { visits.months++; fullVisits += v.inB + v.ext + v.unk; }   /* 平均は、盤面のそろった月だけで出す（足りない月を入れると低く出る） */
+      }
+      months.push(row);
+      if (++m > 12) { m = 1; y++; }
+    }
+    if (visits.months) visits.avg = Math.round(fullVisits / visits.months * 10) / 10;
+    var milli = sumTotal > 0 ? Math.floor(sumInB * 1000 / sumTotal) : null;
+    var all = sameBuildingPeople(inPeriod, extOf, kindOf, period.from, upTo);
+    return { period: period, to: upTo, months: months, sumTotal: sumTotal, sumInB: sumInB,
+             milli: milli, ratio: milli === null ? null : milli / 1000,
+             reasons: reasons,
+             verdict: to <= period.to ? 'ongoing' : (reasons.short || reasons.unsure ? 'incomplete' : (milli === null ? 'none' : (milli >= 900 ? 'over' : 'under'))),
+             people: { inB: all.kaigo.inB, ext: all.kaigo.ext }, unk: all.unk, visits: visits };
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.WSModel = api;
@@ -17202,6 +17356,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
      * su-print が印刷の準備で body に su-printing を付けている時だけ当たる＝盤面の A3 印刷の3つの経路（印刷ボタン・Cmd+P・旧Safari）では常に素通り */
     if (document.body.classList.contains('su-printing')) {
       if (staff24Open_()) return;
+      if (sameBldArm_ && $('mSettings').classList.contains('on')) return;   /* 同一建物減算の計算書に写す値（A4縦）の印刷中 */
       /* 表の窓が閉じているのに準備が残っている（afterprint が来ない環境）時は、それを片付けて盤面の A3 を刷る（反証レビュー 2026-10-27 L1） */
       try { if (window.SUPrint) window.SUPrint.clear(); } catch (eSc) { wsNote_('24時間配置表の後始末', eSc); }
       if (document.body.classList.contains('su-printing')) return;
@@ -23403,7 +23558,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (viaSb) sbNext_(); else googleFill_();
   }
   /* 表の HTML（数字・日付・固定の文字だけ＝利用者名は入れない）と知らせの文。
-   * 判定の割合は利用者の実人数（訪問介護と総合事業は別々）で出し、90%以上を赤にする。訪問の回数は参考として並べる。
+   * 割合は利用者の実人数（訪問介護と総合事業は別々）で出し、月の行は90%以上を赤にする。期間の行と訪問の回数は参考（熊本市の計算書の数え方は sameBldTables_）。
    * 読めなかった日がある月・期間は「参考」として赤にしない */
   function sameBldRender_(r, extOf, kindOf, periods, to) {
     var failedDates = {};
@@ -23424,15 +23579,16 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     for (i = 0; i < visits.length; i++) { vByYm[visits[i].ym] = visits[i]; unkVisits += visits[i].unk; }
     var head = '<tr><th rowspan="2">{L}</th><th rowspan="2">盤面の日数</th><th colspan="3">訪問介護（実人数）</th><th colspan="3">総合事業（実人数）</th><th colspan="2">参考: 訪問介護と総合事業の訪問の回数</th>{X}</tr>' +
                '<tr><th>入居者</th><th>外部</th><th>割合</th><th>入居者</th><th>外部</th><th>割合</th><th>入居者</th><th>外部</th>{Y}</tr>';
+    /* extra は判定の期間の行だけ。訪問介護の期間を通した実人数の割合は熊本市の数え方と違う参考の値なので赤にしない（判定は sameBldTables_・2026-12-31） */
     function row_(label, from, upto, extra) {
       var p = M.sameBuildingPeople(r.days, extOf, kindOf, from, upto), part = failedIn_(from, upto), a = 0, b = 0, k;
       for (k in vByYm) if (k >= from.slice(0, 7) && k <= upto.slice(0, 7)) { a += vByYm[k].inB; b += vByYm[k].ext; }
       return '<tr><td>' + label + '</td><td>' + p.days + '／' + calDays_(from, upto) + '</td>' +
-        '<td>' + p.kaigo.inB + '</td><td>' + p.kaigo.ext + '</td>' + pctCell_(p.kaigo.inB, p.kaigo.ext, part, true) +
+        '<td>' + p.kaigo.inB + '</td><td>' + p.kaigo.ext + '</td>' + pctCell_(p.kaigo.inB, p.kaigo.ext, part, !extra) +
         '<td>' + p.sogo.inB + '</td><td>' + p.sogo.ext + '</td>' + pctCell_(p.sogo.inB, p.sogo.ext, part, true) +
         '<td>' + a + '</td><td>' + b + '</td>' + (extra || '') + '</tr>';
     }
-    var h = '<table style="font-size:0.75rem;margin-top:6px">' + head.replace('{L}', '判定の期間').replace('{X}', '<th rowspan="2">適用</th><th rowspan="2">届出</th>').replace('{Y}', '');
+    var h = '<table style="font-size:0.75rem;margin-top:6px">' + head.replace('{L}', '参考: 期間を通した実人数').replace('{X}', '<th rowspan="2">適用</th><th rowspan="2">届出</th>').replace('{Y}', '');
     for (i = 0; i < periods.length; i++) {
       var pd = periods[i], upto = to < pd.to ? to : pd.to;
       h += row_(pd.label + '（' + pd.from.slice(5).replace('-', '/') + '〜' + pd.to.slice(5).replace('-', '/') + (to < pd.to ? '・今日まで' : '') + '）', pd.from, upto,
@@ -23451,6 +23607,293 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (r.failedKeys) m += '・読めなかった日 ' + r.failedKeys + '日（その月と期間の割合は「参考」）';
     if (all.unk) m += '・週間計画で見分けられない利用者 ' + all.unk + '名（札 ' + unkVisits + '件）は割合から外しています';
     return { html: h, msg: m };
+  }
+
+  /* ── 熊本市の計算書（別紙10）に写す値: 画面・手で入れる人数・内訳・A4の紙（2026-12-31）──
+   * 計算は M.sameBuildingSheet（月ごとの実人数の6か月の合計・切り捨て）。ここは出すだけで、盤面・週間計画・サーバーには何も書かない。
+   * 端末に残すのは人が入れた人数だけ（SAMEBLD_MAN_LS・数だけ）。氏名は「内訳を見る」の画面の中だけで、紙・端末には出さない。
+   * 画面も紙も textContent で組む（HTML の文字列を作らない） */
+  var SAMEBLD_MAN_LS = 'ws_samebld_manual_v1';
+  var sameBldLast_ = null;       /* 直前に数えた結果 { r, extOf, kindOf, periods, to }（メモリだけ） */
+  var sameBldArm_ = false;       /* 紙のボタンを押した時だけ印刷の対象にする印（Cmd+P は今までどおり盤面） */
+  var sameBldScroll_ = null;
+  function sameBldManGet_() {
+    if (wsIsFieldDevice_()) return {};
+    try { return M.sameBuildingManualNorm(JSON.parse(localStorage.getItem(SAMEBLD_MAN_LS) || '{}')); }
+    catch (e) { wsNote_('同一建物減算の手で入れた人数の読み込み', e); return {}; }
+  }
+  /* v が null ならその月を消す。覚えられたら true */
+  function sameBldManSet_(ym, v) {
+    if (wsIsFieldDevice_()) return false;
+    var o = sameBldManGet_();
+    if (v) o[ym] = v; else delete o[ym];
+    try { localStorage.setItem(SAMEBLD_MAN_LS, JSON.stringify(M.sameBuildingManualNorm(o))); return true; }
+    catch (e) { wsNote_('同一建物減算の手で入れた人数の保存', e); return false; }
+  }
+  function sameBldClear_(host) { while (host && host.firstChild) host.removeChild(host.firstChild); }
+  function sameBldYmJa_(ym) { return Number(ym.slice(0, 4)) + '年' + Number(ym.slice(5, 7)) + '月'; }
+  function sameBldPeriodJa_(pd) { return pd.label + '（' + pd.from.split('-').map(Number).join('/') + '〜' + pd.to.split('-').map(Number).join('/') + '）'; }
+  function sameBldRatioJa_(s) { return s.milli === null ? '—' : (s.milli / 1000).toFixed(3) + '（' + (s.milli / 10).toFixed(1) + '%）'; }
+  function sameBldVerdict_(s) {
+    if (s.verdict === 'over') return '90%以上です。正当な理由が無ければ、' + s.period.apply + ' は同一建物の利用者の減算が12%になります。提出の期限は ' + s.period.due + ' です';
+    if (s.verdict === 'under') return '90%未満です。計算書は作って2年間保存します（提出は要りません）';
+    if (s.verdict === 'ongoing') return '判定期間の途中です（今日までの値）';
+    if (s.verdict === 'incomplete') {
+      return [s.reasons.short ? '盤面の足りない月があります。その月の人数を手で入れると判定できます' : '',
+              s.reasons.unsure ? '見分けられない方が居る月があります。週間計画で「外部」の印と介護度を確かめるか、その月の人数を手で入れてください' : ''].filter(Boolean).join('。');
+    }
+    return '数えられる月がありません';
+  }
+  function sameBldRowNote_(m) {
+    var a = [];
+    if (m.state === 'future') return 'これからの月';
+    if (m.state === 'partial') a.push('月の途中');
+    if (m.state === 'short') a.push(m.failed ? '読めなかった日があります' : '盤面が足りません');
+    if (m.src === 'board' && m.unk) a.push('見分けられない方 ' + m.unk + '名');
+    if (m.src === 'board' && m.unplaced) a.push('未配置の支援 ' + m.unplaced + '件は数えていません');
+    return a.join('・');
+  }
+  /* 月ごとの行の中身（画面と紙で同じ文字を使う） */
+  function sameBldRowCells_(m) {
+    var f = m.state === 'future';
+    return [sameBldYmJa_(m.ym), f ? '—' : String(m.total), f ? '—' : String(m.inB), f ? '—' : (m.src === 'manual' ? '手で入れた値' : '盤面'),
+            f ? '—' : m.boardDays + '／' + m.calDays, sameBldRowNote_(m)];
+  }
+  function sameBldTable_(s, heads, textCls, numCls, widths) {
+    var tb = ne_('table'), i;
+    if (widths) {
+      var cg = ne_('colgroup');
+      for (i = 0; i < widths.length; i++) { var c = ne_('col'); c.style.width = widths[i]; cg.appendChild(c); }
+      tb.appendChild(cg);
+    }
+    var th = ne_('thead'), body = ne_('tbody');
+    function row(cells, tag, cls) {
+      var tr = ne_('tr', cls);
+      for (var k = 0; k < cells.length; k++) tr.appendChild(ne_(tag, (k === 1 || k === 2 || k === 4) ? numCls : textCls, cells[k]));
+      return tr;
+    }
+    th.appendChild(row(heads, 'th'));
+    for (i = 0; i < s.months.length; i++) body.appendChild(row(sameBldRowCells_(s.months[i]), 'td'));
+    body.appendChild(row(['合計', String(s.sumTotal), String(s.sumInB), '', '', ''], 'td', 'sb-sum'));
+    tb.appendChild(th); tb.appendChild(body);
+    return tb;
+  }
+  function sameBldSheetOf_(pd) {
+    var L = sameBldLast_;
+    return M.sameBuildingSheet(L.r.days, L.extOf, L.kindOf, pd, L.to, sameBldManGet_(), L.r.failed);
+  }
+  function sameBldTables_() {
+    var host = $('sbTables'), i;
+    sameBldClear_(host);
+    for (i = 0; i < sameBldLast_.periods.length; i++) {
+      var pd = sameBldLast_.periods[i], s = sameBldSheetOf_(pd), box = ne_('div', 'sb-p');
+      box.appendChild(ne_('div', 'sb-h', sameBldPeriodJa_(pd)));
+      box.appendChild(ne_('div', '', '適用 ' + pd.apply + '・書類を作る期限 ' + pd.due));
+      box.appendChild(sameBldTable_(s, ['月', '(1) 利用者の総数', '(2) うち同一建物', '出どころ', '盤面の日数', '注記'], 'sb-l', '', null));
+      box.appendChild(ne_('div', s.verdict === 'over' ? 'sb-over' : '', '(3) 割合 ' + sameBldRatioJa_(s) + '　' + sameBldVerdict_(s)));
+      host.appendChild(box);
+    }
+  }
+  function sameBldPeriodNow_() { return sameBldLast_.periods[Number($('sbPeriod').value) || 0]; }
+  /* 数え終えた時に呼ぶ */
+  function sameBldSheetShow_(last) {
+    if (wsIsFieldDevice_()) return;
+    sameBldLast_ = last;
+    var sel = $('sbPeriod'), i;
+    sameBldClear_(sel);
+    for (i = 0; i < last.periods.length; i++) { var o = ne_('option', '', sameBldPeriodJa_(last.periods[i])); o.value = String(i); sel.appendChild(o); }
+    sel.value = String(M.sameBuildingDueIndex(last.periods, last.to));
+    $('sbMsg').textContent = '';
+    sameBldTables_();
+    sameBldManualRows_();
+    sameBldNamesHide_();
+    $('sbSheet').hidden = false;
+  }
+  /* 手で入れる欄。欄の行は数えた時にだけ作り、保存した時は表だけを描き直す（ほかの月の入れかけの数を消さない） */
+  function sameBldManualRows_() {
+    var host = $('sbManualRows'), man = sameBldManGet_(), tb = ne_('table'), hr = ne_('tr'), i, k;
+    sameBldClear_(host);
+    ['月', '(1) 利用者の総数', '(2) うち同一建物', ''].forEach(function (t) { hr.appendChild(ne_('th', '', t)); });
+    tb.appendChild(hr);
+    for (i = 0; i < sameBldLast_.periods.length; i++) {
+      var ms = sameBldSheetOf_(sameBldLast_.periods[i]).months;
+      for (k = 0; k < ms.length; k++) if (ms[k].state !== 'future' && ms[k].state !== 'partial') sameBldManualRow_(tb, ms[k].ym, man[ms[k].ym]);
+    }
+    host.appendChild(tb);
+  }
+  function sameBldManualRow_(tb, ym, v) {
+    var tr = ne_('tr'), tr2 = ne_('tr'), msg = ne_('td', 'sb-l'), del = ne_('button', 'btn sm', '手で入れた値を消す'), ja = sameBldYmJa_(ym);
+    tr.appendChild(ne_('td', '', ja));
+    function field(key, label) {
+      var td = ne_('td'), lb = ne_('label', 'sb-vh', ja + label), inp = ne_('input', 'inp');
+      inp.type = 'number'; inp.min = '0'; inp.step = '1'; inp.id = 'sbMan_' + key + '_' + ym;
+      inp.setAttribute('inputmode', 'numeric');
+      inp.setAttribute('aria-describedby', 'sbManMsg_' + ym);
+      lb.setAttribute('for', inp.id);
+      if (v) inp.value = String(v[key]);
+      inp.addEventListener('change', save);
+      td.appendChild(lb); td.appendChild(inp); tr.appendChild(td);
+      return inp;
+    }
+    var a = field('total', 'の利用者の総数'), b = field('inB', 'の同一建物の利用者数');
+    function say(text, ng) {
+      msg.textContent = text; tr2.hidden = !text;
+      msg.className = 'sb-l' + (ng ? ' sb-ng' : '');
+      a.setAttribute('aria-invalid', ng ? 'true' : 'false'); b.setAttribute('aria-invalid', ng ? 'true' : 'false');
+    }
+    function drop() {
+      if (!sameBldManSet_(ym, null)) { say('この端末から消せませんでした', true); return; }
+      a.value = ''; b.value = ''; del.disabled = true;
+      say('手で入れた値を消しました（盤面から数えた値に戻しました）');
+      sameBldTables_();
+    }
+    function save() {
+      if (fieldBlock_()) return;
+      var res = sameBldManCheck_(a.value, b.value, !!((a.validity && a.validity.badInput) || (b.validity && b.validity.badInput)));
+      if (res.empty) { if (!del.disabled) drop(); else say(''); return; }
+      var old = sameBldManGet_()[ym], keep = old ? '。前に保存した値（総数 ' + old.total + '・同一建物 ' + old.inB + '）を使っています' : '';
+      if (res.err) { say(res.err + '（保存していません）' + keep, true); return; }
+      if (res.wait) { say(res.wait + keep); return; }
+      if (!sameBldManSet_(ym, res.v)) { say('この端末に保存できませんでした' + keep, true); return; }
+      del.disabled = false;
+      say('保存しました。この月は手で入れた値を使います');
+      sameBldTables_();
+    }
+    del.type = 'button'; del.disabled = !v;
+    del.setAttribute('aria-label', ja + 'の手で入れた値を消す');
+    del.addEventListener('click', function () { if (!fieldBlock_()) drop(); });
+    var tdD = ne_('td'); tdD.appendChild(del); tr.appendChild(tdD);
+    msg.id = 'sbManMsg_' + ym; msg.colSpan = 4; msg.setAttribute('role', 'status');
+    tr2.hidden = true; tr2.appendChild(msg);
+    tb.appendChild(tr); tb.appendChild(tr2);
+  }
+  /* 欄の2つの文字を確かめる。{ v } ／ { empty } ／ { wait: 文 } ／ { err: 文 } */
+  function sameBldManCheck_(sa, sb, bad) {
+    sa = String(sa).trim(); sb = String(sb).trim();
+    if (bad || (sa && !/^\d{1,5}$/.test(sa)) || (sb && !/^\d{1,5}$/.test(sb))) return { err: '人数は0以上の整数で入れてください' };
+    if (!sa && !sb) return { empty: true };
+    if (!sa || !sb) return { wait: '総数と同一建物の2つを入れると保存します（まだ保存していません）' };
+    if (Number(sb) > Number(sa)) return { err: '同一建物の人数が、利用者の総数より多くなっています' };
+    return { v: { total: Number(sa), inB: Number(sb) } };
+  }
+  /* 内訳（氏名）。画面だけ・押した時に作り、閉じたら捨てる */
+  function sameBldNamesHide_() {
+    sameBldClear_($('sbNames'));
+    $('sbNames').hidden = true;
+    $('sbNamesBtn').setAttribute('aria-expanded', 'false');
+    $('sbNamesBtn').textContent = '内訳を見る';
+  }
+  function sameBldNamesShow_() {
+    if (fieldBlock_() || !sameBldLast_) return;
+    var L = sameBldLast_, host = $('sbNames'), pd = sameBldPeriodNow_(), s = sameBldSheetOf_(pd), i, anyUnk = false;
+    sameBldClear_(host);
+    host.appendChild(ne_('div', 'sb-h', sameBldPeriodJa_(pd) + ' の内訳（訪問介護・盤面から）'));
+    for (i = 0; i < s.months.length; i++) {
+      var m = s.months[i];
+      if (m.state === 'future') continue;
+      var end = m.ym + '-31', n = M.sameBuildingNames(L.r.days, L.extOf, L.kindOf, m.ym + '-01', end < s.to ? end : s.to), box = ne_('div', 'sb-m');
+      box.appendChild(ne_('div', 'sb-h', sameBldYmJa_(m.ym) + (m.src === 'manual' ? '（表の人数は手で入れた値です。下は盤面の方です）' : '')));
+      box.appendChild(ne_('div', '', '同一建物の利用者 ' + n.inB.length + '名：' + (n.inB.join('、') || 'なし')));
+      box.appendChild(ne_('div', '', '外部の利用者 ' + n.ext.length + '名：' + (n.ext.join('、') || 'なし')));
+      if (n.unk.length) { anyUnk = true; box.appendChild(ne_('div', 'sb-ng', '見分けられない利用者 ' + n.unk.length + '名：' + n.unk.join('、'))); }
+      host.appendChild(box);
+    }
+    if (anyUnk) host.appendChild(ne_('div', 'sb-ng', '見分けられない利用者は人数に入れていません。週間計画でこの方の「外部」の印と介護度を確かめてください'));
+    host.hidden = false;
+    $('sbNamesBtn').setAttribute('aria-expanded', 'true');
+    $('sbNamesBtn').textContent = '内訳を閉じる';
+  }
+  /* A4 の紙。受け取るのは人数の表と見出しだけ（氏名は受け取らない＝紙に出せない） */
+  function sameBldPaper_(s, info) {
+    var root = ne_('div', 'sb-paper'), pd = s.period, head = ne_('div', 'rp-head'), v = s.visits;
+    function line(cls, text) { root.appendChild(ne_('div', cls, text)); }
+    head.appendChild(ne_('div', 'rp-fac', info.facility));
+    head.appendChild(ne_('div', 'rp-date', '印刷日 ' + info.dateText));
+    root.appendChild(head);
+    line('rp-title', '訪問介護 同一建物減算の計算書に写す値');
+    if (info.office) line('sb-line', '訪問介護の事業所：' + info.office);
+    line('sb-line', '判定期間：' + sameBldPeriodJa_(pd));
+    line('sb-line', '適用期間：' + pd.apply);
+    line('sb-line', '書類を作る期限：' + pd.due);
+    root.appendChild(sameBldTable_(s, ['月', '(1) 訪問介護を提供した利用者の総数', '(2) (1)のうち同一建物の利用者数', '出どころ', '盤面の日数／暦の日数', '注記'], '', 'sb-num',
+      ['15%', '17%', '17%', '14%', '14%', '23%']));
+    var sum = ne_('div', 'rp-sum');
+    sum.appendChild(ne_('div', '', '(3) 割合（(2)の合計 ÷ (1)の合計・小数第3位まで切り捨て）：' + sameBldRatioJa_(s)));
+    sum.appendChild(ne_('div', '', '判定：' + sameBldVerdict_(s)));
+    root.appendChild(sum);
+    line('sb-sub', '参考（盤面から数えた値・計算書には写しません）');
+    line('sb-line', '期間を通した実人数（同じ方は1回）：同一建物 ' + s.people.inB + '名・外部 ' + s.people.ext + '名' + (s.unk ? '・見分けられない利用者 ' + s.unk + '名（人数に入れていません）' : ''));
+    line('sb-line', '訪問の回数（訪問介護と総合事業の合計）：入居者 ' + v.inB + '回・外部 ' + v.ext + '回' + (v.unk ? '・見分けられない利用者 ' + v.unk + '回' : ''));
+    line('sb-line', '1月当たりの訪問の回数：' + (v.avg === null ? '盤面のそろった月が無いため出せません' : '平均 ' + v.avg.toFixed(1) + '回（盤面のそろった ' + v.months + 'か月の平均）') +
+      '　正当な理由の「1月当たりの延べ訪問回数が200回以下」を見るための値です');
+    line('sb-sub', '注記');
+    var ul = ne_('ul', 'sb-notes');
+    ['盤面に置いた支援から数えた見込みです。提出の前に請求の実績（ワイズマン）で確かめてください',
+     '(1) に要支援の方（総合事業）は入れていません',
+     '入居者か外部か、要介護か要支援かは、週間計画の今の印で過去の月も数えます。判定期間の途中で入居した方・介護度が変わった方が居る月は、人数を手で直してください',
+     '盤面に札があれば提供したと数えます。丸1か月入院して訪問が無かった方が居る月は、人数を手で直してください',
+     '90%未満でも計算書を作り、2年間保存します',
+     '正当な理由に当たるかは、熊本市の介護事業指導課に確かめます',
+     'この紙は様式そのものではありません。値を熊本市の様式（別紙10）に写してください'].forEach(function (t) { ul.appendChild(ne_('li', '', t)); });
+    root.appendChild(ul);
+    return root;
+  }
+  function sameBldPaperInfo_() {
+    var p = null, office = '', i, d = new Date();
+    try { p = window.SUFacility ? window.SUFacility.loadFacilityProfile() : null; } catch (e) { wsNote_('同一建物減算の紙の施設情報', e); }
+    if (p) for (i = 0; i < p.offices.length; i++) if (p.offices[i].key === '訪問') office = String(p.offices[i].label || '').trim();
+    return { facility: p ? String(p.facilityName || '').trim() : '', office: office, dateText: d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日' };
+  }
+  function sameBldPrint_() {
+    if (fieldBlock_()) return;
+    var msg = $('sbMsg');
+    msg.textContent = '';
+    if (!sameBldLast_) { msg.textContent = '先に数えてください'; return; }
+    if (!window.SUPrint) { msg.textContent = '印刷の部品（su-print.js）を読み込めていません。ページを読み込み直してください'; return; }
+    if (!sameBldPaperInfo_().facility) { msg.textContent = '施設情報の施設名が空です。設定の「施設情報」で施設名を入れてください'; return; }
+    SUPrint.clear();   /* afterprint が来ない環境で残った前回の準備を先に片付ける（後から片付くと印が外れ、2回目が刷られない） */
+    sameBldArm_ = true;
+    SUPrint.print('samebld');
+  }
+  function defineSameBldPrint_() {
+    if (!window.SUPrint) return;
+    SUPrint.define('samebld', {
+      label: '同一建物減算の計算書に写す値', paper: 'A4 portrait', margin: 12, root: '#rp-print',
+      allowUser: [],
+      fit: { mode: 'height', cssVar: '--rp-fs', base: 13, min: 8, max: 14, step: 0.25, slack: { h: 16 } },
+      clearDelay: 60000,
+      when: function () { return sameBldArm_ && !!sameBldLast_ && !wsIsFieldDevice_(); },
+      before: function () {
+        var w = $('boardWrap'), st = $('mSettings');   /* 採寸の間は画面が隠れるので、スクロールの位置を控えて後で戻す */
+        sameBldScroll_ = { l: w ? w.scrollLeft : 0, t: w ? w.scrollTop : 0, s: st ? st.scrollTop : 0 };
+        sameBldClear_($('rp-print'));
+        $('rp-print').appendChild(sameBldPaper_(sameBldSheetOf_(sameBldPeriodNow_()), sameBldPaperInfo_()));
+      },
+      after: function () {
+        sameBldArm_ = false;
+        sameBldClear_($('rp-print'));
+        var w = $('boardWrap'), st = $('mSettings'), sc = sameBldScroll_;
+        sameBldScroll_ = null;
+        if (sc) setTimeout(function () { if (w) { w.scrollLeft = sc.l; w.scrollTop = sc.t; } if (st) st.scrollTop = sc.s; }, 0);
+      }
+    });
+  }
+  function sameBldWire_() {
+    if (!$('sbSheet')) return;
+    defineSameBldPrint_();
+    $('sbPrint').addEventListener('click', sameBldPrint_);
+    $('sbPeriod').addEventListener('change', function () { if (!$('sbNames').hidden) sameBldNamesShow_(); });
+    $('sbNamesBtn').addEventListener('click', function () { if ($('sbNames').hidden) sameBldNamesShow_(); else sameBldNamesHide_(); });
+    $('sbManualBtn').addEventListener('click', function () {
+      if (fieldBlock_()) return;
+      var open = $('sbManual').hidden;
+      $('sbManual').hidden = !open;
+      this.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    /* 設定の窓を閉じた時は、内訳の氏名を画面に残さない */
+    $('modalBg').addEventListener('click', sameBldNamesHide_);
+    $('stSave').addEventListener('click', sameBldNamesHide_);
+    $('navSettings').addEventListener('click', sameBldNamesHide_);
   }
 
   /* ===== イベント配線 ===== */
@@ -24018,6 +24461,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       try { ta.focus(); ta.select(); document.execCommand('copy'); if ($('stNetMsg')) $('stNetMsg').textContent = 'コピーしました'; }
       catch (e) { if ($('stNetMsg')) $('stNetMsg').textContent = '長押しで選択してコピーしてください'; }
     });
+    sameBldWire_();
     /* 同一建物減算の割合（2026-10-16 本人指示・本人選択「集計の画面に、押した時だけ」）。
      * 判定の期間（前の期間の始まり〜今日）の盤面をサーバーから読むだけで数える。盤面・端末の控え・サーバーには何も書かない。
      * 盤面のキーが Supabase に切り替わっている時は SUKv.readRouted（見るだけの読み取り）で読む。切り替わっていなければ今までどおり Google。
@@ -24035,11 +24479,14 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       while (dt <= to && dates.length < 400) { dates.push(dt); dt = shiftDate(dt, 1); }
       btn.disabled = true;
       if (outEl) outEl.innerHTML = '';
+      sameBldLast_ = null;
+      if ($('sbSheet')) $('sbSheet').hidden = true;
       sameBldRead_(dates, function (p) { if (msg) msg.textContent = 'サーバーから読んでいます…（' + p + '）'; }, function (r) {
         btn.disabled = false;
         var res = sameBldRender_(r, extOf, kindOf, periods, to);
         if (outEl) outEl.innerHTML = res.html;
         if (msg) msg.textContent = res.msg;
+        sameBldSheetShow_({ r: r, extOf: extOf, kindOf: kindOf, periods: periods, to: to });
       });
     });
     /* 接続診断: pingを20回続けて打ち、200/404/timeoutの内訳と所要時間を出す。
@@ -24770,7 +25217,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261230185335';
+  var WS_BUILD = '20261231115148';
   var WS_APP_VER = 2026122601;   /* 2026-12-26 複製・貼り付けで足した支援（dupByHand）を知らない前の版の画面が、2人目の札を元の札へ畳んで消して送らないよう上げた（本人指示・サーバーの下限もこの版へ上げる）
                                   * （2026122403: 2026-12-24 翌日へ写した夜勤の枠・片づけた中身の無い枠を、前の版の画面が開いた時に元へ戻して送らないよう上げた（サーバーの下限は上げていない）
                                   * （2026122401: 2026-12-24 手で作った20分未満の札を読み込みで捨てないようにした。前の版の画面が、開いただけでその札を捨てて送り返さないよう上げた
@@ -25088,6 +25535,6 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 <!-- ほかのアプリを開く右上の丸（全画面共通・2026-12-26）。入口の整理だけで、画面の動き・保存・印刷には触れない -->
 <script src="su-appnav.js?v=2026-12-30.2"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
-<script defer src="su-report.js?v=2026-12-30" data-tool="ワークスケジュール"></script>
+<script defer src="su-report.js?v=2026-12-31" data-tool="ワークスケジュール"></script>
 </body>
 </html>

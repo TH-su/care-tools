@@ -7,10 +7,12 @@
  * ・年度の予定の月・期限・対象者・後から受けた記録・新しく入った方の一覧・見張りの数・紙（A4）を組む。
  * ・通信・保存・画面の部品には触れない。氏名は引数で受け取った物を紙に出すだけで、ここには持たない。外部の AI へは送らない。
  * ・「開催した」の記録は人が書いた物だけ。ここが作るのは議題・資料の骨組み・案内の文までで、話し合った事・決めた事は作らない。
+ * ・過去の記録を表から貼ってまとめて入れる時の読み取り（日付・種類の当て方・入れる前の一覧）、見張りを始める日の前と後の違い、
+ *   年度の実施状況の一覧（A4 縦1枚）もここで組む（2026-12-31 本人指示）。貼った行に無い回は作らない。
  * ・試験: check/unit/anp_calc_test.js */
 (function (root) {
   'use strict';
-  var VERSION = '2026-12-26.2';
+  var VERSION = '2026-12-31';
   var CHECKED = '2026-12-26';                       /* 一次資料を確かめた日 */
   var SITES = ['facility', 'visit', 'day'];
   var SITE_KIND = { facility: '住宅型有料老人ホーム', visit: '訪問介護', day: '通所介護' };
@@ -711,6 +713,273 @@
     return h + '</tbody></table><p class="anps-leg">日付＝受けた日（「後」は後日受講）　未＝まだ受けていない　—＝対象外</p></section>';
   }
 
+  /* ── 過去の記録を、表計算から貼ってまとめて入れる（2026-12-31 本人指示）──
+     入れるのは人が貼った行だけ。ここは貼った文字を読んで一覧にするだけで、記録は作らない（入れるのは画面で人が確かめて押した時）。
+     列: 開いた日・種類・題・出席の人数・記録のある場所（・事業所）。見出しの行があれば見出しの名前で、無ければこの順で読む */
+  var PAPER = '紙・ファイルで保管している記録のとおり（「委員会・研修・訓練」の画面の添付を参照）';
+  var PASTE_MAX = 200, PASTE_TEXT_MAX = 200000;
+  var PASTE_COLS = [
+    { key: 'date', label: '開いた日', names: ['開いた日', '開催日', '実施日', '実施年月日', '開催年月日', '年月日', '日付', '日にち'] },
+    { key: 'kind', label: '種類', names: ['種類', '種別', '名称', '委員会・研修・訓練'] },
+    { key: 'title', label: '題', names: ['題', '題名', '表題', 'テーマ', '議題'] },
+    { key: 'count', label: '出席の人数', names: ['出席の人数', '出席人数', '参加人数', '出席者数', '参加者数', '人数'] },
+    { key: 'where', label: '記録のある場所', names: ['記録のある場所', '記録の場所', '記録の置き場', '保管場所', '保管先', '置き場所'] },
+    { key: 'site', label: '事業所', names: ['事業所', '事業所名', '対象事業所'] }
+  ];
+  function nfkc(v) { var s = txt(v); try { s = s.normalize('NFKC'); } catch (e) { /* 古い端末はそのまま */ } return s; }
+  function flat(v) { return nfkc(v).replace(/[\s\u3000]+/g, ''); }
+  function one(v, max) { return txt(v).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, max); }
+  var ERA = { '令和': 2018, '令': 2018, 'R': 2018, '平成': 1988, '平': 1988, 'H': 1988 };
+  /* 日付の読み取り。年の無い日付は読まない（年度を推し量らない）。答え: 'YYYY-MM-DD' か '' */
+  function pasteDate(v) {
+    var s = flat(v).replace(/[(（][^)）]*[)）]$/, '').toUpperCase(), m, y;
+    if (!s) return '';
+    m = /^(\d{4})[-\/.年](\d{1,2})[-\/.月](\d{1,2})日?$/.exec(s);
+    if (m) y = +m[1];
+    else {
+      m = /^(令和|平成|令|平|R|H)(元|\d{1,2})[-\/.年](\d{1,2})[-\/.月](\d{1,2})日?$/.exec(s);
+      if (!m) return '';
+      y = ERA[m[1]] + (m[2] === '元' ? 1 : +m[2]);
+      m = [0, 0, m[3], m[4]];
+    }
+    var d = y + '-' + pad(+m[2]) + '-' + pad(+m[3]);
+    return isDate(d) && y >= 2000 && y <= 2100 ? d : '';
+  }
+  /* 貼った文字を ます に分ける。タブがあればタブ区切り（表計算からの貼り付け）、無ければカンマ区切り。"…" で囲んだ ます の中の改行・区切りはそのまま読む */
+  function pasteCells(text, plain) {
+    var s = txt(text).slice(0, PASTE_TEXT_MAX).replace(/\r\n?/g, '\n'), sep = s.indexOf('\t') >= 0 ? '\t' : ',';
+    var rows = [], row = [], cell = '', q = false, i, c;
+    for (i = 0; i < s.length; i++) {
+      c = s.charAt(i);
+      if (plain) { if (c === sep) { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else cell += c; continue; }
+      if (q) { if (c === '"') { if (s.charAt(i + 1) === '"') { cell += '"'; i++; } else q = false; } else cell += c; continue; }
+      if (c === '"' && cell === '') { q = true; continue; }
+      if (c === sep) { row.push(cell); cell = ''; continue; }
+      if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; continue; }
+      cell += c;
+    }
+    if (q && !plain) return pasteCells(text, true);   /* 閉じていない " があった時は、" を ただの文字として読み直す（後ろの行を1ますに飲み込まない） */
+    row.push(cell); rows.push(row);
+    return rows.filter(function (r) { return r.some(function (x) { return !!txt(x).trim(); }); });
+  }
+  function colOf(name) {
+    var n = flat(name);
+    if (!n) return '';
+    for (var i = 0; i < PASTE_COLS.length; i++) if (PASTE_COLS[i].names.indexOf(n) >= 0) return PASTE_COLS[i].key;
+    return '';
+  }
+  /* 種類の名前を、その事業所の項目に当てる。当たるのが1つの時だけ決め、2つ以上・0 の時は人が選ぶ。
+     答え: { code, cands:[記号], exact（名前がそのまま同じ） }。ひな形の項目は決まった語（虐待・拘束・感染 など）と 委員会／研修／訓練 の語で、足した項目は名前そのもので当てる */
+  var FAMILY = { abuse: ['虐待'], restraint: ['拘束'], infection: ['感染'], accident: ['事故', 'リスクマネジメント'], bcp: ['業務継続', 'BCP'], harassment: ['ハラスメント', 'ハラス'],
+    dementia: ['認知症'], fire: ['消防', '消火', '避難', '防火', '防災'], disaster: ['災害', '防災', '地震', '風水害', '水害', '洪水', '土砂', '浸水', '水防'], emergency: ['緊急', '急変'], kondan: ['懇談'], suishin: ['運営推進'] };
+  function typeHints(n) { var o = []; if (/訓練/.test(n)) o.push('d'); if (/研修|勉強会|講習|講義/.test(n)) o.push('t'); if (/委員会|会議|懇談/.test(n)) o.push('c'); return o; }
+  function matchItem(name, items) {
+    var n = flat(name).toUpperCase(), list = items || [], out = { code: '', cands: [] };
+    if (!n) return out;
+    var same = list.filter(function (it) { return flat(it.label).toUpperCase() === n || (it.alias && flat(it.alias).toUpperCase() === n); });
+    if (same.length === 1) { out.code = same[0].code; out.exact = true; return out; }
+    var hints = typeHints(n), hint = hints.length === 1 ? hints[0] : '', hit = [];
+    list.forEach(function (it) {
+      var fam = FAMILY[txt(it.code).replace(/^[ctd]_/, '')], ok = false;
+      if (fam && tplOf(it.code)) ok = fam.some(function (k) { return n.indexOf(k) >= 0; });
+      else { var l = flat(it.label).toUpperCase(), a = flat(it.alias).toUpperCase(); ok = (l.length >= 3 && (n.indexOf(l) >= 0 || l.indexOf(n) >= 0) && n.length >= 3) || (a.length >= 2 && n.indexOf(a) >= 0); }
+      if (ok && (!hints.length || hints.indexOf(it.type) >= 0)) hit.push(it.code);
+    });
+    /* 名前から1つに決めるのは、種類の語（委員会・研修・訓練）が1つだけで、回を数える項目の時だけ。1人1回の研修・種類の語が2つある名前は人が選ぶ */
+    var only = hit.length === 1 ? list.filter(function (it) { return it.code === hit[0]; })[0] : null;
+    if (only && hint && !only.once) out.code = hit[0];
+    else out.cands = hit;
+    return out;
+  }
+  /* 事業所の欄の読み取り。空なら選んでいる事業所。答え: [事業所] か null（読めない） */
+  function pasteSites(v, o) {
+    var n = flat(v), out = [];
+    if (!n) return [o.site];
+    if (/^(全部|全て|すべて|全事業所|全体|合同|共通)$/.test(n)) return o.sites.slice();
+    var labs = o.sites.map(function (s) { return { s: s, lab: flat(o.siteLabels && o.siteLabels[s]) }; }).filter(function (x) { return x.lab; });
+    var same = labs.filter(function (x) { return x.lab === n; });
+    if (same.length === 1) return [same[0].s];
+    /* 呼び名が入れ子の時（短い呼び名が長い呼び名に含まれる）に両方へ当てないよう、長い呼び名から当てて、当てた所は消す */
+    var rest = n;
+    labs.sort(function (a, b) { return b.lab.length - a.lab.length; }).forEach(function (x) { if (rest.indexOf(x.lab) >= 0) { out.push(x.s); rest = rest.split(x.lab).join('\u0000'); } });
+    if (!out.length) o.sites.forEach(function (s) { if ({ facility: /施設|ホーム|住宅型/, visit: /訪問/, day: /通所|デイ/ }[s].test(n)) out.push(s); });
+    return out.length ? o.sites.filter(function (s) { return out.indexOf(s) >= 0; }) : null;
+  }
+  /* 貼った文字 → 入れる前の一覧。
+     o: { items（選んでいる事業所の項目・回数0も含む）, itemsBySite:{事業所:項目}（あれば、行の事業所の項目で種類を当てる）, today, site, sites:[使える事業所], siteLabels:{事業所:呼び名},
+          exists: fn(記号, 日付, [事業所]) → もう入っているか, single: fn(記号) → 事業所を分けずに1件で持つ記録か（委員会の会議） }
+     答え: { head（見出しの行があったか）, cols:[読んだ列の鍵], rows:[{ line, date, rawDate, code, rawKind, cands, title, count, where, sites, errs:[文], dup, guess（種類を名前から選んだ＝人が確かめる） }], more（多すぎて読まなかった行の数） } */
+  function pasteRows(text, o) {
+    var cells = pasteCells(text), out = { head: false, cols: PASTE_COLS.map(function (c) { return c.key; }), rows: [], more: 0 };
+    if (!cells.length) return out;
+    var first = cells[0].map(colOf);
+    if (!pasteDate(cells[0][0]) && first.filter(Boolean).length >= 2 && first.indexOf('date') >= 0 && first.indexOf('kind') >= 0) { out.head = true; out.cols = first; cells = cells.slice(1); }
+    if (cells.length > PASTE_MAX) { out.more = cells.length - PASTE_MAX; cells = cells.slice(0, PASTE_MAX); }
+    var seen = {};
+    cells.forEach(function (r, i) {
+      var g = {}; out.cols.forEach(function (k, j) { if (k && !has(g, k)) g[k] = txt(r[j]).trim(); });
+      var row = { line: i + 1 + (out.head ? 1 : 0), rawDate: one(g.date, 40), date: pasteDate(g.date), rawKind: one(g.kind, 80), code: '', cands: [], title: one(g.title, 80), count: '', where: one(g.where, 120), sites: [], errs: [], dup: false };
+      if (!row.date) row.errs.push(row.rawDate ? '開いた日を読めません（年・月・日で入れてください）' : '開いた日がありません');
+      else if (row.date > o.today) row.errs.push('開いた日が今日より後です');
+      var c = flat(g.count).replace(/(名|人)$/, '');
+      if (c) { if (/^\d{1,4}$/.test(c)) row.count = String(+c); else row.errs.push('出席の人数は数字で入れてください'); }
+      var st = pasteSites(g.site, o);
+      if (st) row.sites = st; else { row.sites = [o.site]; row.errs.push('事業所を読めません'); }
+      var m = matchItem(g.kind, (o.itemsBySite && o.itemsBySite[row.sites[0]]) || o.items); row.code = m.code; row.cands = m.cands; row.guess = !!m.code && !m.exact;
+      out.rows.push(row);
+    });
+    out.rows.forEach(function (row) { markDup(row, seen, o.exists, o.single); });
+    return out;
+  }
+  /* 同じ日・同じ種類が、もう入っている・同じ貼り付けの上の行にある時の印（種類を選び直した時は画面が呼び直す） */
+  function markDup(row, seen, exists, single) {
+    row.dup = false;
+    if (!row.code || !row.date) return row;
+    /* 委員会の会議は事業所を分けずに1件。研修・訓練は事業所ごと（事業所が1つでも重なれば、もう入っている） */
+    var keys = (typeof single === 'function' && single(row.code)) ? [row.code + '|' + row.date] : row.sites.map(function (s) { return row.code + '|' + row.date + '|' + s; });
+    if (keys.some(function (k) { return seen[k]; }) || (typeof exists === 'function' && exists(row.code, row.date, row.sites))) row.dup = true;
+    keys.forEach(function (k) { seen[k] = 1; });
+    return row;
+  }
+  /* 行の事業所のうち、その種類の無い事業所（あれば入れない）。itemsBySite: { 事業所: 項目 } */
+  function siteMiss(row, itemsBySite) {
+    if (!row.code || !itemsBySite) return [];
+    return row.sites.filter(function (s) { return !(itemsBySite[s] || []).some(function (it) { return it.code === row.code; }); });
+  }
+  /* 題・出席の人数・記録のある場所を、過去の記録のメモ（委員会は話し合った事の決まった文の後ろ）に決まった行で書く・読む */
+  function paperNote(o) {
+    var L = [];
+    if (one(o.title, 80)) L.push('題：' + one(o.title, 80));
+    if (txt(o.count) !== '' && /^\d{1,4}$/.test(txt(o.count))) L.push('出席：' + (+o.count) + '名');
+    if (one(o.where, 120)) L.push('記録の場所：' + one(o.where, 120));
+    if (txt(o.note).trim()) L.push(txt(o.note).trim());
+    return L.join('\n');
+  }
+  function paperParse(text) {
+    var out = { title: '', count: '', where: '', note: '' }, rest = [];
+    txt(text).split(/\r?\n/).forEach(function (l) {
+      var m;
+      if (!out.title && (m = /^題：(.+)$/.exec(l))) out.title = m[1].trim();
+      else if (out.count === '' && (m = /^出席：(\d{1,4})名$/.exec(l))) out.count = m[1];
+      else if (!out.where && (m = /^記録の場所：(.+)$/.exec(l))) out.where = m[1].trim();
+      else rest.push(l);
+    });
+    out.note = rest.join('\n').trim();
+    return out;
+  }
+  /* 紙・ファイルの委員会の記録か（話し合った事が決まった文で始まる「開催した」会議） */
+  function isPaperMeet(m) { return !!m && m.status === 'held' && txt(m.body && m.body.discuss).indexOf(PAPER) === 0; }
+  function paperMeetText(m) { return txt(m && m.body && m.body.discuss).slice(PAPER.length).replace(/^\n/, ''); }
+  /* 聞く表（記録が今どこにあるかを事業所ごとに書いてもらう表）。貼り付けの口と同じ列なので、書いた表をそのまま貼れる。
+     答え: タブ区切りの文字（1行目は見出し）。開いた日・題・人数・場所は空（人が書く） */
+  function askSheetText(items, siteLabel) {
+    var L = [PASTE_COLS.map(function (c) { return c.label; }).join('\t')];
+    (items || []).forEach(function (it) {
+      if (it.once || !it.n) return;
+      for (var k = 0; k < it.n; k++) L.push(['', it.label, '', '', '', txt(siteLabel)].join('\t'));
+    });
+    return L.join('\n');
+  }
+
+  /* ── 見張りを始める日を決める前と後の数 ──
+     期限を過ぎて開いていない回の一覧（札と同じ数え方＝同じ項目・同じ期限は、複数の事業所でも1回）。答え: [{ code, label, type, due, sites:[事業所] }]（期限の順） */
+  function overList(rowsBySite) {
+    var by = {};
+    Object.keys(rowsBySite || {}).forEach(function (site) {
+      (rowsBySite[site] || []).forEach(function (row) {
+        (row.slots || []).forEach(function (s) {
+          if (s.state !== 'over') return;
+          var k = row.it.code + '|' + s.due;
+          if (!by[k]) by[k] = { code: row.it.code, label: row.it.label, type: row.it.type, due: s.due, sites: [] };
+          if (by[k].sites.indexOf(site) < 0) by[k].sites.push(site);
+        });
+      });
+    });
+    return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a.due < b.due ? -1 : (a.due > b.due ? 1 : (a.code < b.code ? -1 : 1)); });
+  }
+  /* 前と後の一覧の違い。答え: { add:[後だけにある回], drop:[前だけにある回] } */
+  function overDiff(before, after) {
+    var key = function (x) { return x.code + '|' + x.due; }, b = {}, a = {};
+    (before || []).forEach(function (x) { b[key(x)] = 1; }); (after || []).forEach(function (x) { a[key(x)] = 1; });
+    return { add: (after || []).filter(function (x) { return !b[key(x)]; }), drop: (before || []).filter(function (x) { return !a[key(x)]; }) };
+  }
+
+  /* ── 年度の実施状況の一覧（A4 縦 1枚）──
+     事業所ごと・種類ごとに、決まった回数・開いた回数・次の予定・記録の有無・根拠の条を並べる。氏名は入らない。
+     記録の有無: 1回ずつ recKind(rec) → 'app'（この画面の記録）|'file'（添付あり）|'where'（保管場所の記載あり）|'memo'（メモだけ）|'none' */
+  function mineText(it) {
+    if (it.once) return '1人1回';
+    if (!it.n) return '行わない';
+    return it.n === 12 ? '毎月' : (it.type === 'c' && it.months ? (it.months === 12 ? '年1回' : it.months + 'か月に1回') : '年' + it.n + '回');
+  }
+  /* 1回の記録の形。rec: 研修・訓練の記録か委員会の会議。nFiles: その記録に付けたファイルの数 */
+  function recKind(rec, nFiles) {
+    if (!rec) return 'none';
+    var paper = rec.kind === 'past' ? txt(rec.body && rec.body.note) : (isPaperMeet(rec) ? paperMeetText(rec) : null);
+    if (paper === null) return 'app';
+    if (nFiles > 0) return 'file';
+    var pp = paperParse(paper);
+    return pp.where ? 'where' : ((pp.note || pp.title || pp.count !== '') ? 'memo' : 'none');
+  }
+  /* 1行のまとめ。row: { it, slots }。o: { fyr, today, nFiles: fn(記録の id) → 数 }
+     答え: { need（決まった回数の文）, own（基準に回数の定めが無く、当事業所で決めた回数か）, diff（基準の回数と違う回数にしているか）, all, held, dates:[開いた日], next（次の予定の文）, late（期限を過ぎた回があるか）, rec: { app, file, where, none } } */
+  function statusRow(row, o) {
+    var it = row.it, out = { need: mineText(it), own: !it.once && !it.fixed, all: 0, held: 0, dates: [], next: '', late: false, rec: { app: 0, file: 0, where: 0, memo: 0, none: 0 } };
+    out.diff = !it.once && !!it.fixed && it.n !== it.base;   /* 基準に回数がある物を、当事業所で違う回数にしている */
+    if (it.once) { out.own = false; out.diff = false; out.next = '受講の一覧で確かめる'; return out; }
+    var nx = null;
+    (row.slots || []).forEach(function (s) {
+      if (s.state === 'off') return;   /* 見張りを始める日より前の回は数えない（年間の表と同じ分母） */
+      out.all++;
+      if (s.state === 'held') {
+        out.held++;
+        s.held.forEach(function (r) { out.dates.push(r.date); out.rec[recKind(r, o.nFiles ? o.nFiles(r.id) : 0)]++; });
+        return;
+      }
+      if (s.state === 'skip') { out.skip = (out.skip || 0) + 1; return; }
+      if (s.state === 'over') out.late = true;
+      if (!nx) nx = s;
+    });
+    if (nx) out.next = nx.state === 'over' ? '未開催（期限 ' + md(nx.due) + '）' : (nx.state === 'plan' && nx.plan ? md(nx.plan.date) + ' 予定' : (+nx.ym.slice(5, 7)) + '月の予定');
+    else out.next = out.all && out.held >= out.all ? '済' : '—';
+    return out;
+  }
+  function statusRecText(rec) {
+    var have = rec.app + rec.file + rec.where + (rec.memo || 0), p = [];
+    if (!have && !rec.none) return '—';
+    if (rec.app) p.push('画面' + rec.app); if (rec.file) p.push('添付' + rec.file); if (rec.where) p.push('場所' + rec.where); if (rec.memo) p.push('メモ' + rec.memo);
+    return (have ? '有' + have + (p.length ? '（' + p.join('・') + '）' : '') : '') + (rec.none ? (have ? '／' : '') + '無' + rec.none : '');
+  }
+  /* o: { fyr, today, blocks:[{ title, rows:[{ it, slots }] }], nFiles, facility, printedOn, muni }
+     根拠の基準の条は、表には番号だけを置き、紙の下に番号の順で並べる（同じ条は同じ番号）。その下に、ひな形のもとにした一次資料と確かめた日 */
+  function statusSheet(o) {
+    var fyr = o.fyr, n = 0, used = {}, body = '', refs = [], refNo = {};
+    var refOf = function (c) { c = txt(c) || '当事業所で決めた項目（基準の定めなし）'; if (!refNo[c]) { refs.push(c); refNo[c] = refs.length; } return refNo[c]; };
+    (o.blocks || []).forEach(function (bl) {
+      body += '<tr class="sts"><th colspan="7">' + esc(bl.title) + '</th></tr>';
+      var last = '';
+      (bl.rows || []).forEach(function (row) {
+        var it = row.it, s = statusRow(row, o), dOf = function (d) { return d.slice(0, 7) < fyr.months[0] ? (+d.slice(0, 4)) + '/' + md(d) : md(d); };
+        (it.src || []).forEach(function (k) { if (SRC[k]) used[k] = 1; });
+        n++;
+        body += '<tr' + (s.late ? ' class="stl"' : '') + '><td class="k">' + (it.type !== last ? esc(TYPE_LABEL[it.type]) : '') + '</td><td class="n">' + esc(it.label) + '</td>' +
+          '<td class="c">' + esc(s.need + (s.diff ? ' ＊' : (s.own ? ' ※' : ''))) + '</td>' +
+          '<td class="h">' + (it.once ? '—' : esc(s.held + '回／' + s.all + '回' + (s.dates.length ? '（' + s.dates.map(dOf).join('・') + '）' : '') + (s.skip ? '・行わない' + s.skip : ''))) + '</td>' +
+          '<td class="x">' + esc(s.next) + '</td><td class="f">' + (it.once ? '—' : esc(statusRecText(s.rec))) + '</td>' +
+          '<td class="r">' + refOf(it.clause) + '</td></tr>';
+        last = it.type;
+      });
+      n++;
+    });
+    var dense = n <= 30 ? 'd0' : (n <= 38 ? 'd1' : (n <= 46 ? 'd2' : 'd3'));
+    var srcs = sources(o.muni).filter(function (x) { return used[x.key]; });
+    return '<section class="anps anps-st ' + dense + '">' + topLine(o) + '<h1>委員会・研修・訓練の実施状況の一覧（' + esc(fyr.label) + '・' + esc(fyr.when) + '）</h1>' +
+      '<table><thead><tr><th class="k">種別</th><th class="n">名前</th><th class="c">決まった回数</th><th class="h">開いた回数（開いた日）</th><th class="x">次の予定</th><th class="f">記録の有無</th><th class="r">根拠</th></tr></thead><tbody>' + body + '</tbody></table>' +
+      '<p class="anps-leg">' + esc(jp(o.today)) + ' 現在。※＝基準に回数の定めが無く、当事業所で決めた回数。＊＝基準に回数の定めがあり、当事業所の設定がそれと違う回数。記録の有無は、開いた回ごとの記録の形の数（画面＝この画面に書いた記録・添付＝付けたファイル・場所＝紙やファイルの保管場所の記載・メモ＝メモだけ・無＝どれも無い）。</p>' +
+      '<p class="anps-src"><b>根拠の基準の条</b>　' + refs.map(function (c, i) { return '<span>(' + (i + 1) + ') ' + esc(c) + '</span>'; }).join('　') + '</p>' +
+      '<p class="anps-src"><b>もとにした一次資料（確かめた日 ' + esc(jp(CHECKED)) + '）</b>　' + esc(srcs.map(function (x) { return x.title; }).join('／') || '—') + '</p></section>';
+  }
+
   var api = {
     VERSION: VERSION, CHECKED: CHECKED, SITES: SITES, SITE_KIND: SITE_KIND, TYPE_LABEL: TYPE_LABEL, N_OK: N_OK, LATE_DAYS: LATE_DAYS, HIRE_DAYS: HIRE_DAYS, ONCE_DAYS: ONCE_DAYS,
     EXTRA_MAX: EXTRA_MAX, QUIZ_N: QUIZ_N, TEMPLATE: TEMPLATE, SRC: SRC, TEXT_MAX: TEXT_MAX,
@@ -720,7 +989,10 @@
     slotsOf: slotsOf, cmtSlots: cmtSlots, rowSum: rowSum, onAt: onAt, sitesOfStaff: sitesOfStaff, targets: targets, hasCareQual: hasCareQual, qualOptMap: qualOptMap, qualsNamed: qualsNamed,
     attendance: attendance, receivedOn: receivedOn, gradeQuiz: gradeQuiz, withLate: withLate, followups: followups, newcomers: newcomers,
     watch: watch, badgeText: badgeText, notice: notice, contentDraft: contentDraft, quizDraft: quizDraft, accidentLines: accidentLines, prevLines: prevLines,
-    checkRec: checkRec, newId: newId, yearSheet: yearSheet, recSheet: recSheet, staffSheet: staffSheet
+    checkRec: checkRec, newId: newId, yearSheet: yearSheet, recSheet: recSheet, staffSheet: staffSheet,
+    PAPER: PAPER, PASTE_MAX: PASTE_MAX, PASTE_COLS: PASTE_COLS, pasteDate: pasteDate, pasteCells: pasteCells, matchItem: matchItem, pasteRows: pasteRows, markDup: markDup, siteMiss: siteMiss,
+    paperNote: paperNote, paperParse: paperParse, isPaperMeet: isPaperMeet, paperMeetText: paperMeetText, askSheetText: askSheetText,
+    overList: overList, overDiff: overDiff, mineText: mineText, recKind: recKind, statusRow: statusRow, statusRecText: statusRecText, statusSheet: statusSheet
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AnpCalc = api;

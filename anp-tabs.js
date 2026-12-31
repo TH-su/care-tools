@@ -1,14 +1,16 @@
 /* anp-tabs.js — 「委員会・研修・訓練」の、年間計画のほかの3つのタブ（2026-12-26 新設・本人指示）
  * ・研修の受講: 職員マスタの在籍者ごとに、研修を受けた日を並べる。「まだ」を押すと資料と確かめの問い（3問）で後から受けた記録を残せる。
  *   新しく入った方には、要る研修を入職日からの期限つきで並べる
- * ・過去の記録: 紙や Word で残っている記録を、日付・種類・添付だけで後から入れる（中身は書き起こさない）
- * ・ひな形と回数: 事業所ごとの回数と予定の月・年度の始まり・期限の日数・事業所で足す研修と訓練を画面から直す。一次資料の URL と確かめた日を出す
+ * ・過去の記録: 紙や Word で残っている記録を、日付・種類・添付だけで後から入れる（中身は書き起こさない）。
+ *   表計算から貼ってまとめて入れる口は、貼った行を一覧で見せ、人が確かめて✔︎を付けた行だけを入れる（貼った文字はメモリだけ・自動では入れない）
+ * ・ひな形と回数: 事業所ごとの回数と予定の月・年度の始まり・期限の日数・事業所で足す研修と訓練を画面から直す。一次資料の URL と確かめた日を出す。
+ *   見張りを始める日は、決める前と後の「未開催・未受講」の数を並べて出す（数えるだけ・保存するまで変わらない）
  * 氏名は画面と紙の中だけ。共通 DB には職員の番号だけを置く。外部の AI へは送らない */
 (function (root) {
   'use strict';
   var X = root.Anp, A = X.A, C = X.C, S = X.S, h = X.h, txt = X.txt;
-  var PAPER = '紙・ファイルで保管している記録のとおり（「委員会・研修・訓練」の画面の添付を参照）';
-  var T = { pastSel: '', pastDraft: { item: '', date: '', note: '' }, extra: { type: 't', label: '' }, g: null };
+  var PAPER = A.PAPER;
+  var T = { pastSel: '', pastDraft: { item: '', date: '', note: '' }, extra: { type: 't', label: '' }, g: null, paste: { text: '', res: null, site: '', on: {}, busy: false, note: null } };
 
   function kanaSort(a, b) { var ka = a.kana || a.name, kb = b.kana || b.name; return ka < kb ? -1 : (ka > kb ? 1 : 0); }
   function closeDlg() { var d = X.$('anp-dlg'); try { d.close(); } catch (e) { d.removeAttribute('open'); } X.clear(d); }
@@ -146,11 +148,11 @@
   }
 
   /* ── 過去の記録 ── */
-  function isPaperMeet(m) { return m.status === 'held' && txt(m.body.discuss).indexOf(PAPER) === 0; }
+  var isPaperMeet = A.isPaperMeet;
   function pastList() {
     var out = [], labelOf = function (code) { var it = X.itemOf(code); return it ? it.label : code; };
     S.recs.forEach(function (r) { if (r.kind === 'past') out.push({ id: r.id, date: r.date, label: labelOf(r.item), note: txt(r.body.note), sites: r.body.sites || [], rec: r, cmt: false }); });
-    S.meets.forEach(function (m) { if (isPaperMeet(m)) out.push({ id: m.id, date: m.date, label: labelOf('c_' + m.code), note: txt(m.body.discuss).slice(PAPER.length).replace(/^\n/, ''), sites: [], rec: m, cmt: true }); });
+    S.meets.forEach(function (m) { if (isPaperMeet(m)) out.push({ id: m.id, date: m.date, label: labelOf('c_' + m.code), note: A.paperMeetText(m), sites: [], rec: m, cmt: true }); });
     return out.sort(function (a, b) { return a.date > b.date ? -1 : (a.date < b.date ? 1 : 0); });
   }
   function pastTab(sum, main) {
@@ -180,6 +182,8 @@
         h('label', { class: 'f' }, ['開いた日', h('input', { type: 'date', value: d.date, max: S.today, oninput: function (e) { d.date = e.target.value; } })]),
         h('label', { class: 'f', style: 'flex:2 1 16rem' }, ['メモ（任意）', h('input', { type: 'text', value: d.note, placeholder: '例 紙の議事録は事務所の棚に保管', oninput: function (e) { d.note = e.target.value; } })]), add]), msg])]));
 
+    pasteBox(main, items);
+
     main.appendChild(h('h2', { class: 'h' }, '入れた過去の記録'));
     if (!list.length) { main.appendChild(h('p', { class: 'empty' }, 'まだありません。')); return; }
     var body = h('tbody');
@@ -199,6 +203,135 @@
     });
     main.appendChild(h('table', { class: 't', 'aria-label': '入れた過去の記録' }, [h('colgroup', null, [h('col', { style: 'width:11rem' }), h('col'), h('col', { style: 'width:6rem' }), h('col', { style: 'width:10rem' })]),
       h('thead', null, h('tr', null, [h('th', { class: 'l', scope: 'col' }, '開いた日'), h('th', { class: 'l', scope: 'col' }, '種類'), h('th', { scope: 'col' }, '添付'), h('th', { scope: 'col' }, '')])), body]));
+  }
+
+  /* ── 過去の記録を、表計算から貼ってまとめて入れる ──
+     貼った文字と一覧はメモリだけ（端末・URL に残さない）。入れるのは、一覧で人が✔︎を付けて「入れる」を押した行だけ */
+  function pasteExists(code, date, sts) {
+    var it = X.itemOf(code);
+    if (it && it.cmt) return S.meets.some(function (m) { return m.code === it.cmt && m.status === 'held' && m.date === date; });
+    return S.recs.some(function (r) { return r.item === code && A.isHeld(r) && !r.body.solo && r.date === date && sts.some(function (s) { return A.coversSite(r, s); }); });
+  }
+  function pasteSingle(code) { var it = X.itemOf(code); return !!(it && it.cmt); }
+  /* その行だけの、入れられない理由（種類を選び直すと変わる物）: 行の事業所に無い種類・委員会の会議の記録を読めていない時の委員会 */
+  function pasteWhy(row) {
+    var out = [], miss = A.siteMiss(row, X.itemsBySite(true));
+    if (miss.length) out.push(miss.map(X.siteLabel).join('・') + ' に無い種類です');
+    if (row.code && pasteSingle(row.code) && !S.meetsOk) out.push('委員会の会議の記録を読めていないため、委員会は入れられません（「読み直す」の後に）');
+    return out;
+  }
+  function pasteCan(row) { return !row.errs.length && !!row.code && !row.dup && !pasteWhy(row).length; }
+  function pasteRedup(res) { var seen = {}; res.rows.forEach(function (row) { A.markDup(row, seen, pasteExists, pasteSingle); }); }
+  function pasteRead() {
+    var P = T.paste, labels = {};
+    X.sites().forEach(function (s) { labels[s] = X.siteLabel(s); });
+    var by = X.itemsBySite(true);
+    P.res = A.pasteRows(P.text, { items: by[S.site], itemsBySite: by, today: S.today, site: S.site, sites: X.sites(), siteLabels: labels, exists: pasteExists, single: pasteSingle });
+    P.site = S.site; P.on = {}; P.note = null;
+    /* 初めから✔︎を付けるのは、種類の名前がそのまま同じ行だけ。名前から選んだ行は、人が種類を確かめて✔︎を付ける */
+    P.res.rows.forEach(function (row) { P.on[row.line] = pasteCan(row) && !row.guess; });
+  }
+  function pasteRec(row) {
+    var it = X.itemOf(row.code), note = A.paperNote({ title: row.title, count: row.count, where: row.where });
+    return it.cmt ? X.putMeet({ id: C.newId(), code: it.cmt, status: 'held', date: row.date, rev: 0, body: { others: '紙の記録のとおり', discuss: PAPER + (note ? '\n' + note : '') } }, false)
+      : X.putAnp({ id: A.newId(), kind: 'past', item: it.code, date: row.date, rev: 0, body: { sites: row.sites, note: note } }, false, true);
+  }
+  function pasteRun() {
+    var P = T.paste, res = P.res, todo = res.rows.filter(function (row) { return P.on[row.line] && pasteCan(row); }), done = 0, ng = 0;
+    if (!todo.length || P.busy) return;
+    X.confirm('✔︎を付けた ' + todo.length + ' 件を、貼った表のとおりの日付と種類で「開いた」記録として入れます。よろしいですか？').then(function (yes) {
+      if (!yes) return;
+      P.busy = true; X.render();
+      var chain = Promise.resolve();
+      todo.forEach(function (row) {
+        chain = chain.then(function () {
+          row.fail = '';
+          if (!X.itemOf(row.code)) { row.fail = '種類を選び直してください'; ng++; return; }
+          return pasteRec(row).then(function (r) { if (r.ok) { row.done = true; done++; } else { row.fail = '入れられませんでした：' + r.why; ng++; } });
+        });
+      });
+      chain.catch(function (e) { X.note('貼った表を入れる', e); ng++; }).then(function () {
+        P.busy = false;
+        res.rows = res.rows.filter(function (row) { return !row.done; });
+        res.rows.forEach(function (row) { P.on[row.line] = false; });
+        pasteRedup(res);
+        if (P.res === res && !res.rows.length) { P.res = null; P.text = ''; }
+        else if (P.res === res && P.site !== S.site) P.res = null;   /* 入れている間に事業所を替えた時: 一覧は捨て、入れた知らせは残す */
+        P.note = { cls: ng ? 'warn' : 'ok', text: done + ' 件を入れました。' + (ng ? ng + ' 件は入れられませんでした（下の一覧に理由があります）。' : '') + '紙を写したファイルは、下の一覧の「添付」から付けられます。' };
+        X.syncWatch(); X.render();
+      });
+    });
+  }
+  function pasteBox(main, items) {
+    var P = T.paste, msg = h('p', { class: 'msg' + (P.note ? ' ' + P.note.cls : ''), role: 'status' }, P.note ? P.note.text : '');
+    if (P.res && P.site !== S.site && !P.busy) { P.res = null; P.note = null; msg.textContent = ''; }   /* 事業所を替えたら、読んだ一覧は捨てる（種類の表が違うため）。貼った文字は残す */
+    var area = h('textarea', { class: 'tall', 'aria-label': '表計算から貼る所', placeholder: '開いた日\t種類\t題\t出席の人数\t記録のある場所\n2026/5/20\t消防訓練\t夜間を想定した避難\t12\t事務所の棚の青いファイル', oninput: function (e) { P.text = e.target.value; } });
+    area.value = P.text;
+    var copy = h('button', { type: 'button', class: 'btn', onclick: function () {
+      var t = A.askSheetText(items, X.siteLabel(S.site));
+      var ok = function () { msg.className = 'msg ok'; msg.textContent = '記入用の表（見出しと、決まった回数の分の行）を写しました。Excel などに貼って、開いた日・題・出席の人数・記録のある場所を書いてもらってください。開いていない回の行は消します。'; };
+      var ng = function () { msg.className = 'msg warn'; msg.textContent = '写せませんでした。'; };
+      try { root.navigator.clipboard.writeText(t).then(ok, ng); } catch (e) { ng(); }
+    } }, '記入用の表を写す');
+    var read = h('button', { type: 'button', class: 'btn pri', disabled: P.busy, onclick: function () {
+      if (!txt(P.text).trim()) { msg.className = 'msg warn'; msg.textContent = '表を貼ってください'; return; }
+      pasteRead();
+      if (!P.res.rows.length) { P.res = null; msg.className = 'msg warn'; msg.textContent = '読める行がありませんでした'; return; }
+      X.render();
+    } }, '一覧で確かめる');
+    var wipe = h('button', { type: 'button', class: 'btn', disabled: P.busy, onclick: function () { T.paste = { text: '', res: null, site: '', on: {}, busy: false, note: null }; X.render(); } }, '消す');
+    var bd = [h('p', { class: 'lead' }, 'Excel などの表から、見出しの行ごと写して貼ります。列は 開いた日・種類・題・出席の人数・記録のある場所 の順（6列目に事業所を書くと、ほかの事業所の分も入ります。空なら ' + X.siteLabel(S.site) + ' の分）。貼っただけでは入りません。一覧で確かめて、✔︎を付けた行だけを入れます。'),
+      area, h('div', { class: 'frow' }, [read, wipe, copy]), msg];
+    if (P.res) {
+      var rows = P.res.rows, nOk = rows.filter(pasteCan).length, nDup = rows.filter(function (r) { return r.dup; }).length, nOn = rows.filter(function (r) { return P.on[r.line] && pasteCan(r); }).length, nGuess = rows.filter(function (r) { return r.guess && pasteCan(r); }).length;
+      bd.push(h('ul', { class: 'counts', id: 'anp-paste-sum' }, [h('li', null, ['読んだ行', h('b', null, rows.length), '件']), h('li', null, ['入れられる', h('b', null, nOk), '件', nGuess ? '（うち、種類を確かめる ' + nGuess + '件）' : '']),
+        h('li', { class: rows.length - nOk - nDup ? 'dg' : '' }, ['直す所がある', h('b', null, rows.length - nOk - nDup), '件']), h('li', null, ['もう入っている', h('b', null, nDup), '件'])]));
+      if (P.res.more) bd.push(h('p', { class: 'msg warn' }, '一度に読めるのは ' + A.PASTE_MAX + ' 行までです。残りの ' + P.res.more + ' 行は、分けて貼ってください。'));
+      var tb = h('tbody');
+      rows.forEach(function (row) {
+        var can = pasteCan(row), why = row.errs.concat(pasteWhy(row));
+        if (row.fail) why.push(row.fail);
+        if (!row.code) why.push(row.rawKind ? '種類を選んでください（貼った名前：' + row.rawKind + '）' : '種類を選んでください');
+        if (row.dup) why.push('同じ日の同じ種類が、もう入っています');
+        var sel = h('select', { 'aria-label': row.line + '行目の種類', disabled: P.busy, onchange: function (e) { row.code = e.target.value; row.guess = false; row.fail = ''; pasteRedup(P.res); P.on[row.line] = pasteCan(row); X.render(); } },
+          [h('option', { value: '', selected: !row.code }, '（選んでください）')].concat((X.itemsBySite(true)[row.sites[0]] || items).map(function (it) { return h('option', { value: it.code, selected: it.code === row.code }, A.TYPE_LABEL[it.type] + '：' + it.label); })));
+        tb.appendChild(h('tr', { class: can ? '' : 'late' }, [
+          h('td', null, h('input', { type: 'checkbox', 'aria-label': row.line + '行目を入れる', checked: !!(P.on[row.line] && can), disabled: !can || P.busy, onchange: function (e) { P.on[row.line] = e.target.checked; X.render(); } })),
+          h('td', { class: 'num sub' }, row.line), h('td', { class: 'l num' }, row.date ? A.jp(row.date) : (row.rawDate || '—')), h('td', { class: 'l' }, sel),
+          h('td', { class: 'l' }, row.title), h('td', { class: 'num' }, row.count ? row.count + '名' : ''), h('td', { class: 'l' }, row.where),
+          h('td', { class: 'l sub' }, row.sites.map(X.siteLabel).join('・')),
+          h('td', { class: 'l' }, why.length ? h('span', { class: 'msg warn' }, why.join('／')) : h('span', { class: 'msg' + (row.guess ? ' warn' : ' ok') }, row.guess ? '種類を名前から選びました（貼った名前：' + row.rawKind + '）。合っていれば✔︎を付けてください' : '入れられます'))]));
+      });
+      bd.push(h('div', { class: 'scroll' }, h('table', { class: 't', id: 'anp-paste', 'aria-label': '貼った表の一覧（入れる前の確かめ）' }, [
+        h('colgroup', null, [h('col', { style: 'width:3rem' }), h('col', { style: 'width:3rem' }), h('col', { style: 'width:9.5rem' }), h('col', { style: 'width:19rem' }), h('col'), h('col', { style: 'width:4.5rem' }), h('col'), h('col', { style: 'width:8rem' }), h('col', { style: 'width:15rem' })]),
+        h('thead', null, h('tr', null, [h('th', { scope: 'col' }, '入れる'), h('th', { scope: 'col' }, '行'), h('th', { class: 'l', scope: 'col' }, '開いた日'), h('th', { class: 'l', scope: 'col' }, '種類'), h('th', { class: 'l', scope: 'col' }, '題'),
+          h('th', { scope: 'col' }, '出席'), h('th', { class: 'l', scope: 'col' }, '記録のある場所'), h('th', { class: 'l', scope: 'col' }, '事業所'), h('th', { class: 'l', scope: 'col' }, '確かめ')])), tb])));
+      bd.push(h('div', { class: 'frow' }, [h('button', { type: 'button', class: 'btn pri', id: 'anp-paste-go', disabled: S.noDb || P.busy || !nOn, onclick: pasteRun }, P.busy ? '入れています…' : '✔︎を付けた ' + nOn + ' 件を入れる'),
+        h('span', { class: 'sub' }, '直す所がある行は、表を直して貼り直すか、種類を選び直してください。入れた後は、下の一覧で取り消せます')]));
+    }
+    main.appendChild(h('section', { class: 'sec', id: 'anp-paste-sec' }, [h('header', null, [h('h3', null, '表計算から貼ってまとめて入れる'), h('span', { class: 'src' }, '今年度に開いた分を、まとめて入れる時に使います。1件ずつ入れる時は、上の欄を使います')]), h('div', { class: 'bd' }, bd)]));
+  }
+
+  /* ── 見張りを始める日を決める前と後の数（数えるだけ。保存するまで見張りは変わらない） ── */
+  function watchPre(box, wf) {
+    X.clear(box);
+    if (!S.meetsOk || S.staffState) { box.appendChild(h('p', { class: 'msg warn' }, (S.meetsOk ? '職員の名簿' : '委員会の会議の記録') + 'を読めていないため、数を出せません。「読み直す」の後に確かめてください。')); return; }
+    var cur = X.watchFrom(), a, b = null;
+    try { a = X.watchCount(cur); if (A.isDate(wf) && wf !== cur) b = X.watchCount(wf); } catch (e) { X.note('見張りの数', e); box.appendChild(h('p', { class: 'msg warn' }, '数を出せませんでした。')); return; }
+    var line = function (label, d, c) { return h('li', null, [label + '（' + A.jp(d) + ' から）：未開催', h('b', null, c.over), '回・未受講', h('b', null, c.staff), '人']); };
+    var ul = h('ul', { class: 'counts' }, [line('今の見張り', cur, a)]);
+    if (b) ul.appendChild(line('この日にすると', wf, b));
+    box.appendChild(ul);
+    if (!b) { box.appendChild(h('p', { class: 'sub' }, '日付を変えると、変えた後の数がここに並びます（保存するまで、見張りは変わりません）。数え方はメニューの札と同じで、同じ研修・訓練の同じ期限の回は、複数の事業所でも1回に数えます。')); return; }
+    var df = A.overDiff(a.list, b.list), names = function (x) { return A.jp(x.due) + ' 期限　' + x.label + '（' + x.sites.map(X.siteLabel).join('・') + '）'; };
+    var part = function (title, list) {
+      if (!list.length) return;
+      box.appendChild(h('p', { class: 'sub' }, title + ' ' + list.length + '回'));
+      box.appendChild(h('ul', { class: 'files' }, list.slice(0, 12).map(function (x) { return h('li', null, h('span', null, names(x))); }).concat(list.length > 12 ? [h('li', { class: 'sub' }, 'ほか ' + (list.length - 12) + '回')] : [])));
+    };
+    part('新しく「未開催」に数える回', df.add); part('「未開催」に数えなくなる回', df.drop);
+    if (!df.add.length && !df.drop.length) box.appendChild(h('p', { class: 'sub' }, '「未開催」に数える回は変わりません。'));
+    box.appendChild(h('p', { class: 'sub' }, '保存するまで、見張りは変わりません。開いた記録を入れ終えた所まで日付を戻すと、その日より後の期限の回が「未開催」に数えられます。'));
   }
 
   /* ── ひな形と回数 ── */
@@ -268,17 +401,19 @@
     main.appendChild(h('h2', { class: 'h' }, '年度と期限'));
     /* 打ちかけの値は、上の表を直して描き直しても消えないように持っておく（保存したら捨てる） */
     var g = T.g || (T.g = { start: S.cfg.start, watchFrom: X.watchFrom(), lateDays: X.lateDays(), hireDays: S.cfg.hireDays || S.sec.hireDays || A.HIRE_DAYS }), gMsg = h('p', { class: 'msg', role: 'status' });
+    var pre = h('div', { id: 'anp-watch-pre', role: 'status' });
     var num = function (key, max, label) { return h('label', { class: 'f' }, [label, h('input', { type: 'text', inputmode: 'numeric', value: g[key], style: 'width:6rem', oninput: function (e) { g[key] = e.target.value; } })]); };
     main.appendChild(h('section', { class: 'sec' }, h('div', { class: 'bd' }, [h('div', { class: 'frow' }, [
       h('label', { class: 'f' }, ['年度の始まりの月', h('select', { onchange: function (e) { g.start = +e.target.value; } }, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (m) { return h('option', { value: m, selected: m === g.start }, m + '月'); }))]),
-      h('label', { class: 'f' }, ['見張りを始める日（これより前の期限は数えない）', h('input', { type: 'date', value: g.watchFrom, oninput: function (e) { g.watchFrom = e.target.value; } })]),
+      h('label', { class: 'f' }, ['見張りを始める日（これより前の期限は数えない）', h('input', { type: 'date', id: 'anp-watch-from', value: g.watchFrom, oninput: function (e) { g.watchFrom = e.target.value; watchPre(pre, g.watchFrom); } })]),
       num('lateDays', 180, '欠席した方が後から受ける期限（日）'), num('hireDays', 365, '新しく入った方の研修の期限（日）'),
       h('button', { type: 'button', class: 'btn pri', disabled: S.noDb, onclick: function () {
         var ld = Number(g.lateDays), hd = Number(g.hireDays);
         if (!A.isDate(g.watchFrom)) { gMsg.className = 'msg warn'; gMsg.textContent = '見張りを始める日を入れてください'; return; }
         if (!(ld >= 1 && ld <= 180 && Math.floor(ld) === ld) || !(hd >= 1 && hd <= 365 && Math.floor(hd) === hd)) { gMsg.className = 'msg warn'; gMsg.textContent = '期限は、後から受ける方が1〜180日、新しく入った方が1〜365日で入れてください'; return; }
         X.saveCfg({ start: g.start, watchFrom: g.watchFrom, lateDays: ld, hireDays: hd }).then(function (r) { if (r.ok) { S.fy = X.nowFy(); T.g = null; } saved(r, '年度と期限を直しました。'); });
-      } }, '保存')]), gMsg])));
+      } }, '保存')]), gMsg, pre])));
+    watchPre(pre, g.watchFrom);
 
     /* 一次資料 */
     main.appendChild(h('h2', { class: 'h' }, 'ひな形のもとにした資料（確かめた日 ' + A.jp(A.CHECKED) + '）'));
