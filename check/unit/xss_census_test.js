@@ -220,6 +220,7 @@ const CENSUS = {
   "su-paper-badge.js": [],   // メニューの書類の台帳の札（2026-12-26）: 代入なし（su-tile-badge.js が textContent で出す）
   "su-cert-badge.js": [],   // メニューの認定の申請の札（2026-12-30）: 代入なし（su-tile-badge.js が textContent で出す）
   "kaitei-plan.js": [],   // 介護報酬の改定の予定の表と数え方の純関数（2026-12-31）: 画面に触らない
+  "rate-versions.js": [],   // 介護報酬の値の行の型と、数える月の1組を選ぶ純関数（2026-12-31）: 画面に触らない
   "su-kaitei-badge.js": [],   // メニューの改定の札（2026-12-31）: 代入なし（su-tile-badge.js が textContent で出す）
   "res-cert-calc.js": [],   // 認定の申請の並べ方・入力の確かめの純関数（2026-12-30）: 画面に触らない
   "res-paper-calc.js": [],   // 書類の台帳の並べ方・居宅へ聞く文の純関数（2026-12-26）: 画面に触らない
