@@ -383,10 +383,20 @@
     var rd = C.ready(data.slots, data.today, nm), sec = el('section', 'xr');
     sec.appendChild(el('h2', 'bar', '打刻できる予定 ' + rd.length + '件'));
     if (!rd.length) sec.appendChild(el('p', 'help xr-none', '今、打刻できる予定はありません（支援の終わりの時刻を過ぎると、ここに出ます）。'));
+    var lastDay = null;
     rd.forEach(function (x) {
+      /* 日付が変わる所に、日の見出し（日付と件数）と太い線を入れる（本人指示 2026-12-31） */
+      if (x.d !== lastDay) {
+        lastDay = x.d;
+        var dh = el('h3', 'xr-day', (x.d === data.today ? '今日　' : '') + C.dayLabel(x.d));
+        dh.appendChild(el('span', 'xr-dayn', rd.filter(function (y) { return y.d === x.d; }).length + '件'));
+        sec.appendChild(dh);
+      }
       var r = el('div', 'xr-row'), t = el('button', 'xr-txt');
       t.type = 'button'; t.setAttribute('data-key', C.keyOf(x));
-      t.appendChild(el('span', 'xr-when', (x.d === data.today ? '今日' : C.dayLabel(x.d)) + ' ' + C.range(x.s, x.e) + '　' + nameOf(x.res) + ' 様'));
+      /* 日付は日の見出しに出すので、行は時間と名前だけ（読み上げの名前には日付も入れる） */
+      t.appendChild(el('span', 'xr-when', C.range(x.s, x.e) + '　' + nameOf(x.res) + ' 様'));
+      t.setAttribute('aria-label', (x.d === data.today ? '今日' : C.dayLabel(x.d)) + ' ' + C.range(x.s, x.e) + ' ' + nameOf(x.res) + ' 様 ' + C.what(x));
       t.appendChild(el('span', 'xr-what', C.what(x)));
       t.addEventListener('click', function () { if (!busy) openView(x, t); });
       var p = btn('btn pri xr-do', '打刻', function () { punch(x, false); });

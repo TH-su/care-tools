@@ -145,7 +145,8 @@ try {
   await page.click('#t-ext'); await page.waitForSelector('#ext-grid .xg-s');
   await settle(page);
   const rd = await page.$$eval('.xr-row .xr-when', (a) => a.map((x) => x.textContent));
-  t('B. 打刻できる予定は、終わった予定だけ（昨日の1件・今日の午前の2件）', rd.length === 3 && /16:00〜17:00/.test(rd[0]) && /今日 9:00〜10:00　見本 様/.test(rd[1]) && /今日 10:00〜10:30　架空 花 様/.test(rd[2]), rd);
+  t('B. 打刻できる予定は、終わった予定だけ（昨日の1件・今日の午前の2件）', rd.length === 3 && /16:00〜17:00/.test(rd[0]) && /^9:00〜10:00　見本 様/.test(rd[1]) && /^10:00〜10:30　架空 花 様/.test(rd[2]), rd);
+  t('B. 日付が変わる所に日の見出し（日付と件数）が入り、2つ目からは太い線で区切る', await page.evaluate(() => { const h = Array.from(document.querySelectorAll('.xr h3.xr-day')); return h.length === 2 && /件$/.test(h[0].textContent) && /^今日/.test(h[1].textContent) && /2件$/.test(h[1].textContent) && parseFloat(getComputedStyle(h[1]).borderTopWidth) >= 3 && parseFloat(getComputedStyle(h[0]).borderTopWidth) === 0; }));
   t('B. 見出しに件数', (await page.textContent('.xr .bar')) === '打刻できる予定 3件');
   const g0 = await page.$$eval('#ext-grid .xg-s', (a) => a.map((x) => x.querySelector('.xg-l1').textContent + '／' + x.querySelector('.xg-l2').textContent));
   t('B. 盤面に今日の3件が、時間・名前・区分と内容つきで出る', g0.length === 3 && g0[0] === '9:00〜10:00　見本／生活３　調理・買い物' && g0[2] === '14:00〜15:00　架空 太／身体１生活１　入浴の見守り・掃除', g0);
