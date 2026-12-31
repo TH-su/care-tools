@@ -14,7 +14,7 @@ const EMPTY = { ok: true, waiting: 0, oldest: null, failed: [], items: [], peopl
 const now = () => new Date(Date.now() - 60000).toISOString();
 
 async function open(br, srv, url, st, o = {}) {
-  const ctx = await br.newContext({ viewport: o.vp || { width: 1000, height: 1100 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', permissions: o.noMic ? [] : ['microphone'] });
+  const ctx = await br.newContext({ viewport: o.vp || { width: 1000, height: 1100 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', permissions: o.noMic ? [] : ['microphone'], ...(o.ua ? { userAgent: o.ua, hasTouch: true } : {}) });
   st.log = st.log || [];
   for (const r of FX.routesFor(st)) await ctx.route(r.match, r.handle);
   await ctx.route('https://script.google.com/**', (r) => { st.log.push({ name: 'GAS', body: null }); return r.abort(); });
@@ -141,7 +141,7 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('.su-vn-card').length === 0); t('録音ごと消すと、同じ録音の書きかけの下書きも画面から消える', !/書きかけ/.test(await page.innerText('#v-list')));
     await ctx.close();
     const s2 = { role: 'field', list: FX.listOf(now()), answers: { vn_send: { ok: true, id: 'x' } } }; const p2 = await open(br, srv, 'voice-note.html', s2); await p2.page.locator('.su-vn-card').first().waitFor({ timeout: 20000 });
-    await p2.page.locator('textarea').first().fill('前の人の書きかけ'); await talk(p2.page); await hide(p2.page, true); await p2.page.waitForSelector('#v-toss:visible');
+    await p2.page.locator('.su-vn-card textarea').first().fill('前の人の書きかけ'); await talk(p2.page); await hide(p2.page, true); await p2.page.waitForSelector('#v-toss:visible');
     s2.list = EMPTY; await p2.page.evaluate(() => { const k = Object.keys(localStorage).find((x) => /auth-token$/.test(x)); const v = JSON.parse(localStorage.getItem(k)); v.user.id = 'other'; localStorage.setItem(k, JSON.stringify(v)); });
     await hide(p2.page, false); await p2.page.waitForFunction(() => document.querySelectorAll('.su-vn-card').length === 0);
     await p2.page.click('#v-again'); t('別の人に変わったら、前の人の下書きを残さず、録音も送らない', !calls(s2, 'vn_send').length && /ログインしている人が変わった/.test(await say(p2.page))); await p2.ctx.close();
@@ -198,6 +198,38 @@ try {
       await p2.page.click('#v-start'); await p2.page.waitForSelector('#v-end:visible'); await p2.page.waitForTimeout(3800); const q = await p2.page.isVisible('#v-quiet') || await p2.page.evaluate(() => getComputedStyle(document.getElementById('v-meter')).visibility !== 'hidden');
       await p2.page.click('#v-end'); await p2.page.waitForFunction(() => /送りました/.test(document.getElementById('v-say').textContent)); t('音の仕組みが' + n + '端末では、無音と言わず棒も出さずに送る', !q && calls(s2, 'vn_send').length === 1); await p2.ctx.close();
     }
+  }
+  console.log('\n— 3d. 話しながら字が出る欄（2026-12-31） —');
+  {
+    const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1';
+    const st = { role: 'field', list: EMPTY, answers: { vn_write: 'ABORT' } };
+    const { ctx, page, errs } = await open(br, srv, 'voice-note.html', st, { ua: UA, vp: { width: 390, height: 800 } });
+    const msg = () => page.innerText('#v-live-w');
+    await page.waitForSelector('#v-live-open:visible', { timeout: 20000 }); await page.click('#v-live-open');
+    t('開くと欄に印が入り、押し方が出る', await page.evaluate(() => document.activeElement.id === 'v-live-t') && /キーボードのマイクの印/.test(await msg()));
+    await page.click('#v-live-b'); await page.waitForFunction(() => document.getElementById('v-live-msg').textContent); t('空では送らない', /まだ字が入っていません/.test(await msg()) && !calls(st, 'vn_write').length);
+    await page.fill('#v-live-t', 'えーと、青空さん、歩行機で食堂へ。体温37.4分');
+    t('横にはみ出さない・押す所は44px以上', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#v-live-w button, #v-live-t')].filter((e) => e.offsetParent).every((e) => e.getBoundingClientRect().height >= 44)));
+    await page.screenshot({ path: path.join(OUT, '3d-live.png'), fullPage: true });
+    t('書いた文がある間は黙って閉じない', await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; }));
+    await page.click('#v-live-b'); await page.waitForFunction(() => /通信できませんでした/.test(document.getElementById('v-live-msg').textContent)); t('届いたか分からない時は文が残り、直せない（2件にならない）・もう一度送るが出る', /歩行機/.test(await page.inputValue('#v-live-t')) && await page.evaluate(() => document.getElementById('v-live-t').readOnly) && /もう一度送る/.test(await msg()));
+    const L = FX.listOf(now()); L.items = [Object.assign({}, L.items[0], { typed: true, audio: false, body: '青空さん、歩行器で食堂へ。体温37.4度' })];
+    st.answers.vn_write = { ok: true, id: 'w1' }; st.list = L; await page.click('#v-live-b'); await page.waitForSelector('.su-vn-card');
+    const w = calls(st, 'vn_write').map((x) => x.body);
+    t('直した文と元の文を、同じ印で送り直す・録音は送らない', w.length === 2 && w[0].p_req === w[1].p_req && w[1].p_body === '青空さん、歩行器で食堂へ。体温37.4度' && /歩行機/.test(w[1].p_said) && w[1].p_draft_days === 14 && !calls(st, 'vn_send').length, w[1]);
+    t('欄は空に戻り、下書きに録音の案内を出さない', await page.inputValue('#v-live-t') === '' && !/もう聞けません|録音を聞く|ほかの方の声/.test(await page.innerText('.su-vn-card')) && /読み直して/.test(await page.innerText('.su-vn-card')));
+    await page.fill('#v-live-t', '前の人の文'); await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => /auth-token$/.test(x)); const v = JSON.parse(localStorage.getItem(k)); v.user.id = 'other'; localStorage.setItem(k, JSON.stringify(v)); });
+    await page.click('#v-live-b'); await page.waitForFunction(() => document.getElementById('v-live-msg').textContent); t('別の人に変わったら、前の人の文を送らず消す', calls(st, 'vn_write').length === 2 && await page.inputValue('#v-live-t') === '' && /前の人の文は消しました/.test(await msg()));
+    t('端末に残さない・エラーなし', !/青空|前の人の文/.test(await kept(page)) && errs.length === 0, errs); await ctx.close();
+    const s3 = { role: 'field', list: EMPTY, answers: { vn_write: 'ABORT', vn_drop: { ok: true } } }, p3 = await open(br, srv, 'voice-note.html', s3, { ua: UA, vp: { width: 390, height: 800 } });
+    await p3.page.waitForSelector('#v-live-open:visible', { timeout: 20000 }); await p3.page.click('#v-live-open'); await p3.page.fill('#v-live-t', '青空さん、良好');
+    await p3.page.click('#v-live-b'); await p3.page.waitForFunction(() => /届いたか確かめられません/.test(document.getElementById('v-live-msg').textContent));
+    s3.answers.vn_write = { ok: true, id: 'w9', unchanged: true }; await p3.page.click('#v-live-x'); await p3.page.waitForSelector('dialog.sud-dlg[open]'); await p3.page.waitForTimeout(500); /* 開いてすぐの押し間違いの守り */ await p3.page.click('.sud-btn.pri'); await p3.page.waitForSelector('#v-live-open:visible');
+    t('届いたか分からない文をやめると、置き場からも消す', calls(s3, 'vn_drop').length === 1 && calls(s3, 'vn_drop')[0].body.p_clip === 'w9');
+    await p3.page.click('#v-live-open'); await p3.page.click('#v-start'); await p3.page.waitForSelector('#v-rec:visible');
+    t('録音の間は、この欄を使えない', await p3.page.evaluate(() => document.getElementById('v-live-t').disabled && document.getElementById('v-live-b').disabled)); await p3.ctx.close();
+    const s2 = { role: 'field', list: EMPTY }, p2 = await open(br, srv, 'voice-note.html', s2, { ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36' }); await p2.page.waitForSelector('#v-start:visible', { timeout: 20000 });
+    t('Windows には出さない', !(await p2.page.isVisible('#v-live-w'))); await p2.ctx.close();
   }
   console.log('\n— 4. 事務所の申送ビューアの帯 —');
   {
