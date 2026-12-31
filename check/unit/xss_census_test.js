@@ -210,6 +210,8 @@ const CENSUS = {
   "su-haken-badge.js": [],   // メニューの派遣の枠の札（2026-12-31）: 代入なし（su-tile-badge.js が textContent で出す）
   "haken-calc.js": [],   // 派遣の枠の純関数（2026-12-31）: 代入なし
   "su-kclock-badge.js": [],   // メニューの勤怠管理の札（2026-12-30）: 代入なし（su-tile-badge.js が textContent で出す）
+  "su-undev-badge.js": [],    // メニューの未送信の一覧の札（2027-01-01）: 代入なし（su-tile-badge.js が textContent で出す）
+  "su-unsent-beat.js": [],    // 送信待ちの知らせ（2027-01-01）: 代入なし（画面に何も出さない）
   "resident-list.html": [],     // 入居者一覧表（2026-12-28）: 画面は骨組みだけ
   "resident-list.js": [],       // 同じ画面の描き方: 代入なし（createElement と文字の部品だけ）
   "resident-list-calc.js": [],  // 紙の表の形の純関数: 画面に触らない

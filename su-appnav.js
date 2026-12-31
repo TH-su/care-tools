@@ -13,6 +13,7 @@
  *   - ホーム画面に追加したアプリ（iPhone・iPad・新しいタブが無い）では、押してすぐには移らず、確かめてから今の画面と入れ替える
  *   - 一覧を読めない時に、絞り込みを外して全部を出すことはしない（「読めませんでした」と出す）
  *   - 読み込めなくても画面は動く。例外を外に出さない。二重に読み込んでも1つしか動かない
+ *   - 送信待ちを事務所へ知らせる部品（su-unsent-beat.js）を読み込むのもここ（2027-01-01 代表者の決定）。この部品は運ぶだけで、数える・送る・控えるのはその部品
  *   - 枠（iframe）の中では出さない。印刷の紙には出さない（su-appnav.css の @media print）
  * 使い方: 各画面の su-report.js の行の直前で <script src="su-appnav.js?v=…"></script> を1行読む。
  *   data-list="menu" を付けた画面（同じサイトの読み取りを CSP が止めている画面）では、一覧を読みに行かず「メニュー」の行だけを出す
@@ -23,8 +24,8 @@
   'use strict';
   try {
     if (window.SUAppNav) return;
-    var VERSION = '2026-12-31';
-    var CSS_HREF = 'su-appnav.css?v=2026-12-31';
+    var VERSION = '2027-01-01';
+    var CSS_HREF = 'su-appnav.css?v=2027-01-01';
     var LOAD_MS = 8000, FAC_MS = 3000, KEEP_MS = 10 * 60000, IDLE_MS = 2 * 60000;   // KEEP_MS＝読めた定義を使い回す長さ・IDLE_MS＝触らない窓を閉じるまで
     var STEP = 8, MAX_SHIFT = 240, MAX_RATE = 0.4, FAR_RATE = 0.6, RIM_STEP = 2, RIM_TRIES = 6;
     /* 開く先の形。メニュー（index.html の build）が go に受ける2つの形と同じ */
@@ -174,6 +175,17 @@
         document.head.appendChild(gs);
       }
     } catch (e) { /* 覆わない */ }
+
+    /* 24時間以上残った送信待ちを、件数といちばん古い日だけで事務所へ知らせる部品を読む（2027-01-01 代表者の決定）。読めなくても画面は動く */
+    var BEAT_SRC = 'su-unsent-beat.js?v=2027-01-01';
+    try {
+      if (!menuOnly && !window.SUUnsentBeat) {
+        var ub = document.createElement('script');
+        ub.src = BASE + BEAT_SRC; ub.async = true;
+        ub.onload = function () { try { if (window.SUUnsentBeat) window.SUUnsentBeat.start(BASE); } catch (e) { /* 知らせない */ } };
+        document.head.appendChild(ub);
+      }
+    } catch (e) { /* 知らせない */ }
 
     var SVG = 'http://www.w3.org/2000/svg';
     var wrap = null, ball = null, dlg = null, body = null, xBtn = null, sub = null;
