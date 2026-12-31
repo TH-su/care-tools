@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, startServer, parseArgs } from './lib.mjs';
+import { openMenu } from './self-menu-open.mjs';
 
 const repoDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = parseArgs(process.argv.slice(2));
@@ -98,6 +99,7 @@ async function openPage(st, start, ctxOpts = {}) {
     st.outside.push(u.origin + u.pathname);
     return route.abort();
   });
+  await openMenu(context);   /* 公開の画面は準備中（MENU_OPEN・2026-12-31）。メニューの中の試験なので開いた形にする */
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e && e.message || e)));
@@ -762,6 +764,7 @@ try {
     /* 通信切れの部品が読めない端末は、今までどおり送って答えで知らせる（部品が読めなくても画面は動く） */
     const stS = fake();
     const ctxS = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await openMenu(ctxS);
     await ctxS.route('**/su-net.js*', (r) => r.abort());
     await ctxS.route(SB + EP, async (route) => { if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204 }); const b = JSON.parse(route.request().postData() || '{}'); stS.bodies.push(b); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(await stS.handle(b)) }); });
     const pS = await ctxS.newPage();

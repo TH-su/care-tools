@@ -218,6 +218,12 @@ const jobs = [
     s.t('登録の画面が出る', true);
     await p.fill('#in-pin1', '1357'); await p.fill('#in-pin2', '1357'); await p.click('#b-enroll');
     await p.waitForSelector('#v-app:not([hidden])', { timeout: 10000 });
+    if (!/\bvar MENU_OPEN = true;/.test(String(repoFile('kintai-self-calc.js')))) {   /* 準備中の間（本人指示 2026-12-31）: メニューも中身も出ない・中身を読みに行かない */
+      await p.waitForSelector('#prep-box', { state: 'visible', timeout: 10000 });
+      const n = await p.locator('.tab:visible').count();
+      s.t('登録しても準備中の文だけが出て、メニューと中身は出ない', n === 0 && seen.includes('redeem') && !seen.some((x) => ['month', 'leave', 'payslips', 'requests', 'notices'].includes(x)), [n, seen]);
+      return;
+    }
     await p.click('#t-days'); await p.waitForSelector('#days-list .day', { timeout: 10000 });
     const txt = await p.textContent('#days-list');
     s.t('登録→暗証番号→タイムカードに打刻と実働が出る', /08:55/.test(txt) && /18:05/.test(txt) && /実働 8:00/.test(txt) && seen.includes('redeem') && seen.includes('month'), txt.slice(0, 200));

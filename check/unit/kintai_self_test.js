@@ -212,7 +212,7 @@ group('4b. v6: 事務所からの打刻漏れの知らせ（統合 0125・op not
   t('文に技術の語・記号の名前が無い', !/[a-z_]{4,}/.test(S.noticeText(N('missing', '2022-05-12'), null) + S.noticeText(N('not_in', '2022-05-12'), null)));
   const sjs = read('kintai-self.js');
   t('開いた時に1回だけ読む（暗証番号で開いた後）・閉じた時に帯と中身を捨てる',
-    /setTab\(tab\);\s*loadNotices\(\);/.test(sjs) && (sjs.match(/call\('notices'/g) || []).length === 1 && /notices = null; monthWait = \{\};/.test(sjs) && /'req-list', 'nt-box'\]\.forEach/.test(sjs) && /\$\('nt-box'\)\.hidden = true;/.test(sjs));
+    /setTab\(tab\);[\s\S]{0,700}?if \(S\.MENU_OPEN !== true\) \{[\s\S]{0,400}?return;\s*\}\s*loadNotices\(\);/.test(sjs) && (sjs.match(/call\('notices'/g) || []).length === 1 && /notices = null; monthWait = \{\};/.test(sjs) && /'req-list', 'nt-box'\]\.forEach/.test(sjs) && /\$\('nt-box'\)\.hidden = true;/.test(sjs));
   t('読めない時（古い受け口の format など）は帯を出さないだけ（鍵の語だけ扱う）', /if \(r\.ok !== true\) \{ handleAuth\(r\); return; \}/.test(sjs));
   t('帯は textContent の部品で作り、見出し「事務所からの知らせ」を付ける（色だけで伝えない）・帯から打刻の直しをその日付で開く',
     /el\('h2', null, '事務所からの知らせ'\)/.test(sjs) && /function openPunchFix\(date, pk, nextDay\) \{[\s\S]*?setTab\('req'\);[\s\S]*?openForm\('punch', true\);[\s\S]*?\$\('rq-date'\)\.value = date;/.test(sjs)
@@ -406,7 +406,7 @@ say('— 2026-11-27: 今月の箱の夜勤の回数と有給の残り・日の�
 say('— 2026-12-09: freee勤怠管理Plus の従業員画面（スマホ）の型（本人指示） —');
 {
   const J = read('kintai-self.js'), CSS = read('kintai-self.css'), H = read('kintai-self.html');
-  t('タブの印は決まった値（メニューと4つの画面）だけを読み、知らない値はメニュー', /var PANES = \['menu'\]\.concat\(TABS\);/.test(J) && /PANES\.indexOf\(lsGet\(TAB_LS\)\) >= 0 \? lsGet\(TAB_LS\) : 'menu'/.test(J) && /if \(PANES\.indexOf\(t\) < 0 \|\| \(t === 'req' && !reqOn\)\) t = 'menu';/.test(J));
+  t('タブの印は決まった値（メニューと4つの画面）だけを読み、知らない値はメニュー', /var PANES = \['menu'\]\.concat\(TABS\);/.test(J) && /PANES\.indexOf\(lsGet\(TAB_LS\)\) >= 0 \? lsGet\(TAB_LS\) : 'menu'/.test(J) && /if \(PANES\.indexOf\(t\) < 0 \|\| \(t === 'req' && !reqOn\) \|\| S\.MENU_OPEN !== true\) t = 'menu';/.test(J));
   t('メニューは何も読まない（通信しない）', /if \(t === 'menu' \|\| t === 'mypin'\) return;/.test(J));
   t('閉じる時に各種申請を申請種別選択へ戻し、承認待ちの数・申請確認の知らせも捨てる', /rqView\('menu'\); setCount\(0\); msg\('rq-lmsg', ''\);/.test(J) && /\$\('f-req'\)\.reset\(\); kindChanged\(\);/.test(J));
   t('補助項目の申請のボタンは部品が中身を出した時だけ（#xr-sec の hidden を見張る）', /new MutationObserver\(syncXr\)\.observe\(\$\('xr-sec'\), \{ attributes: true, attributeFilter: \['hidden'\] \}\)/.test(J) && /<button type="button" class="mbtn" id="rk-xr" hidden>/.test(H));
