@@ -135,6 +135,8 @@
 !/check/device_enroll_e2e.mjs
 !/check/kintai_self_e2e.mjs
 !/check/kintai_self_guard_e2e.mjs
+!/check/kintai_self_prep_e2e.mjs
+!/check/self-menu-open.mjs
 !/check/kintai_visit_e2e.mjs
 !/check/kintai_self_punch_e2e.mjs
 !/check/kintai_ext_e2e.mjs
