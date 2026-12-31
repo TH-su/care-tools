@@ -26,10 +26,13 @@ t('形の違う行は捨てる', C.clean([P(), P({ e: 600 }), P({ d: '4/5' }), P
 t('予定を指す鍵と送る形', C.keyOf(P()) === 'p:r1|e1|2027-04-05' && C.keyOf(P({ id: 'u1' })) === 'i:u1' && JSON.stringify(C.refOf(P())) === '{"res":"r1","ev":"e1","pd":"2027-04-05"}' && JSON.stringify(C.refOf(P({ id: 'u1' }))) === '{"id":"u1"}');
 
 console.log('— 3. 押して打刻できるか —');
-t('終わった予定だけが押せる', C.canDone(P(), '2027-04-05', 660) === null && C.canDone(P(), '2027-04-05', 659) === 'notyet' && C.canDone(P(), '2027-04-04', 900) === 'future' && C.canDone(P(), '2027-04-06', 0) === null);
-t('打刻済み・中止・締め済み・31日より前は押せない', C.canDone(P({ st: 'done' }), '2027-04-06', 0) === 'done' && C.canDone(P({ st: 'skip' }), '2027-04-06', 0) === 'skipped' && C.canDone(P({ lk: true }), '2027-04-06', 0) === 'locked' && C.canDone(P(), '2027-05-07', 0) === 'old' && C.canDone(P(), '2027-05-06', 0) === null);
+t('終わった予定だけが押せる', C.canDone(P(), '2027-04-05', 660) === null && C.canDone(P(), '2027-04-05', 659) === 'notyet' && C.canDone(P(), '2027-04-04', 900) === 'future');
+t('予定の打刻は当日だけ（前の日は、きのうでも押せない）', C.canDone(P(), '2027-04-06', 0) === 'pastday' && C.canDone(P(), '2027-05-07', 0) === 'pastday' && /当日だけ/.test(C.errText('pastday')));
+t('打刻済み・中止・締め済みは押せない', C.canDone(P({ st: 'done' }), '2027-04-06', 0) === 'done' && C.canDone(P({ st: 'skip' }), '2027-04-06', 0) === 'skipped' && C.canDone(P({ lk: true }), '2027-04-06', 0) === 'locked');
 const list = [P({ ev: 'b', s: 660, e: 720 }), P({ ev: 'a' }), P({ ev: 'c', s: 840, e: 900 }), P({ ev: 'y', pd: '2027-04-04', d: '2027-04-04' }), P({ ev: 'z', st: 'done' })];
-t('打刻できる予定は日・時刻の順', C.ready(list, '2027-04-05', 720).map((x) => x.ev).join() === 'y,a,b');
+t('打刻できる予定は今日の終わった予定だけ・時刻の順', C.ready(list, '2027-04-05', 720).map((x) => x.ev).join() === 'a,b');
+t('今日の予定の一覧は、今日の全部を始まりの順に（前の日は入れない）', C.todayList(list, '2027-04-05').map((x) => x.ev).join() === 'a,z,b,c');
+t('一覧の右の語: 押せる時は無し・まだの時は終わりの時刻・打刻済み・中止', C.waitText(P(), '2027-04-05', 720) === null && C.waitText(P({ s: 840, e: 900 }), '2027-04-05', 720) === '15:00 から' && C.waitText(P({ st: 'done' }), '2027-04-05', 720) === '打刻済み' && C.waitText(P({ st: 'skip' }), '2027-04-05', 720) === '中止' && C.waitText(P({ lk: true }), '2027-04-05', 720) === '締め済み');
 
 console.log('— 4. 盤面 —');
 const lay = C.layout([P({ ev: 'a', s: 600, e: 660 }), P({ ev: 'b', s: 630, e: 690 }), P({ ev: 'c', s: 660, e: 720 }), P({ ev: 'd', s: 900, e: 910 }), P({ ev: 'x', d: '2027-04-06' })], '2027-04-05');
@@ -42,7 +45,7 @@ t('変える前の確かめ', C.checkEdit('2027-04-05', 600, 660, '2027-04-05') 
 t('重なりの知らせ（自分自身と中止は数えない・続けては重なりにしない）', C.overlaps([P()], '2027-04-05', 630, 700, null) === true && C.overlaps([P()], '2027-04-05', 630, 700, 'p:r1|e1|2027-04-05') === false && C.overlaps([P({ st: 'skip' })], '2027-04-05', 630, 700, null) === false && C.overlaps([P()], '2027-04-05', 660, 700, null) === false);
 
 console.log('— 5. 文 —');
-const codes = ['noperm', 'notfound', 'future', 'notyet', 'old', 'locked', 'overlap', 'done', 'notdone', 'skipped', 'conflict', 'baddate', 'badvalue', 'toomany', 'clientid', 'net', 'server'];
+const codes = ['noperm', 'notfound', 'future', 'notyet', 'old', 'pastday', 'locked', 'overlap', 'done', 'notdone', 'skipped', 'conflict', 'baddate', 'badvalue', 'toomany', 'clientid', 'net', 'server'];
 t('データベースの断りの語は全部、職員に分かる文になる（英字の語を出さない）', codes.every((c) => C.errText(c) && !/[a-z_]{4,}/.test(C.errText(c))) && !/[a-z_]{4,}/.test(C.errText('zzzz')));
 t('打刻できた時の文', C.doneText(P(), false) === '4/5（月） 出勤 10:00・退勤 11:00 で記録しました。' && C.doneText(P(), true) === 'もう記録されています（4/5（月） 出勤 10:00・退勤 11:00）。');
 t('事務所の一覧の言い方', /^変更: 4\/5（月） 10:00〜11:00　生活３　調理・買い物 → 4\/6（火） 10:30〜11:30/.test(C.changeText(P({ mv: true, d: '2027-04-06', s: 630, e: 690 }))) && /^中止: 4\/5（月） 10:00〜11:00/.test(C.changeText(P({ st: 'skip', mv: true }))) && /^予定に無い支援を足した: /.test(C.changeText(P({ id: 'u', ev: null, pd: null, mv: true }))));
