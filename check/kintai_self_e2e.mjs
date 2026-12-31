@@ -665,6 +665,9 @@ try {
     t('P. タイムカードに申請の案内・ボタンが無い', !/申請/.test(await page.evaluate(() => document.getElementById('p-days').textContent.replace('（締める前の月分は、打刻の申請も出せます）', ''))) && await page.isHidden('#tc-req') && !/申請/.test(await page.textContent('#nt-box')));
     await page.click('#b-top-menu'); t('P. 1回押すとメニューへ戻る', await page.isVisible('#p-menu'));
     await goTab(page, 'mypin'); await shot(page, 'mypin');
+    await page.click('#b-to-pass');
+    t('P. 暗証番号の画面から、打刻のパスコードを変える画面へ進める', await page.isVisible('#p-pass') && !(await page.isVisible('#p-mypin')));
+    await goTab(page, 'mypin');
     const putM = async (c, a, b) => { await page.fill('#in-mypin0', c); await page.fill('#in-mypin1', a); await page.fill('#in-mypin2', b); await page.click('#b-mypin'); await page.waitForTimeout(150); return page.textContent('#mypin-msg'); };
     const ns = () => stM.bodies.filter((b) => b.op === 'pin_set');
     const q = [await putM('', '2468', '2468'), await putM('1357', '246', '246'), await putM('1357', '2468', '2469'), await putM('1357', '1357', '1357')];
@@ -672,7 +675,7 @@ try {
     const w = await putM('9999', '2468', '2468'), sc = await putM('1357', '0405', '0405');
     t('P. 今の番号が違う・打刻のパスコードと同じ時は変わらず、わけを出す', /まだ変わっていません。今の暗証番号が違います。あと 4 回/.test(w) && /打刻のパスコードと同じ/.test(sc) && mine === '1357', [w, sc]);
     await putM('1357', '2468', '2468');
-    t('P. 変えられる・送るのは key・open・cur・pin だけ・欄は空に戻る・端末に残さない', JSON.stringify(ns().pop()) === JSON.stringify({ op: 'pin_set', key: KEY, open: OPEN, cur: '1357', pin: '2468' }) && /変えました/.test(await page.textContent('#mypin-now'))
+    t('P. 変えられる・送るのは key・open・cur・pin だけ・欄は空に戻る・端末に残さない', JSON.stringify(ns().pop()) === JSON.stringify({ op: 'pin_set', key: KEY, open: OPEN, cur: '1357', pin: '2468' }) && /変えました.*打刻のパスコードは変わっていません/.test(await page.textContent('#mypin-now'))
       && (await page.inputValue('#in-mypin0')) === '' && (await page.inputValue('#in-mypin1')) === '' && await page.evaluate(() => Object.keys(localStorage).sort().join() === 'kintai_self_key,kintai_self_tab' && !/2468/.test(JSON.stringify(localStorage))));
     t('P. 横にはみ出さない（390px）・「登録を外す」はこの画面の下にある', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && await page.isVisible('#b-forget'));
     await page.setViewportSize({ width: 320, height: 640 });

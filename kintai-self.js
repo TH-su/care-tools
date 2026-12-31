@@ -269,8 +269,10 @@
     }
     if (tab !== 'mypin') return;
     clearMyPin();
-    msg('mypin-now', '変えました。次に開く時から、新しい暗証番号を入れてください。', 'ok');
+    msg('mypin-now', '変えました。次に開く時から、新しい暗証番号を入れてください。打刻のパスコードは変わっていません。', 'ok');
   });
+
+  $('b-to-pass').addEventListener('click', function () { setTab('pass'); });   /* 打刻のパスコードと取り違えた人の近道（2026-12-31 本人の依頼） */
 
   // ── 各種申請を出すか（統合 0281・2026-12-30 本人指示・初めは全員出さない。出してよい人かは受け口も確かめる）──
   function setReqOn(on) { reqOn = on; $('t-req').hidden = !on; $('tc-req').hidden = !on; }

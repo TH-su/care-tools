@@ -99,6 +99,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 /* 画面の下の「戻る」「メニューへ」（線で区切った下に全幅で縦に並べる） */
 .nav { display: grid; gap: 8px; margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
 .nav .btn { width: 100%; }
+.acts.to-pass { margin-bottom: 20px; }   /* 近道のボタンを、下の入力の見出しから離す */
 .msg { padding: 10px 12px; border-radius: 4px; margin: 8px 0; }
 .msg.ng { background: var(--ng-l); color: var(--ng); font-weight: 700; }
 .msg.ok { background: var(--ok-l); color: var(--ok); font-weight: 700; }
