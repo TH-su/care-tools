@@ -105,6 +105,27 @@ console.log('\n— A メニュー —');
   const h3 = await tiles(p3);
   t('A8 事務所・事務の区分でも、使えないボタンは出ない', !h3.includes('shift-app.html') && h3.includes('staff-master.html'), h3);
   await ctx3.close();
+
+  /* 給与のボタンと画面（本人指示 2026-12-31）: 管理者と総務だけ */
+  const force = { rules: { payroll: { office: true } }, mine: { payroll: true }, grpRules: { payroll: { jimu: true, soumu: false } } };
+  for (const [nm, role, mine, want, dev] of [['総務', 'office', { grp: 'soumu' }, true, 'office'], ['事務', 'office', Object.assign({ grp: 'jimu' }, force), false, 'office'],
+    ['区分なしの事務所', 'office', force, false, 'office'], ['現場', 'field', Object.assign({ grp: 'shisetsu' }, force), false, 'office'], ['決まりを読めない事務所', 'office', 'fail', false, 'office'], ['現場の端末の総務', 'office', { grp: 'soumu' }, false, 'field']]) {
+    const s4 = { role, calls: [], mine }, c4 = await ctxOf(s4, dev), p4 = await c4.newPage();
+    await p4.goto(srv.url + '/index.html'); await settle(p4);
+    const h4 = await tiles(p4);
+    t('A9 給与のボタン: ' + nm + 'には' + (want ? '出る' : '出ない'), h4.includes('payroll.html') === want && h4.includes('help.html'), h4);
+    await p4.goto(srv.url + '/payroll.html'); await p4.waitForTimeout(2500);
+    const o = await p4.evaluate(() => ({ cover: document.documentElement.classList.contains('sug-on'), app: !document.getElementById('p-app').hidden, txt: document.body.innerText.slice(0, 120) }));
+    t('A10 給与の画面を直に開く: ' + nm + (want ? 'は門番を通る（次は2段階のログインの確かめ）' : 'は開けない'), !o.app && (want ? !o.cover : true) && (want || o.cover || dev === 'field'), o);
+    if (nm === '総務') {
+      await p4.goto(srv.url + '/index.html'); await settle(p4);
+      t('A13 総務の「給与」の印は端末の控えに残らない', (await tiles(p4)).includes('payroll.html') && !/payroll|grant/.test(await p4.evaluate(() => localStorage.getItem('su_menu_v1') || '')));
+      s4.mine = { grp: 'jimu' }; await p4.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))); await settle(p4);
+      t('A14 「戻る」で戻った時も確かめ直し、事務に変わっていれば給与が消える', !(await tiles(p4)).includes('payroll.html'));
+      s4.mine = 'fail'; await p4.goto(srv.url + '/index.html'); await settle(p4); t('A11 決まりを読めない時は、総務にも前の控えで給与を出さない', !(await tiles(p4)).includes('payroll.html')); await p4.goto(srv.url + '/index.html');
+      s4.mine = { grp: 'jimu' }; await p4.reload(); await settle(p4); t('A12 総務から事務へ変えると、次に開いた時に給与が消える', !(await tiles(p4)).includes('payroll.html')); }
+    await c4.close();
+  }
 }
 
 console.log('\n— B アプリの使える人 —');
@@ -163,22 +184,23 @@ console.log('\n— B アプリの使える人 —');
   t('B8 保存の後は「保存しました」', /保存しました/.test(await page.textContent('#msg')));
   await page.click('#people .pp:nth-child(2) .pp-who');
   t('B9 人を押すと、その人だけの列が出る', await page.evaluate(() => !!document.querySelector('#mx thead th.pcol')));
-  /* 給与（本人指示 2026-12-31）: 事務所の段の列で決められ、押して外しても「管理者だけ」に変わって固まらない */
-  t('B9b 給与は、人ごとの列と、事務所の段の列（事務所・総務・事務・訪問・通所）で決められる', await page.evaluate(() => ['架空 事務', '事務所（区分なし）', '総務', '事務', '訪問', '通所'].every((c) => !!document.querySelector('button[aria-label^="' + c + '・給与"]'))));
-  t('B9d 給与は、現場の列では「不可」のまま・採用管理は「管理者だけ」のまま', await page.evaluate(() => !['現場（区分なし）', '施設', '調理'].some((c) => document.querySelector('button[aria-label^="' + c + '・給与"]')) && !document.querySelector('button[aria-label*="・採用管理"]')));
+  /* 給与は管理者と総務だけに固定（本人指示 2026-12-31）: 押せるます目が1つも無く、答えの字だけが出る */
+  const payRow = (p) => p.evaluate(() => { const tr = [...document.querySelectorAll('#mx tbody tr')].find((r) => (r.querySelector('th .nm') || {}).textContent === '給与');
+    const hs = [...document.querySelectorAll('#mx thead th .nm')].map((e) => e.textContent); return { btn: tr.querySelectorAll('button').length, sub: (tr.querySelector('th .sub') || {}).textContent, hs, tds: [...tr.querySelectorAll('td')].map((d) => d.textContent) }; });
+  const pr = await payRow(page);
+  t('B9b 給与の行に押せるます目が無い（人ごとの列も）', pr.btn === 0 && /管理者と総務だけ（変えられません）/.test(pr.sub), pr);
+  t('B9d 給与は、管理者が「常に」・総務が「使える」・ほかは全部「―」', pr.tds[0] === '常に' && pr.tds.slice(1, 9).join() === '―,使える,―,―,―,―,―,―' && pr.tds.length === 10, pr);
+  t('B9h 採用管理は「管理者だけ」のまま', await page.evaluate(() => !document.querySelector('button[aria-label*="・採用管理"]')));
   {
-    const st5 = { role: 'admin', calls: [], config: { ver: 2, grp: { payroll: { soumu: true } } } };
-    const c5 = await ctxOf(st5, 'office'); const p5 = await c5.newPage();
+    const st5 = { role: 'admin', calls: [], config: { ver: 2, role: { payroll: { office: true } }, grp: { payroll: { soumu: false, jimu: true } }, acct: { 'check-acc-jimu@example.invalid': { payroll: true } }, who: { 'check-acc-jimu@example.invalid': 'jimu' } } };
+    const c5 = await ctxOf(st5, 'office'); const p5 = await c5.newPage(); p5.on('dialog', (d) => d.accept());
     await p5.goto(srv.url + '/app-access.html'); await p5.waitForSelector('#mx tbody tr', { timeout: 15000 });
-    const q = 'button[aria-label^="総務・給与"]', see = () => p5.evaluate((x) => { const b = document.querySelector(x); return b ? b.getAttribute('aria-label') : null; }, q);
-    const s0 = await see(); await p5.click(q); const s1 = await see();
-    t('B9e 総務の給与は「使える」から押すと「―」になり、押せるまま', /：使える/.test(s0) && /：使えない/.test(s1 || ''), s0 + ' → ' + s1);
-    if (s1) await p5.click(q);
-    const s2 = await see();
-    t('B9f もう一度押すと「使える」に戻り、未保存も残らない', s2 === s0 && await p5.evaluate(() => document.getElementById('b-save').disabled), s2);
-    const o = 'button[aria-label^="事務所（区分なし）・給与"]', olab = () => p5.evaluate((x) => { const b = document.querySelector(x); return b ? b.getAttribute('aria-label') : null; }, o);
-    const o0 = await olab(); if (o0) await p5.click(o); const o1 = await olab(); if (o1) await p5.click(o);
-    t('B9g 事務所（区分なし）の給与も「―」と「使える」を行き来できる', /：使えない/.test(o0 || '') && /：使える/.test(o1 || '') && await olab() === o0, o0 + ' → ' + o1);
+    await p5.click('#people .pp:nth-child(2) .pp-who');
+    const q = await payRow(p5);
+    t('B9e 前に付けた給与の決まりが残っていても、同じ固定の表示・未保存にならない', q.btn === 0 && q.tds.slice(1, 9).join() === '―,使える,―,―,―,―,―,―' && q.tds[9] === '―' && await p5.evaluate(() => document.getElementById('b-save').disabled), q);
+    await p5.click('button[aria-label^="事務・体重"]'); await p5.click('#b-save'); await p5.waitForTimeout(800);
+    const cf = (st5.calls.filter((c) => c.name === 'put')[0] || { body: {} }).body.p_config;
+    t('B9f ほかの決まりを保存すると、残っていた給与の決まりは送らない', !!cf && !/payroll/.test(JSON.stringify(cf)), cf);
     await c5.close();
   }
   t('B9c 送っていない間は、区分の選択を押せる', await page.evaluate(() => !document.querySelector('#people .pp:nth-child(2) select').disabled));
