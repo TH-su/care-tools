@@ -69,7 +69,7 @@ async function run(name, o) {
   await context.close();
 }
 /* D: 登録中の3台と同じ形（メニューを出すと決めた人） */
-async function runView(name, last) {
+async function runView(name, last, o = {}) {
   const ops = [], errors = [];
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await context.route('**/*', async (route) => {
@@ -79,7 +79,10 @@ async function runView(name, last) {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204 });
     const b = JSON.parse(route.request().postData() || '{}'); ops.push(b.op);
     let r = { ok: false, error: 'format' };
-    if (b.op === 'pin') r = { ok: true, open: OPEN, name: '見本 一郎', until: null, req: false };
+    if (b.op === 'pin') r = { ok: true, open: OPEN, name: '見本 一郎', until: null, req: !!o.req };
+    if (o.slow && b.op === 'punch_state' && ops.filter((x) => x === 'punch_state').length === 1) await new Promise((x) => setTimeout(x, 6000));   /* 1回目だけ待ちきれない遅さ */
+    if (b.op === 'leave') r = { ok: true, staff_id: 'm1', hire_date: null, profile: null, grants: [{ id: 'g1', staff_id: 'm1', grant_date: '2026-06-01', days: 10, kind: 'manual', created_at: '2026-06-01T00:00:00Z', voided_at: null }], uses: [], months: [], schedule: [] };
+    if (b.op === 'requests') r = { ok: true, rows: [] };
     if (b.op === 'punch_state') r = { ok: true, on: false, state: null, last_at: null, today: [], view: true };
     if (b.op === 'notices' || b.op === 'announces') r = { ok: true, on: false, rows: [] };
     if (b.op === 'month') { const d = b.ym + '-01', p2 = (n) => (n < 10 ? '0' : '') + n; r = { ok: true, period: { from: d, to: b.ym + '-' + p2(new Date(Date.UTC(+b.ym.slice(0, 4), +b.ym.slice(5, 7), 0)).getUTCDate()), lead_from: d, close_day: 0 },
@@ -93,7 +96,18 @@ async function runView(name, last) {
   await page.goto(srv.url + '/kintai-self.html');
   await page.evaluate(([k, l]) => { localStorage.setItem('kintai_self_key', k); localStorage.setItem('kintai_self_tab', l); }, [KEY, last]);
   await page.reload(); await page.fill('#in-pin', '1357'); await page.click('#b-pin');
+  if (o.slow) t(name + ': 待つ間は「開いています…」と出る', await page.waitForFunction(() => /開いています/.test(document.getElementById('pin-msg').textContent), null, { timeout: 3000 }).then(() => true, () => false));
   await page.waitForSelector('#v-app', { state: 'visible', timeout: 10000 });
+  if (o.slow) {
+    await page.waitForSelector('#t-days', { state: 'visible', timeout: 15000 });
+    t(name + ': 後から「出す人」と分かったら、その場でメニューに変わる', !(await page.isVisible('#prep-box')) && (await page.textContent('#scr')) === 'メニュー' && !errors.length, errors);
+    await context.close(); return;
+  }
+  if (o.req) {
+    await page.click('#t-req'); await page.click('#rk-leave'); await page.waitForSelector('#rq-lt', { state: 'visible' }); await page.waitForTimeout(500);
+    t(name + ': 休暇申請でも有休の残りを出さない', ops.includes('leave') && !/残り/.test(await page.textContent('#rq-lv-remain')) && !(await page.isVisible('#t-leave')) && !errors.length, errors);
+    await context.close(); return;
+  }
   if (last === 'leave') {
     t(name + ': 前に休暇残数で閉じていても、メニューで開く', await page.isVisible('#p-menu') && !(await page.isVisible('#p-leave')) && (await page.textContent('#scr')) === 'メニュー');
     const tabs = await page.$$eval('#menu-nav .tab', (x) => x.filter((e) => e.offsetParent).map((e) => e.id));
@@ -114,7 +128,7 @@ async function runView(name, last) {
   t(name + ': 打刻の様子は1回しか聞かない・外への通信と画面のエラー 0', ops.filter((x) => x === 'punch_state').length === 1 && !errors.length, [ops, errors]);
   await context.close();
 }
-await Promise.all([runView('D メニューを出す人', 'leave'), runView('D2 前にタイムカードで閉じた人', 'days'), run('E 打刻の様子を聞けない時', { dead: true }), run('A 登録した直後', { enroll: true }), run('B 登録済みのスマホ', { dark: true }), run('C スマホで打刻がオンの人', { on: true })]);
+await Promise.all([runView('D メニューを出す人', 'leave'), runView('D2 前にタイムカードで閉じた人', 'days'), runView('F 電波が遅い時', 'menu', { slow: true }), runView('G 各種申請も出す人', 'menu', { req: true }), run('E 打刻の様子を聞けない時', { dead: true }), run('A 登録した直後', { enroll: true }), run('B 登録済みのスマホ', { dark: true }), run('C スマホで打刻がオンの人', { on: true })]);
 await browser.close(); await srv.close();
 console.log('自分の勤怠の準備中: 合格 ' + pass + ' / 不合格 ' + fail);
 process.exit(fail ? 1 : 0);

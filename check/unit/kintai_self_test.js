@@ -212,7 +212,7 @@ group('4b. v6: 事務所からの打刻漏れの知らせ（統合 0125・op not
   t('文に技術の語・記号の名前が無い', !/[a-z_]{4,}/.test(S.noticeText(N('missing', '2022-05-12'), null) + S.noticeText(N('not_in', '2022-05-12'), null)));
   const sjs = read('kintai-self.js');
   t('開いた時に1回だけ読む（暗証番号で開いた後）・閉じた時に帯と中身を捨てる',
-    /setTab\(tab\);[\s\S]{0,700}?if \(!menuOn\(\)\) \{[\s\S]{0,400}?return;\s*\}\s*loadNotices\(\);/.test(sjs) && (sjs.match(/call\('notices'/g) || []).length === 1 && /notices = null; monthWait = \{\};/.test(sjs) && /'req-list', 'nt-box'\]\.forEach/.test(sjs) && /\$\('nt-box'\)\.hidden = true;/.test(sjs));
+    /setTab\(tab\);[\s\S]{0,700}?if \(!menuOn\(\)\) \{[\s\S]{0,400}?return;\s*\}\s*startParts\(\);\s*function startParts\(\) \{\s*loadNotices\(\);/.test(sjs) && (sjs.match(/call\('notices'/g) || []).length === 1 && /notices = null; monthWait = \{\};/.test(sjs) && /'req-list', 'nt-box'\]\.forEach/.test(sjs) && /\$\('nt-box'\)\.hidden = true;/.test(sjs));
   t('読めない時（古い受け口の format など）は帯を出さないだけ（鍵の語だけ扱う）', /if \(r\.ok !== true\) \{ handleAuth\(r\); return; \}/.test(sjs));
   t('帯は textContent の部品で作り、見出し「事務所からの知らせ」を付ける（色だけで伝えない）・帯から打刻の直しをその日付で開く',
     /el\('h2', null, '事務所からの知らせ'\)/.test(sjs) && /function openPunchFix\(date, pk, nextDay\) \{[\s\S]*?setTab\('req'\);[\s\S]*?openForm\('punch', true\);[\s\S]*?\$\('rq-date'\)\.value = date;/.test(sjs)

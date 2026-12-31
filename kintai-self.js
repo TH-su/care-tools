@@ -156,12 +156,15 @@
 
   // ── 暗証番号 ──
   async function unlock(pin) {
-    busy = true; $('b-pin').disabled = true;
-    var r = await call('pin', { key: key, pin: pin }), my = gen, ps = null;
+    var my = gen, ps = null;
+    busy = true; $('b-pin').disabled = true; $('b-enroll').disabled = true;
+    ['pin-msg', 'enroll-msg'].forEach(function (id) { if ($(id).hidden) msg(id, '開いています…', 'warn'); });   /* 電波が遅い時に、押せていないように見えない（登録を残せない知らせが出ている時は、それを残す） */
+    var r = await call('pin', { key: key, pin: pin });
     $('in-pin').value = '';
     /* メニューを出す人か（view）を、画面を出す前に聞く（統合 0294・聞けない時は出さない）。答えは下の打刻の部品へ渡し、同じ物を2回読まない */
     if (r.ok === true && typeof r.open === 'string' && /^[0-9a-f]{64}$/.test(r.open)) ps = await firstState({ key: key, open: r.open });
-    busy = false; $('b-pin').disabled = false;
+    busy = false; $('b-pin').disabled = false; $('b-enroll').disabled = false;
+    if ($('enroll-msg').textContent === '開いています…') msg('enroll-msg', '');
     if (my !== gen) return;   /* 聞いている間に閉じた・登録を外した時は開かない */
     if (r.ok !== true) {
       if (r.error === 'nokey') { handleAuth(r); return; }
@@ -181,12 +184,19 @@
     /* 準備中（2026-12-31 本人指示）: 中身は1つも読みに行かない。「スマホで打刻」をオンにした人の出勤・退勤だけを出す */
     function punchCall(op, p) {
       if (op === 'punch_state' && ps) { var x = ps; ps = null; return Promise.resolve(x); }
-      var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b);
+      var b = { key: key, open: open }, k; for (k in p) b[k] = p[k];
+      return op !== 'punch_state' ? call(op, b) : call(op, b).then(function (y) {
+        /* 開いた時に聞けず、後から「出す人」と分かった時は、その場でメニューを出す（電波が遅い時に準備中のまま残さない） */
+        if (my === gen && open && !viewOn && y.ok === true && y.view === true) { var was = menuOn(); viewOn = true; setTab(tab); if (!was) { ps = y; startParts(); } }
+        return y;
+      });
     }
     if (!menuOn()) {
       if (window.KintaiSelfPunch) window.KintaiSelfPunch.start(punchCall, handleAuth, null, false);
       return;
     }
+    startParts();
+    function startParts() {
     loadNotices();
     /* 段B（統合 0130・kintai-self-board.js）: お知らせと補助項目の申請。鍵と開いている印はここで足して渡す（部品には持たせない） */
     if (window.KintaiSelfBoard) window.KintaiSelfBoard.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth);
@@ -197,11 +207,12 @@
     /* 予定と打刻（統合 0289・担当のある人だけ）: 打刻が変わったら、読んであった月分の控えを捨て、打刻の箱と打刻漏れの知らせを読み直す */
     if (window.KintaiSelfExt) window.KintaiSelfExt.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth, function () { months = {}; monthWait = {}; curYm = null; monthGen++; loadNotices(); }).then(function () { if (tab === 'ext') { if ($('t-ext').hidden) setTab('menu'); else window.KintaiSelfExt.load(); } });
     if (window.KintaiSelfVisit) window.KintaiSelfVisit.start(function (op, p) { var b = { key: key, open: open }, k; for (k in p) b[k] = p[k]; return call(op, b); }, handleAuth).then(function () { if (tab === 'visit') window.KintaiSelfVisit.load(); });   /* 前に給与明細のタブで閉じていた時は、開いた後にここで読む（start の前の setTab では読めないため・反証レビュー 2026-11-28） */
+    }
   }
-  /* 開いた直後の1回（10秒で待つのをやめる・電波で落ちた時は1回だけ聞き直す） */
+  /* 開いた直後の1回（5秒で待つのをやめる・電波で落ちた時は1回だけ聞き直す） */
   async function firstState(b) {
     for (var i = 0; i < 2; i++) {
-      var r = await Promise.race([call('punch_state', b), new Promise(function (res) { setTimeout(function () { res(null); }, 10000); })]);
+      var r = await Promise.race([call('punch_state', b), new Promise(function (res) { setTimeout(function () { res(null); }, 5000); })]);
       if (!r || r.ok === true || r.error !== 'net') return r;
       await new Promise(function (res) { setTimeout(res, 1000); });
     }
