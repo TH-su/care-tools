@@ -294,3 +294,64 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .pn-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .pn-row .btn { flex: 1 1 8em; }
 .pn-today { margin: 8px 0 0; font-variant-numeric: tabular-nums; }
+
+/* ── 予定と打刻（外の支援・kintai-self-ext.js・統合 0289・2026-12-31 本人指示）──
+   上に「打刻できる予定」（次に押す物）、下に時間の盤面。枠の色は 予定＝青・変更あり＝黄・打刻済み＝緑・中止＝灰 で、どれも文字の札を添える（色だけで伝えない）。
+   盤面の1時間は 88px（30分の枠が 44px＝押せる大きさ）。枠の位置と高さは部品が CSSOM で入れる */
+.xr { margin: 0 0 12px; }
+.xr .bar { margin: 0; }
+.xr-none { margin: 8px 4px 0; }
+.xr-row { display: flex; align-items: stretch; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.xr-txt { flex: 1 1 auto; min-width: 0; min-height: 52px; display: grid; gap: 2px; align-content: center; text-align: left; padding: 4px 6px; border: 0; background: transparent; color: var(--tx); font: inherit; cursor: pointer; }
+.xr-when { font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.xr-what { color: var(--mut); font-size: 0.9375rem; overflow-wrap: anywhere; }
+.xr-do { flex: 0 0 auto; min-width: 84px; min-height: 52px; font-size: 1.125rem; }
+.xn { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; align-items: center; margin: 0 0 8px; }
+.xn .btn { width: 100%; }
+.xn-l { grid-column: 1 / -1; margin: 0; text-align: center; font-weight: 700; font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+.seg.xn-seg { grid-template-columns: 1fr 1fr 1fr; }
+.xg { border: 1px solid var(--line); border-radius: 2px; background: var(--card); margin: 0 0 12px; overflow: hidden; }
+.xg-none { margin: 0 4px 6px; }
+.xg-h { display: flex; border-bottom: 1px solid var(--line); background: var(--bar); color: var(--bar-tx); font-weight: 700; font-size: 0.875rem; text-align: center; }
+.xg-h .xg-gut { flex: 0 0 40px; }
+.xg-dh { flex: 1 1 0; min-width: 0; padding: 4px 0; border-left: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+.xg-dh.today { color: var(--pri); box-shadow: inset 0 -3px 0 var(--pri); }
+.xg-b { display: flex; position: relative; }
+.xg-b .xg-gut { flex: 0 0 40px; position: relative; }
+.xg-hr { position: absolute; right: 4px; margin-top: 2px; font-size: 0.8125rem; color: var(--mut); font-variant-numeric: tabular-nums; }
+.xg-c { flex: 1 1 0; min-width: 0; position: relative; border-left: 1px solid var(--line); }
+.xg-ln { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); }
+.xg-now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--ng); z-index: 3; pointer-events: none; }
+.xg-s { position: absolute; z-index: 1; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto; grid-auto-rows: min-content; align-content: start; gap: 0 6px; padding: 3px 6px 3px 8px; margin: 0;
+  text-align: left; font: inherit; line-height: 1.3; color: var(--tx); background: var(--pri-l); border: 0; border-left: 4px solid var(--pri); border-radius: 3px; box-shadow: 0 0 0 1px var(--card);
+  overflow: hidden; cursor: pointer; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.xg-l1 { grid-column: 1; font-weight: 700; font-size: 0.875rem; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xg-l2 { grid-column: 1 / -1; font-size: 0.875rem; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.xg-tag { grid-column: 2; grid-row: 1; font-size: 0.8125rem; font-weight: 700; white-space: nowrap; }
+.xg-s.mv { background: var(--warn-l); border-left-color: var(--warn); }
+.xg-s.mv .xg-tag { color: var(--warn); }
+.xg-s.st-done { background: var(--ok-l); border-left-color: var(--ok); }
+.xg-s.st-done .xg-tag { color: var(--ok); }
+.xg-s.st-skip { background: var(--bar); border-left-color: var(--mut); color: var(--mut); }
+.xg-s.st-skip .xg-l1 { text-decoration: line-through; }
+.xg-s.nar { padding: 2px 2px 2px 4px; grid-template-columns: 1fr; }
+.xg-s.nar .xg-l1, .xg-s.nar .xg-l2, .xg-s.nar .xg-tag { font-size: 0.75rem; grid-column: 1; grid-row: auto; text-overflow: clip; }
+.xg-s.drag { z-index: 4; opacity: .92; box-shadow: 0 6px 16px rgba(0, 0, 0, .3); outline: 2px solid var(--pri); cursor: grabbing; }
+.xg-s:focus-visible { outline: 3px solid var(--pri); outline-offset: -3px; }
+.xg-grip { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; cursor: ns-resize; touch-action: none; }
+.xg-grip::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 28px; margin-left: -14px; border-top: 3px solid var(--pri); border-radius: 2px; }
+/* 窓（下から出る1枚）: 上に重なる物なので影を使う */
+html.xs-open, html.xs-open body { overflow: hidden; }
+.xs-back { position: fixed; inset: 0; z-index: 200; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; justify-content: center; }
+.xs { box-sizing: border-box; width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; overscroll-behavior: contain; background: var(--card); color: var(--tx); border-radius: 10px 10px 0 0;
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 24px rgba(0, 0, 0, .25); display: grid; gap: 8px; }
+.xs-t { margin: 0 0 2px; font-size: 1.125rem; }
+.xs-t:focus { outline: none; }
+.xs .fld { margin: 0; }
+.xs .help, .xs .msg { margin: 0; }
+.xs-row { display: grid; grid-template-columns: 3.5em 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.xs-k { color: var(--mut); }
+.xs-v { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.xs-what { font-weight: 700; font-size: 1.0625rem; }
+@media (prefers-reduced-motion: no-preference) { .xs { animation: xs-up .16s ease-out; } }
+@keyframes xs-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }

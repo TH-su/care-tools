@@ -34,6 +34,8 @@
   if (AL) TABS.push('allow');
   /* 支援の時間（kintai-visits.js・統合 0193・本人指示 2026-12-10）: 部品がある時だけ。タブは常に出す（許可を外した後も前の記録・CSV・終わっていない行の取り消しに届くように） */
   var VS = window.KintaiVisits || null;
+  /* 外の支援の予定の変更と担当（kintai-ext.js・統合 0289・本人指示 2026-12-31）: 「支援の時間」のタブの下に出す。部品が無ければ何も出さない */
+  var XT = window.KintaiExt || null;
   if (VS) TABS.push('visit');
   var LS_TAB = 'kintai_tab', LS_YM = 'kintai_ym';
   var gen = 0, view = 'boot', tab = 'home', ym = null, data = null, month = null, shiftInfo = null;
@@ -580,8 +582,9 @@
     var VSx = (typeof VS !== 'undefined' && VS) ? VS : null;   /* 支援の時間（2026-12-10） */
     var vsOn = !!VSx && VSx.on(rawCfg(), ym);
     if (VSx) VSx.syncTabs(vsOn || tab === 'visit', tab);
+    if (VSx && typeof XT !== 'undefined' && XT) XT.badge(vsCtx());   /* タブの名前に、まだ確認していない予定の変更の数を出す（2026-12-31） */
     if (tab === 'visit' && !VSx) { tab = 'home'; paintTabs(); }
-    var f = { home: paintHome, day: paintDay, review: paintReview, requests: paintRequests, grid: paintGrid, person: paintPerson, staff: paintStaff, leave: paintLeave, close: paintClose, settings: paintSettings, shaho: paintShaho, daitai: paintDaitai, allow: function () { return paintAllow(); }, cert: function () { return (typeof CT !== 'undefined' && CT) ? CT.paint(ctCtx()) : ''; }, visit: function () { return VSx ? VSx.paint(vsCtx()) : ''; } }[tab];
+    var f = { home: paintHome, day: paintDay, review: paintReview, requests: paintRequests, grid: paintGrid, person: paintPerson, staff: paintStaff, leave: paintLeave, close: paintClose, settings: paintSettings, shaho: paintShaho, daitai: paintDaitai, allow: function () { return paintAllow(); }, cert: function () { return (typeof CT !== 'undefined' && CT) ? CT.paint(ctCtx()) : ''; }, visit: function () { return (VSx ? VSx.paint(vsCtx()) : '') + ((typeof XT !== 'undefined' && XT) ? XT.paint(vsCtx()) : ''); } }[tab];
     var kb = typeof window !== 'undefined' && window.KintaiBoard ? window.KintaiBoard : null;   /* 段B（統合 0130・kintai-board.js）: 申請のタブの下にお知らせと補助項目の申請・締めの画面の上に補助項目の承認待ち（無ければ空） */
     var pos = twPos();
     m.innerHTML = bands() + (kb && tab === 'close' ? kb.closeHtml() : '') + (vwT ? vwApi.paint(tab, vwCtx()) : klT ? KLI.paint(tab, klCtx()) : f()) + (kb && tab === 'requests' ? kb.html() : '');
@@ -662,7 +665,7 @@
   var PK_SHORT = { 'in': '出', out: '退', break_start: '休憩', break_end: '戻り' };
   function rawPunches(b) {
     var ps = b.breakPunches && b.breakPunches.length ? b.punches.concat(b.breakPunches).sort(function (x, y) { return x.at - y.at; }) : b.punches;
-    return ps.map(function (p) { return (PK_SHORT[p.kind] || '退') + ' ' + hm(p.at) + (p.source === 'offline' ? '（控え）' : p.source === 'office' ? '（事務所）' : p.source === 'phone' ? '（スマホ）' : ''); }).join(' / ');
+    return ps.map(function (p) { return (PK_SHORT[p.kind] || '退') + ' ' + hm(p.at) + (p.source === 'offline' ? '（控え）' : p.source === 'office' ? '（事務所）' : p.source === 'phone' ? '（スマホ）' : p.source === 'plan' ? '（予定から）' : ''); }).join(' / ');
   }
   function schedText(b) { return b.sched ? esc(b.symbol) + ' ' + hm(b.schedStart) + '〜' + hm(b.schedEnd) + srcTag(b.staff_id, b.work_date) : freeText(b.staff_id, b.work_date) ? '<span class="raw">' + esc(freeText(b.staff_id, b.work_date)) + '</span>' : '<span class="raw">予定なし</span>' + ((schedEditOf(b.staff_id, b.work_date) || {}).off ? srcTag(b.staff_id, b.work_date) : '') + offNote(b.staff_id, b.work_date); }
   /* 休みの日に打刻がある塊の「予定なし」の後ろ（画面だけ・紙は変えない） */
@@ -1736,7 +1739,7 @@
     return h;
   }
   /* 直しの履歴（kintai_edits）の action の言い方。DB の勤怠の移行（0098〜0112）が書く action は全部ここに置く（内部の名前のまま出さない・v5 1-3・試験 kintai_edits_label_test） */
-  var ACT_LABEL = { notice_add: '打刻漏れを本人に知らせた', notice_void: '打刻漏れの知らせを取り消した', sched_set: '予定を直した', sched_off: '予定を休みにした', sched_clear: '予定の手直しを外した', fixed_put: '前提の時間を入れた', fixed_void: '前提の時間を取り消した', display_name: '表示名を変えた', punch_add: '打刻を足した', punch_void: '打刻を取り消した', extra_put: '補助項目を入れた', extra_void: '補助項目を取り消した', day_put: '承認・休憩・メモ・印', code_reset: '番号を振り直した', code_fixed: '打刻の番号を職員No に合わせた', month_lock: '月を締めた', month_unlock: '締めを解除した', settings_put: '設定を変えた', schedule_put: 'シフトを取り込んだ', staff_sync: 'シフトから職員を取り込んだ',
+  var ACT_LABEL = { ext_move: '外の支援の予定を変えた（本人）', ext_add: '予定に無い外の支援を足した（本人）', ext_skip: '外の支援の予定を中止にした（本人）', ext_fix: '外の支援の打刻の時間を直した（本人）', ext_undo: '外の支援の打刻を取り消した（本人）', ext_reset: '外の支援の予定の変更をやめて元へ戻した（本人）', ext_assign: '外の支援の担当を変えた', notice_add: '打刻漏れを本人に知らせた', notice_void: '打刻漏れの知らせを取り消した', sched_set: '予定を直した', sched_off: '予定を休みにした', sched_clear: '予定の手直しを外した', fixed_put: '前提の時間を入れた', fixed_void: '前提の時間を取り消した', display_name: '表示名を変えた', punch_add: '打刻を足した', punch_void: '打刻を取り消した', extra_put: '補助項目を入れた', extra_void: '補助項目を取り消した', day_put: '承認・休憩・メモ・印', code_reset: '番号を振り直した', code_fixed: '打刻の番号を職員No に合わせた', month_lock: '月を締めた', month_unlock: '締めを解除した', settings_put: '設定を変えた', schedule_put: 'シフトを取り込んだ', staff_sync: 'シフトから職員を取り込んだ',
     master_import: '職員マスタと突き合わせた', master_add: '職員マスタから職員を足した', staff_link: '職員マスタとの結び付けを直した', clock_visible: '打刻画面に出す・出さないを変えた', pass_reset: '打刻のパスコードをはじめの物に戻した',
     leave_profile: '有給の設定を変えた', leave_grant_add: '有給の付与を足した', leave_grant_void: '有給の付与を取り消した', leave_use_add: '有休の使用を足した', leave_use_void: '有休の使用を取り消した',
     leave_adjust_add: '有給の残りを直した', leave_adjust_void: '有給の残りの直しを取り消した',
@@ -3150,7 +3153,7 @@
     b += '<fieldset><legend>打刻（前日〜翌日・太字はこの日に数えた打刻）</legend>' + (ps.length ? '<div class="tw"><table class="plist"><tbody>' + ps.map(function (x) {
       var v = !!x.voided_at, pd = C.jstDate(Date.parse(x.at)), cls = counted[x.id] && !v ? 'p-cnt' : (pd !== date ? 'p-oth' : '');
       var side = pd < date ? '<span class="tag">前日</span>' : pd > date ? '<span class="tag">翌日</span>' : '';
-      return '<tr class="' + cls + '"><td class="' + (v ? 'void' : '') + '">' + esc(md(pd)) + ' ' + hm(x.at) + ' ' + side + '</td><td class="' + (v ? 'void' : '') + '">' + (x.kind === 'in' ? '出勤' : x.kind === 'break_start' ? '休憩' : x.kind === 'break_end' ? '戻り' : '退勤') + '</td><td class="raw">' + (x.source === 'office' ? '事務所が足した' : x.source === 'offline' ? '控え（端末の時刻）' : x.source === 'phone' ? '本人のスマホ' : 'タブレット') + (v ? (x.voided_by === 'self' ? '・<span class="tag">本人が取り消した</span>' : '・取り消し: ' + esc(x.void_reason || '')) : '') + '</td><td>' +
+      return '<tr class="' + cls + '"><td class="' + (v ? 'void' : '') + '">' + esc(md(pd)) + ' ' + hm(x.at) + ' ' + side + '</td><td class="' + (v ? 'void' : '') + '">' + (x.kind === 'in' ? '出勤' : x.kind === 'break_start' ? '休憩' : x.kind === 'break_end' ? '戻り' : '退勤') + '</td><td class="raw">' + (x.source === 'office' ? '事務所が足した' : x.source === 'offline' ? '控え（端末の時刻）' : x.source === 'phone' ? '本人のスマホ' : x.source === 'plan' ? '本人のスマホ（外の支援の予定から）' : 'タブレット') + (v ? (x.voided_by === 'self' ? '・<span class="tag">本人が取り消した</span>' : '・取り消し: ' + esc(x.void_reason || '')) : '') + '</td><td>' +
         (v || lk ? '' : '<label><input type="checkbox" data-void="' + esc(x.id) + '"> 取り消す</label>') + '</td></tr>';
     }).join('') + '</tbody></table></div>' : '<p class="empty">打刻はありません</p>') + '</fieldset>';
     /* v6: 休憩を打刻で数える設定（今の設定）の時だけ、足す打刻の種類に休憩の2つを出す */
@@ -5301,6 +5304,7 @@
       if (a === 'rvf') { rvF = b.getAttribute('data-f') || ''; paint(); return; }   /* 要確認の種類の絞り込み */
       if (a.indexOf('vw-') === 0) { if (typeof VW !== 'undefined' && VW) VW.act(a, b, vwCtx()); return; }   /* 年別・事業所別・休日（2026-11-25） */
       if (a.indexOf('ct-') === 0) { if ((typeof CT !== 'undefined' && CT)) CT.act(a, b, ctCtx()); return; }   /* 資格の期限（2026-11-25） */
+      if (a.indexOf('xt-') === 0) { if (typeof XT !== 'undefined' && XT) XT.act(a, b, vsCtx()); return; }   /* 外の支援の予定の変更と担当（2026-12-31） */
       if (a.indexOf('vs-') === 0) { if (typeof VS !== 'undefined' && VS) VS.act(a, b, vsCtx()); return; }   /* 支援の時間（2026-12-10） */
       if (a.indexOf('sf-') === 0) { if ((typeof STF !== 'undefined' && STF)) STF.act(a, b, stfCtx()); return; }   /* 今日の人員配置（2026-11-28） */
       if (a === 'nt-add') { ntAdd(b.getAttribute('data-sid'), b.getAttribute('data-date'), b.getAttribute('data-kind'), b); return; }   /* v6: 打刻漏れの知らせ */
@@ -5425,6 +5429,7 @@
       else if (id && id.indexOf('als-f-') === 0) ofTouched = true;   /* 人ごとの残業の切り捨て（手当の鍵は決めない） */
       else if (id && id.indexOf('als-b-') === 0) sbTouched = true;   /* 人ごとの休憩（手当の鍵は決めない） */
       else if (id && id.indexOf('als-') === 0) alTouched = true;   /* 設定の「手当の単価と対象」を触った */
+      if (id === 'xt-staff') { if (typeof XT !== 'undefined' && XT) XT.act('xt-staff', e.target, vsCtx()); return; }   /* 外の支援の担当を決める職員（2026-12-31） */
       if (id && id.indexOf('vw-') === 0) { if (typeof VW !== 'undefined' && VW) VW.change(e, vwCtx()); return; }   /* 年別・事業所別・休日（2026-11-25） */
       if (id && id.indexOf('ct-') === 0) { if ((typeof CT !== 'undefined' && CT)) CT.change(e, ctCtx()); return; }   /* 資格の期限（2026-11-25） */
       if (id && id.indexOf('g-kff-') === 0) { if (window.KintaiFreeeForms) window.KintaiFreeeForms.onChange(e.target); return; }   /* freee と同じ形の出力の選び（メモリだけ・2026-12-25） */
@@ -5483,7 +5488,7 @@
     if (window.KintaiRejects) window.KintaiRejects.start($('g-rejects'), { onAdded: function () { monthCache = {}; quietReload(); } });   /* 記録されていない打刻の知らせ（kintai-rejects.js・2026-12-26） */
     $('g-import').addEventListener('click', function () { if (isLocked()) alert('締めた月は取り込めません。'); else if (settingsLeaveOk()) { dropMonthCaches(); load(true); } });
     /* v5 段5: 上の「読み直す」は申請の一覧と数も捨てて読み直す（反証レビュー 2026-11-21）。月を読み直す受けより先に足し、読み込みの最初の描き直しで新しく読むようにする */
-    $('g-reload').addEventListener('click', function () { reqReset(); reqSumReset(); if (typeof VW !== 'undefined' && VW) VW.drop(); if ((typeof CT !== 'undefined' && CT)) CT.drop(); if ((typeof STF !== 'undefined' && STF)) STF.drop(); if (typeof VS !== 'undefined' && VS) VS.drop(); });
+    $('g-reload').addEventListener('click', function () { reqReset(); reqSumReset(); if (typeof VW !== 'undefined' && VW) VW.drop(); if ((typeof CT !== 'undefined' && CT)) CT.drop(); if ((typeof STF !== 'undefined' && STF)) STF.drop(); if (typeof VS !== 'undefined' && VS) VS.drop(); if (typeof XT !== 'undefined' && XT) XT.drop(); });
     $('g-reload').addEventListener('click', function () { if (settingsLeaveOk()) { dropMonthCaches(); load(false); } });
     /* 保存中（busy）は Esc でも閉じない（審査の指摘1） */
     $('g-dlg').addEventListener('cancel', function (e) { if (busy) { e.preventDefault(); return; } if (dirty() && !confirm('保存していない直しがあります。閉じますか？')) e.preventDefault(); else { dlgCtx = null; wipeEnroll(); } });   /* v5 段5: Esc の時はその場で QR と番号を消す（close の知らせは後から届くため） */
