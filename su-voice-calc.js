@@ -75,7 +75,7 @@
       failed: d.failed.filter(function (f) { return isObj(f) && str(f.clip); }).map(function (f) { return { clip: f.clip, at: str(f.at), secs: num(f.secs) || 0, err: str(f.err) }; }),
       items: d.items.filter(function (x) { return isObj(x) && num(x.id) !== null && num(x.rev) !== null && str(x.body); }).map(function (x) {
         return { id: x.id, rev: x.rev, clip: str(x.clip), at: str(x.at), body: x.body, transcript: str(x.transcript), resident: num(x.resident),
-          cands: Array.isArray(x.cands) ? x.cands.filter(function (c) { return num(c) !== null; }) : [], audio: x.audio === true, mine: x.mine === true };
+          cands: Array.isArray(x.cands) ? x.cands.filter(function (c) { return num(c) !== null; }) : [], audio: x.audio === true, typed: x.typed === true, mine: x.mine === true };
       }),
       people: d.people.filter(function (p) { return isObj(p) && num(p.id) !== null && str(p.name); }).map(function (p) { return { id: p.id, name: p.name, room: str(p.room) }; })
     };
@@ -122,6 +122,24 @@
   function baseMime(m) { return String(m || '').split(';')[0].trim().toLowerCase(); }
   function clock(sec) { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 60) + ':' + two(sec % 60); }
 
+  /* 話しながら字が出る欄（端末の音声入力・2026-12-31 本人指示）を出す端末か。音声入力が端末の中で動く Apple の端末だけ。
+     Windows・Android の音声入力は音を外の会社へ送る物があるので出さない（iPad は Mac と名乗ることがある） */
+  function canDictate(ua) { return /iPhone|iPad|Macintosh/.test(String(ua || '')); }
+  function isMac(ua, touch) { return /Macintosh/.test(String(ua || '')) && !(touch > 1); }
+  /* 音声入力の文の決まった直し。申し送りではほぼこの意味でしか出ない書き違いだけ（増やす時は、ほかの意味で使わない語だけ・仕上げ番の voice.py の SAME と同じ考え方） */
+  var SAME = [['歩行機', '歩行器'], ['義士', '義歯'], ['仙骨部位', '仙骨部'], ['先骨部', '仙骨部'], ['表皮薄利', '表皮剥離'], ['表皮はくり', '表皮剥離'], ['内出欠', '内出血'],
+    ['むせ混み', 'むせ込み'], ['咽せ込み', 'むせ込み'], ['夜勤隊', '夜勤帯'], ['日勤隊', '日勤帯'], ['体位返還', '体位変換'], ['口腔ケアー', '口腔ケア']];
+  function tidy(s) {
+    s = String(s == null ? '' : s).replace(/\r\n?/g, '\n');
+    s = s.replace(/(^|[、。\s])(?:えーっと|えーと|えっと|ええと|あのー+|(?:えー+|うーん)(?![とんー]))[、 ]*(?=[^、。\s])/g, '$1');
+    s = s.replace(/((?:体温|検温|熱|KT)[^。\n\d]{0,10})(3[3-9]|4[0-2])\.(\d)分/gi, '$1$2.$3度');   // 体温と分かる時だけ（座位38.5分などは触らない）
+    s = s.replace(/(^|[^ァ-ヶー])シップ/g, '$1湿布');   // スキンシップなどは触らない
+    SAME.forEach(function (p) { s = s.split(p[0]).join(p[1]); });
+    return s.replace(/[ 　]+/g, ' ').replace(/、{2,}/g, '、').trim();
+  }
+  /* 次に届いたかを見るまでの間。送った直後は短く、長く待つ時は間を空ける */
+  function lookMs(waited) { return waited < 60000 ? 3000 : waited < 300000 ? 10000 : 30000; }
+
   var NG = {
     badreq: '送る印がぶつかりました。もう一度話してください。', badkind: 'この種類はまだ使えません。', notyet: 'この種類はまだ使えません。',
     badaudio: '録音がうまくできていませんでした。もう一度話してください。', toobig: '録音が長すぎます。短く分けて話してください。',
@@ -137,5 +155,5 @@
 
   return { DEF: DEF, MAX_SECS: MAX_SECS, LATE_MS: LATE_MS, SHIFTS: SHIFTS, checkSection: checkSection, policyOf: policyOf, slot: slot, dayText: dayText, dist: dist,
     normList: normList, whoOptions: whoOptions, personText: personText, rates: rates, ratesText: ratesText, pickMime: pickMime, baseMime: baseMime, clock: clock,
-    ngText: ngText, clipNg: clipNg };
+    ngText: ngText, clipNg: clipNg, canDictate: canDictate, isMac: isMac, tidy: tidy, lookMs: lookMs };
 });

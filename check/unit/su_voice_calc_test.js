@@ -56,6 +56,13 @@ t('形の違う答えは null・崩れた行は捨てる', C.normList({ ok: true
 t('録音の形は共通 DB が受ける3つだけ', C.pickMime((m) => m === 'audio/mp4') === 'audio/mp4' && C.pickMime(() => false) === '' && C.pickMime(() => { throw new Error('x'); }) === ''
   && C.baseMime('audio/webm;codecs=opus') === 'audio/webm');
 
+console.log('— 5b. 話しながら字が出る欄（2026-12-31） —');
+t('出すのは Apple の端末だけ', C.canDictate('Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)') && C.canDictate('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)') && !C.canDictate('Mozilla/5.0 (Windows NT 10.0; Win64; x64)') && !C.canDictate('Mozilla/5.0 (Linux; Android 14)') && !C.canDictate(null));
+t('Mac と名乗る iPad は、指で触れる端末として分ける', C.isMac('Macintosh', 0) && !C.isMac('Macintosh', 5));
+t('言葉の直し: 書き違い・体温の「分」・言いよどみ', C.tidy('えーと、歩行機で移動。体温は37.4分です') === '歩行器で移動。体温は37.4度です', C.tidy('えーと、歩行機で移動。体温は37.4分です'));
+t('直しは余計に触らない（時刻の分・ふつうの文・空）', C.tidy('10時37.5分ごろ') === '10時37.5分ごろ' && C.tidy('座位を38.5分保持') === '座位を38.5分保持' && C.tidy('スキンシップを喜ばれる。シップを貼る') === 'スキンシップを喜ばれる。湿布を貼る' && C.tidy('うーんと唸られた') === 'うーんと唸られた' && C.tidy('うーん、痛いとのこと') === '痛いとのこと' && C.tidy('30分歩かれました。昼食は全量です') === '30分歩かれました。昼食は全量です' && C.tidy('水分は137.4分') === '水分は137.4分' && C.tidy(null) === '' && C.tidy(C.tidy('義士を外す')) === '義歯を外す');
+t('見回りの間: 1分は3秒・5分までは10秒・後は30秒', eq([0, 59999, 60000, 299999, 300000].map(C.lookMs), [3000, 3000, 10000, 10000, 30000]));
+
 console.log('— 6. 決まりの見張り —');
 const SRC = { 'su-voice.js': read('su-voice.js'), 'voice-note.js': read('voice-note.js'), 'su-voice-calc.js': read('su-voice-calc.js') };
 for (const f of Object.keys(SRC)) {
@@ -65,7 +72,8 @@ for (const f of Object.keys(SRC)) {
   t(f + ': innerHTML・console を使わない', !/innerHTML|insertAdjacentHTML|document\.write|console\./.test(s));
 }
 const names = (SRC['su-voice.js'] + SRC['voice-note.js']).match(/'vn_[a-z]+'/g);
-t('呼ぶ関数は vn_ の8つだけ', eq([...new Set(names)].sort(), ["'vn_audio'", "'vn_confirm'", "'vn_drop'", "'vn_list'", "'vn_reject'", "'vn_retry'", "'vn_send'", "'vn_stats'"]));
+t('呼ぶ関数は vn_ の9つだけ', eq([...new Set(names)].sort(), ["'vn_audio'", "'vn_confirm'", "'vn_drop'", "'vn_list'", "'vn_reject'", "'vn_retry'", "'vn_send'", "'vn_stats'", "'vn_write'"]));
+t('ブラウザの音声認識（音が外へ出ることがある）を使わない', !Object.keys(SRC).some((f) => /SpeechRecognition/.test(SRC[f])));
 t('確定を呼ぶのは1か所（1件ずつの確定のボタン）', (SRC['su-voice.js'].match(/vn_confirm/g) || []).length === 1 && !/vn_confirm/.test(SRC['voice-note.js']));
 t('申送ビューアは現場の端末で帯を出さない', /SUVoice && !applyDeviceGuard\(\)\) SUVoice\.band/.test(read('moushiokuri-viewer.html')));
 t('CSP: 録音を聞く2画面だけ media-src に blob:', ['voice-note.html', 'moushiokuri-viewer.html'].every((f) => /media-src 'self' blob:/.test(read(f)))
