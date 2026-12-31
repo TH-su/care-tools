@@ -11,11 +11,11 @@
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="supabase-js-2.112.4.js">
 <link rel="preload" as="script" href="su-auth.js?v=2026-11-21">
-<link rel="preload" as="script" href="unsent-calc.js?v=2026-12-07">
+<link rel="preload" as="script" href="unsent-calc.js?v=2027-01-01">
 <link rel="preload" as="script" href="unsent.js?v=2026-11-14.2">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-28">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
-<link rel="preload" as="script" href="su-appnav.js?v=2026-12-31">
+<link rel="preload" as="script" href="su-appnav.js?v=2027-01-01">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-31">
 <!-- /su-preload -->
 <title>未送信の一覧</title>
@@ -77,6 +77,9 @@
     <h2 id="h-none">送信待ちの無いアプリ</h2>
     <ul class="none-list" id="none"></ul>
   </section>
+
+<!-- ほかの端末の分（2027-01-01 代表者の決定）: この画面は通信しないまま、行き先だけを置く（開けるのは管理者だけ・開く側が確かめる） -->
+<p class="muted others">この画面に出るのは、この端末の分だけです。ほかの端末の分は、管理者が<a href="app-access.html#v-devices">「アプリの使える人」の「端末の用途」</a>で確かめられます。</p>
 </main>
 
 <p class="print-only">この画面は印刷しません。</p>
@@ -85,11 +88,11 @@
 <!-- ログインの役割の確かめ（入居申込・調整の控えを読む前・§2.7）と見出しの役割の札に使う。読めなくても一覧は動く（入居申込・調整は確かめられませんになる） -->
 <script src="supabase-js-2.112.4.js"></script>
 <script src="su-auth.js?v=2026-11-21"></script>
-<script src="unsent-calc.js?v=2026-12-07"></script>
+<script src="unsent-calc.js?v=2027-01-01"></script>
 <script src="unsent.js?v=2026-11-14.2"></script>
 <script src="su-shell.js?v=2026-12-28"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
-<script src="su-appnav.js?v=2026-12-31"></script>
+<script src="su-appnav.js?v=2027-01-01"></script>
 <script defer src="su-report.js?v=2026-12-31" data-tool="未送信の一覧"></script>
 </body>
 </html>

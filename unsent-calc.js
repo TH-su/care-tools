@@ -261,6 +261,20 @@
     });
     return out;
   }
+  /* 事務所への知らせ（su-unsent-beat.js・2027-01-01 代表者の決定）に使う、1件ずつの時刻だけの一覧。種類・日付・中身は返さない
+     自動で送る種類（main）だけ。時刻の無い物は入れない。入居申込・調整（役割の確かめが要る）と、縮めてあって数えられないシフト作成の控えは入れない。
+     貼り薬の設定も入れない（ログインが切れた時、保存先にもうある設定が「設定を保存した日」の時刻で送信待ちに入ることがあり、残った日数を偽るため）。bad: 形が崩れて読めない種類がある */
+  function stale(opts) {
+    var o = opts || {}, st = o.local, field = isField(st), out = { ats: [], bad: false };
+    KINDS.forEach(function (k) {
+      if (k.group !== 'main' || k.needAuth || k.id === 'patch' || (field && k.officeOnly)) return;
+      try {
+        var r = k.read(st, o.session);
+        if (r && !r.unknown) r.items.forEach(function (it) { if (it.at != null) out.ats.push(it.at); });
+      } catch (e) { out.bad = true; }
+    });
+    return out;
+  }
   /* メニューの札に使う合計（写し返し・退避した編集（自動では送らない）・数えられない種類は数えない）。読めない時は 0 */
   function total(opts) {
     try {
@@ -286,5 +300,5 @@
     var d = new Date(at), y = new Date(typeof now === 'number' ? now : Date.now()).getFullYear();
     return (d.getFullYear() !== y ? d.getFullYear() + '/' : '') + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2);
   }
-  root.SUUnsent = { collect: collect, total: total, menuDue: menuDue, MENU_DUE_KEY: 'unsent_menu_due', fmt: fmt, KINDS: KINDS.map(function (k) { return k.id; }) };
+  root.SUUnsent = { collect: collect, total: total, stale: stale, menuDue: menuDue, MENU_DUE_KEY: 'unsent_menu_due', fmt: fmt, KINDS: KINDS.map(function (k) { return k.id; }) };
 })(typeof window !== 'undefined' ? window : this);
