@@ -71,8 +71,8 @@
   function normList(d) {
     if (!isObj(d) || d.ok !== true || !Array.isArray(d.items) || !Array.isArray(d.people) || !Array.isArray(d.failed)) return null;
     return {
-      waiting: num(d.waiting) || 0, oldest: str(d.oldest),
-      failed: d.failed.filter(function (f) { return isObj(f) && str(f.clip); }).map(function (f) { return { clip: f.clip, at: str(f.at), secs: num(f.secs) || 0, err: str(f.err) }; }),
+      waiting: num(d.waiting) || 0, oldest: str(d.oldest), late: num(d.late), macSeen: d.macSeen === undefined ? null : str(d.macSeen),   // null は共通 DB の統合 0295 の前
+      failed: d.failed.filter(function (f) { return isObj(f) && str(f.clip); }).map(function (f) { return { clip: f.clip, at: str(f.at), secs: num(f.secs) || 0, err: str(f.err), again: typeof f.again === 'boolean' ? f.again : f.err !== 'empty' }; }),
       items: d.items.filter(function (x) { return isObj(x) && num(x.id) !== null && num(x.rev) !== null && str(x.body); }).map(function (x) {
         return { id: x.id, rev: x.rev, clip: str(x.clip), at: str(x.at), body: x.body, transcript: str(x.transcript), resident: num(x.resident),
           cands: Array.isArray(x.cands) ? x.cands.filter(function (c) { return num(c) !== null; }) : [], audio: x.audio === true, typed: x.typed === true, mine: x.mine === true };
@@ -150,10 +150,36 @@
     badreason: 'うまくいきませんでした。ページを読み込み直してください。'
   };
   function ngText(code) { return NG[code] || 'うまくいきませんでした。もう一度試してください。'; }
-  var CLIP_NG = { empty: '声が入っていませんでした', decode: '録音を開けませんでした', whisper: '文字にできませんでした', tries: '文字にできませんでした', other: '文字にできませんでした' };
-  function clipNg(code) { return CLIP_NG[code] || CLIP_NG.other; }
+  /* 文字にできなかった録音の知らせ（2026-12-31 本人指示の文）。分かる時だけ訳を足す */
+  var CLIP_NG = { silent: '声が入っていませんでした', empty: '声を聞き取れませんでした', decode: '録音を開けませんでした' };
+  var CLIP_FAIL = '文字にできませんでした。もう一度話してください。';
+  function clipNg(code) { return CLIP_FAIL + (CLIP_NG[code] ? '（' + CLIP_NG[code] + '）' : ''); }
+  /* 30分を超えて文字になっていない録音の数。共通 DB が数えない間は、いちばん古い録音の時刻で見る */
+  function lateOf(d, now) { return d.late !== null ? d.late : d.waiting && now - Date.parse(d.oldest) > LATE_MS ? 1 : 0; }
+  /* 事務所の画面の「文字にする Mac が最後に見に来た時刻」（2026-12-31 本人指示）。ふつうは2〜3秒ごとに来て、記録は1分に1回 */
+  var SEEN_MS = 5 * 60000;
+  function seenText(iso, now) {
+    if (iso === null || iso === undefined) return '';
+    var s = slot(iso), ago = now - Date.parse(iso);
+    if (!s) return '文字にする Mac が最後に見に来た時刻: まだ記録がありません。';
+    return '文字にする Mac が最後に見に来た時刻: ' + dayText(s.days[0]) + ' ' + s.time + (ago > SEEN_MS ? '。5分より長く来ていません。事務所の Mac の電源が入っているか（眠っていないか）確かめてください。' : '');
+  }
+  /* 30分を超えた録音の後ろに付ける文。Mac が来ている間は、間を置いてやり直しているだけなので電源の話をしない */
+  function lateText(d, late, now, field) {
+    var s = 'そのうち ' + late + '本は、30分を超えても文字になっていません。';
+    if (d.macSeen && now - Date.parse(d.macSeen) <= SEEN_MS) return s + '間を置いてやり直しています。';
+    return s + (field ? '事務所の人に伝えてください。急ぐ時は手で書いてください。' : '事務所の Mac の電源が入っているか確かめてください。');
+  }
+  /* 帯（事務所の画面）の文。無ければ '' */
+  function bandText(n, failed, late) {
+    var o = [];
+    if (n) o.push('仕上げ番から ' + n + '件の申し送りが届いています');
+    if (late) o.push('30分を超えても文字になっていない録音が ' + late + '本あります');
+    if (failed) o.push('文字にできなかった録音が ' + failed + '本あります');
+    return o.join('。');
+  }
 
   return { DEF: DEF, MAX_SECS: MAX_SECS, LATE_MS: LATE_MS, SHIFTS: SHIFTS, checkSection: checkSection, policyOf: policyOf, slot: slot, dayText: dayText, dist: dist,
     normList: normList, whoOptions: whoOptions, personText: personText, rates: rates, ratesText: ratesText, pickMime: pickMime, baseMime: baseMime, clock: clock,
-    ngText: ngText, clipNg: clipNg, canDictate: canDictate, isMac: isMac, tidy: tidy, lookMs: lookMs };
+    ngText: ngText, clipNg: clipNg, CLIP_FAIL: CLIP_FAIL, lateOf: lateOf, seenText: seenText, lateText: lateText, bandText: bandText, canDictate: canDictate, isMac: isMac, tidy: tidy, lookMs: lookMs };
 });
