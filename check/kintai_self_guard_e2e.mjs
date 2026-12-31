@@ -14,7 +14,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, startServer } from './lib.mjs';
-import { openMenu } from './self-menu-open.mjs';
+import { openLeave } from './self-menu-open.mjs';
 
 const repoDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { chromium } = loadPlaywright();
@@ -49,6 +49,7 @@ function fake() {
     if (b.op === 'forget') return { ok: true };
     if (b.key !== KEY || st.mode === 'revoked') return { ok: false, error: 'nokey' };
     if (st.mode === 'inactive') return { ok: false, error: 'inactive' };
+    if (b.op === 'punch_state') return { ok: true, on: false, state: null, last_at: null, today: [], view: true };   /* メニューを出すと決めた人（統合 0294） */
     if (b.op === 'pin') {
       if (st.mode === 'locked') return { ok: false, error: 'locked', until: new Date(Date.now() + 15 * 60000).toISOString() };
       return b.pin === '1357' ? { ok: true, open: OPEN, name: '表示 架空', until: new Date(Date.now() + 300000).toISOString() } : { ok: false, error: 'wrong', left: 1 };
@@ -79,7 +80,7 @@ async function openPage(st, tab) {
     st.outside.push(u.origin + u.pathname);
     return route.abort();
   });
-  await openMenu(context);   /* 公開の画面は準備中（MENU_OPEN・2026-12-31）。メニューの中の試験なので開いた形にする */
+  await openLeave(context);   /* 有給の残りは今は誰にも出さない（LEAVE_OPEN・2026-12-31）。中の試験は続けたいので、試験の中だけで出す形にする */
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e && e.message || e)));
