@@ -16,7 +16,7 @@
 <link rel="preload" as="script" href="kintai-calc.js?v=2026-12-26">
 <link rel="preload" as="script" href="kintai-leave.js?v=2026-12-24">
 <link rel="preload" as="script" href="kintai-self-calc.js?v=2026-12-30.2">
-<link rel="preload" as="script" href="kintai-self.js?v=2026-12-30.3">
+<link rel="preload" as="script" href="kintai-self.js?v=2026-12-31">
 <link rel="preload" as="script" href="kintai-extras.js?v=2026-11-25">
 <link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-self-board.js?v=2026-12-30">
@@ -45,7 +45,7 @@
 -->
 <!-- 見た目の共通の型（su-theme.css）を先に読み、この画面の見た目（暗い表示の色を含む）を後から置く（2026-12-30） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-26">
-<link rel="stylesheet" href="kintai-self.css?v=2026-12-30.3">
+<link rel="stylesheet" href="kintai-self.css?v=2026-12-31">
 </head>
 <body>
 <header class="hdr">
@@ -85,7 +85,7 @@
         <label for="in-pin2">もう一度（確かめ）</label>
         <input id="in-pin2" class="mono pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4">
       </div>
-      <p class="help">打刻のパスコードとは別の4桁にしてください。暗証番号を忘れた時は、管理者にこのスマホの登録を取り消してもらい、登録し直します。</p>
+      <p class="help">打刻のパスコードとは別の4桁にしてください。ここで決めても、打刻のパスコードは変わりません（登録した後に、メニューの「打刻のパスコードを変える」で変えられます）。暗証番号を忘れた時は、管理者にこのスマホの登録を取り消してもらい、登録し直します。</p>
       <div class="msg ng" id="enroll-msg" role="alert" hidden></div>
       <div class="acts"><button type="submit" class="btn pri wide" id="b-enroll">登録する</button></div>
     </form>
@@ -198,7 +198,9 @@
     <div class="pane" id="p-mypin" hidden>
       <div class="cd">
         <h2>暗証番号を変える</h2>
-        <p>このスマホで「自分の勤怠」を開く時に入れる4桁です。打刻のパスコードとは別の物です。</p>
+        <p>このスマホで「自分の勤怠」を開く時に入れる4桁です。ここで変えても、打刻のパスコードは変わりません。</p>
+        <!-- 打刻のパスコードと取り違えた時に、そのまま進める（2026-12-31 本人の依頼・文と位置は仮置き） -->
+        <div class="acts to-pass"><button type="button" class="btn sub wide" id="b-to-pass">打刻のパスコードを変える</button></div>
         <p class="msg ok" id="mypin-now" role="status" hidden></p>
         <form id="f-mypin" novalidate>
           <div class="fld">
@@ -337,7 +339,7 @@
 <script src="kintai-calc.js?v=2026-12-26"></script>
 <script src="kintai-leave.js?v=2026-12-24"></script>
 <script src="kintai-self-calc.js?v=2026-12-30.2"></script>
-<script src="kintai-self.js?v=2026-12-30.3"></script>
+<script src="kintai-self.js?v=2026-12-31"></script>
 <script src="kintai-extras.js?v=2026-11-25"></script>
 <script src="kintai-board-calc.js?v=2026-12-23"></script>
 <script src="kintai-self-board.js?v=2026-12-30"></script>
