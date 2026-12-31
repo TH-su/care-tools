@@ -85,6 +85,24 @@ test('休みの日の文字: 休・公・希は公休、明けだけは夜勤明
   assert.deepEqual(Object.keys(S.offDays({ months: [{ ym: '2026-12', plan: past }], staff: [{ id: 'a', status: '休職' }, { id: 'b', active: false }, { id: 'c', retireMonth: '2026-11' }] })), ['a|2026-12-01', 'b|2026-12-01'], '後から休職・休止にした人も出す');
   assert.deepEqual(S.offDays({}), {});
 });
+test('夜勤専従の人は、明けだけの日と有休の明け「有)」の日も公休。日勤の人が夜勤に入った時は夜勤明けのまま（本人指示 2026-12-31）', () => {
+  const c = { 1: '(21', 2: '7)(22', 3: '8)', 4: '休', 5: '(', 6: '有)(21', 7: '7)(', 8: '有)', 9: '有' };
+  const r = S.offDays({ months: [{ ym: '2026-12', plan: { cells: { n: c, d: c } } }], staff: [{ id: 'n', group: 'night' }, { id: 'd', group: 'visit' }], symbols: [] });
+  assert.deepEqual(r, { 'n|2026-12-03': '公休', 'n|2026-12-04': '公休', 'n|2026-12-08': '公休', 'd|2026-12-03': '夜勤明け', 'd|2026-12-04': '公休' });
+});
+test('締めた後に期間の初日へ書き足した「有)」（有休は締めた末日になる）は知らせる。初日に前からの有休の行がある時は知らせない', () => {
+  const row = (d) => ({ staff_id: 'n', work_date: d, kind: 'paid', symbol: '有)', start_at: null, end_at: null }), o = (sch) => S.leaks({ months: [{ ym: '2026-12', plan: {}, rows: [row('2026-12-15')] }], staff: [{ id: 'n', group: 'night' }], schedule: sch, period: { from: '2026-12-16', to: '2027-01-15' } }).map((x) => x.why + x.dates + x.alert);
+  assert.deepEqual([o([]), o([row('2026-12-15')]), o([row('2026-12-16')])], [['missing2026-12-15true'], [], []]);
+});
+test('前提の時間の休み（土日・国の祝日・年末年始）は公休。効く日の新しい版で決め、取り消した版・前提なし・版の前の日は出さない', () => {
+  const w = (hol) => { const o = { 0: { off: true }, 6: { off: true } }; for (let i = 1; i < 6; i++) o[i] = { start: '08:30', end: '17:30', break_min: 60 }; if (hol) o.hol = { off: true }; return o; };
+  const H = require('../../kintai-holiday.js'), nat = (d) => H.dayInfo(null, d).national;
+  const v = [{ valid_from: '2026-12-16', week: w(true) }, { valid_from: '2026-09-16', week: w(false) }, { valid_from: '2026-12-20', week: null, voided_at: 'x' }];
+  const f = (d) => S.fixedOff(v, d, nat);
+  assert.deepEqual(['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-31', '2027-01-01', '2027-01-04', '2027-01-11', '2026-11-23', '2026-11-22', '2026-09-13'].map(f), [true, true, false, true, true, false, true, false, true, false]);
+  assert.equal(S.fixedOff([{ valid_from: '2026-01-01', week: null }], '2026-12-20', nat), false);
+  assert.equal(S.fixedOff([], '2026-12-20', nat), false);
+});
 test('休みの日の文字はシフト表の升にも出る（予定・有休が先・分からない日は今までどおり所定休日）', () => {
   const w = {}; new Function('window', 'document', fs.readFileSync(path.join(ROOT, 'kintai-list.js'), 'utf8'))(w, {});
   const f = w.KintaiList.shiftCell;

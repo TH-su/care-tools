@@ -59,7 +59,7 @@
     var ss = ent('settings') || {}, months = [], warnings = [], confirmed = true, staffU = [], seen = {};
     have.forEach(function (cm) {
       var plan = ent('sched:' + cm + ':plan');
-      var b = C.buildSchedule({ ym: cm, plan: plan, nextPlan: ent('sched:' + C.nextYm(cm) + ':plan') || {}, staff: ent('staff') || [], symbols: ent('symbols') || [], settings: ss });
+      var b = C.buildSchedule({ ym: cm, plan: plan, nextPlan: ent('sched:' + C.nextYm(cm) + ':plan') || {}, prevPlan: ent('sched:' + C.prevYm(cm) + ':plan') || undefined, staff: ent('staff') || [], symbols: ent('symbols') || [], settings: ss });
       months.push({ ym: cm, rows: b.rows });
       warnings = warnings.concat(b.warnings);
       if (!(plan.meta && (plan.meta.confirmedAt || plan.meta.locked))) confirmed = false;   /* シフト作成で月をロックした時も確定とみなす（本人指示 2026-12-10） */
