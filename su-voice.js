@@ -178,7 +178,7 @@
       if (!d) { info.textContent = '読み込んでいます…'; return; }
       var late = C.lateOf(d, Date.now());
       info.textContent = (count() ? '確かめ待ちの下書きが ' + count() + '件あります。1件ずつ見比べて確定してください。' : '確かめ待ちの下書きはありません。')
-        + (d.waiting ? ' 文字にしている途中の録音が ' + d.waiting + '本あります。' + (late ? 'そのうち ' + late + '本は、30分を超えても文字になっていません。事務所の Mac の電源が入っているか確かめてください。' : 'ふつうは1分以内に届きます。') : '');
+        + (d.waiting ? ' 文字にしている途中の録音が ' + d.waiting + '本あります。' + (late ? C.lateText(d, late, Date.now(), field()) : 'ふつうは1分以内に届きます。') : '');
       changed();
     }
     function take(d) {
@@ -204,11 +204,11 @@
       failSig = sig; fails.textContent = '';
       d.failed.forEach(function (f) {
         var s = C.slot(f.at), r = el('div', 'su-vn-card su-vn-row'), b = btn('この録音を消す');
-        r.appendChild(el('p', 'su-vn-text', (s ? C.dayText(s.days[0]) + ' ' + s.time : '') + ' の録音（' + f.secs + '秒）は、' + C.clipNg(f.err)));
+        r.appendChild(el('p', 'su-vn-text', (s ? C.dayText(s.days[0]) + ' ' + s.time : '') + ' の録音（' + f.secs + '秒）は、' + C.clipNg(f.err) + '話し直したら「この録音を消す」を押してください。'));
         var again = btn('もう一度文字にする'), acts = el('div', 'su-vn-row'); again.hidden = !f.again; acts.appendChild(again); acts.appendChild(b);
         again.onclick = function () {
           again.disabled = b.disabled = true;
-          rpc('vn_retry', { p_clip: f.clip }).then(function (x) { live.textContent = x && x.ok === true ? 'もう一度、文字にする順番に入れました。' : 'この録音はもうありません。'; refresh(); })
+          rpc('vn_retry', { p_clip: f.clip }).then(function (x) { live.textContent = x && x.ok === true ? 'もう一度、文字にする順番に入れました。' : 'この録音はもうありません。'; refresh().then(function () { if (opts.onRetry) opts.onRetry(f.clip); }); })
             .catch(function (e) { again.disabled = b.disabled = false; note('もう一度文字にする', e); live.textContent = friendly(e); });
         };
         b.onclick = function () { b.disabled = true; clear(f.clip, 'wrong').then(function (a) { b.disabled = false; live.textContent = a.text; refresh(); }); };
@@ -226,7 +226,7 @@
         if (my !== state.gen) return;
         var d = C.normList(raw);
         if (!d) throw named('shape');
-        state.data = d; state.err = ''; take(d); paint();
+        state.data = d; state.err = ''; take(d); paint(); return true;   // この答えを画面に出した
       }).catch(function (e) {
         if (my !== state.gen) return;
         if (!noFn(e) && !refused(e)) note('一覧', e);
@@ -282,6 +282,8 @@
       x.onclick = function () { win.close(); };
       win.addEventListener('close', function () { if (!b.hidden) go.focus(); });
       document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - at > 120000) again(); });
+      /* 開いたままの画面でも知らせが出るよう、見えている間は2分ごとに見る。窓で待っている録音がある間は10秒ごと（2026-12-31） */
+      setInterval(function () { if (!document.hidden && Date.now() - at >= (win.open && list.state.data && list.state.data.waiting ? 10000 : 120000)) again(); }, 5000);
       leaveGuard(list.dirty);
       again();
     } catch (e) { note('帯を出す', e); }

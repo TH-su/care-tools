@@ -65,6 +65,7 @@ console.log('— 5a. 文字にならなかった録音・30分超え・Mac の�
   t('30分超えは共通 DB の数・数が無い間はいちばん古い録音で見る', C.lateOf(L({ late: 3 }), NOW) === 3 && C.lateOf(L({ late: 0, waiting: 1, oldest: ago(99) }), NOW) === 0 && C.lateOf(L({ waiting: 2, oldest: ago(31) }), NOW) === 1 && C.lateOf(L({ waiting: 2, oldest: ago(29) }), NOW) === 0);
   t('最後の時刻: 5分までは時刻だけ・過ぎたら電源の案内・記録なし・答えに無い間は出さない', C.seenText(ago(4), NOW) === '文字にする Mac が最後に見に来た時刻: 3月10日（火） 9:56' && /9:54。5分より長く来ていません。.*電源/.test(C.seenText(ago(6), NOW))
     && /まだ記録がありません/.test(C.seenText(L({ macSeen: null }).macSeen, NOW)) && C.seenText(L({}).macSeen, NOW) === '', C.seenText(ago(4), NOW));
+  t('30分超えの文: Mac が来ている間は電源と言わない・来ていなければ事務所は電源、現場は事務所へ', /間を置いてやり直しています/.test(C.lateText({ macSeen: ago(1) }, 1, NOW, false)) && /電源/.test(C.lateText({ macSeen: ago(9) }, 1, NOW, false)) && /電源/.test(C.lateText({ macSeen: null }, 1, NOW, false)) && /事務所の人に伝えて/.test(C.lateText({ macSeen: ago(9) }, 1, NOW, true)));
   t('帯の文: 届いた分があっても、30分超えと失敗を隠さない・全部0なら空', C.bandText(2, 1, 1) === '仕上げ番から 2件の申し送りが届いています。30分を超えても文字になっていない録音が 1本あります。文字にできなかった録音が 1本あります' && C.bandText(0, 0, 0) === '');
 }
 

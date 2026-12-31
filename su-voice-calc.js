@@ -164,6 +164,12 @@
     if (!s) return '文字にする Mac が最後に見に来た時刻: まだ記録がありません。';
     return '文字にする Mac が最後に見に来た時刻: ' + dayText(s.days[0]) + ' ' + s.time + (ago > SEEN_MS ? '。5分より長く来ていません。事務所の Mac の電源が入っているか（眠っていないか）確かめてください。' : '');
   }
+  /* 30分を超えた録音の後ろに付ける文。Mac が来ている間は、間を置いてやり直しているだけなので電源の話をしない */
+  function lateText(d, late, now, field) {
+    var s = 'そのうち ' + late + '本は、30分を超えても文字になっていません。';
+    if (d.macSeen && now - Date.parse(d.macSeen) <= SEEN_MS) return s + '間を置いてやり直しています。';
+    return s + (field ? '事務所の人に伝えてください。急ぐ時は手で書いてください。' : '事務所の Mac の電源が入っているか確かめてください。');
+  }
   /* 帯（事務所の画面）の文。無ければ '' */
   function bandText(n, failed, late) {
     var o = [];
@@ -175,5 +181,5 @@
 
   return { DEF: DEF, MAX_SECS: MAX_SECS, LATE_MS: LATE_MS, SHIFTS: SHIFTS, checkSection: checkSection, policyOf: policyOf, slot: slot, dayText: dayText, dist: dist,
     normList: normList, whoOptions: whoOptions, personText: personText, rates: rates, ratesText: ratesText, pickMime: pickMime, baseMime: baseMime, clock: clock,
-    ngText: ngText, clipNg: clipNg, CLIP_FAIL: CLIP_FAIL, lateOf: lateOf, seenText: seenText, bandText: bandText, canDictate: canDictate, isMac: isMac, tidy: tidy, lookMs: lookMs };
+    ngText: ngText, clipNg: clipNg, CLIP_FAIL: CLIP_FAIL, lateOf: lateOf, seenText: seenText, lateText: lateText, bandText: bandText, canDictate: canDictate, isMac: isMac, tidy: tidy, lookMs: lookMs };
 });
