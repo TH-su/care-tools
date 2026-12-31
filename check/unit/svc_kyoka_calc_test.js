@@ -152,7 +152,7 @@ t('線ちょうど（差0）の札の文', C.badgeText(due(50), NOW) === '介護
 t('線ちょうど（差0）の窓と紙の文', C.sheetRows(C.fiscal([], 2026), mon(three(100, 50))).some((x) => x.kind === 'warn' && x.text === '直近3か月（2026年10月〜2026年12月）の割合：50.0%。50%の線ちょうどです。'), C.sheetRows(C.fiscal([], 2026), mon(three(100, 50))));
 t('数えて45日までは出し、46日で出さない・先の日付は出さない', C.badgeText(d, '2027-02-14') !== '' && C.badgeText(d, '2027-02-15') === '' && C.badgeText(d, '2026-12-30') === '');
 t('どの線からも近くない時は出さない', C.badgeText(due(60), NOW) === '' && C.badgeText(due(90), NOW) === '');
-t('形が違う時・前の版（v:1）の控えは出さない', [null, 'x', {}, Object.assign({}, d, { v: 1 }), Object.assign({}, d, { stf: 1 }), Object.assign({}, d, { near: 'true' }), Object.assign({}, d, { line: 60 }), Object.assign({}, d, { side: '' }), Object.assign({}, d, { gap: '3' }), Object.assign({}, d, { gap: -1 }), Object.assign({}, d, { day: '2026-02-30' })].every((x) => C.badgeText(x, NOW) === ''));
+t('形が違う時・前の版（v:1）の控えは出さない', [null, 'x', {}, Object.assign({}, d, { v: 1 }), Object.assign({}, d, { stf: 1 }), Object.assign({}, d, { near: 'true' }), Object.assign({}, d, { line: 0 }), Object.assign({}, d, { line: 50.5 }), Object.assign({}, d, { line: '50' }), Object.assign({}, d, { side: '' }), Object.assign({}, d, { gap: '3' }), Object.assign({}, d, { gap: -1 }), Object.assign({}, d, { day: '2026-02-30' })].every((x) => C.badgeText(x, NOW) === ''));
 
 console.log('— 紙に出す中身 —');
 const src = C.fromActuals(norm, STAFF, { actual: A });
@@ -165,8 +165,48 @@ const text = JSON.stringify(items);
 t('11か月に満たない時は届出に使えないと出す', text.includes('11か月のうち2か月分だけの値です。届出には使えません') && text.includes('届出の月の前3か月で数えます'));
 t('職員の id を入れない', !/S[1-9]/.test(text));
 const full = JSON.stringify(C.sheetRows(C.fiscal(eleven, 2025), C.monitor(eleven, '2026-03-01')));
-t('11か月そろった時は「使えません」を出さず、2つの出し方と線を出す', !full.includes('使えません') && full.includes('合計どうしの比：63.6%（50%以上＝加算（2）の線に届いています）') && full.includes('月ごとの割合の平均：63.6%') && full.includes('直近3か月（2025年12月〜2026年2月）の割合：63.6%。50%の線を13.6ポイント上回っています。'), full);
+t('11か月そろった時は「使えません」を出さず、2つの出し方と線を出す', !full.includes('使えません') && full.includes('届出の出し方（切り捨てた平均どうしの比）：63.6%（50%以上＝加算（2）の線に届いています）') && full.includes('参考：合計どうしの比 63.6%・月ごとの割合の平均 63.6%') && full.includes('直近3か月（2025年12月〜2026年2月）の割合：63.6%。50%の線を13.6ポイント上回っています。'), full);
 t('直近の続いた3か月がそろわない時の文', text.includes('直近の続いた3か月がそろっていません'));
+
+console.log('— 手で入れた月（2027-01-01） —');
+{
+  const H = (den, num, src) => ({ den, num, src: src || 'form' });
+  const chk = (a, b, s, bad) => C.handCheck(a, b, s, bad);
+  t('2つの数字と出どころがそろえば残す', JSON.stringify(chk(' 5.2', '3', 'plus').v) === '{"den":5.2,"num":3,"src":"plus"}', chk('5.2', '3', 'plus'));
+  t('空は empty・足りない時と決まりに無い出どころは wait（残さない）', chk('', '', 'plus').empty === true && !!chk('5', '', 'plus').wait && !!chk('5', '3', '').wait && !!chk('5', '3', '見本 甲').wait);
+  t('小数第2位・負・文字・数でない・総数0・介護福祉士の方が多い時は err', [['5.25', '3'], ['-1', '0'], ['a', '1'], ['0', '0'], ['3', '3.1'], ['1000', '1']].every((x) => !!chk(x[0], x[1], 'plus').err) && !!chk('5', '3', 'plus', true).err);
+  t('控えの読み直しで、形の違う月と決まりに無い出どころは捨てる', JSON.stringify(C.handNorm({ '2025-04': H(5.2, 3), '2025-13': H(5, 3), '2025-05': H(3, 5), '2025-06': H(5, 3, '架空 乙'), '2025-07': H('5', 3), '2025-08': null, '2025-09': H(5.25, 3) })) === '{"2025-04":{"den":5.2,"num":3,"src":"form"}}' && JSON.stringify([C.handNorm(null), C.handNorm([1]), C.handNorm('x')]) === '[{},{},{}]');
+  const yms = eleven.map((m) => m.ym), hand = {};
+  yms.slice(0, 9).forEach((ym) => { hand[ym] = H(5, 3, 'plus'); });
+  const two = [mv('2026-01', 4, 2, { source: 'kintai' }), mv('2026-02', 4, 2, { source: 'kintai' })], g = C.fiscal(two, 2025, hand);
+  /* 5×9＋4×2＝53・3×9＋2×2＝31 → 58.49…%・平均 4.81…→4.8・2.81…→2.8 */
+  t('手の9か月と締めた2か月で11か月がそろう', g.complete && g.n === 11 && g.sumDen === 53 && g.sumNum === 31 && g.pctTotal === 58.4 && g.avgDen === 4.8 && g.avgNum === 2.8 && g.hands.length === 9, g);
+  const it2 = C.sheetRows(g, C.monitor(two, '2026-03-20')), r1 = it2.filter((x) => x.kind === 'row')[0];
+  t('手で入れた月の行に印と出どころ・人数の欄は「—」', r1.hand === true && r1.cells.join('|') === '2025年4月|5.0|3.0|60.0|—|—|—|★手で入れた月（勤怠管理Plusの書き出し）', r1);
+  t('そろったら「届出へ写す値」が出て、「使えません」は出ない', it2.filter((x) => x.kind === 'copy').map((x) => x.text).join() === '届出へ写す値（11か月の平均）：介護職員 4.8人・うち介護福祉士 2.8人・割合 58.3%（常勤換算）' && !JSON.stringify(it2).includes('使えません'));
+  /* 4.9×11＝53.9→平均4.9・2.5×6＋2.4×5＝27.0→平均2.4（2.45…の切り捨て）。2.4÷4.9＝48.9%・合計どうしは 50.0% */
+  const cross = {}; yms.forEach((ym, i) => { cross[ym] = H(4.9, i < 6 ? 2.5 : 2.4); });
+  const cf = C.fiscal([], 2025, cross), cs = JSON.stringify(C.sheetRows(cf, C.monitor([], '2026-03-20')));
+  t('届出の割合は紙に出した平均どうしの比（市の参考計算書と同じ）。出し方で線をまたぐ時は注意を出す', cf.pctForm === 48.9 && cf.pctTotal === 50 && cs.includes('うち介護福祉士 2.4人・割合 48.9%') && cs.includes('加算の線をまたぎます'), cs);
+  t('取得日なし・内訳なし・暦月でない月がある時は「注意を確かめてから」を同じ行に添える', C.sheetRows(C.fiscal(yms.map((ym) => mv(ym, 5, 3, { flags: { noSplit: true } })), 2025), C.monitor([], '2026-03-20')).filter((x) => x.kind === 'copy')[0].text.endsWith('下の注意を確かめてから写してください'));
+  t('そろわない時は「届出へ写す値」を出さない', !C.sheetRows(C.fiscal([], 2025, hand), C.monitor([], '2026-03-20')).some((x) => x.kind === 'copy'));
+  const over = C.fiscal(two, 2025, { '2026-02': H(6, 3) });
+  t('締めた月もある月は手の数字を使い、注意に出す', over.slots[10].den === 6 && over.slots[10].over === true && JSON.stringify(C.sheetRows(over, C.monitor(two, '2026-03-20'))).includes('勤怠の締めた月もある月に、手で入れた数字を使っています（2026年2月）'));
+  const span = (yms) => { const o = {}; yms.forEach((ym) => { o[ym] = H(5, 3); }); return JSON.stringify(C.sheetRows(C.fiscal([], 2025, o), C.monitor([], '2026-03-20'))); };
+  t('続いた月はまとめ、離れた月・年をまたぐ月は分かるように書く', span(['2025-04', '2025-06', '2025-07', '2025-12', '2026-01']).includes('5か月あります（2025年4月・2025年6月〜7月・2025年12月〜2026年1月）'));
+  t('手を渡さない時は今までと同じ', JSON.stringify(C.sheetRows(C.fiscal(two, 2025), C.monitor(two, '2026-03-20'))) === JSON.stringify(C.sheetRows(C.fiscal(two, 2025, {}), C.monitor(two, '2026-03-20'))));
+  t('手で入れた月が多い年度を先に出す', C.fyPick([], '2027-01-15', hand) === 2025 && C.fyPick([mv('2026-09', 1, 1)], '2027-01-15', hand) === 2025 && C.fyPick([mv('2026-09', 1, 1)], '2027-01-15') === 2026);
+  const some = [mv('2026-01', 4, 2, { flags: { noSplit: true } }), mv('2025-12', 4, 2)];
+  t('手で入れられるのは、終わった月で、無い月・内訳の無い月・入れてある月だけ（締めた月と今月・先の月は出さない）', C.handSlots(C.fiscal(some, 2025, { '2025-04': H(5, 3) }), '2026-02-10').join() === '2025-04,2025-05,2025-06,2025-07,2025-08,2025-09,2025-10,2025-11,2026-01' && C.handSlots(C.fiscal([], 2025), 'x').length === 0);
+}
+console.log('— 線を直す場所と、改定の予定の表 —');
+{
+  const fs = require('fs'), path = require('path'), read = (f) => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8');
+  const plan = require('../../kaitei-plan.js').ITEMS.filter((x) => x.id === C.TIERS_PLAN);
+  t('線の改定の時期を持つ項目が、改定の予定の表に1つある', plan.length === 1 && plan[0].title.includes('svc-kyoka-calc.js の TIERS'), plan);
+  t('対応が済むまで（done が false の間）は今の線（70・50・40%）のまま。線を変えたら、その項目の done も true にする', plan[0].done === true || JSON.stringify(C.TIERS.map((x) => x.pct)) === '[70,50,40]', [C.TIERS, plan]);
+  t('メニュー・窓・画面は線の数字を持たない', !/70\s*,\s*50\s*,\s*40/.test(read('index.html') + read('staff-kyoka.js') + read('staff-master.js')) && !/(70|50|40)\s*%の線/.test(read('staff-kyoka.js')));
+}
 
 console.log('\n合計: ' + pass + ' 件成功 / ' + fail + ' 件失敗');
 process.exit(fail ? 1 : 0);

@@ -23,6 +23,8 @@
       stage: '審議報告', need: '数え方', src: ['D2'], rate: true, done: false },
     { id: 'shogu-base', title: '処遇改善加算の一部を基本報酬へ入れる見直し', from: '2027-06-01', fromNote: '令和9年度の改定と同じ日として（項目ごとの施行の日は資料に未記載）',
       stage: '審議報告', need: '数え方', src: ['D1', 'D2'], rate: true, done: false },
+    { id: 'taisei-kyoka', title: 'サービス提供体制強化加算（通所）の区分と要件の見直し（介護福祉士の割合の線は svc-kyoka-calc.js の TIERS だけで直す）', from: '2027-06-01', fromNote: '令和9年度の改定と同じ日として（項目ごとの施行の日は資料に未記載）',
+      stage: '審議報告', need: '様式・要件', src: ['D2'], rate: false, done: false },
     { id: 'futan', title: '2割負担の対象の見直しと増える額の上限・遺族厚生年金を判定に入れる', from: '2027-08-01', fromNote: '8月1日として・施行予定',
       stage: '政府決定・告示前', need: '数え方', src: ['D3', 'D6'], rate: false, done: false },
     { id: 'home-touroku', title: '有料老人ホームの登録制（予定）', from: '2027-12-01', fromNote: '',

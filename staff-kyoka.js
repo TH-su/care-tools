@@ -4,14 +4,16 @@
  * ・答えはメモリだけに置き、窓を閉じたら捨てる。遅れて届いた答えは世代（K.gen）で捨てる
  * ・端末に残すのはメニューの札の控え stf_menu_due（数と数えた日だけ・事務所の端末だけ）
  *   読めたのに直近の続いた3か月がそろわない時は、古い札を残さないために控えを消す
+ *   と、人が手で入れた月の控え stf_kyoka_hand_v1（月ごとの2つの数字と決まった出どころの語だけ・事務所の端末だけ・氏名なし・2027-01-01）
+ * ・手で入れた月は年度の表と紙にだけ使い、メニューの札（直近3か月の見張り）には使わない
  * ・氏名は画面の中だけ（取得日が入っていない方・数えた方・兼ねる方・数えなかった方）。紙は人数だけ
  * ・紙は押した時だけ #kyoka-print に組み、印刷の後に空にする。施設情報を最大3秒待ち、読めなければ刷らない
  * 使い方（staff-master.js）: StaffKyoka.init(材料と道具)。ボタン #kyokaBtn を押すと開く
  * 試験: check/unit/staff_kyoka_page_test.js・check/staff_kyoka_e2e.mjs（架空の職員だけ） */
 (function (root) {
   'use strict';
-  var X = null, K = { gen: 0, months: null, fy: null, picked: false }, opener = null, printing = false;
-  var DUE_KEY = 'stf_menu_due', WAIT_MS = 20000, FAC_MS = 3000;
+  var X = null, K = { gen: 0, months: null, fy: null, picked: false, draft: {} }, opener = null, printing = false;
+  var DUE_KEY = 'stf_menu_due', HAND_KEY = 'stf_kyoka_hand_v1', WAIT_MS = 20000, FAC_MS = 3000;
   function $(id) { return document.getElementById(id); }
   function calc() { return root.SvcKyokaCalc || null; }
   function txt(v) { return v === null || v === undefined ? '' : String(v); }
@@ -32,7 +34,7 @@
   function pick(add) {
     if (!calc()) return;
     K.fy = calc().fyDefault(X.today()) + add; K.picked = true;
-    draw();
+    draw(); hands();
   }
 
   function open(btn) {
@@ -60,7 +62,7 @@
   }
   function clear() {
     K.months = null;
-    ['kykTable', 'kykLines', 'kykNames', 'kykWho', 'kykNotes'].forEach(function (id) { X.clearNode($(id)); });
+    ['kykTable', 'kykLines', 'kykNames', 'kykWho', 'kykNotes', 'kykHand'].forEach(function (id) { X.clearNode($(id)); });
     $('kykBody').hidden = true; $('kykPrint').disabled = true;
     X.setState('kykState', '', '', '');
   }
@@ -76,14 +78,14 @@
       if (!months) { X.note('介護福祉士の割合', 'shape'); fail('err'); return; }
       K.months = months;
       saveDue();
-      if (!months.length) { K.months = null; X.setState('kykState', 'warn', '勤怠の締めた月がありません', '勤怠管理で月を締めると、ここで数えられます。'); return; }
       if (!K.picked) {                                 /* 数えられた月が多い年度を先に出す（読んでいる間に人が選んだ時は変えない） */
         var prev = K.fy;
-        K.fy = C.fyPick(months, X.today());
+        K.fy = C.fyPick(months, X.today(), handGet());
         $(K.fy === prev ? 'kykPrev' : 'kykThis').checked = true;
       }
-      X.setState('kykState', '', '', '');
-      draw();
+      if (months.length) X.setState('kykState', '', '', '');
+      else X.setState('kykState', 'warn', '勤怠の締めた月がありません', '勤怠管理で月を締めると、ここで数えられます。締めた月が無くても、下の「アプリの外の月を手で入れる」は使えます。');
+      draw(); hands();
     }
     if (!X.hasLogin()) { done('login'); return; }
     X.setState('kykState', '', '勤怠の締めた月を読んでいます…', '');
@@ -103,7 +105,7 @@
   }
 
   function sheet() {
-    var C = calc(), fis = C.fiscal(K.months, K.fy);
+    var C = calc(), fis = C.fiscal(K.months, K.fy, handGet());
     return { fis: fis, items: C.sheetRows(fis, C.monitor(K.months, X.today())) };
   }
   /* 表は画面も紙も同じ組み方（文字は textContent で入る） */
@@ -112,7 +114,7 @@
     items.forEach(function (it) {
       if (!it.cells) return;
       var top = it.kind === 'head';
-      var tr = h('tr', { cls: 'kyk-' + (it.missing ? 'none' : it.kind) }, it.cells.map(function (c, i) {
+      var tr = h('tr', { cls: 'kyk-' + (it.missing ? 'none' : it.hand ? 'hand' : it.kind) }, it.cells.map(function (c, i) {
         return h(top || i === 0 ? 'th' : 'td', { scope: top ? 'col' : (i === 0 ? 'row' : null), cls: i > 0 && i < 7 ? 'n' : null, text: c });
       }));
       if (top) head = tr; else body.push(tr);
@@ -129,7 +131,7 @@
     var s = sheet();
     function put(id, kids) { X.clearNode($(id)); kids.forEach(function (k) { $(id).appendChild(k); }); }
     put('kykTable', [table(s.items)]);
-    put('kykLines', lis(s.items, ['warn', 'line']));
+    put('kykLines', lis(s.items, ['copy', 'warn', 'line']));
     put('kykNotes', lis(s.items, ['note']));
     put('kykNames', names(s.fis));
     put('kykWho', who(s.fis));
@@ -160,6 +162,67 @@
       h('div', { cls: 'row' }, ids.map(function (id) {
         return h('button', { type: 'button', cls: 'btn', text: label(id), onclick: function () { opener = null; close(); X.openDetail(id); } });
       }))];
+  }
+
+  /* ── アプリの外の月を手で入れる（2027-01-01 本人指示・文と置き方は仮置き）── */
+  function isField() { try { return root.localStorage.getItem('su_device_role') === 'field'; } catch (e) { X.note('端末の用途の読み込み', e); return true; } }
+  function handGet() {
+    if (isField()) return {};
+    try { return calc().handNorm(JSON.parse(root.localStorage.getItem(HAND_KEY) || '{}')); } catch (e) { X.note('手で入れた月の読み込み', e); return {}; }
+  }
+  /* v が null ならその月を消す。残せたら true */
+  function handSet(ym, v) {
+    if (isField()) return false;
+    var o = handGet();
+    if (v) o[ym] = v; else delete o[ym];
+    try { root.localStorage.setItem(HAND_KEY, JSON.stringify(o)); return true; } catch (e) { X.note('手で入れた月の保存', e); return false; }
+  }
+  function hands() {
+    var h = X.h, C = calc(), box = $('kykHand'), man = handGet();
+    X.clearNode(box);
+    var yms = isField() ? [] : C.handSlots(C.fiscal(K.months, K.fy, man), X.today());
+    if (!yms.length) { box.appendChild(h('p', { text: 'この年度に、手で入れる月はありません（終わった月で、勤怠の締めた月が無い月だけを出します）。' })); return; }
+    box.appendChild(h('table', { cls: 'kyk-tbl' }, [
+      h('thead', null, h('tr', null, ['月', '介護職員（常勤換算）', 'うち介護福祉士（常勤換算）', '出どころ', ''].map(function (t) { return h('th', { scope: 'col', text: t }); }))),
+      h('tbody', null, yms.reduce(function (a, ym) { return a.concat(handRow(ym, man[ym])); }, []))]));
+  }
+  function handRow(ym, v) {
+    var h = X.h, C = calc(), ja = ym.slice(0, 4) + '年' + (+ym.slice(5, 7)) + '月', msgId = 'kykHandMsg_' + ym;
+    function field(key, name) {
+      return h('input', { type: 'number', min: '0', step: '0.1', inputmode: 'decimal', cls: 'inp', id: 'kykHand_' + key + '_' + ym, 'aria-label': ja + 'の' + name, 'aria-describedby': msgId, onchange: save });
+    }
+    var a = field('den', '介護職員の常勤換算'), b = field('num', '介護福祉士の常勤換算');
+    var c = h('select', { cls: 'inp', id: 'kykHand_src_' + ym, 'aria-label': ja + 'の出どころ', onchange: save },
+      [h('option', { value: '', text: '選んでください' })].concat(C.HAND_SRC.map(function (x) { return h('option', { value: x.code, text: x.name }); })));
+    var del = h('button', { type: 'button', cls: 'btn', text: '消す', 'aria-label': ja + 'の手で入れた数字を消す', onclick: drop });
+    var msg = h('td', { colspan: '5', id: msgId, role: 'status' }), tr2 = h('tr', { cls: 'kyk-msg' }, [msg]);
+    /* 残す前の入れかけは、年度を替えても窓を閉じても、このページを開いている間は戻す（数字だけ・端末には書かない） */
+    var d = K.draft[ym];
+    a.value = d ? d.a : v ? v.den.toFixed(1) : ''; b.value = d ? d.b : v ? v.num.toFixed(1) : ''; c.value = d ? d.c : v ? v.src : '';
+    del.disabled = !v; tr2.hidden = true;
+    function say(text, ng) {
+      msg.textContent = text; tr2.hidden = !text; tr2.className = 'kyk-msg' + (ng ? ' ng' : '');
+      a.setAttribute('aria-invalid', ng ? 'true' : 'false'); b.setAttribute('aria-invalid', ng ? 'true' : 'false');
+    }
+    function drop() {
+      if (!handSet(ym, null)) { say('この端末から消せませんでした', true); return; }
+      delete K.draft[ym]; a.value = ''; b.value = ''; c.value = ''; del.disabled = true;
+      say('消しました'); draw();
+    }
+    function save() {
+      var old = handGet()[ym], bad = !!((a.validity && a.validity.badInput) || (b.validity && b.validity.badInput));
+      var r = C.handCheck(a.value, b.value, c.value, bad);
+      var keep = old ? '。前に残した数字（' + old.den.toFixed(1) + '・' + old.num.toFixed(1) + '）を使っています' : '';
+      if (r.v || r.empty) delete K.draft[ym]; else K.draft[ym] = { a: a.value, b: b.value, c: c.value };
+      if (r.empty) { if (old) drop(); else say(''); return; }
+      if (r.err) { say(r.err + '（残していません）' + keep, true); return; }
+      if (r.wait) { say(r.wait + keep); return; }
+      if (!handSet(ym, r.v)) { say('この端末に残せませんでした' + keep, true); return; }
+      del.disabled = false;
+      say('残しました。この月は手で入れた数字を使います'); draw();
+    }
+    if (d) save();
+    return [h('tr', null, [h('th', { scope: 'row', text: ja }), h('td', null, a), h('td', null, b), h('td', null, c), h('td', null, del)]), tr2];
   }
 
   /* メニューの札の控え。直近の続いた3か月を数えられた時だけ書き、そろわない時は前の控えを消す・現場の端末では触らない・同じ値なら書かない */
@@ -205,7 +268,7 @@
       h('h1', { text: 'サービス提供体制強化加算（通所介護）介護福祉士の割合の根拠' }),
       h('p', { cls: 'kyk-fy', text: calc().fyLabel(s.fis.fy) }),
       table(s.items),
-      h('ul', { cls: 'kyk-lines' }, lis(s.items, ['warn', 'line'])),
+      h('ul', { cls: 'kyk-lines' }, lis(s.items, ['copy', 'warn', 'line'])),
       h('h2', { text: '数え方と材料' }),
       h('ul', { cls: 'kyk-notes' }, lis(s.items, ['note'])),
       h('p', { cls: 'kyk-form', text: 'この紙は様式ではありません。値を熊本市の最新の様式（別紙14-3・参考様式5）へ写してください。' })
