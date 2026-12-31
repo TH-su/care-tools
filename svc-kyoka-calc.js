@@ -73,8 +73,10 @@
   /* 「介護福祉士」は資格の名前なので取り除いてから読む（生活相談員（介護福祉士）を介護職員にしない）。働き方と役の語は職種に数えない */
   var NOT_JOB = ['常勤', '非常勤', 'パート', 'リーダー', '主任', '正社員', '兼務'];
   function careRole(jobTitle) {
-    var words = str(jobTitle).split(/(?:兼務|[・／\/、，,＆&＋+\s兼（）()])+/)
-      .map(function (w) { return w.split('介護福祉士').join(''); }).filter(function (w) { return w && NOT_JOB.indexOf(w) < 0; });
+    var raw = str(jobTitle).split(/(?:兼務|[・／\/、，,＆&＋+\s兼（）()])+/).filter(function (w) { return w && NOT_JOB.indexOf(w) < 0; });
+    /* 職種の欄が「介護福祉士」だけの方は介護職員に数える（本人指示 2026-12-31）。ほかの職種に添えた「介護福祉士」は資格の名前として根拠にしない */
+    var words = raw.map(function (w) { return w.split('介護福祉士').join(''); }).filter(function (w) { return w && NOT_JOB.indexOf(w) < 0; });
+    if (raw.length && !words.length && raw.some(function (w) { return w.indexOf('介護福祉士') >= 0; })) return { care: true, multi: false };
     var care = words.filter(function (w) { return w.indexOf('介護') >= 0 && !/介護支援専門員|ケアマネ|事務|タクシー|保険/.test(w); });
     return { care: care.length > 0, multi: care.length > 0 && words.length > care.length };
   }
