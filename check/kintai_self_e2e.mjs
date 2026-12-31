@@ -60,7 +60,9 @@ function monthOf(ym) {
 const LEAVE = {
   ok: true, staff_id: SID, hire_date: null, profile: null,
   grants: [{ id: 'g1', staff_id: SID, grant_date: prevYm(prevYm(YM)) + '-01', days: 10, kind: 'manual', created_at: '2020-01-01T00:00:00Z', voided_at: null }],
-  uses: [], months: [{ ym: YM, from: YM + '-01', to: YM + '-' + pad(lastDay(YM)), locked: false, config: {} }], schedule: monthOf(YM).schedule,
+  uses: [], months: [{ ym: YM, from: YM + '-01', to: YM + '-' + pad(lastDay(YM)), locked: false, config: {} }], 
+  /* 有給の残りは今日までに取った分だけを引くので、月の1日に回した時は「2日の有休」が先の日になる。その日だけ有休を1日に置く（毎月1日だけ落ちていた） */
+  schedule: monthOf(YM).schedule.filter((x) => jst.getUTCDate() > 1 || x.kind === 'paid').map((x) => (jst.getUTCDate() > 1 ? x : { ...x, work_date: YM + '-01' })),
 };
 
 function fake(opts = {}) {
