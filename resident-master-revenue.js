@@ -40,12 +40,19 @@ function revGate_(again, fresh){
   }).catch(function(){ if(gen===revGateGen_&&dg===devGen&&revSt_!=='ok') set('err'); });
 }
 var csRateMaster_=null;   /* 週間計画の報酬マスタ（a4EnsureDayMap が読んだ時に一緒に持つ・メモリだけ） */
+var csDouitsu_=null;      /* 週間計画の事業所の設定に入っている同一建物減算（訪問介護）の率 {pct}（同じ応答から・pct が null＝読めない・メモリだけ・2026-12-31） */
 var csShare_=null;        /* 週間計画の予定から数えた訪問の割合 {byMid, byName}（同じ応答から作る・氏名は突き合わせにだけ使う・メモリだけ） */
 /* 収支の見通しが使う報酬マスタ（限度額・1単位の円）も同じ応答から持つ（2回取らない・メモリだけ・2026-11-07）。
    a4EnsureDayMap はフェイスシートと一字一句同じ共有の処理なので、入居者マスタだけの後処理はここに置く（2026-11-11） */
 function a4OnDayData_(data){
   csRateMaster_=(data.rateMaster&&typeof data.rateMaster==='object')?data.rateMaster:null;
   try{ csShare_=revBuildShare_(data); }catch(eS){ csShare_=null; }
+  csDouitsu_={pct:revDouitsuPct_(data)};
+}
+/* 同一建物減算（訪問介護）の率。設定の欄が無い時は、週間計画の単位の計算（cs-units-calc.js）と同じ 0。事業所の設定ごと無い・数として読めない時は null（推測しない） */
+function revDouitsuPct_(data){
+  var a=data&&data.office&&data.office.visitAddons; if(!a||typeof a!=='object') return null;
+  var v=a.douitsuGensan, n=Number(v==null||v===''?0:v); return isFinite(n)&&n>=0&&n<100?n:null;
 }
 var REV={ stopDb:{}, stopForm:null, stopGen:0, welDb:{}, welForm:null, welGen:0, svc:{}, svcGen:0, force:false, ptrDown:false, mainPending:false, form:{}, st:null, stTried:{}, stRedo:{},   /* stRedo: 名簿の入院の印と違うので読み直す方（届くまで前の記録を残す） */
            stLoading:false, stDone:0, stTotal:0, stBad:0, stGen:0, plan:[], planSeq:0, sel:'', csMsg:'', csAsked:false, bound:false,
@@ -317,7 +324,16 @@ function revBill_(how){
   RmLazy.loadFile('rm-bill.js?v=2026-12-26').then(function(){ if(revOk_()&&curView==='rev'&&window.RmBill) window.RmBill.open(); })
     .catch(function(){ var b=$('billOpen'); if(b){ b.disabled=false; b.textContent='下書きを作る'; } toast('月の請求の部品を読めませんでした。電波・Wi-Fi を確かめて、もう一度押してください'); });
 }
-function revPurge_(){ if(window.RmVacancy) window.RmVacancy.purge(); if(window.RmBill) window.RmBill.purge(); REV.stRedo={}; csShare_=null; REV.form={}; REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; REV.plan=[]; REV.stopDb={}; REV.stopForm=null; REV.stopGen++; REV.welDb={}; REV.welForm=null; REV.welGen++; REV.svc={}; REV.svcGen++; REV.auto=null; REV.typ=null; REV.autoOpen=false; REV.sel=''; REV.csAsked=false; csRateMaster_=null; }
+/* 同一建物減算が12%になった時の差の見込み（2026-12-31）。「差の見込みを出す」を押すまで部品を読まない */
+function revSb_(how){
+  if(!revOk_()||!window.RmLazy) return;
+  if(window.RmSameBld){ if(how==='open') window.RmSameBld.open(); else window.RmSameBld.show(how==='force'); return; }
+  if(how!=='open') return;
+  var t=$('sbOpen'); if(t){ t.disabled=true; t.textContent='読み込み中…'; }
+  RmLazy.loadFile('rm-samebld.js?v=2026-12-31').then(function(){ if(revOk_()&&curView==='rev'&&window.RmSameBld) window.RmSameBld.open(); })
+    .catch(function(e){ rmNote_('同一建物減算の差の見込み（部品）', e); var b=$('sbOpen'); if(b){ b.disabled=false; b.textContent='差の見込みを出す'; } toast('差の見込みの部品を読めませんでした。電波・Wi-Fi を確かめて、もう一度押してください'); });
+}
+function revPurge_(){ if(window.RmVacancy) window.RmVacancy.purge(); if(window.RmBill) window.RmBill.purge(); if(window.RmSameBld) window.RmSameBld.purge(); csDouitsu_=null; REV.stRedo={}; csShare_=null; REV.form={}; REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; REV.plan=[]; REV.stopDb={}; REV.stopForm=null; REV.stopGen++; REV.welDb={}; REV.welForm=null; REV.welGen++; REV.svc={}; REV.svcGen++; REV.auto=null; REV.typ=null; REV.autoOpen=false; REV.sel=''; REV.csAsked=false; csRateMaster_=null; }
 function revPaintStatus_(){
   var el=$('revStatus'); if(!el) return;
   el.textContent=revStatusText_();
@@ -458,7 +474,8 @@ function revHtml(mainOnly){
   h+=revDetail_(ms.filter(function(M){ return M.ym===REV.sel; })[0], b, svcOn, o.W);
   if(mainOnly) return {main:h, o:o};
   return '<div class="rev" id="revRoot">'+hd+'<section id="revVac" class="rev-vac" aria-label="空室と案件"></section>'+
-     '<section id="revBill" class="rev-vac" aria-label="月の請求の下書き"><h2>🧾 月の請求の下書き</h2><p class="rev-note">利用料・自費サービス・トロミ代・消耗品を入居者ごとに1枚にまとめ、前の月から消えた項目と、消耗品の入金の遅れを出します。</p><button type="button" class="rev-btn" id="billOpen" data-rev="bill">下書きを作る</button></section><div id="revMain">'+h+'</div>'+revPlanHtml_()+revPremiseHtml_(o)+'</div>';
+     '<section id="revBill" class="rev-vac" aria-label="月の請求の下書き"><h2>🧾 月の請求の下書き</h2><p class="rev-note">利用料・自費サービス・トロミ代・消耗品を入居者ごとに1枚にまとめ、前の月から消えた項目と、消耗品の入金の遅れを出します。</p><button type="button" class="rev-btn" id="billOpen" data-rev="bill">下書きを作る</button></section>'+
+     '<section id="revSb" class="rev-vac" aria-label="同一建物減算の差の見込み"><h2>同一建物減算（訪問介護）が12%になった時の差の見込み</h2><button type="button" class="rev-btn" id="sbOpen" data-rev="samebld">差の見込みを出す</button></section><div id="revMain">'+h+'</div>'+revPlanHtml_()+revPremiseHtml_(o)+'</div>';
 }
 /* 数字の部分（大きな数字・グラフ・表・内訳・知らせ）だけを差し替える。入力欄はそのまま。
    ★マウスを押している間（押した部品が消えると1回目のクリックが効かない）は、離した後に差し替える */
@@ -479,7 +496,7 @@ function revRedrawMain_(){
   var fp=$('revFpu'); if(fp) fp.textContent=String(r.o.L.feePerUnit);
   var ll=$('revLimLine'); if(ll) ll.innerHTML=revLimLineText_(r.o.L);
   if(keep){ var el=$('revMain').querySelector(keep); if(el) el.focus(); }
-  revVac_(false); revBill_();
+  revVac_(false); revBill_(); revSb_();
 }
 /* 描き直した後に同じ部品へ戻るための目印（属性だけ・中身の値は使わない） */
 function revFocusKey_(el){
@@ -666,8 +683,9 @@ function revBind_(){
   function pick(e){ var t=e.target; while(t&&t!==box){ if(t.getAttribute&&t.getAttribute('data-rev')) return t; t=t.parentNode; } return null; }
   box.addEventListener('click',async function(e){
     if(curView!=='rev') return; var t=pick(e); if(!t) return; var a=t.getAttribute('data-rev');
-    if(a==='reload'){ REV.stopForm=null; REV.welForm=null; revEnsure(true); revRedraw_(); revVac_(true); revBill_('force'); }
+    if(a==='reload'){ REV.stopForm=null; REV.welForm=null; revEnsure(true); revRedraw_(); revVac_(true); revBill_('force'); revSb_('force'); }
     else if(a==='bill') revBill_('open');
+    else if(a==='samebld') revSb_('open');
     else if(a==='basis'){ REV.ui.basis=t.getAttribute('data-val')==='accrual'?'accrual':'cash'; revSaveUi_(); revRedrawMain_(); }
     else if(a==='sel'){ REV.sel=t.getAttribute('data-ym')||''; revRedrawMain_(); var d=$('revDetH'); if(d&&d.scrollIntoView) d.scrollIntoView({block:'nearest'}); }
     else if(a==='addplan') revAddPlan_();

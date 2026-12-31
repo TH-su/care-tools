@@ -13,6 +13,7 @@
  *   10. 「空室と案件」の節（2026-12-25 本人指示）: 空室・入院・案件・止まっている案件が金額で並ぶ／出来事で空室が変わる／読むだけで残さない／管理者でない人は部品も案件も読まない
  *   17. 自費サービスと生活保護の方の利用料（本人指示 2026-12-26）: 自動で足される／額の登録／使用を直すと入る／読めない・額が無い時は知らせる／管理者でない人は読まない
  *   20. 「月の請求の下書き」の節（2026-12-26 本人指示）: 押すまで何も読まない／利用料・自費・消耗品が1人1枚に合わさる／消えた項目・入金の遅れ・締めていない月を知らせる／読むだけで残さない
+ *   21. 「同一建物減算（訪問介護）が12%になった時の差の見込み」の節（2026-12-31 本人指示）: 押すまで部品を読まない／週間計画の設定の率と6か月の差が出る／氏名を出さない・読むだけで残さない
  *   7. 印刷に出ない（@media print で消える）・横にはみ出さない（PC と iPhone の幅）
  * ★架空データだけ（CLAUDE.md §2-1）。通信は全部横取りし、外へは出ない。
  */
@@ -94,7 +95,7 @@ async function open(role, width, o) {
     try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) { /* なし */ }
     sent.push('cs:' + body.action + ':' + (body.key || ''));
     route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
-      body: JSON.stringify({ ok: true, data: { residents: csResidents(), rateMaster: RM } }) });
+      body: JSON.stringify({ ok: true, data: Object.assign({ residents: csResidents(), rateMaster: RM }, o.office ? { office: o.office } : {}) }) });
   });
   await ctx.route('**/facility-profile.json*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(sample) }));
   for (const rt of (fx.routes || [])) await ctx.route(rt.match, rt.handle);
@@ -166,7 +167,7 @@ async function open(role, width, o) {
   await p.clock.setFixedTime(NOW);
   const errs = [], logs = [], files = [];
   p.on('console', (m) => logs.push(m.text()));
-  p.on('request', (q) => { if (/(rm-vacancy|vacancy-calc|admission-kpi-calc|rm-bill|month-bill-calc)\.js/.test(q.url())) files.push(q.url()); });
+  p.on('request', (q) => { if (/(rm-vacancy|vacancy-calc|admission-kpi-calc|rm-bill|month-bill-calc|rm-samebld|samebld-diff-calc)\.js/.test(q.url())) files.push(q.url()); });
   p.on('pageerror', (e) => errs.push(String(e && e.message)));
   await p.goto(srv.url + '/resident-master.html' + (o.q || ''), { waitUntil: 'load' });
   return { ctx, p, sent, errs, who, vac, logs, files, stopDb, more, bill };
@@ -560,6 +561,39 @@ try {
       Object.assign(q.who, OFFICE); await v.evaluate(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'sb-check-auth-token' })); });
       await v.waitForFunction(() => revSt_ === 'no', null, { timeout: 10000 });
       t('20m. 事務所のアカウントへ替わると、下書きが画面から消える', !(await v.content()).includes('架空おむつ') && !(await seen(v, '#revBill')));
+    }
+    await q.ctx.close();
+  }
+
+  /* 21. 同一建物減算が12%になった時の差の見込み（管理者だけ） */
+  for (const w of [1280, 390]) {
+    const at = w === 390 ? 'iPhone' : 'PC', q = await open('office', w, { q: '?view=rev', office: { visitAddons: { douitsuGensan: 10 } } }), v = q.p;
+    await v.waitForFunction(() => document.querySelector('#revVac .vac-two') && REV.st && !REV.stLoading && RmVacancy.state() === 'ok' && !!csShare_, null, { timeout: 30000 });
+    const sentBefore = q.sent.length;
+    if (w === 1280) t('21. 押すまでは部品を読まない', !q.files.some((x) => /samebld/.test(x)) && await seen(v, '#sbOpen'), q.files);
+    await v.click('#sbOpen');
+    await v.waitForSelector('#revSb .rev-tbl', { timeout: 15000 });
+    const T = await v.$eval('#revSb', (e) => e.innerText.replace(/[\s ]+/g, ' '));
+    if (w === 1280) {
+      /* 訪問の割合が分かり、訪問を使うのは1人目だけ: 訪問 244単位×週2回・通所 週1回（介護度の3h）。適用期間は 2027年4〜9月で、1か月まるごと居る */
+      const lv = fx.respond({ action: 'getRoster' }).roster[0].careLevel, full = (LIMITS[lv] - 2000) * 10, visit = Math.round(full * 488 / (488 + RM_DC[lv])), cut = Math.round(visit * 2 / 100), c = (n) => n.toLocaleString('en-US');
+      t('21b. 週間計画の設定の率と、適用期間の6か月の差・合計・平均が出る', T.includes('今入っている率：−10%') && T.includes('2027年4月 ' + c(visit) + ' −' + c(cut)) && T.includes('2027年9月 ' + c(visit) + ' −' + c(cut)) && T.includes('6か月の合計 ' + c(visit * 6) + ' −' + c(cut * 6)) && T.includes('1か月の平均 ' + c(visit) + ' −' + c(cut)), { visit, cut, T: T.slice(0, 700) });
+      t('21c. 分けられない方は数だけを知らせ、新しい読み取り・書き込みは0本', /分けられない方 \d+名は入れていません/.test(T) && q.sent.length === sentBefore, q.sent.slice(sentBefore));
+    }
+    const lay = await v.evaluate(() => ({ over: document.documentElement.scrollWidth - document.documentElement.clientWidth, cut: [...document.querySelectorAll('#revSb .rev-tw')].filter((e) => e.scrollWidth > e.clientWidth + 1).length, al: getComputedStyle(document.querySelector('#revSb tbody td')).textAlign }));
+    t('21d. ' + at + '：横にはみ出さない・表の右が切れない・数字は右寄せ', lay.over <= 0 && lay.cut === 0 && lay.al === 'right', lay);
+    if (shots) { fs.mkdirSync(shots, { recursive: true }); await v.addStyleTag({ content: '#suReportBtn,#suAppNavBtn{visibility:hidden}' }); await v.locator('#revSb').screenshot({ path: path.join(shots, 'samebld-' + w + '.png') }); }
+    if (w === 1280) {
+      await v.evaluate(() => { REV.force = true; renderRoster(); });
+      t('21e. 画面を作り直しても、出した表が残る', await v.$('#revSb .rev-tbl') !== null);
+      const nm = await v.evaluate(() => roster.map((r) => r.name).filter(Boolean)), left = await v.evaluate(() => { const o = {}; Object.keys(localStorage).filter((k) => /rev|same|douitsu/i.test(k)).forEach((k) => { o[k] = localStorage.getItem(k); }); return JSON.stringify(o) + JSON.stringify(Object.assign({}, sessionStorage)) + location.href; });
+      t('21f. 節に氏名を出さず、端末・住所・console に金額が残らない・画面の例外0件', !nm.some((n) => T.includes(n)) && !/−\d/.test(left) && !/douitsu|visitYen/.test(left) && !q.logs.some((x) => /visitYen|同一建物/.test(x)) && q.errs.length === 0, q.errs);
+      await v.emulateMedia({ media: 'print' });
+      t('21g. 印刷に出ない', !(await seen(v, '#revSb')));
+      await v.emulateMedia({ media: 'screen' });
+      Object.assign(q.who, OFFICE); await v.evaluate(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'sb-check-auth-token' })); });
+      await v.waitForFunction(() => revSt_ === 'no', null, { timeout: 10000 });
+      t('21h. 事務所のアカウントへ替わると、節が画面から消え、率も捨てる', !(await seen(v, '#revSb')) && await v.evaluate(() => csDouitsu_ === null));
     }
     await q.ctx.close();
   }
