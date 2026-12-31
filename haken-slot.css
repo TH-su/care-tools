@@ -1,0 +1,50 @@
+/* haken-slot.css — 「派遣の枠」（シフト分析・haken-slot.js）と「求人の下書き」（採用管理・haken-job.js）の見た目（2026-12-31）。
+   名前は hks- だけで書く（ほかの部品に当てない）。画面だけで印刷しない */
+@media screen {
+  .hks { color: #1f2a44; font-size: .9375rem; line-height: 1.6; text-align: start; }
+  .hks h3 { margin: 22px 0 8px; font-size: 1.0625rem; color: #1f2a44; }
+  .hks p { margin: 6px 0; max-width: 76ch; }
+  .hks .hks-sub { color: #46506a; font-size: .875rem; }
+  .hks .hks-btn { box-sizing: border-box; min-height: 44px; padding: 8px 16px; border: 1px solid #5b6478; border-radius: 8px; background: #fff; color: #1f2a44; font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+  .hks .hks-btn.hks-pri { background: #1f2a44; border-color: #1f2a44; color: #fff; }
+  .hks .hks-btn:disabled { background: #e8e8e8; border-color: #9aa0ab; color: #4a5160; cursor: default; }
+  .hks :is(.hks-btn, input, select, textarea, summary):focus-visible { outline: 3px solid #0b57d0; outline-offset: 2px; }
+  .hks .hks-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: end; margin: 8px 0; }
+  .hks .hks-f { display: grid; gap: 4px; font-weight: 700; min-width: 0; }
+  .hks .hks-f input, .hks .hks-f select, .hks textarea, .hks td input { box-sizing: border-box; min-height: 44px; max-width: 100%; padding: 6px 10px; border: 1px solid #5b6478; border-radius: 6px; background: #fff; color: #1f2a44; font: inherit; font-size: 1rem; font-weight: 400; }
+  .hks input[type="text"].hks-num { width: 8em; text-align: end; font-variant-numeric: tabular-nums; }
+  .hks textarea { width: 100%; min-height: 25em; line-height: 1.7; resize: vertical; }
+  .hks .hks-msg { margin: 8px 0; padding: 8px 12px; border: 1px solid #5b6478; border-radius: 8px; background: #f2f3f5; }
+  .hks .hks-msg:empty { display: none; }
+  .hks .hks-msg.hks-ng { border-color: #8f0c0c; background: #fdf0ef; color: #8f0c0c; font-weight: 700; }
+  .hks .hks-msg.hks-ok { border-color: #14532d; background: #edf7f0; color: #14532d; font-weight: 700; }
+  .hks .hks-wrap { overflow-x: auto; }
+  .hks table { width: auto; min-width: min(100%, 560px); border-collapse: collapse; font-size: .9375rem; background: #fff; }
+  .hks th, .hks td { border: 1px solid #c9ced8; padding: 5px 10px; text-align: start; white-space: nowrap; }
+  .hks thead th { background: #eef1f6; font-weight: 700; }
+  .hks tbody th { font-weight: 700; background: #fff; }
+  .hks .hks-n { text-align: end; font-variant-numeric: tabular-nums; }
+  .hks .hks-0 { color: #5b6478; }
+  .hks .hks-hot { background: #fff1cc; font-weight: 700; }
+  .hks .hks-up { color: #8f0c0c; font-weight: 700; }
+  .hks .hks-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px; margin: 8px 0; }
+  .hks .hks-plan { display: grid; align-content: start; gap: 8px; border: 1px solid #5b6478; border-radius: 10px; padding: 12px 14px; background: #fff; }
+  .hks .hks-plan h4 { margin: 0; font-size: 1rem; }
+  .hks .hks-plan dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; }
+  .hks .hks-plan dt { font-weight: 700; }
+  .hks .hks-plan dd { margin: 0; overflow-wrap: anywhere; }
+  .hks .hks-gain { margin: 0; padding: 8px 10px; border-radius: 6px; background: #edf7f0; font-weight: 700; }
+  .hks .hks-gain.hks-loss { background: #fdf0ef; color: #8f0c0c; }
+  .hks .hks-gain.hks-none { background: #f2f3f5; font-weight: 400; }
+  .hks details { margin: 10px 0; }
+  .hks summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: #0b4a8f; }
+  .hks summary::before { content: '▸'; margin-inline-end: 8px; }
+  .hks details[open] > summary::before { content: '▾'; }
+  .hks .hks-pick { display: flex; gap: 10px; align-items: start; min-height: 44px; box-sizing: border-box; padding: 10px 12px; border: 1px solid #5b6478; border-radius: 8px; background: #fff; cursor: pointer; }
+  .hks .hks-pick input { width: 20px; height: 20px; margin: 2px 0 0; flex: 0 0 auto; }
+  .hks .hks-pick:has(input:checked) { border-color: #0b57d0; background: #e8f0fe; box-shadow: inset 0 0 0 1px #0b57d0; }
+  .hks .hks-jobs { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; align-items: start; }
+  .hks .hks-left { display: grid; gap: 10px; }
+}
+@media screen and (max-width: 899px) { .hks .hks-jobs { grid-template-columns: minmax(0, 1fr); } }
+@media print { .hks { display: none !important; } }
