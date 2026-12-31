@@ -237,13 +237,14 @@
   }
   /* 変えられない理由（無ければ ''）。tier はその列・その人の段 */
   /* has = そのます目に決まりが残っている（前の画面で付けた・段を変える前に付けた）。残っている時は止めずに見せて、押して外せるようにする（反証レビュー 2026-12-29）。
-     管理者だけのアプリのうち、開く前の確かめのあるもの（給与）は、事務所の人ごとの列でだけ決められる */
-  function lockWhy(row, tier, person, has) {
+     管理者だけのアプリのうち、開く前の確かめのあるもの（給与）は、事務所の段の列（事務所・総務・事務・訪問・通所）と人ごとの列で決められる。
+     止めると、付いていた「使える」を外した後に「管理者だけ」へ変わって押せなくなり、戻せない（本人指示 2026-12-31）。使えるのは給与の名簿の人だけ（データベースが決める）ことは変わらない */
+  function lockWhy(row, tier, has) {
     if (row.same) return '「' + row.same + '」と同じ';
     if (has) return '';
     if (tier === 'field' && (row.officeOnly || row.adminOnly || (row.app && row.app.op))) return '不可';
     if (tier === 'any' && row.app && row.app.op) return '不可';   // 操作の許可（薬の見直し）は受け口が区分を見ないので、訪問・通所の列では決めない（人ごとの列で決める）
-    if (row.adminOnly && !(person && row.app)) return '管理者だけ';
+    if (row.adminOnly && !row.app) return '管理者だけ';
     return '';
   }
   function colHas(row, col) {
@@ -383,14 +384,14 @@
         tr.appendChild(th);
         tr.appendChild(el('td', 'adm', '常に'));
         COLS.forEach(function (c) {
-          var why = lockWhy(row, c.any ? 'any' : c.tier, false, colHas(row, c));
+          var why = lockWhy(row, c.any ? 'any' : c.tier, colHas(row, c));
           var td = cell(row, why ? null : colState(row, c), why, !why && colChanged(row, c), false, c.nm + (c.grp ? '' : '（区分なし）') + '・' + row.nm, function () { toggleCol(row, c); });
           if (pcol === c.id) td.classList.add('hl');
           tr.appendChild(td);
         });
         if (person) {
           var own = isObj(cfg.acct[person.email]) && isBool(cfg.acct[person.email][row.key]);
-          var w = lockWhy(row, roleOf(person), true, own);
+          var w = lockWhy(row, roleOf(person), own);
           own = own && !w;
           var chg = !w && (cfg.acct[person.email] || {})[row.key] !== baseFlat['acct|' + person.email + '|' + row.key];
           var tdp = cell(row, w ? null : personState(row, person), w, chg, own, (person.label || mail(person.email)) + '・' + row.nm, function () { togglePerson(row, person); });

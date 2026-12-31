@@ -163,7 +163,24 @@ console.log('\n— B アプリの使える人 —');
   t('B8 保存の後は「保存しました」', /保存しました/.test(await page.textContent('#msg')));
   await page.click('#people .pp:nth-child(2) .pp-who');
   t('B9 人を押すと、その人だけの列が出る', await page.evaluate(() => !!document.querySelector('#mx thead th.pcol')));
-  t('B9b 給与は、事務所の人ごとの列でだけ決められる（区分の列は「管理者だけ」）', await page.evaluate(() => !!document.querySelector('button[aria-label^="架空 事務・給与"]') && !document.querySelector('button[aria-label^="事務・給与"]')));
+  /* 給与（本人指示 2026-12-31）: 事務所の段の列で決められ、押して外しても「管理者だけ」に変わって固まらない */
+  t('B9b 給与は、人ごとの列と、事務所の段の列（事務所・総務・事務・訪問・通所）で決められる', await page.evaluate(() => ['架空 事務', '事務所（区分なし）', '総務', '事務', '訪問', '通所'].every((c) => !!document.querySelector('button[aria-label^="' + c + '・給与"]'))));
+  t('B9d 給与は、現場の列では「不可」のまま・採用管理は「管理者だけ」のまま', await page.evaluate(() => !['現場（区分なし）', '施設', '調理'].some((c) => document.querySelector('button[aria-label^="' + c + '・給与"]')) && !document.querySelector('button[aria-label*="・採用管理"]')));
+  {
+    const st5 = { role: 'admin', calls: [], config: { ver: 2, grp: { payroll: { soumu: true } } } };
+    const c5 = await ctxOf(st5, 'office'); const p5 = await c5.newPage();
+    await p5.goto(srv.url + '/app-access.html'); await p5.waitForSelector('#mx tbody tr', { timeout: 15000 });
+    const q = 'button[aria-label^="総務・給与"]', see = () => p5.evaluate((x) => { const b = document.querySelector(x); return b ? b.getAttribute('aria-label') : null; }, q);
+    const s0 = await see(); await p5.click(q); const s1 = await see();
+    t('B9e 総務の給与は「使える」から押すと「―」になり、押せるまま', /：使える/.test(s0) && /：使えない/.test(s1 || ''), s0 + ' → ' + s1);
+    if (s1) await p5.click(q);
+    const s2 = await see();
+    t('B9f もう一度押すと「使える」に戻り、未保存も残らない', s2 === s0 && await p5.evaluate(() => document.getElementById('b-save').disabled), s2);
+    const o = 'button[aria-label^="事務所（区分なし）・給与"]', olab = () => p5.evaluate((x) => { const b = document.querySelector(x); return b ? b.getAttribute('aria-label') : null; }, o);
+    const o0 = await olab(); if (o0) await p5.click(o); const o1 = await olab(); if (o1) await p5.click(o);
+    t('B9g 事務所（区分なし）の給与も「―」と「使える」を行き来できる', /：使えない/.test(o0 || '') && /：使える/.test(o1 || '') && await olab() === o0, o0 + ' → ' + o1);
+    await c5.close();
+  }
   t('B9c 送っていない間は、区分の選択を押せる', await page.evaluate(() => !document.querySelector('#people .pp:nth-child(2) select').disabled));
   await page.screenshot({ path: path.join(OUT, 'app-access.png') });
   t('B10 自分の区分は変えられない', await page.evaluate(() => document.querySelector('#people .pp:nth-child(1) select').disabled));
