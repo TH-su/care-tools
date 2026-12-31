@@ -289,7 +289,8 @@
   function setTab(t) {
     if (PANES.indexOf(t) < 0 || (t === 'req' && !reqOn) || S.MENU_OPEN !== true) t = 'menu';
     tab = t; lsSet(TAB_LS, t);
-    $('menu-nav').hidden = S.MENU_OPEN !== true; $('prep-box').hidden = S.MENU_OPEN === true;   /* 準備中の間はメニューのボタンを出さない（2026-12-31） */
+    var nav = $('menu-nav') || document.querySelector('#p-menu .menu'), prep = $('prep-box');   /* 前の版の画面が端末に残っていても、止まらずにメニューを隠す */
+    if (nav) nav.hidden = S.MENU_OPEN !== true; if (prep) prep.hidden = S.MENU_OPEN === true;   /* 準備中の間はメニューのボタンを出さない（2026-12-31） */
     $('p-menu').hidden = t !== 'menu';
     TABS.forEach(function (x) {
       var b = $('t-' + x);

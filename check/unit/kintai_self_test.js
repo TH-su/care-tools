@@ -407,6 +407,7 @@ say('— 2026-12-09: freee勤怠管理Plus の従業員画面（スマホ）の�
 {
   const J = read('kintai-self.js'), CSS = read('kintai-self.css'), H = read('kintai-self.html');
   t('タブの印は決まった値（メニューと4つの画面）だけを読み、知らない値はメニュー', /var PANES = \['menu'\]\.concat\(TABS\);/.test(J) && /PANES\.indexOf\(lsGet\(TAB_LS\)\) >= 0 \? lsGet\(TAB_LS\) : 'menu'/.test(J) && /if \(PANES\.indexOf\(t\) < 0 \|\| \(t === 'req' && !reqOn\) \|\| S\.MENU_OPEN !== true\) t = 'menu';/.test(J));
+  t('準備中の間はメニューを出さない（本人指示 2026-12-31・出すのは代表者が言った時だけ。その時はここも直す）', S.MENU_OPEN === false);
   t('メニューは何も読まない（通信しない）', /if \(t === 'menu' \|\| t === 'mypin'\) return;/.test(J));
   t('閉じる時に各種申請を申請種別選択へ戻し、承認待ちの数・申請確認の知らせも捨てる', /rqView\('menu'\); setCount\(0\); msg\('rq-lmsg', ''\);/.test(J) && /\$\('f-req'\)\.reset\(\); kindChanged\(\);/.test(J));
   t('補助項目の申請のボタンは部品が中身を出した時だけ（#xr-sec の hidden を見張る）', /new MutationObserver\(syncXr\)\.observe\(\$\('xr-sec'\), \{ attributes: true, attributeFilter: \['hidden'\] \}\)/.test(J) && /<button type="button" class="mbtn" id="rk-xr" hidden>/.test(H));

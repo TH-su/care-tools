@@ -220,8 +220,8 @@ const jobs = [
     await p.waitForSelector('#v-app:not([hidden])', { timeout: 10000 });
     if (!/\bvar MENU_OPEN = true;/.test(String(repoFile('kintai-self-calc.js')))) {   /* 準備中の間（本人指示 2026-12-31）: メニューも中身も出ない・中身を読みに行かない */
       await p.waitForSelector('#prep-box', { state: 'visible', timeout: 10000 });
-      const n = await p.locator('.tab:visible').count();
-      s.t('登録しても準備中の文だけが出て、メニューと中身は出ない', n === 0 && seen.includes('redeem') && !seen.some((x) => ['month', 'leave', 'payslips', 'requests', 'notices'].includes(x)), [n, seen]);
+      const n = await p.locator('.tab:visible, .pane:visible, #b-top-menu:visible').count();
+      s.t('登録しても準備中の文だけが出て、メニューと中身は出ない', n === 0 && seen.includes('redeem') && seen.every((x) => ['redeem', 'pin', 'punch_state'].includes(x)), [n, seen]);
       return;
     }
     await p.click('#t-days'); await p.waitForSelector('#days-list .day', { timeout: 10000 });
