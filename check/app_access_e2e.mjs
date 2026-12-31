@@ -183,6 +183,20 @@ console.log('\n— B アプリの使える人 —');
   }
   t('B9c 送っていない間は、区分の選択を押せる', await page.evaluate(() => !document.querySelector('#people .pp:nth-child(2) select').disabled));
   await page.screenshot({ path: path.join(OUT, 'app-access.png') });
+  /* 誕生日一覧（入居者マスタと同じ）は1つのセルにまとめて中央（本人指示 2026-12-31）。人の列が出ている時・狭い幅でも、文字が見えている範囲に収まる */
+  for (const w of [1280, 900, 700, 375]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    const sm = await page.evaluate(() => {
+      const td = document.querySelector('#mx td.same'); if (!td) return null;
+      td.scrollIntoView({ block: 'center', inline: 'nearest' }); document.querySelector('.mx-wrap').scrollLeft = 0;
+      const tr = td.parentNode, s = td.querySelector('.t').getBoundingClientRect(), c = td.getBoundingClientRect(), wr = document.querySelector('.mx-wrap').getBoundingClientRect(), n = tr.querySelector('th').getBoundingClientRect();
+      return { cells: tr.children.length, span: td.colSpan + 1, cols: document.querySelectorAll('#mx thead th').length, txt: td.textContent, name: tr.querySelector('th .nm').textContent,
+        seen: s.left >= n.right && s.right <= wr.right, off: Math.round((s.left + s.right) / 2 - (c.left + c.right) / 2), fits: c.right <= wr.right, h: Math.round(s.height) };
+    });
+    t('B14 「入居者マスタと同じ」は1つのセルで、文字が全部見える（幅' + w + '）', !!sm && sm.cells === 2 && sm.span === sm.cols && /^「入居者マスタ」と同じ$/.test(sm.txt) && sm.seen && (!sm.fits || Math.abs(sm.off) <= 1), sm);
+    await page.screenshot({ path: path.join(OUT, 'app-access-same-' + w + '.png') });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   t('B10 自分の区分は変えられない', await page.evaluate(() => document.querySelector('#people .pp:nth-child(1) select').disabled));
   {
     const st4 = { role: 'admin', calls: [], config: { ver: 1, role: { 'staff-master': { field: true } } } };

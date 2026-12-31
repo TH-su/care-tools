@@ -382,6 +382,13 @@
         ['office', 'field'].forEach(function (r) { if (menuHide[r] && menuHide[r][row.href]) tags.push('メニューの設定で' + ROLE[r] + 'に非表示'); });
         if (tags.length) th.appendChild(el('span', 'sub', tags.join('・')));
         tr.appendChild(th);
+        /* ほかの行と同じ決まりで動く行（誕生日一覧など）は、列に分けず1つのセルにまとめて中央に出す（列ごとに書くと文字が重なって読めないため・本人指示 2026-12-31） */
+        if (row.same) {
+          var ts = el('td', 'na same'); ts.colSpan = span - 1;
+          ts.appendChild(el('span', 't', lockWhy(row, 'office', false)));
+          tr.appendChild(ts); tb.appendChild(tr);
+          return;
+        }
         tr.appendChild(el('td', 'adm', '常に'));
         COLS.forEach(function (c) {
           var why = lockWhy(row, c.any ? 'any' : c.tier, colHas(row, c));
