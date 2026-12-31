@@ -3612,6 +3612,31 @@ function runRoster() {
   window.StaffRoster.print(rows, { sameAddr: $('rstSame').checked, genderOf: function (r) { return labelOf('gender', r.gender); } }, function (e) { setState('rstState', 'err', '印刷を開けませんでした（' + errText(e) + '）', ''); });
 }
 
+/* 介護福祉士の割合（通所・サービス提供体制強化加算・2026-12-31 本人指示）。窓と紙は staff-kyoka.js・数え方は svc-kyoka-calc.js。
+   ここは材料（読み込んである一覧・勤怠の実績の読み口）と、この画面の道具を渡すだけ */
+function kyokaInit() {
+  if (!window.StaffKyoka) {
+    $('kyokaBtn').addEventListener('click', function () { toast('画面の部品を読み込めていません。画面を読み込み直してください'); });
+    return;
+  }
+  window.StaffKyoka.init({
+    h: h, clearNode: clearNode, setState: setState, note: actNote, whyText: actWhyText, actual: actCalc,
+    loaded: function () { return !!(ST.loaded && ST.rows.length); }, rows: function () { return ST.rows; },
+    nameOf: function (id) { return ST.byId[id] ? txt(ST.byId[id].name) : ''; }, openDetail: openDetail,
+    jobOf: function (id) { return ST.byId[id] ? txt(ST.byId[id].jobTitle) : ''; },
+    today: function () { return SC().today(); }, hasLogin: stfmHasLogin_,
+    rpc: function (name, args) {
+      return stfmAuthLoad_().then(function () {
+        if (!window.SUAuth || typeof window.SUAuth.client !== 'function') throw { why: 'part' };
+        return window.SUAuth.client().rpc(name, args);
+      });
+    },
+    facilityName: function () {
+      try { return txt(window.SUFacility.nameOf('通所')) || txt(window.SUFacility.nameOf('施設名')); } catch (e) { return ''; /* 捨ててよい: 読めなければ刷らずに知らせる */ }
+    }
+  });
+}
+
 async function runExport() {
   if (!ST.loaded || !ST.rows.length) {
     setState('expState', 'warn', '書き出す職員がいません', '先に「一覧」で職員データを読み込んでください。');
@@ -6474,6 +6499,7 @@ function bindEvents() {
   $('expBtn').addEventListener('click', runExport);
   $('rstBtn').addEventListener('click', runRoster);
   $('rstWho').addEventListener('focus', fillRosterWho);
+  kyokaInit();
 
   /* 選択肢の管理（ダイアログ。Esc と「閉じる」で閉じ、開いたボタンへ戻る） */
   $('enumBtn').addEventListener('click', openEnums);
