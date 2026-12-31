@@ -418,6 +418,8 @@
   }
 
   /* パスコードの案内（本人指示 2026-12-24: 欄は「4〜6桁の番号」・誕生日の案内は出さない） */
+  /* 3回続けて合わなかった人への案内（本人指示 2026-12-31・この文は一字も変えない）。番号の決まり（はじめの番号の作り方）は、この画面のどこにも書かない */
+  var BACK_ASK = '事務所でパスコードをはじめの物へ戻せます';
   var CODE_HINT = '4〜6桁の番号', MANY_MSG = '同じ番号の人が2人以上います。最初の画面へ戻り、名前を選んで打刻してください。名前が出ない時は事務所へ知らせてください。';
   /* 入力のボタン。いつもは数字だけ。「英字も入れる」を押すと、数字と A〜Z を並べる（位置と文は仮置き） */
   function abcBtn() { return btn('k-abc', abc ? '数字だけにする' : '英字も入れる', { 'data-k': 'abc', 'aria-pressed': abc ? 'true' : 'false' }); }
@@ -465,7 +467,7 @@
         return;
       }
       passFails++; code = '';
-      if (passFails >= PASS_TRIES) { homeWith('パスコードが' + PASS_TRIES + '回違いました。もう一度、名前から選んでください。'); return; }
+      if (passFails >= PASS_TRIES) { homeWith('パスコードが' + PASS_TRIES + '回違いました。もう一度、名前から選んでください。' + BACK_ASK + '。'); return; }
       var m = 'パスコードが違います。もう一度入れてください（あと ' + (PASS_TRIES - passFails) + ' 回）。';
       paintPass(m); say(m);
     })['catch'](function (e) {
@@ -527,7 +529,10 @@
       /* 番号の止め（busy）の時も打刻は控えて、止めが解けたら送る（名前は出せない＝通信できない時と同じ画面） */
       if (r && r.error === 'busy') { who = { code: c, name: null, state: null, why: 'busy' }; paintWho(true); return; }
       if (!r || r.ok !== true) {
-        var m = r && r.error === 'many' ? MANY_MSG : 'その番号は見つかりませんでした。番号を確かめて入れ直してください。';
+        /* 番号の流れも、続けて3回目から同じ案内を足す（画面は番号のまま・回数はメモリだけで、最初の画面へ戻ると数え直す。通信できない・止めの間・同じ番号が2人いる時は数えない） */
+        var many = !!r && r.error === 'many';
+        if (r && r.error === 'notfound') passFails++;
+        var m = many ? MANY_MSG : 'その番号は見つかりませんでした。番号を確かめて入れ直してください。' + (passFails >= PASS_TRIES ? BACK_ASK + '。' : '');
         code = ''; paintCode(m); say(m); return;
       }
       who = whoOf(c, r.staff);

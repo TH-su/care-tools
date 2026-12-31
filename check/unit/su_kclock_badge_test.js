@@ -13,7 +13,7 @@ function t(n, c, e) { if (c) { pass++; console.log('  ✓ ' + n); } else { fail+
 
 const BADGE = read('su-kclock-badge.js'), IDX = read('index.html');
 let opt = null;
-const win = { SUTileBadge: { make: (o) => { opt = o; return { start() {}, apply() {} }; } } };
+const win = { SUTileBadge: { make: (o) => { opt = opt || o; return { start() {}, apply() {} }; } } };
 vm.runInNewContext(BADGE, { window: win });
 const T = win.SUKclockBadge.text;
 
@@ -48,17 +48,17 @@ console.log('\n— 2b. 置いた日は施設情報の日付で決める（2026-1
     && K.checkSection({ placedOn: '2026-13-01' }).join() === 'placedOn' && K.checkSection({ placedOn: '2026-12-30', spaceship: 1 }).join() === 'spaceship' && K.checkSection('x').join() === 'kintaiClock' && K.checkSection([1]).join() === 'kintaiClock');
   /* メニューの中: 施設情報の節を読んで口へ渡す値を決める */
   let o2 = null; const secNow = { v: null };
-  const w2 = { SUTileBadge: { make: (o) => { o2 = o; return { start() {}, apply() {} }; } }, SUFacility: { section: (n) => (n === 'kintaiClock' ? secNow.v : { placedOn: '2000-01-01' }) } };
+  const w2 = { SUTileBadge: { make: (o) => { if (o.cls === 'kclockdue') o2 = o; return { start() {}, apply() {} }; } }, SUFacility: { section: (n) => (n === 'kintaiClock' ? secNow.v : { placedOn: '2000-01-01' }) } };
   vm.runInNewContext(BADGE, { window: w2, Date: fakeDate(at('2026-12-31')) });
   secNow.v = sec; const a1 = o2.args(); secNow.v = null; const a2 = o2.args(); secNow.v = { placedOn: '2026-12-01' }; const a3 = o2.args();
   t('メニューは施設情報の kintaiClock だけを読み、日付があれば渡し・無ければ値なし・3日の外は聞かない', JSON.stringify(a1) === '{"p_placed":"2026-12-30"}' && a2 === null && a3 === false);
-  const w3 = { SUTileBadge: { make: (o) => { o2 = o; return { start() {}, apply() {} }; } }, SUFacility: { section: () => { throw new Error('x'); } } };
+  const w3 = { SUTileBadge: { make: (o) => { if (o.cls === 'kclockdue') o2 = o; return { start() {}, apply() {} }; } }, SUFacility: { section: () => { throw new Error('x'); } } };
   vm.runInNewContext(BADGE, { window: w3, Date: fakeDate(at('2026-12-31')) });
-  t('施設情報を読めない・部品が無い時は値なしで聞く（札を止めない）', o2.args() === null && (() => { const w = { SUTileBadge: { make: (o) => { o2 = o; return { start() {}, apply() {} }; } } }; vm.runInNewContext(BADGE, { window: w, Date: fakeDate(0) }); return o2.args() === null; })());
+  t('施設情報を読めない・部品が無い時は値なしで聞く（札を止めない）', o2.args() === null && (() => { const w = { SUTileBadge: { make: (o) => { if (o.cls === 'kclockdue') o2 = o; return { start() {}, apply() {} }; } } }; vm.runInNewContext(BADGE, { window: w, Date: fakeDate(0) }); return o2.args() === null; })());
   /* 聞き始めるのは、施設情報を読み終えた後か3秒後 */
   const boot = (fac, state) => {
     const log = [], timers = [], onload = []; let ready = null;
-    const w = { SUTileBadge: { make: () => ({ start: (r) => log.push(r), apply() {} }) }, addEventListener: (n, fn) => { if (n === 'load') onload.push(fn); } };
+    const w = { SUTileBadge: { make: (o) => ({ start: (r) => { if (o.cls === 'kclockdue') log.push(r); }, apply() {} }) }, addEventListener: (n, fn) => { if (n === 'load') onload.push(fn); } };
     if (fac) w.SUFacility = { section: () => null, onReady: (fn) => { ready = fn; } };
     vm.runInNewContext(BADGE, { window: w, document: { readyState: state || 'complete' }, setTimeout: (fn, ms) => timers.push([fn, ms]), Date });
     return { w, log, timers, onload, fire: () => ready && ready() };
@@ -92,11 +92,25 @@ console.log('\n— 2b. 置いた日は施設情報の日付で決める（2026-1
 t('施設情報の部品は節 kintaiClock を読める・メニューは札の部品より前に施設情報を読むとは限らないので、札は聞く時に読む', /kintaiClock: function \(p\) \{ return p\.kintaiClock; \}/.test(read('su-facility.js')) && /args: function \(\) \{/.test(BADGE));
 t('公開の前の確かめは部品の checkSection を使う・見本に書き方がある', /su-kclock-badge\.js'\)\)\.checkSection\(p\.kintaiClock\)/.test(read('check/facility-secret-check.mjs')) && /"_noteKintaiClock"/.test(read('facility-profile.sample.json')));
 
+console.log('\n— 2c. 月に1回の札（本人指示 2026-12-31） —');
+{
+  const made = [], ev = [];
+  const w = { SUTileBadge: { make: (o) => { made.push(o); return { start: () => ev.push('s:' + o.cls), apply: () => ev.push('a:' + o.cls) }; } } };
+  vm.runInNewContext(BADGE, { window: w, document: { readyState: 'complete' }, Date });
+  const m = made[1], M = w.SUKclockBadge.monthText;
+  t('別の札: 管理者だけ・数だけの別の口・勤怠管理のタイル・.due でない・現場の端末に出さない', made.length === 2 && m.href === 'kintai.html' && m.cls === 'kclockmon' && JSON.stringify(m.roles) === '["admin"]' && m.rpc === 'kintai_clock_month_badge' && !m.due && !m.fieldOk && !m.args);
+  t('札の文は月分の名前と人数だけ', M({ ok: true, show: true, ym: '2027-01', count: 2, name: '架空 一郎' }) === '1月分 1回も押していない人 2人' && M({ ok: true, show: true, ym: '2026-12', count: 11 }) === '12月分 1回も押していない人 11人');
+  t('0人・出さない印・形が違う時は出さない', [null, {}, { ok: true, show: false }, { ok: true, show: true, ym: '2027-01', count: 0 }, { ok: true, show: true, ym: '2027-13', count: 1 }, { ok: true, show: true, ym: '<b>', count: 1 },
+    { ok: true, show: true, ym: '2027-01', count: '2' }, { ok: true, show: true, ym: '2027-01', count: -1 }, { ok: false, show: true, ym: '2027-01', count: 1 }].every((d) => M(d) === ''));
+  w.SUKclockBadge.start('R'); w.SUKclockBadge.apply('R');
+  t('始める・付け直す時は2つとも（3日の札が終わった後も月の札は聞く）', ev.join() === 's:kclockmon,s:kclockdue,a:kclockdue,a:kclockmon', ev);
+}
+
 console.log('\n— 3. メニューと公開 —');
 const ver = (s, f) => (s.match(new RegExp(f.replace('.', '\\.') + '\\?v=([0-9.-]+)', 'g')) || []);
 t('メニューは札の部品を、先読みと同じ版で読み、付け直しと開始を呼ぶ', ver(IDX, 'su-kclock-badge.js').length === 2 && new Set(ver(IDX, 'su-kclock-badge.js')).size === 1 && /SUKclockBadge\.apply\(main\)/.test(IDX) && /SUKclockBadge\.start\(main\)/.test(IDX));
 t('共通の作り（su-tile-badge.js）より後に読む', IDX.indexOf('<script src="su-tile-badge.js') >= 0 && IDX.indexOf('<script src="su-tile-badge.js') < IDX.indexOf('<script src="su-kclock-badge.js'));
-t('メニューの札の見た目は .tile .kclockdue（3か所）', (IDX.match(/\.tile \.kclockdue \{/g) || []).length === 3);
+t('メニューの札の見た目は2つの札で同じ（3か所）', (IDX.match(/\.tile \.kclockdue, \.tile \.kclockmon \{/g) || []).length === 3);
 t('公開の許可に部品がある', read('.gitignore').split('\n').indexOf('!/su-kclock-badge.js') >= 0);
 
 function finish() {

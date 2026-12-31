@@ -12,6 +12,9 @@
  *   その日付を口へ渡して聞き、4日目から・先の日は聞かない（端末を入れ替えても数え直さない）。
  *   書いていない・崩れている・前の版の施設情報の控えの時は、今までどおり値なしで聞く（データベースが端末の印ごとの最初の打刻の日から数える）。
  * ★聞き始めるのは、施設情報を読み終えた後（読めないと分かった後・3秒で打ち切り）。古い控えの日付で聞かないため。
+ * ★月に1回の札（2026-12-31 本人指示・文と日数は仮置き）: 月分が終わった翌日から7日の間だけ、その月分に自分で1回も打刻を押していない人の数を
+ *   「1月分 1回も押していない人 2人」と出す（別の札・別の口 kintai_clock_month_badge・統合 0291・期間と数える人は口が決める・数だけ）。
+ *   0人・期間の外・口が無い・形が違う時は出さない。役割・端末・残さない決まりは上の札と同じ。
  * ★.due を付けない（札の付け直し・今日やることの帯に拾われない）。口が無い・断られた（勤怠の管理の名簿に無い）時は札を出さない。
  *   使い方（index.html）: SUKclockBadge.start(root) / SUKclockBadge.apply(root)（組み立て直した後に付け直すだけ・通信しない）
  *   公開の前の確かめ（check/facility-secret-check.mjs）は、この部品の checkSection をそのまま使う。
@@ -29,6 +32,13 @@
     if (p < 0 || q < 0) return '';
     if (q > 0) return '打刻 ' + p + '／' + q + '人';
     return p > 0 ? '打刻 ' + p + '人' : '';
+  }
+
+  /* 月に1回の札の文。形が違う・0人の時は ''（出さない） */
+  function monthText(d) {
+    if (!d || d.ok !== true || d.show !== true) return '';
+    var m = typeof d.ym === 'string' ? d.ym.match(/^20\d\d-(0[1-9]|1[0-2])$/) : null, n = count(d.count);
+    return m && n > 0 ? (+m[1]) + '月分 1回も押していない人 ' + n + '人' : '';
   }
 
   function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
@@ -58,7 +68,7 @@
     return (n >= 1 && n <= 3) ? { p_placed: placed } : false;
   }
 
-  var pure = { text: text, checkSection: checkSection, placedOf: placedOf, argsOf: argsOf };
+  var pure = { text: text, monthText: monthText, checkSection: checkSection, placedOf: placedOf, argsOf: argsOf };
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
   if (typeof window === 'undefined' || window.SUKclockBadge) return;
 
@@ -74,10 +84,18 @@
     text: text
   }) : null;
   if (!b) return;
+  /* 月に1回の札。置いた日とは関係なく聞く（出す期間はデータベースが決め、外なら読むだけですぐ返る） */
+  var bm = window.SUTileBadge.make({
+    href: 'kintai.html', cls: 'kclockmon',         /* .due を付けない。見た目は index.html の .tile .kclockmon */
+    roles: ['admin'],
+    rpc: 'kintai_clock_month_badge',
+    text: monthText
+  });
   /* 聞き始めるのは、施設情報を読み終えた後（読めないと分かった後）か、3秒待っても終わらない時。
      端末の古い控えのまま聞いて、置いた日を読み違えないため（反証レビュー 2026-12-30）。施設情報の部品が無い時はすぐ始める */
   var WAIT_MS = 3000;
   function start(root) {
+    try { bm.start(root); } catch (e) { /* 月に1回の札が出なくても、3日の札は動く */ }
     var done = false;
     function go() { if (done) return; done = true; b.start(root); }
     function wait() {
@@ -93,5 +111,5 @@
       else window.addEventListener('load', wait);
     } catch (e) { go(); }
   }
-  window.SUKclockBadge = { start: start, apply: b.apply, text: text, argsOf: argsOf };
+  window.SUKclockBadge = { start: start, apply: function (root) { b.apply(root); bm.apply(root); }, text: text, monthText: monthText, argsOf: argsOf };
 })();

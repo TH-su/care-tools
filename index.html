@@ -79,7 +79,7 @@
 <link rel="preload" as="script" href="kaitei-plan.js?v=2026-12-31.2">
 <link rel="preload" as="script" href="su-kaitei-badge.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-anp-badge.js?v=2026-12-26">
-<link rel="preload" as="script" href="su-kclock-badge.js?v=2026-12-30.4">
+<link rel="preload" as="script" href="su-kclock-badge.js?v=2026-12-31">
 <link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
 <link rel="preload" as="script" href="su-event-badge.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-tile-alert.js?v=2026-12-25">
@@ -142,7 +142,7 @@
 <script src="su-kaitei-badge.js?v=2026-12-31"></script>
 <!-- 委員会・研修・訓練の、期限を過ぎて開いていない回・受けていない職員の数の札（2026-12-26 本人指示）。管理者だけ・数だけ -->
 <script src="su-anp-badge.js?v=2026-12-26"></script>
-<script src="su-kclock-badge.js?v=2026-12-30.4"></script>
+<script src="su-kclock-badge.js?v=2026-12-31"></script>
 <script src="res-event-calc.js?v=2026-12-23.5"></script>
 <script src="su-event-badge.js?v=2026-12-23"></script>
 <!-- ボタンの中の注意の札を、赤い星の印と小窓にまとめる（2026-12-25 本人指示）。読めない時は今までどおり札の文がボタンの中に出る -->
@@ -300,7 +300,7 @@ main {
 /* 委員会・研修・訓練の札（su-anp-badge.js・2026-12-26）。証の期限の札と同じ見た目・.due でない */
 .tile .anpdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 打刻のタブレットを置いた後の最初の3日の札（su-kclock-badge.js・2026-12-30）。同じ見た目・.due でない */
-.tile .kclockdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+.tile .kclockdue, .tile .kclockmon { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 法定の期限切れの赤の札（2026-11-13 代表者の指示）。地を --due-tx・文字を白にして約 7.9:1。色だけに頼らず「法定の期限切れ」の語で書く */
 .tile .due.legal { color: #fff; background: var(--due-tx); border-radius: 4px; padding: 0 6px; justify-self: start; }
 /* 押すと絞り込んだ一覧を開く札（2026-12-08 本人指示）。下線で押せる所だと分かるようにする（画面だけ） */
@@ -462,7 +462,7 @@ main {
   .tile .certdue { font-size: 0.9375rem; }
   .tile .kaiteidue { font-size: 0.9375rem; }
   .tile .anpdue { font-size: 0.9375rem; }
-  .tile .kclockdue { font-size: 0.9375rem; }
+  .tile .kclockdue, .tile .kclockmon { font-size: 0.9375rem; }
   .tile .evdue { font-size: 0.9375rem; }
   .sec .sup { font-size: 0.9375rem; }
   .foot, .foot a { font-size: 0.9375rem; }
@@ -525,7 +525,7 @@ main {
   .tile .certdue { color: var(--tc-danger); }
   .tile .kaiteidue { color: var(--tc-danger); }
   .tile .anpdue { color: var(--tc-danger); }
-  .tile .kclockdue { color: var(--tc-danger); }
+  .tile .kclockdue, .tile .kclockmon { color: var(--tc-danger); }
   .tile .evdue { color: var(--tc-danger); }
   .menu-broken { background: #33280F; color: #EBB765; }
   .role-band { --rb-bar: #586E7E; --rb-bg: var(--tc-surface); --rb-tx: var(--tc-ink2); }

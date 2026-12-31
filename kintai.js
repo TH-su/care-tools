@@ -833,6 +833,17 @@
   var TDY = window.KintaiToday || null;
   var TDY_CLS = { working: 'wk', done: 'dn', leave: 'dn', absent: 'dn' };
   function tdHm(v) { return hm(v).replace(/^0(?=\d:)/, ''); }   /* 一覧は 9:30 の形（頭の0を付けない） */
+  /* 始まりの時刻から30分たっても打刻が無い人の数（本人指示 2026-12-31・文と位置は仮置き）。今日の出勤状況の表のすぐ上に、いつも1行で出す。
+     氏名はこの画面の中だけ（押すとその日の「日ごと」を開く）。打刻のタブレット・メニュー・端末・URL には出さない。事業所の絞り込みでは変わらない */
+  function noPunchHtml(td) {
+    if (!TDY.noPunch30) return '';
+    var l = TDY.noPunch30(month, td, Date.now(), function (sid, date) { return freeSched[sid + '|' + date]; });
+    var head = '始まりの時刻から30分たっても打刻が無い人 <b>' + l.length + '</b>人';
+    if (!l.length) return '<p class="tdnp no-print" id="k-np30">' + head + '</p>';
+    return '<div class="tdnp on no-print" id="k-np30"><p>' + head + '</p><div class="tdnp-l">' + l.map(function (r) {
+      return '<button type="button" class="btn sm" data-tab="day" data-tdr="1" data-allof="1" data-date="' + esc(r.date) + '">' + esc(r.name) + '（' + esc(tdHm(r.schedStart)) + '〜）</button>';
+    }).join('') + '</div></div>';
+  }
   function todayBoardHtml(td) {
     var bd = TDY.board(month, td, officeFilter);
     var seg = '<div class="chips" role="group" aria-label="事業所">' + [''].concat(['facility', 'visit', 'day']).map(function (o) {
@@ -881,7 +892,7 @@
         if (!inP) { out.push(boxHtml({ key: 'today', title: '今日', count: 0, level: 'ok', rows: [] }, 'data-act="day-today"', '<span class="hl">今日（' + esc(md(td)) + '）はこの月分に入っていません。押すと今日の月分を開きます。</span>')); return; }
         var c = b.counts;
         var tbx = ntWrap(boxHtml(b, 'data-tab="day" data-date="' + esc(td) + '"', '<span class="hl">出勤予定 ' + c.scheduled + '・出勤済み ' + c.clockedIn + '・勤務中 ' + c.working + '・まだ出勤していない ' + c.notInYet + '</span>'), noticeHtml('not_in'));
-        out.push((typeof TDY !== 'undefined' && TDY) ? '<div class="tdw">' + tbx + todayBoardHtml(td) + ((typeof STF !== 'undefined' && STF) ? STF.homeHtml(stfCtx()) : '') + '</div>' : tbx);   /* 2026-11-28: その下に今日の人員配置（入れた時だけ） */   /* 2026-11-27: 箱のすぐ下に今日の出勤状況（予定・勤務の1つごとに1行）。部品が無い時は今の箱だけ */
+        out.push((typeof TDY !== 'undefined' && TDY) ? '<div class="tdw">' + tbx + noPunchHtml(td) + todayBoardHtml(td) + ((typeof STF !== 'undefined' && STF) ? STF.homeHtml(stfCtx()) : '') + '</div>' : tbx);   /* 2026-11-28: その下に今日の人員配置（入れた時だけ） */   /* 2026-11-27: 箱のすぐ下に今日の出勤状況（予定・勤務の1つごとに1行）。部品が無い時は今の箱だけ */
         return;
       }
       if (b.key === 'a36') {
@@ -5295,6 +5306,7 @@
       var b = e.target.closest ? e.target.closest('button') : null;
       if (!b) return;
       var t = b.getAttribute('data-tab');
+      if (t && b.hasAttribute('data-allof')) officeFilter = '';   /* 30分たっても打刻が無い人は事業所で絞らない数なので、移る時に絞り込みも外す（押した人が必ず見えるように） */
       if (t && b.hasAttribute('data-tdr')) dayFilter = null;   /* ホームの今日の出勤状況の行から移る時だけ、日ごとの札の絞り込みを外す（押した人が見えるように・2026-11-27） */
       if (t) { var td0 = b.getAttribute('data-date'); if (td0 && C.isDate(td0)) selDate = td0; if (b.getAttribute('data-rq') === 'pending') reqF = { status: 'pending', ym: '' }; setTab(t); return; }   /* v5 段5: 申請の箱・締めの画面からは承認待ち・すべての月分で開く */   /* ホームの「今日」の箱は今日の日ごとへ */
       var a = b.getAttribute('data-act');
