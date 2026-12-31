@@ -36,14 +36,16 @@
         absences: s ? s.ab.map(function (a) { return { from: a.from, to: a.to || back }; }) : [] };
     });
   }
+  /* 要支援の方の訪問は総合事業で、12%の対象（訪問介護）ではないので足さない（2026-12-31 の決定）。compute は月ごとの介護度を持たないので、今の介護度で分ける */
+  function sogo(r) { return r.level.indexOf('要支援') === 0; }
   function calc(P, now) {
-    var L = revLimits_(), noShare = {}, noLevel = {};
+    var L = revLimits_(), noShare = {}, noLevel = {}, support = {};
     var o = window.RevenueCalc.compute({ residents: residents(), start: P.apply.fromYm, months: P.apply.months.length, lagMonths: 0,
       limits: L.limits, feePerUnit: L.feePerUnit, deductUnits: REV.params.deduct, cutoffDay: REV.params.cutoff });
     if (!o.ok) return null;
-    o.months.forEach(function (M) { M.rows.forEach(function (r) { if (r.careOtherAccrual > 0) noShare[r.key] = 1; if (!r.level) noLevel[r.key] = 1; }); });
-    var d = window.SameBldDiffCalc.diff({ months: o.months.map(function (M) { return { ym: M.ym, visitYen: M.careVisitAccrual }; }), nowPct: now, toPct: TO });
-    return d && { d: d, noShare: Object.keys(noShare).length, noLevel: Object.keys(noLevel).length, limits: L.fromSchedule };
+    o.months.forEach(function (M) { M.rows.forEach(function (r) { if (sogo(r)) { if (r.careVisitAccrual > 0 || r.careOtherAccrual > 0) support[r.key] = 1; return; } if (r.careOtherAccrual > 0) noShare[r.key] = 1; if (!r.level) noLevel[r.key] = 1; }); });
+    var d = window.SameBldDiffCalc.diff({ months: o.months.map(function (M) { return { ym: M.ym, visitYen: M.rows.reduce(function (a, r) { return a + (sogo(r) ? 0 : r.careVisitAccrual); }, 0) }; }), nowPct: now, toPct: TO });
+    return d && { d: d, noShare: Object.keys(noShare).length, noLevel: Object.keys(noLevel).length, support: Object.keys(support).length, limits: L.fromSchedule };
   }
 
   /* ── 描く ── */
@@ -71,6 +73,7 @@
       + d.rows.map(function (x) { return tr(R.ymLabel(x.ym), x.visitYen, x.diffYen); }).join('') + '</tbody><tfoot>'
       + tr('6か月の合計', sum, d.totalDiff) + tr('1か月の平均', sum / d.rows.length, d.monthlyAvg) + '</tfoot></table></div>';
     if (now === 0) h += p('週間計画の設定は『なし』です。請求で減算が入っているかを確かめてください');
+    if (c.support) h += p('要支援の方（総合事業）' + c.support + '名は入れていません（今の介護度で分けています）');
     if (c.noShare) h += p('訪問・通所に分けられない方 ' + c.noShare + '名は入れていません');
     if (c.noLevel) h += p('介護度の分からない方 ' + c.noLevel + '名は0円で数えています');
     if (!bkRows) h += p('入居日・退去日を読めなかったため、退去の予定を数えていません');

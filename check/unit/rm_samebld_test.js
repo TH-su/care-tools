@@ -23,9 +23,9 @@ function harness(o) {
   const els = { revSb: node('revSb'), sbOpen: node('sbOpen'), revSbH: node('revSbH') };
   const ctx = {
     Promise, Date, devGen: 0, curView: 'rev', st: { ok: o.ok }, revOk_: () => ctx.st.ok, revToday_: () => '2026-12-31', bkRows: o.bk === undefined ? [] : o.bk, bkErr: '',
-    roster: PEOPLE.map(([id, name]) => ({ id, name, careLevel: '要介護1', active: true })).concat([{ id: 'k5', name: '架空 戊', careLevel: '要介護1', active: false }]),
+    roster: PEOPLE.map(([id, name]) => ({ id, name, careLevel: (o.level || {})[id] || '要介護1', active: true })).concat([{ id: 'k5', name: '架空 戊', careLevel: '要介護1', active: false }]),
     bkOf: (r) => ({ admissionDate: (PEOPLE.find((x) => x[0] === r.id) || [])[2] || '2025-01-10', dischargeDate: (o.leave || {})[r.id] || '' }), _ymd: (v) => v || '',
-    revShareOf_: (r) => (PEOPLE.find((x) => x[0] === r.id) || [0, 0, 0, 1])[3], revLimits_: () => ({ limits: { '要介護1': 12000 }, feePerUnit: 10, fromSchedule: true }),
+    revShareOf_: (r) => (PEOPLE.find((x) => x[0] === r.id) || [0, 0, 0, 1])[3], revLimits_: () => ({ limits: { '要介護1': 12000, '要支援2': 7000 }, feePerUnit: 10, fromSchedule: true }),
     REV: { st: o.absent ? { k1: { ab: [{ from: '2026-12-20', to: '' }] } } : {}, params: { deduct: 2000, cutoff: 5, lag: 2 }, ui: { openHosp: o.openHosp || 'auto' }, csMsg: o.csMsg || '', ptrDown: false },
     csDouitsu_: o.pct === 'none' ? null : { pct: o.pct }, rmNote_: (w) => notes.push(w), toast: (m) => toasts.push(m), $: (id) => els[id] || null,
     esc: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'), document: { activeElement: null }
@@ -56,6 +56,14 @@ function harness(o) {
 
   h = harness({ leave: { k1: '2027-06-15' } }); await h.open();
   t('退去の予定がある方は、退去日までの日割りで数える', /2027年6月 100,000 −2,000 2027年7月 50,000 −1,000 /.test(h.text()), h.text());
+  t('要支援の方がいない時は、総合事業の注記を出さない', !/総合事業/.test(h.text()));
+  /* 乙が要支援2: 甲の 100,000 だけが残る。丙も要支援2なら、分けられない方でなく要支援の方に数える */
+  h = harness({ level: { k2: '要支援2' } }); await h.open();
+  t('要支援の方の訪問（総合事業）は足さず、人数を知らせる', /2027年4月 100,000 −2,000 /.test(h.text()) && /6か月の合計 600,000 −12,000 /.test(h.text()) && /要支援の方（総合事業）1名は入れていません/.test(h.text()) && /分けられない方 1名/.test(h.text()), h.text());
+  h = harness({ level: { k2: '要支援2', k3: '要支援2' } }); await h.open();
+  t('訪問・通所に分けられない要支援の方は、要支援の方にだけ数える', /要支援の方（総合事業）2名は入れていません/.test(h.text()) && !/分けられない方/.test(h.text()), h.text());
+  h = harness({ level: { k2: '不明' } }); await h.open();
+  t('介護度の分からない方は足さず、人数を知らせる', /2027年4月 100,000 −2,000 /.test(h.text()) && /介護度の分からない方 1名は0円で数えています/.test(h.text()) && !/総合事業/.test(h.text()), h.text());
   h = harness({ absent: true }); await h.open();
   t('今入院中の方は、適用期間には戻っているとみなす', /2027年4月 150,000 /.test(h.text()) && /戻っているとみなしています/.test(h.text()));
   h = harness({ absent: true, openHosp: 'open' }); await h.open();
