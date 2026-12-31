@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, startServer, parseArgs } from './lib.mjs';
-import { openMenu } from './self-menu-open.mjs';
+import { openLeave } from './self-menu-open.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = parseArgs(process.argv.slice(2));
@@ -60,7 +60,7 @@ function fake(opts = {}) {
     if (b.op === 'notices' || b.op === 'announces') return { ok: true, on: false, rows: [] };
     if (b.op === 'extra_info') return { ok: true, on: false, items: [], rows: [] };
     if (b.op === 'visits') return { ok: true, on: false, ym: null, rows: [], open: null };
-    if (b.op === 'punch_state') return { ok: true, on: false, state: null, last_at: null, today: [] };
+    if (b.op === 'punch_state') return { ok: true, on: false, state: null, last_at: null, today: [], view: true };
     if (!/^ext_/.test(b.op) || st.old) return { ok: false, error: 'format' };
     if (b.key !== KEY || b.open !== OPEN) return { ok: false, error: 'nokey' };
     if (b.op === 'ext_cal') {
@@ -114,7 +114,7 @@ async function openSelf(st, vp = { width: 390, height: 844 }) {
     }
     st.outside.push(u.origin + u.pathname); return route.abort();
   });
-  await openMenu(context);   /* 公開の画面は準備中（MENU_OPEN・2026-12-31）。メニューの中の試験なので開いた形にする */
+  await openLeave(context);   /* 有給の残りは今は誰にも出さない（LEAVE_OPEN・2026-12-31）。中の試験は続けたいので、試験の中だけで出す形にする */
   const page = await context.newPage(), errors = [], dialogs = [];
   page.on('pageerror', (e) => errors.push(String(e && e.message || e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('console: ' + m.text()); });

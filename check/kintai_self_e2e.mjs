@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, startServer, parseArgs } from './lib.mjs';
-import { openMenu } from './self-menu-open.mjs';
+import { openLeave } from './self-menu-open.mjs';
 
 const repoDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = parseArgs(process.argv.slice(2));
@@ -71,6 +71,7 @@ function fake(opts = {}) {
     if (b.op === 'redeem') return b.code === CODE && /^[0-9]{4}$/.test(b.pin) ? { ok: true, key: KEY } : { ok: false, error: 'invalid' };
     if (b.op === 'forget') return { ok: true };
     if (b.key !== KEY || opts.nokey) return { ok: false, error: 'nokey' };
+    if (b.op === 'punch_state') return { ok: true, on: false, state: null, last_at: null, today: [], view: true };   /* メニューを出すと決めた人（統合 0294） */
     if (b.op === 'pin') return b.pin === '1357' ? { ok: true, open: OPEN, name: '表示 架空', until: new Date(Date.now() + 300000).toISOString(), req: st.req !== false } : { ok: false, error: 'wrong', left: 3 };
     if (b.open !== OPEN) return { ok: false, error: 'closed' };
     if (b.op === 'month') return opts.month ? opts.month(b.ym) : monthOf(b.ym);
@@ -101,7 +102,7 @@ async function openPage(st, start, ctxOpts = {}) {
     st.outside.push(u.origin + u.pathname);
     return route.abort();
   });
-  await openMenu(context);   /* 公開の画面は準備中（MENU_OPEN・2026-12-31）。メニューの中の試験なので開いた形にする */
+  await openLeave(context);   /* 有給の残りは今は誰にも出さない（LEAVE_OPEN・2026-12-31）。中の試験は続けたいので、試験の中だけで出す形にする */
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e && e.message || e)));
@@ -233,7 +234,7 @@ try {
 
   say('— G. 暗証番号の違い —');
   await page.fill('#in-pin', '0000'); await page.click('#b-pin');
-  await page.waitForFunction(() => !document.querySelector('#pin-msg').hidden);
+  await page.waitForFunction(() => { const m = document.querySelector('#pin-msg'); return !m.hidden && !/開いています/.test(m.textContent); });   /* 待つ間の「開いています…」ではなく、答えの文を待つ */
   t('違えば開かず、残りの回数が出る', /あと 3 回/.test(await page.textContent('#pin-msg')) && !(await vis(page, '#v-app')));
 
   say('— F. 2分さわらない —');
@@ -766,7 +767,7 @@ try {
     /* 通信切れの部品が読めない端末は、今までどおり送って答えで知らせる（部品が読めなくても画面は動く） */
     const stS = fake();
     const ctxS = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    await openMenu(ctxS);
+    await openLeave(ctxS);
     await ctxS.route('**/su-net.js*', (r) => r.abort());
     await ctxS.route(SB + EP, async (route) => { if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204 }); const b = JSON.parse(route.request().postData() || '{}'); stS.bodies.push(b); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(await stS.handle(b)) }); });
     const pS = await ctxS.newPage();
