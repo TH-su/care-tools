@@ -215,12 +215,13 @@
   /* 夜勤専従の人の、夜勤を有給で休んだ明けの日の「有)」を、入りの日の有休に置き直す表（本人指示 2026-12-31・シフトの書き方は変えない）。
      返す: { 日: 1 }（その日の「有)」を前の日の有休にする。nd+1 は翌月の1日＝この月の末日の有休になる）
      ・前の日に勤務・夜勤の入り・別の有休がある時（同じ夜を二重に書いた時）は動かさない（同じ日に重なると有休が半日や1回に減るため）
-     ・月の1日の「有)」は、前の月の末日の有休として前の月の取り込みが作る（夜勤の上がりと同じく翌月の予定 nextPlan を読む）。前の月が見えないので、必ず動かす */
-  function nightPaidMoves(sources, nd, symbols) {
+     ・月の1日の「有)」は、前の月の末日の有休として前の月の取り込みが作る（夜勤の上がりと同じく翌月の予定 nextPlan を読む）。動かすかは、前の月の予定 prevPlan も読んで両方の月で同じに決める
+     prevNd: 前の月の日数（前の月の予定が無い＝0・この月の1日の「有)」はその日のまま／分からない＝null・必ず動かす） */
+  function nightPaidMoves(sources, nd, symbols, prevNd) {
     function dayOf(d) {
       var o = { busy: false, head: false };
       sources.forEach(function (src) {
-        var raw = d <= nd ? cellOf(src.cells, d) : cellOf(src.nextCells, 1);
+        var raw = d < 1 ? cellOf(src.prevCells, d + prevNd) : d <= nd ? cellOf(src.cells, d) : cellOf(src.nextCells, 1);
         if (!raw) return;
         var p = Sym.parseCell(raw, symbols);
         p.parts.forEach(function (x, k) {
@@ -230,10 +231,10 @@
       });
       return o;
     }
-    var mv = {}, prev = null;
-    for (var d = 1; d <= nd + 1; d++) {
+    var mv = {}, prev = null, d0 = 1 - (prevNd || 0);
+    for (var d = d0; d <= nd + 1; d++) {
       var c = dayOf(d);
-      if (c.head && (d === 1 || d === nd + 1 || (!prev.busy && (!prev.head || mv[d - 1])))) mv[d] = 1;
+      if (c.head && (d === d0 ? prevNd !== 0 : (!prev.busy && (!prev.head || mv[d - 1])))) mv[d] = 1;
       prev = c;
     }
     return mv;
@@ -242,7 +243,7 @@
   function paidHead(p, k) { return k === 0 && !!p.offBeforeClose && p.parts[0].kind === 'paidOff'; }
 
   /* ── 1. シフト → 予定の行 ──
-   * opts: { ym, plan, nextPlan, staff:[シフトの職員], symbols, settings:シフトの settings }
+   * opts: { ym, plan, nextPlan, prevPlan（前の月の予定・無い月は null・分からない時は省く＝夜勤専従の有休の月またぎだけに使う）, staff:[シフトの職員], symbols, settings:シフトの settings }
    * 返す: { rows:[kintai_schedule の行], staff:[kintai_staff_sync の行], warnings:[{staff_id,date,msg}] } */
   function buildSchedule(opts) {
     var ym = opts.ym;
@@ -270,8 +271,12 @@
       /* 夜勤専従: 翌月の1日の「有)」だけが別の区分の行にある時も落とさない */
       var npm = null;
       if (isNightStaff(st)) {
-        for (var ndv in nsubs) if (DIV_OFFICE[ndv] && !subs[ndv]) sources.push({ div: ndv, cells: null, nextCells: nsubs[ndv] });
-        npm = nightPaidMoves(sources, nd, symbols);
+        for (var ndv in nsubs) if (DIV_OFFICE[ndv] && !(ndv in subs)) sources.push({ div: ndv, cells: null, nextCells: nsubs[ndv] });
+        var pp = opts.prevPlan, psubs = pp && (pp.subCells || {})[st.id] || {}, look = sources.slice();
+        sources[0].prevCells = pp && (pp.cells || {})[st.id];
+        for (var ls = 1; ls < sources.length; ls++) sources[ls].prevCells = psubs[sources[ls].div];
+        for (var pdv in psubs) if (DIV_OFFICE[pdv] && !(pdv in subs) && !(pdv in nsubs)) look.push({ div: pdv, prevCells: psubs[pdv] });
+        npm = nightPaidMoves(look, nd, symbols, pp ? daysIn(prevYm(ym)) : pp === null ? 0 : null);
       }
       var seqOf = {};
       /* 夜勤の有給「(」「有)」の前後の日の確かめ（シフトアプリと同じ文・区分の行をまとめて日ごとに見る。月の1日の前日・末日の翌日は分からないので確かめない・2026-12-01） */

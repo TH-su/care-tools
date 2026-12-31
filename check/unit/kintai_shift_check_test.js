@@ -90,6 +90,10 @@ test('夜勤専従の人は、明けだけの日と有休の明け「有)」の�
   const r = S.offDays({ months: [{ ym: '2026-12', plan: { cells: { n: c, d: c } } }], staff: [{ id: 'n', group: 'night' }, { id: 'd', group: 'visit' }], symbols: [] });
   assert.deepEqual(r, { 'n|2026-12-03': '公休', 'n|2026-12-04': '公休', 'n|2026-12-08': '公休', 'd|2026-12-03': '夜勤明け', 'd|2026-12-04': '公休' });
 });
+test('締めた後に期間の初日へ書き足した「有)」（有休は締めた末日になる）は知らせる。初日に前からの有休の行がある時は知らせない', () => {
+  const row = (d) => ({ staff_id: 'n', work_date: d, kind: 'paid', symbol: '有)', start_at: null, end_at: null }), o = (sch) => S.leaks({ months: [{ ym: '2026-12', plan: {}, rows: [row('2026-12-15')] }], staff: [{ id: 'n', group: 'night' }], schedule: sch, period: { from: '2026-12-16', to: '2027-01-15' } }).map((x) => x.why + x.dates + x.alert);
+  assert.deepEqual([o([]), o([row('2026-12-15')]), o([row('2026-12-16')])], [['missing2026-12-15true'], [], []]);
+});
 test('前提の時間の休み（土日・国の祝日・年末年始）は公休。効く日の新しい版で決め、取り消した版・前提なし・版の前の日は出さない', () => {
   const w = (hol) => { const o = { 0: { off: true }, 6: { off: true } }; for (let i = 1; i < 6; i++) o[i] = { start: '08:30', end: '17:30', break_min: 60 }; if (hol) o.hol = { off: true }; return o; };
   const H = require('../../kintai-holiday.js'), nat = (d) => H.dayInfo(null, d).national;

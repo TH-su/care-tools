@@ -42,6 +42,9 @@
     (o.months || []).forEach(function (m) {
       (m.rows || []).forEach(function (r) {
         if (inPer(r.work_date) && !edited[dayKey(r)] && !have[keyOf(r)]) add(r.staff_id, 'missing', r.work_date, true);
+        /* 夜勤専従の有休（期間の初日の「有)」）は前の日＝締めた月分の末日に入る。締めた後に書き足すと、どちらの日にも入らないので知らせる（2026-12-31） */
+        else if (p.from && r.kind === 'paid' && /\)$/.test(r.symbol || '') && r.work_date === C.addDays(p.from, -1) && !edited[dayKey(r)] && !have[keyOf(r)] &&
+          !(o.schedule || []).some(function (x) { return x.staff_id === r.staff_id && x.kind === 'paid' && x.work_date === p.from; })) add(r.staff_id, 'missing', r.work_date, true);
       });
       /* 取り込みで飛ばした人のマス: 仮に在籍として同じ読み方で予定にし、勤務・有休が残っている人だけを拾う */
       var ids = {}, plan = m.plan || {}, k;
