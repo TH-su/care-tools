@@ -2,7 +2,7 @@
  *   node check/resident_list_e2e.mjs [--shots <保存先>]
  * 材料は check/fixtures/resident-list.mjs の架空の方。共通 DB の口は材料の中の真似が答える（ネットへは出ない）。
  * 確かめること: 部屋順・3つの紙がそれぞれ A4 縦1枚に収まる（文字の欠けなし）・受ける方と歯科の名前の登録（番号だけを送る）・列の数と見出し・
- *   端末に残さない・設定の口が無い時も刷れる・名簿を読めない時・現場の端末と現場のアカウントの守り・iPhone の横はみ出し 0・メニューのタイル。
+ *   チェック一覧表の型（呼び出す・残す・直す・消す・食い違い）と列に自動で入れる項目・端末に残さない・設定の口が無い時も刷れる・名簿を読めない時・現場の端末と現場のアカウントの守り・iPhone の横はみ出し 0・メニューのタイル。
  * ★架空データだけ。 */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -148,6 +148,74 @@ await M.page.waitForSelector('a.tile[href="resident-list.html"]');
 t('メニューの入居者マスタの次に「入居者一覧表」のタイル', await M.page.evaluate(() => { const a = [...document.querySelectorAll('a.tile')].map((x) => x.getAttribute('href')); return a[a.indexOf('resident-master.html') + 1] === 'resident-list.html'; }));
 await M.page.screenshot({ path: path.join(OUT, '6_menu.png'), fullPage: true });
 await M.ctx.close();
+
+console.log('6. チェック一覧表の型と、列に自動で入れる項目（2026-12-31）');
+let ng = true;
+const T = await open({ types: fx.TYPES, valsNg: () => ng });
+await ready(T.page); await tab(T.page, 'chk');
+const chk = async () => (await read(T.page))[0], rpcOf = (n) => T.log.filter((l) => l.name === n), msg = () => T.page.textContent('.rl-tm');
+t('選んでいない間は、自動で入れる項目を読まない', rpcOf('res_list_vals_get').length === 0);
+await T.page.click('#rl-t-' + fx.TYPES[0].id);
+s = await chk();
+t('型を押すと、題・列の数・見出しが1押しで紙に入る・初めの画面からなら断りを出さない', s.rows[0][1] === '連絡の確認' && s.rows[2].slice(2).join('|') === '連絡方法 LINE/TEL|備考' && !(await T.page.$('.rl-tm')), s.rows.slice(0, 3));
+await T.page.fill('#rl-title', '手で直した題');
+t('直すと「直しています」と出て、残すボタンが押せる', /直しています/.test(await T.page.textContent('#rl-t-' + fx.TYPES[0].id)) && await T.page.isEnabled('#rl-tup') && await T.page.evaluate(() => document.activeElement.id === 'rl-title'));
+await T.page.click('#rl-t-' + fx.TYPES[1].id);
+await T.page.waitForSelector('#rl-vals-re');
+t('項目を読めない時は知らせが残り、手で直した内容は「元に戻す」で戻せる', /その列は空のままです/.test(await T.page.textContent('#rl-msg')) && /替えました/.test(await msg()));
+await T.page.click('#rl-tback');
+t('元に戻すと、直した題と見出しが戻り、知らせも消える', (await chk()).rows[0][1] === '手で直した題' && !(await T.page.isVisible('#rl-msg')));
+ng = false;
+await T.page.click('#rl-t-' + fx.TYPES[1].id);
+if (await T.page.$('#rl-vals-re')) await T.page.click('#rl-vals-re');
+await T.page.waitForFunction(() => /見本薬局/.test(document.querySelector('.rls').textContent));
+s = await chk();
+const r101 = s.rows.find((r) => r[0] === '101'), r112 = s.rows.find((r) => r[0] === '112'), long = s.rows.find((r) => r[0] === '103');
+t('階・介護度・食形態・薬局が、その方の行に入る・手書きの列は空', r101.slice(2).join('|') === '1階|要介護1|軟菜|見本薬局|', r101);
+t('空いている居室は階だけ・長い薬局の名前は欄からはみ出さない', r112.slice(1).join('|') === '|1階||||' && /^とても長い/.test(long[5]) && s.inside && !s.cut.length, [r112, long, s.cut]);
+t('読むのは選んだ項目だけ', rpcOf('res_list_vals_get').every((l) => l.body.p_keys.join() === 'mealForm,pharmacy'), rpcOf('res_list_vals_get').map((l) => l.body));
+t('印刷は A4 1枚', (await pdfPages(T.page, 'type')) === 1);
+await T.page.screenshot({ path: path.join(OUT, '7_type.png') });
+await T.page.selectOption('#rl-f4', 'careOffice');
+await T.page.waitForFunction(() => /見本居宅/.test(document.querySelector('.rls').textContent));
+t('自分で入れた見出しは変えない', await T.page.inputValue('#rl-h4') === '確認');
+await T.page.selectOption('#rl-f1', 'mealSide');
+t('項目の名前のままの見出しは、選び直した項目の名前に替わる', await T.page.inputValue('#rl-h1') === '副食');
+await T.page.fill('#rl-tname', '架空 花子');
+await T.page.click('#rl-tnew');
+t('氏名の入った名前では残さない（送らない）', /氏名が入っている/.test(await msg()) && rpcOf('res_list_type_put').length === 0);
+await T.page.fill('#rl-tname', '薬局と食事'); await T.page.click('#rl-tnew');
+await T.page.waitForFunction(() => /同じ名前/.test((document.querySelector('.rl-tm') || {}).textContent || ''));
+t('同じ名前は断り、画面の内容は残る', (await chk()).rows[2][3] === '副食');
+await T.page.fill('#rl-tname', '新しい型'); await T.page.click('#rl-tnew');
+await T.page.waitForSelector('.rl-tm.ok');
+const sent = rpcOf('res_list_type_put').pop().body;
+t('残すと一覧に出て選ばれる・送るのは名前・題・列・空室の印・版だけ（氏名も居室も値も送らない）', (await T.page.textContent('.rl-tl [aria-pressed="true"] b')) === '新しい型' && Object.keys(sent.p_row).sort().join() === 'cols,name,title,vac'
+  && sent.p_row.cols.every((c) => Object.keys(c).sort().join() === 'f,h') && !/見本薬局|一口大|"101"|花子|太郎/.test(JSON.stringify(sent)), sent);
+await T.page.click('.rl-seg [data-n="3"]'); await T.page.click('#rl-tup');
+await T.page.waitForFunction(() => /3列/.test(document.querySelector('.rl-tl [aria-pressed="true"]').textContent));
+t('「直した内容で残す」で、同じ型が新しい内容になる', rpcOf('res_list_type_put').pop().body.p_rev === 1);
+await T.page.route('**/rest/v1/rpc/res_list_type_put', answer({ ok: false, error: 'conflict' }));
+await T.page.fill('#rl-title', '重なった直し'); await T.page.click('#rl-tup');
+await T.page.waitForFunction(() => /先に変わっていた/.test((document.querySelector('.rl-tm') || {}).textContent || ''));
+t('ほかの端末が先に直していた時は、消さずに知らせる', (await chk()).rows[0][1] === '重なった直し');
+await T.page.click('#rl-tdel'); await T.page.click('#rl-tdel-no');
+t('消す前に確かめ、「やめる」で何もしない', rpcOf('res_list_type_del').length === 0 && await T.page.$$eval('.rl-tl button', (b) => b.length) === 3);
+await T.page.click('#rl-tdel'); await T.page.click('#rl-tdel-ok'); await T.page.waitForSelector('.rl-tm.ok');
+t('消すと一覧から無くなり、画面の内容は残る', await T.page.$$eval('.rl-tl button', (b) => b.length) === 2 && (await chk()).rows[0][1] === '重なった直し');
+const kept = await T.page.evaluate(() => JSON.stringify(Object.entries(localStorage).concat(Object.entries(sessionStorage))));
+t('型・項目の値を端末に残さない・画面の失敗は無い', !/見本薬局|連絡の確認|新しい型|重なった/.test(kept) && T.errs.length === 0, T.errs);
+await T.ctx.close();
+const F10 = await open({ types: Array.from({ length: 10 }, (_, i) => Object.assign({}, fx.TYPES[0], { id: '00000000-0000-4000-8000-0000000000c' + i, name: 'とても長い名前の型の見本その' + (i + 1) })), device: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } });
+await ready(F10.page); await tab(F10.page, 'chk'); await F10.page.click('.rl-tl button');
+const m10 = await F10.page.evaluate(() => ({ sw: document.documentElement.scrollWidth, small: [...document.querySelectorAll('#rl-set button, #rl-set select, #rl-set input[type=text]')].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 43.5).map((e) => e.id), font: [...document.querySelectorAll('#rl-set select, #rl-set input[type=text]')].every((e) => parseFloat(getComputedStyle(e).fontSize) >= 16) }));
+t('10個ある時は新しく残す欄を出さない・iPhone で横はみ出し 0・44px・16px', !(await F10.page.$('#rl-tname')) && /10個まで/.test(await F10.page.textContent('#rl-types')) && m10.sw <= 390 && !m10.small.length && m10.font, m10);
+await F10.page.screenshot({ path: path.join(OUT, '8_iphone_types.png') });
+await F10.ctx.close();
+const O = await open({ noTypes: true });
+await ready(O.page); await tab(O.page, 'chk');
+t('型の口が無い時は、型の箱も、読めない項目の選びも出さず、今までどおり刷れる', !(await O.page.$('#rl-types')) && (await O.page.$$eval('#rl-f0 option', (x) => x.map((e) => e.value).join())) === ',floor,careLevel,gender,kana,hospital' && await O.page.isEnabled('#rl-print') && O.errs.length === 0);
+await O.ctx.close();
 
 await browser.close(); await srv.close();
 console.log('\n合格 ' + pass + ' / 不合格 ' + fail);

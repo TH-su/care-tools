@@ -61,5 +61,25 @@ const M = L.mergeCfg(B0, { rev: 1, a: '甲改', b: '乙', ids: ['1', '4'] }, { r
 t('食い違い: 自分が変えた所だけを残し、ほかの端末の足した方・直した名前を消さない', M.rev === 2 && M.a === '甲改' && M.b === '乙改' && M.ids.join() === '1,3,4', M);
 t('36名以上でも表の高さは35名の時を超えない（上の余白を狭くしない）', [36, 37, 45, 48].every((n) => L.clinicAll({ name: 'x', rows: rows(n) })[0].th <= a[0].th + 0.5));
 
+console.log('型と、列に自動で入れる項目（2026-12-31）');
+t('入れてよい項目は決まった11個だけ・病名と薬とアレルギーは無い', L.FIELDS.map((f) => f.k).join() === 'floor,careLevel,gender,kana,mealForm,mealStaple,mealSide,thickener,pharmacy,hospital,careOffice' && !L.fieldOf('currentDiseases') && !L.fieldOf('medsRegular') && !L.fieldOf('allergy'));
+const P2 = L.people([{ id: 'a', name: '架空 花子', room: '1012', careLevel: '要介護3', gender: '女', kana: 'かくう はなこ' }, { id: 'b', name: '見本 太郎', room: '205', careLevel: '要支援1' }]);
+const AR = L.autoRows(L.rowsOf(P2, ['101', '205']), ['floor', '', 'careLevel', 'pharmacy', 'currentDiseases'], P2, { b: { pharmacy: ' 見本\n薬局 ', currentDiseases: '架空の病名' } });
+t('階は居室の番号から・手書きの列は空・空いている居室は階だけ・一覧に無い項目は値があっても出さない', JSON.stringify(AR.map((r) => r.v)) === JSON.stringify([['1階', '', '', '', ''], ['2階', '', '要支援1', '見本 薬局', ''], ['10階', '', '要介護3', '', '']]), AR.map((r) => r.v));
+const blankP = L.checkList({ title: '題', cols: 4, heads: ['a'], rows: rows(38) }), autoP = L.checkList({ title: '題', cols: 4, heads: ['a'], rows: rows(38).map((r) => Object.assign({ v: ['1階', '', '', 'とても長い'.repeat(12)] }, r)) });
+const shape = (ps) => JSON.stringify(ps.map((p) => [p.cols, p.m, p.tw, p.th, p.rows.map((r) => [r.h, r.cells.map((c) => c.c.replace(' wr', ''))])]));
+t('自動で入れても、列の幅・行の高さ・罫線・縞は手書きの紙と同じ', shape(blankP) === shape(autoP));
+t('手書きだけの型の紙は、これまでと一字一句同じ', JSON.stringify(blankP) === JSON.stringify(L.checkList({ title: '題', cols: 4, heads: ['a'], rows: rows(38).map((r) => Object.assign({ v: ['', '', '', ''] }, r)) })));
+const HD = L.checkList({ title: '', cols: 6, heads: ['インフル 予診票', '接種代負担', 'とても長い見出しの見本の例 備考'], rows: rows(3) })[0].rows[2].cells.slice(2).map((c) => / sp$/.test(c.c));
+t('空白で2つに分かれた見出しは空白の所で折り返す・どちらかが欄より長い時と空白の無い時は今までどおり', HD.join() === 'true,false,false,false,false,false', HD);
+const longC = autoP[0].rows[3].cells[5];
+t('長すぎる値は折り返し、入らない分は「…」にする（黙って切らない）', / wr$/.test(longC.c) && /…$/.test(longC.t) && longC.fs >= 5, longC);
+const T1 = L.typeOf({ title: ' 題 ', cols: 2, heads: ['備考', null, '3列目'], fields: ['', 'pharmacy', 'floor'], vac: 1 });
+t('型は 題・列（見出しと項目の印）・空いている居室の印だけ', JSON.stringify(T1) === JSON.stringify({ title: '題', cols: [{ h: '備考', f: '' }, { h: '', f: 'pharmacy' }], vac: true }), T1);
+t('同じかどうか: 見出し・項目・列の数・空室の印の違いが分かる', L.sameType(T1, JSON.parse(JSON.stringify(T1))) && !L.sameType(T1, Object.assign({}, T1, { vac: false })) && !L.sameType(T1, Object.assign({}, T1, { cols: T1.cols.slice(0, 1) })) && !L.sameType(T1, Object.assign({}, T1, { cols: [{ h: '備考', f: 'floor' }, T1.cols[1]] })));
+const NT = L.normTypes({ rows: [{ id: '1', rev: 2, name: '型', title: 't', cols: [{ h: 'x', f: 'medsRegular' }, null], vac: false }, { id: '2', name: '', cols: [{}] }, { id: '3', name: '列なし', cols: [] }, null] });
+t('答えの型: 形の違う行は捨てる・一覧に無い項目の印は手書きにする', NT.length === 1 && NT[0].rev === 2 && NT[0].cols.map((c) => c.f).join('|') === '|' && L.normTypes(null).length === 0 && L.normTypes({ rows: Array.from({ length: 12 }, (_, i) => ({ id: 'i' + i, name: 'n' + i, cols: [{ h: '', f: '' }] })) }).length === 10, NT);
+t('型の文字に氏名が入っているかを、空白の違いによらず見つける', L.hasName(['備考', '架空　花 子 様'], P2) && !L.hasName(['備考', '架空'], P2) && !L.hasName([], P2));
+
 console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
 process.exit(fail ? 1 : 0);

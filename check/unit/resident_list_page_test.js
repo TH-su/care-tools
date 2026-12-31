@@ -16,13 +16,18 @@ t('事務所向けのアプリの表に、現場は開けない既定で登録�
 const boot = JS.slice(JS.indexOf('function boot('));
 t('現場の端末の止め → 部品が無い時の止め → 役割の確かめ → 読み込み の順', boot.indexOf('isField()') < boot.indexOf('!root.SUAppGate') && boot.indexOf('!root.SUAppGate') < boot.indexOf("SUAppGate.run('resident-list'") && boot.indexOf('SUAppGate.run') < boot.indexOf('start()'));
 t('名簿は名簿だけの入口（officeOnly）で読み、ほかの読み取りをしない', /call\(\{ action: 'getRoster' \}, noGas, \{ screen: 'resident-list', officeOnly: true \}\)/.test(JS) && (JS.match(/SUResRead\.call\(/g) || []).length === 1);
-t('共通 DB の口は設定の2つだけ', JSON.stringify([...new Set((JS.match(/rpc\('([a-z_]+)'/g) || []))].sort()) === JSON.stringify(["rpc('res_list_cfg_get'", "rpc('res_list_cfg_put'"]));
+const rpcs = [...new Set((JS.match(/(?:rpc|typeCall)\('([a-z_]+)'/g) || []).map((x) => x.replace(/^.*\('|'$/g, '')))].sort();
+t('共通 DB の口は 設定の2つ・型の3つ・自動で入れる項目の1つだけ', rpcs.join() === 'res_list_cfg_get,res_list_cfg_put,res_list_type_del,res_list_type_put,res_list_types_get,res_list_vals_get', rpcs);
 
 console.log('2. 端末に残さない・外へ出さない');
 t('端末に書かない（読むのは端末の用途だけ）', !/setItem|sessionStorage|indexedDB|document\.cookie/.test(JS + CALC) && (JS.match(/localStorage\.getItem\(([^)]*)\)/g) || []).every((m) => /su_device_role/.test(m)));
 t('console に出さない・HTML の文字から部品を作らない・外の住所と AI の中継を呼ばない', !/console\.|innerHTML|insertAdjacentHTML|https?:\/\/|su-ai|functions\/v1/.test(JS + CALC));
 t('現場の端末へ変わった時は、名簿を消してから読み込み直す', /S\.gone = true; S\.people = \[\][\s\S]{0,120}location\.reload\(\)/.test(JS));
 t('登録で送るのは 名前2つ・番号・版 だけ', /rpc\('res_list_cfg_put', \{ p_a: c\.a, p_b: c\.b, p_ids: c\.ids, p_rev: S\.saved\.rev \}\)/.test(JS));
+
+t('型で送るのは 名前・題・列（見出しと項目の印）・空いている居室の印・版 だけ', /'res_list_type_put', \{ p_id: id, p_row: \{ name: t\.name, title: t\.title, cols: t\.cols, vac: t\.vac \}, p_rev: rev \}/.test(JS) && /'res_list_type_del', \{ p_id: t\.id, p_rev: t\.rev \}/.test(JS));
+t('型を送る前に、名簿の方の氏名が入っていないかを確かめる', /L\.hasName\([\s\S]{0,120}S\.people\)[\s\S]{0,200}return; \}\s*typeCall\('res_list_type_put'/.test(JS));
+t('現場の端末へ変わった時は、自動で入れる項目も消す', /S\.people = \[\]; S\.vals = null; S\.valKeys = \[\];/.test(JS));
 
 console.log('3. 紙');
 t('A4 縦・ページの余白は 0（紙の部品の中に余白を取る）', /@page \{ size: A4 portrait; margin: 0; \}/.test(CSS));

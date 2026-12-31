@@ -14,7 +14,14 @@
   var PAGE_W = 595.28, PAGE_H = 841.89, IN = 72;
   var MIN_ROW = 15;                     /* 1行がこれより低くなる人数の時は、次の紙へ分ける */
   var CHECK_SCALE = 1.1;                /* チェック一覧表は Excel の拡大 110% */
-  var MAX_COLS = 8, DEF_COLS = 7;
+  var MAX_COLS = 8, DEF_COLS = 7, MAX_TYPES = 10;
+  /* 列に自動で入れてよい項目（決まった一覧。病名・薬・アレルギーは入れない）。db＝共通 DB の口 res_list_vals_get で読む物（無い物は名簿に入っている）。
+     足す時は統合 0290 の private.res_list_cols_ok と res_list_vals_get の一覧も一緒に変える */
+  var FIELDS = [
+    { k: 'floor', nm: '階' }, { k: 'careLevel', nm: '介護度' }, { k: 'gender', nm: '性別' }, { k: 'kana', nm: 'ふりがな' },
+    { k: 'mealForm', nm: '食形態', db: true }, { k: 'mealStaple', nm: '主食', db: true }, { k: 'mealSide', nm: '副食', db: true }, { k: 'thickener', nm: 'とろみ', db: true },
+    { k: 'pharmacy', nm: 'かかりつけ薬局', db: true }, { k: 'hospital', nm: 'かかりつけ病院' }, { k: 'careOffice', nm: '居宅', db: true }];
+  function fieldOf(k) { return FIELDS.filter(function (f) { return f.k === k; })[0] || null; }
 
   function str(v) { return v === null || v === undefined ? '' : String(v); }
   function han(s) { return str(s).replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }); }
@@ -40,7 +47,7 @@
       var id = str(r.id).trim(), name = cleanName(r.name);
       if (!id || !name || seen['_' + id]) return;
       seen['_' + id] = true;
-      out.push({ id: id, name: name, room: roomKey(r.room), kana: str(r.kana) });
+      out.push({ id: id, name: name, room: roomKey(r.room), kana: str(r.kana), careLevel: str(r.careLevel), gender: str(r.gender), hospital: str(r.hospital) });
     });
     return out.sort(function (a, b) { return cmpRoom(a.room, b.room) || (a.kana < b.kana ? -1 : a.kana > b.kana ? 1 : 0) || (a.id < b.id ? -1 : 1); });
   }
@@ -60,6 +67,41 @@
     var used = {}, out = ppl.map(function (p) { used['_' + p.room] = true; return { id: p.id, room: p.room, name: p.name }; });
     (rooms || []).forEach(function (r) { if (!used['_' + r]) out.push({ id: '', room: r, name: '' }); });
     return out.map(function (x, i) { return [x, i]; }).sort(function (a, b) { return cmpRoom(a[0].room, b[0].room) || a[1] - b[1]; }).map(function (x) { return x[0]; });
+  }
+
+  /* 列に自動で入れる値。row＝表の行・ppl＝名簿の方（番号で引く）・vals＝共通 DB から読んだ項目 {番号: {項目: 値}}。
+     階は居室の番号から（空いている居室にも入る）・ほかは空いている居室では空 */
+  function valueOf(f, row, byId, vals) {
+    if (f === 'floor') { var m = /^(\d+)\d{2}(?!\d)/.exec(row.room); return m ? m[1] + '階' : ''; }
+    var d = fieldOf(f), src = !d || !row.id ? null : d.db ? (vals || {})[row.id] : byId['_' + row.id];
+    return src ? str(src[f]).replace(/[\s　]+/g, ' ').trim() : '';
+  }
+  function autoRows(rows, fields, ppl, vals) {
+    var byId = {};
+    ppl.forEach(function (p) { byId['_' + p.id] = p; });
+    return rows.map(function (r) { return { id: r.id, room: r.room, name: r.name, v: fields.map(function (f) { return f ? valueOf(f, r, byId, vals) : ''; }) }; });
+  }
+  /* 型（統合 0290）。中身は 題・列（見出しと項目の印）・空いている居室の印だけ。氏名と居室は入れない */
+  function typeOf(o) {
+    var cols = [], i;
+    for (i = 0; i < normCols(o.cols); i++) cols.push({ h: str((o.heads || [])[i]).trim(), f: fieldOf((o.fields || [])[i]) ? o.fields[i] : '' });
+    return { title: str(o.title).trim(), cols: cols, vac: !!o.vac };
+  }
+  function sameType(a, b) {
+    return a.title === b.title && a.vac === b.vac && a.cols.length === b.cols.length && a.cols.every(function (c, i) { return c.h === b.cols[i].h && c.f === b.cols[i].f; });
+  }
+  /* 共通 DB の答え → 型の一覧。形の違う行は捨てる */
+  function normTypes(d) {
+    return (d && Array.isArray(d.rows) ? d.rows : []).filter(function (r) { return r && str(r.id) && str(r.name) && Array.isArray(r.cols) && r.cols.length >= 1 && r.cols.length <= MAX_COLS; }).slice(0, MAX_TYPES).map(function (r) {
+      var t = typeOf({ title: r.title, cols: r.cols.length, heads: r.cols.map(function (c) { return c && c.h; }), fields: r.cols.map(function (c) { return c && c.f; }), vac: r.vac });
+      t.id = str(r.id); t.rev = Number(r.rev) || 0; t.name = str(r.name);
+      return t;
+    });
+  }
+  /* 型の文字（名前・題・見出し）に、名簿の方の氏名が入っていないか */
+  function hasName(texts, ppl) {
+    var all = texts.map(function (x) { return str(x).replace(/[\s　]+/g, ''); });
+    return ppl.some(function (p) { var n = p.name.replace(/　/g, ''); return n.length > 1 && all.some(function (x) { return x.indexOf(n) >= 0; }); });
   }
 
   /* 今日（YYYY-MM-DD）→ 日付の欄に入れておく令和の年。12月は翌年の分を作るので翌年 */
@@ -82,6 +124,19 @@
     var n = em(str(s)), f = size;
     while (f > 5 && Math.ceil(n / Math.max(1, Math.floor((w - 3) / f))) * f * 1.2 > hgt - 1) f -= 0.25;
     return round(f);
+  }
+  /* 見出しの欄。空白で2つに分かれた見出し（例: インフル 予診票）は、Excel の表の改行と同じく空白の所で折り返す（語の途中で折らない） */
+  function headCell(v, w, hgt, size) {
+    var f = fitWrap(v, w, hgt, size), p = str(v).trim().split(/[ 　]+/);
+    return cell(v, 'tt bt lt rt wr' + (p.length === 2 && p.every(function (x) { return em(x) * f <= w - 3; }) ? ' sp' : ''), { fs: f });
+  }
+  /* 自動で入れる値の欄: 1行で入る時は1行、小さくなりすぎる時は折り返す。いちばん小さい字でも入らない分は「…」にする（黙って切らない） */
+  function autoCell(v, b, w, hgt, size) {
+    var one = fit(v, w, size);
+    if (one >= 8) return cell(v, b, { fs: one });
+    var f = fitWrap(v, w, hgt, Math.min(size, 8)), room = Math.floor((w - 3) / f) * Math.max(1, Math.floor((hgt - 1) / (f * 1.2))), t = v;
+    if (em(v) > room) { while (t && em(t) + 1 > room) t = t.slice(0, -1); t += '…'; }
+    return cell(t, b + ' wr', { fs: f });
   }
   function round(n) { return Math.round(n * 100) / 100; }
   function cell(t, cls, o) { var c = { t: str(t), c: cls || '' }; if (o) Object.keys(o).forEach(function (k) { c[k] = o[k]; }); return c; }
@@ -154,11 +209,11 @@
         { h: 20.25 * V * S, cells: [cell('', ''), cell(o.title, 'ct al', { cs: n + 1, fs: fit(o.title, (15.375 + 65.625) * S * CH, 12 * S) })] },
         { h: 12 * V * S, cells: [cell('', '', { cs: n + 2 })] },
         { h: hh, cells: [cell('', 'tt bt lt rt'), cell('', 'tt bt lt rt')] }];
-      for (i = 0; i < n; i++) out[2].cells.push(cell(heads[i], 'tt bt lt rt wr', { fs: fitWrap(heads[i], cw, hh, 9 * S) }));
+      for (i = 0; i < n; i++) out[2].cells.push(headCell(heads[i], cw, hh, 9 * S));
       part.forEach(function (r, k) {
         var b = 'tt bt lt rt' + (k % 2 ? ' gy' : '');
         var c = [cell(r.room, b + ' ar', { fs: round(11 * S) }), cell(r.name, b + ' al', { fs: fit(r.name, cols[1] * CH, 11 * S) })];
-        for (i = 0; i < n; i++) c.push(cell('', b));
+        for (i = 0; i < n; i++) c.push(r.v && r.v[i] ? autoCell(r.v[i], b, cw, rh, 11 * S) : cell('', b));
         out.push({ h: rh, cells: c });
       });
       return page('chk', m, cols, out, false);
@@ -181,6 +236,6 @@
   }
   function sameCfg(x, y) { return x.a.trim() === y.a.trim() && x.b.trim() === y.b.trim() && x.ids.slice().sort().join('\n') === y.ids.slice().sort().join('\n'); }
 
-  return { MAX_COLS: MAX_COLS, DEF_COLS: DEF_COLS, people: people, roomsOf: roomsOf, rowsOf: rowsOf, cmpRoom: cmpRoom, roomKey: roomKey, defaultYear: defaultYear, dateLine: dateLine,
+  return { FIELDS: FIELDS, MAX_TYPES: MAX_TYPES, fieldOf: fieldOf, autoRows: autoRows, typeOf: typeOf, sameType: sameType, normTypes: normTypes, hasName: hasName, MAX_COLS: MAX_COLS, DEF_COLS: DEF_COLS, people: people, roomsOf: roomsOf, rowsOf: rowsOf, cmpRoom: cmpRoom, roomKey: roomKey, defaultYear: defaultYear, dateLine: dateLine,
     clinicAll: clinicAll, clinicFew: clinicFew, checkList: checkList, normCols: normCols, normCfg: normCfg, sameCfg: sameCfg, mergeCfg: mergeCfg, fit: fit, fitWrap: fitWrap };
 });
