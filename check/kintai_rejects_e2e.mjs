@@ -58,7 +58,7 @@ try {
     const db = { rows: list() }, { ctx, page, errs, asks, calls } = await open(browser, server.url, { db, view });
     await page.waitForSelector('#g-rejects li');
     const tx = await page.locator('#g-rejects').innerText();
-    t(nm + ' A 件数・名前・種類・時刻・訳が出る', /まだ記録されていない打刻が 4 件/.test(tx) && /見本 一郎 さん\s*出勤\s*12月24日（木）08:02/.test(tx) && /パスコードが、選んだ名前と合いませんでした/.test(tx) && /72時間/.test(tx), tx);
+    t(nm + ' A 件数・名前・種類・時刻・訳が出る', /まだ記録されていない打刻が 4 件/.test(tx) && /見本 一郎 さん\s*出勤\s*12月24日（木）08:02/.test(tx) && /パスコードが、選んだ名前と合いませんでした（打刻の後にパスコードを変えた時も出ます）/.test(tx) && /72時間/.test(tx), tx);
     t(nm + ' A 同じ頃の打刻がある分は知らせ、だれか分からない分には「足す」を出さない', /同じ頃の退勤が 17:32 に記録/.test(tx) && await li(page, 'だれの打刻か分かりません').locator('button').count() === 1);
     t(nm + ' D 危ない字の名前は文字のまま', tx.includes('<img src=x') && await page.locator('#g-rejects img').count() === 0);
     t(nm + ' D 横はみ出し 0・押す所の高さ（スマホ 44px・PC 32px 以上）', await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0 && await page.$$eval('#g-rejects button', (b, min) => b.every((x) => x.getBoundingClientRect().height >= min), nm === 'スマホ' ? 43.5 : 31.5));

@@ -200,7 +200,7 @@
 
   // ── 登録を外す ──
   async function forget() {
-    if (!window.confirm('このスマホの登録を外しますか？外すと、もう一度使う時は管理者に登録の番号を出してもらいます。')) return;
+    if (!window.confirm('このスマホの登録を外しますか？外すと、もう一度使う時は、登録し直しが要ります。')) return;
     var k = key;
     forgetLocal();
     lock('');

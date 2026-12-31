@@ -276,6 +276,10 @@ jobs:
         if: success() || failure()
         run: node check/kintai_names_e2e.mjs
 
+      - name: 打刻の後の「スマホに登録」・登録の進み具合・職員へ配る紙（check/kintai_enroll_e2e.mjs・2026-12-31）を通す
+        if: success() || failure()
+        run: node check/kintai_enroll_e2e.mjs
+
       - name: 記録されていない打刻の知らせ（足す・足さない・断り・口がまだ無い時・check/kintai_rejects_e2e.mjs・2026-12-26）を通す
         if: success() || failure()
         run: node check/kintai_rejects_e2e.mjs

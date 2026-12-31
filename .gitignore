@@ -152,6 +152,7 @@
 !/check/kintai_views_e2e.mjs
 !/check/kintai_list_e2e.mjs
 !/check/kintai_names_e2e.mjs
+!/check/kintai_enroll_e2e.mjs
 !/check/kintai_rejects_e2e.mjs
 !/check/office_nav_e2e.mjs
 !/check/kintai_sched_hist_e2e.mjs
@@ -534,6 +535,7 @@
 !/office-list.css
 !/kintai-list.js
 !/kintai-names.js
+!/kintai-enroll.js
 !/kintai-rejects.js
 !/kintai-timecard.js
 !/office-dense.css
@@ -611,6 +613,7 @@
 !/help.html
 # 使い方の「画面ごとの使い方」へ ?sec=<画面> で飛ぶ部品（2026-11-13）
 !/help-sec.js
+!/help-sheet.js
 !/help-find-calc.js
 !/help-vocab.js
 !/help-alias.js

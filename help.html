@@ -17,6 +17,7 @@
 <link rel="preload" as="script" href="help-find.js?v=2026-12-08">
 <link rel="preload" as="script" href="help-start.js?v=2026-12-15">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
+<link rel="preload" as="script" href="help-sheet.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-appnav.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-31">
@@ -104,6 +105,21 @@ main { max-width: 1120px; }
 .hs-setup li { margin-bottom: 6px; }
 @media (min-width: 900px) { .hs-setup-g { grid-template-columns: minmax(0, 1fr) 280px; align-items: start; } }
 @media print { .hs-setup .fs-fig { display: none !important; } .hs-setup-g { display: block; } }
+.hs-paper { margin: 8px 0; padding: 16px; border: 1px solid var(--g3); border-radius: 8px; background: #fff; color: #1a1a1a; }
+.hs-paper h3 { margin: 0 0 4px; font-size: 1.375rem; }
+.hs-paper h4 { margin: 14px 0 4px; font-size: 1.0625rem; border-bottom: 2px solid #1f3a5f; }
+.hs-paper ul, .hs-paper ol { margin: 0; padding-left: 1.4em; }
+.hs-paper li { margin: 3px 0; }
+.hs-paper .note { margin-top: 14px; padding: 8px 12px; border: 1px solid #555; border-radius: 6px; }
+#self-paper-out { display: none; }
+@page self-paper { size: A4 portrait; margin: 14mm; }
+@media print {
+  html.hs-paper-on, html.hs-paper-on body { background: #fff !important; }
+  html.hs-paper-on body > *:not(#self-paper-out) { display: none !important; }
+  html.hs-paper-on #self-paper-out { display: block; page: self-paper; margin: 0; padding: 0; border: 0; font-size: 12pt; line-height: 1.6; }
+  html.hs-paper-on #self-paper-out h3 { font-size: 20pt; }
+  html.hs-paper-on #self-paper-out h4 { font-size: 14pt; margin-top: 5mm; }
+}
 .hs-fig { margin: 0; max-width: 480px; }
 .hs-fig a { display: block; border-radius: 8px; }
 .hs-fig img { display: block; width: 100%; height: auto; border: 1px solid var(--g3); border-radius: 8px; background: var(--g0); }
@@ -2096,6 +2112,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
           <li>名前が出ない時は、最初の画面の <span class="key">名前が出ない時は 番号で打刻</span> を押し、番号を入れて <span class="key">決定</span>、名前を確かめて <span class="key">出勤</span> か <span class="key">退勤</span> を押します。名前を出す人は、事務所が勤怠管理の <span class="key">打刻画面の名前</span> で決めます。</li>
           <li>通信できない時・サーバーの調子が悪い時は、タブレットに番号と時刻を控え、直ったら自動で送ります（画面の隅に「送信待ち」の件数が出ます）。1時間たっても送れない時は赤い札になるので、事務所へ知らせてください。</li>
           <li>押し間違えた時は、色の付いた完了の画面か、その後1分の間だけ最初の画面に出る <span class="key">いまの打刻を取り消す</span> を押し、本人のパスコードを入れて <span class="key">決定</span> を押します。取り消した打刻は消えずに、事務所の勤怠管理に「本人が取り消した」と残ります。押し直す時は、もう一度打刻します。1分を過ぎた時・ボタンが出ない時（通信できずに控えた打刻・少し前と同じ打刻）は、事務所に頼んでください。</li>
+          <li>出勤・退勤を記録した後の完了の画面で <span class="key">スマホに登録</span> を押し、本人のパスコードを入れると、「自分の勤怠」に登録する QR が出ます。QR は打刻した本人の分だけで、10分・1回だけ使えます（画面は2分で閉じます）。誕生日のままの人は、ここで新しいパスコードに変えてから出ます。押さなければ、打刻は今までと同じです。職員に配る紙は <a href="#self-sheet">「自分のスマホで見られること」</a> です。</li>
         </ul>
         <!-- タブレットを置く時の手引き（2026-12-30 本人指示・文と位置は仮置き） -->
         <div class="hs-setup" id="kclock-setup">
@@ -2150,12 +2167,45 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
       <p class="hs-h">よくある困りごと</p>
       <dl class="hs-faq">
         <dt>「暗証番号を続けて間違えたため、しばらく開けません。時間をおいてから入れてください。」と出た</dt>
-        <dd>時間をおいてから入れ直してください。忘れた時は、暗証番号の画面の <span class="key">暗証番号を忘れた時</span> からこのスマホの登録を外し、管理者に新しい番号を出してもらって登録し直します。</dd>
-        <dt>「このスマホの登録が使えなくなっています（取り消し・長く使わなかった・退職のどれか）。管理者に新しい登録の番号を出してもらい、登録し直してください。」と出た</dt>
-        <dd>管理者に勤怠管理の <span class="key">スマホを登録</span> で新しい番号を出してもらい、登録し直してください。</dd>
+        <dd>時間をおいてから入れ直してください。忘れた時は、暗証番号の画面の <span class="key">暗証番号を忘れた時</span> からこのスマホの登録を外し、打刻のタブレットの <span class="key">スマホに登録</span> から登録し直します。</dd>
+        <dt>「このスマホの登録が使えなくなっています」で始まる知らせが出た</dt>
+        <dd>打刻のタブレットで出勤・退勤を押した後の <span class="key">スマホに登録</span> から、登録し直してください。タブレットで打刻しない人は、管理者に勤怠管理の <span class="key">スマホを登録</span> で番号を出してもらいます。</dd>
         <dt>「2分間さわらなかったため閉じました。暗証番号を入れ直してください。」と出た</dt>
         <dd>のぞき見を防ぐために閉じました。暗証番号を入れると、また開きます。</dd>
       </dl>
+      <!-- 職員へ配る紙（2026-12-31 代表者の指示・A4 1枚・help-sheet.js・文と位置は仮置き） -->
+      <div class="hs-setup" id="self-sheet">
+        <p class="hs-h">職員へ配る紙（A4 1枚）</p>
+        <p><strong>「自分の勤怠」は準備中です。この紙は、使えるようになってから配ってください。</strong></p>
+        <p><button type="button" class="btn" id="b-self-paper">この紙を印刷する</button></p>
+        <div class="hs-paper" id="self-paper">
+          <h3>自分のスマホで見られること</h3>
+          <p>「自分の勤怠」に自分のスマホを登録すると、次のことができます。見られるのは自分の分だけです。</p>
+          <h4>見られること・できること</h4>
+          <ul>
+            <li><strong>タイムカード</strong>：日ごとの出勤・退勤と働いた時間。押し忘れに自分で気づけます。</li>
+            <li><strong>休暇残数（有給）</strong>：有給の残りの日数と期限。</li>
+            <li><strong>給与明細</strong>：事務所が確定した月分の明細（事務所の確かめが済んでから）。</li>
+            <li><strong>打刻のパスコードを変える</strong>：タブレットで打刻する時のパスコード。</li>
+          </ul>
+          <h4>登録のしかた（1回だけ・約2分）</h4>
+          <ol>
+            <li>いつものタブレットで出勤か退勤を打刻します。</li>
+            <li>完了の画面の <strong>スマホに登録</strong> を押します。</li>
+            <li>自分のパスコードを入れます。誕生日のままの人は、ここで新しいパスコードに変えます。<strong>次の打刻から、新しいパスコードを使います。</strong></li>
+            <li>出た QR を、自分のスマホのカメラで読みます。</li>
+            <li>スマホで、画面を開くための暗証番号（4桁）を決めます。打刻のパスコードとは別の物にします。</li>
+            <li>事務所に「スマホを登録しました」と伝えます。事務所が本人と確かめると、給与明細も開きます。</li>
+          </ol>
+          <h4>守ってほしいこと</h4>
+          <ul>
+            <li>QR は自分のスマホだけで読みます。ほかの人に読ませたり、写真に撮ったりしません。</li>
+            <li>パスコードと暗証番号は、ほかの人に教えません。誕生日や電話番号は避けます。</li>
+            <li>スマホをなくした時・機種を変える時は、すぐ事務所に伝えます。事務所が登録を取り消します。</li>
+          </ul>
+          <p class="note">登録しなくても、打刻は今までどおりタブレットでできます。タブレットで打刻しない人は、事務所に登録の番号を出してもらってください。</p>
+        </div>
+      </div>
       <details class="hs-more">
         <summary>くわしい使い方・ほかの困りごと</summary>
         <ul>
@@ -2170,6 +2220,8 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
           <dd>前の日の予定は、この画面からは打刻できません。事務所に伝えて、打刻を入れてもらってください。</dd>
           <dt>「打刻が記録できたか確かめられませんでした。」で始まる知らせが出た</dt>
           <dd>電波の良い所で、同じボタンをもう一度押してください。二重にはなりません。</dd>
+          <dt>「このスマホの登録は、事務所がまだ本人に確かめていないため、」で始まる知らせが出た</dt>
+          <dd>打刻のタブレットから登録したスマホは、事務所が確かめるまで給与明細だけが開きません。事務所に「スマホを登録しました」と伝えてください。事務所は、管理者か総務の人が勤怠管理の <span class="key">職員と番号</span> の「スマホの登録の進み具合」で ✔︎ を付けて確かめます。</dd>
           <dt>暗証番号を変えたのに、打刻のパスコードが変わっていない</dt>
           <dd>2つは別の物です。暗証番号は「自分の勤怠」を開く時の4桁、打刻のパスコードは打刻する時に入れる物です。打刻の方は、メニューの <span class="key">打刻のパスコードを変える</span> で変えます。</dd>
           <dt>「まだ変わっていません。」で始まる知らせが出た</dt>
@@ -2557,6 +2609,7 @@ dt[tabindex="-1"]:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
 <!-- 最初の30分で覚える5つ（2026-12-09 本人指示）。役割ごとの手順を1つずつ送り、最後まで見た回数だけを使い方で探した回数と同じ控えに足す -->
 <script src="help-start.js?v=2026-12-15"></script>
 <script src="su-device-role.js?v=2026-11-08" data-mode="show"></script>
+<script src="help-sheet.js?v=2026-12-31"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
 <script src="su-appnav.js?v=2026-12-31"></script>
 <script defer src="su-report.js?v=2026-12-31" data-tool="使い方・困った時"></script>

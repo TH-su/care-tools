@@ -270,10 +270,10 @@
 
   /* ── 画面 ── */
   /* 30秒触らなければ待受へ（待受そのものでは何もしない） */
-  function armIdle() { clearTimeout(idleT); if (view !== 'home') idleT = setTimeout(reset, IDLE_MS); }
+  function armIdle() { if (view === 'qr') return;   /* 登録の QR は決めた時間で閉じる（触っても延ばさない） */ clearTimeout(idleT); if (view !== 'home') idleT = setTimeout(reset, IDLE_MS); }
   function reset() {
     if (view === 'sending') return;   /* 送信中は戻さない（打刻を落とさない・反証レビュー指摘1） */
-    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; who = null; busyPunch = false; pickKind = null; pickSt = null; passFails = 0; sortBy = 'hire'; abc = false; undoIt = null; undoFails = 0;
+    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; who = null; busyPunch = false; pickKind = null; pickSt = null; passFails = 0; sortBy = 'hire'; abc = false; undoIt = null; undoFails = 0; enr = null;
     paintHome('');
     if (Date.now() - rosterTry >= ROSTER_STALE_MS) loadRoster();   /* 待受へ戻った時、最後に読みに行ってから1分以上なら名簿を読み直す */
   }
@@ -282,11 +282,11 @@
   /* 番号の流れの最初（番号のテンキー）へ。待受の「番号で打刻」・名簿が読めない時・「番号を入れ直す」 */
   function toCode(msg, cls) {
     if (view === 'sending') return;
-    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; who = null; busyPunch = false; pickKind = null; pickSt = null; passFails = 0; abc = false; undoIt = null; undoFails = 0;
+    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; who = null; busyPunch = false; pickKind = null; pickSt = null; passFails = 0; abc = false; undoIt = null; undoFails = 0; enr = null;
     paintCode(msg, cls);
   }
   /* 枠の塗り（完了の時だけ出勤＝緑・退勤＝橙などで枠全体を塗る）。待受・氏名は幅を広く使う */
-  function panelTone(t) { $('k-panel').className = 'panel' + (t ? ' tone-' + t : '') + (view === 'home' ? ' wide bare' : view === 'pick' ? ' wide' : view === 'pass' || view === 'code' || view === 'undo' ? ' pad' : ''); }
+  function panelTone(t) { $('k-panel').className = 'panel' + (t ? ' tone-' + t : '') + (view === 'home' ? ' wide bare' : view === 'pick' ? ' wide' : view === 'pass' || view === 'code' || view === 'undo' || view === 'enr' ? ' pad' : ''); }
   /* 画面の種類を main の印にする（氏名の画面では時計を隠し、パスコードの画面では時計を小さくする） */
   function mark() { if ($('k-main').getAttribute('data-v') !== view) paintAt = Date.now(); $('k-main').setAttribute('data-v', view); paintKinds(); }
   /* v3.1: 出勤（青・左）・退勤（赤・右）のボタン。待受は同じ大きさ、氏名・パスコードの間は押した方を大きく（押された印）、
@@ -432,7 +432,7 @@
   function shownCode() { return !code ? CODE_HINT : view === 'code' ? code.replace(/./g, '●').slice(0, -1) + code.slice(-1) : code.replace(/./g, '●'); }
   function codeBox() { return el('div', { cls: 'code' + (code ? '' : ' ph'), id: 'k-code', 'aria-labelledby': 'k-lbl', text: shownCode() }); }
   /* テンキーのある画面を描き直す（英字の切り替え・部品が見つからない時） */
-  function repaintKeys() { if (view === 'pass') paintPass(); else if (view === 'undo') paintUndo(); else paintCode(); }
+  function repaintKeys() { if (view === 'pass') paintPass(); else if (view === 'undo') paintUndo(); else if (view === 'enr') paintEnr(); else paintCode(); }
 
   /* ── v3: パスコード（●で隠す） ── */
   function paintPass(msg) {
@@ -495,7 +495,7 @@
     armIdle();
   }
   function press(k) {
-    if (view !== 'code' && view !== 'pass' && view !== 'undo') return;
+    if (view !== 'code' && view !== 'pass' && view !== 'undo' && view !== 'enr') return;
     if (k === 'clr') code = code.slice(0, -1);
     else if (k === 'abc') {
       abc = !abc; repaintKeys();
@@ -503,7 +503,7 @@
       try { $('k-panel').querySelector('.k-abc').focus(); } catch (_) {}   /* 描き直しで焦点を失わない */
       return;
     }
-    else if (k === 'ok') { if (isPass(code)) { if (view === 'pass') { armAudio(); check(); } else if (view === 'undo') undoSend(); else lookup(); } return; }
+    else if (k === 'ok') { if (isPass(code)) { if (view === 'pass') { armAudio(); check(); } else if (view === 'undo') undoSend(); else if (view === 'enr') enrOk(); else lookup(); } return; }
     else if (/^[0-9A-Z]$/.test(k) && code.length < MAX_LEN) code += k;
     updCode();
   }
@@ -647,6 +647,7 @@
         /* いま記録できた打刻だけ、本人が直後に取り消せるように覚える（メモリだけ・少し前の同じ打刻をそのままにした時は出さない） */
         var un = !r.dup && addUndo({ cid: item.id, kind: kind, name: r.name || name, at: Date.parse(r.at), until: Date.now() + DONE_MS + UNDO_MS });
         showDone({ tone: KINDS[kind].cls, kind: kind, name: (r.name || name) + ' さん', big: KINDS[kind].big, time: hm(Date.parse(r.at)), undo: un ? item.id : '',
+          enr: !r.dup && enrOn && !isBrk(kind) && !readList(Q_KEY).length ? item.id : '',   /* 送信待ちの打刻がある間は出さない（控えたパスコードのまま送る打刻が、変えた後に合わなくなるため） */
           sub: r.dup ? '少し前に同じ打刻があったので、その時刻のままにしました。' : (kind === 'in' ? 'おはようございます。今日もよろしくお願いします。' : kind === 'break_start' ? 'ゆっくり休んでください。' : kind === 'break_end' ? 'おかえりなさい。' : 'おつかれさまでした。') });
         return;
       }
@@ -671,6 +672,7 @@
       el('p', { cls: 'd-sub', text: o.sub }), o.small ? el('p', { cls: 'd-small', text: o.small }) : null,
       el('p', { cls: 'd-tap', text: '画面を押すと、すぐ次の人へ' }),
       o.undo ? btn('d-undo', 'いまの打刻を取り消す', { 'data-k': 'undo', 'data-u': o.undo }) : null,
+      o.enr ? btn('d-undo d-enr', 'スマホに登録', { 'data-k': 'enr', 'data-u': o.enr }) : null,
       el('div', { cls: 'd-bar', 'aria-hidden': 'true' }, [el('i')])
     ])]);
     say([o.name, o.big, o.time, o.sub, o.small].filter(Boolean).join('。'));
@@ -799,6 +801,113 @@
   function keepUndo(u) { u.until = Date.now() + UNDO_MS; armUndoT(); }
   function kLabel(k) { return KINDS[k] ? KINDS[k].label : ''; }
 
+  /* ── スマホに登録（代表者の決定 2026-12-31・統合 0293・文と位置は仮置き）。打刻の完了の画面から、いま打刻した本人だけが「自分の勤怠」の登録の QR を出す。
+     覚えるのはメモリだけ（控えの番号と入れたパスコード・待受へ戻ると捨てる）。氏名は出さない。端末・住所には何も残さない。
+     本人か・間に合うか（記録から3分）・はじめのパスコードのままかは、データベースが決める。はじめのままの人は、ここで新しいパスコードを決めてから QR を出す。
+     QR の部品（su-qr.js）は押した時に初めて読む（打刻の画面の立ち上がりを遅くしない） ── */
+  var QR_SRC = 'su-qr.js?v=2026-11-08', QR_MS = 120000, enrOn = true, enr = null, qrP = null;
+  var ENR_ASK = '登録は、次の打刻の後にもう一度できます。';
+  function loadQr() {
+    if (window.SUQr && window.SUQr.svg) return Promise.resolve();
+    if (qrP) return qrP;
+    qrP = withTimeout(new Promise(function (ok, ng) {
+      var x = document.createElement('script');
+      x.src = QR_SRC; x.onload = function () { if (window.SUQr && window.SUQr.svg) ok(); else ng(new Error('qr')); }; x.onerror = function () { ng(new Error('fetch qr')); };
+      document.head.appendChild(x);
+    }), PUNCH_TIMEOUT_MS);
+    qrP['catch'](function () { qrP = null; });
+    return qrP;
+  }
+  function startEnr(cid) {
+    if (view !== 'done' || !cid) return;
+    gen++; clearTimeout(doneT); clearTimeout(idleT); code = ''; abc = false; who = null; busyPunch = false;
+    enr = { cid: cid, step: 'cur', cur: '', nw: '', fails: 0 };
+    loadQr()['catch'](function () {});   /* 先に読み始める。読めない時は送る前に知らせる */
+    paintEnr();
+  }
+  var ENR_LBL = {
+    cur: '自分のスマホを登録します。いまのパスコードを入れてください',
+    nw: 'はじめのパスコードのままです。先に、自分だけのパスコードに変えます。新しいパスコード（数字か英字で4〜6文字）を入れてください',
+    nw2: '確かめのため、新しいパスコードをもう一度入れてください'
+  };
+  function paintEnr(msg) {
+    if (!enr) { reset(); return; }
+    view = 'enr'; mark(); panelTone('');
+    var l = ENR_LBL[enr.step];
+    put($('k-panel'), [
+      el('p', { cls: 'lbl', id: 'k-lbl', text: l }), msgP(msg),
+      enr.step === 'cur' ? null : el('p', { cls: 'state', text: '次の打刻から、新しいパスコードを使います。' }),
+      codeBox(), abcBtn(), keysBox(), btn('back', 'やめる（登録しない）', { 'data-k': 'home' })
+    ]);
+    say(msg || l);
+    armIdle();
+  }
+  function enrOk() {
+    if (!enr) { reset(); return; }
+    var c = code; code = '';
+    if (enr.step === 'cur') { enr.cur = c; enrSend(null); return; }
+    paintAt = Date.now();   /* 続けて同じ形の画面が出るので、重ね押しを次の画面に当てない */
+    if (enr.step === 'nw') { enr.nw = c; enr.step = 'nw2'; abc = false; paintEnr(); return; }
+    if (c.toLowerCase() !== enr.nw.toLowerCase()) { enr.nw = ''; enr.step = 'nw'; paintEnr('2回の入力が違いました。新しいパスコードを、はじめから入れてください。'); return; }
+    enrSend(enr.nw);
+  }
+  function enrSend(nw) {
+    var my = ++gen, e0 = enr;
+    clearTimeout(idleT);
+    view = 'wait'; mark(); panelTone('');
+    lblOnly('確かめています…');
+    loadQr().then(function () {
+      if (my !== gen) return null;
+      return withTimeout(rpc('kintai_clock_enroll', { p_client_id: e0.cid, p_code: e0.cur, p_new: nw, p_device: deviceKey() }), PUNCH_TIMEOUT_MS);
+    }).then(function (r) {
+      if (my !== gen) return;
+      if (r && r.ok === true && typeof r.code === 'string' && /^[0-9a-f]{40}$/.test(r.code)) { paintQr(r.code, r.changed === true); return; }
+      var er = r && r.error;
+      if (er === 'initial') { enr.step = 'nw'; paintEnr(); return; }
+      if (er === 'badpass' || er === 'samefirst' || er === 'samepin') {
+        enr.nw = ''; enr.step = 'nw';
+        paintEnr(er === 'samefirst' ? 'はじめのパスコードと同じ物は使えません。別の物にしてください。' : er === 'samepin' ? 'スマホで「自分の勤怠」を開く時の暗証番号と同じ物は使えません。別の物にしてください。' : 'パスコードは、数字か英字で4〜6文字にしてください。');
+        return;
+      }
+      if (er === 'mismatch') {
+        enr.fails++; enr.cur = ''; enr.step = 'cur';
+        if (enr.fails >= PASS_TRIES) { homeWith('パスコードが' + PASS_TRIES + '回違いました。' + ENR_ASK); return; }
+        paintEnr('パスコードが違います。もう一度入れてください（あと ' + (PASS_TRIES - enr.fails) + ' 回）。');
+        return;
+      }
+      homeWith(er === 'late' ? '打刻から時間がたったため、ここでは登録できません。' + ENR_ASK
+        : er === 'toomany' ? 'もう2台登録してあります（1人2台まで）。スマホを替えた時は、事務所で前のスマホの登録を取り消してもらってください。'
+        : er === 'busy' ? 'いまは登録の QR を出せません（番号の間違いか、出した回数が多いため）。少し待ってください。' + ENR_ASK
+        : 'うまくいきませんでした。' + ENR_ASK);
+    })['catch'](function (e) {
+      var cd = e && e.code, gone = cd === 'PGRST202' || cd === '42883';
+      if (gone) enrOn = false;   /* 口がまだ無い: 以後はボタンを出さない */
+      if (my !== gen) return;
+      if (gone) { homeWith('この端末では、まだスマホの登録を使えません。'); return; }
+      if (!isNet(e)) note('スマホの登録の QR', e);
+      homeWith((isNet(e) ? '通信できないため、登録の QR を出せませんでした（打刻は記録できています）。' : 'うまくいきませんでした（打刻は記録できています）。') +
+        (nw ? '新しいパスコードに変わっていることがあります。次の打刻で新しい方が違うと出た時は、はじめのパスコードを入れてください。' : '') + ENR_ASK);
+    });
+  }
+  function paintQr(c, changed) {
+    var u = new URL('kintai-self.html', location.href), svg = null; u.search = ''; u.hash = 'c=' + c;
+    try { svg = window.SUQr.svg(u.href, { px: 300, label: 'スマホの登録の QR（自分のスマホのカメラで読んでください）' }); } catch (e) { note('スマホの登録の QR', e); }
+    u = null; enr = null; code = '';
+    if (!svg) { homeWith('QR を描けませんでした。' + (changed ? 'パスコードは変わりました。次の打刻から、新しいパスコードを使います。' : '') + ENR_ASK); return; }
+    view = 'qr'; mark(); panelTone('');
+    var l = '自分のスマホのカメラで、この QR を読んでください';
+    put($('k-panel'), [
+      el('p', { cls: 'lbl', text: l }),
+      changed ? el('p', { cls: 'msg warn', text: 'パスコードを変えました。次の打刻から、新しいパスコードを使います。' }) : null,
+      el('div', { cls: 'qr' }, [svg]),
+      el('p', { cls: 'qr-t', text: 'スマホに「自分の勤怠」が開きます。スマホで4桁の暗証番号を決めると、登録できます。' }),
+      el('p', { cls: 'qr-t', text: 'この QR は1回だけ・10分だけ使えます。この画面は2分で閉じます。給与明細は、事務所が本人に確かめた後に見られます。' }),
+      btn('back', 'スマホで開けたら閉じる（次の人へ）', { 'data-k': 'home' })
+    ]);
+    say(l);
+    clearTimeout(idleT); idleT = setTimeout(reset, QR_MS);
+  }
+
   /* ── v3.1: 今日の打刻（右の履歴）。開いた時・30秒ごと・打刻が終わった時に読む。メモリにも持たず画面に出すだけ。
      読めない時は「履歴を読めません」と出し、前に出した一覧は残す（打刻はできる） ── */
   var RECENT_MS = 30000, recentP = null;
@@ -917,6 +1026,7 @@
       /* 完了の画面は枠のどこを押しても次の人へ（出した直後の重ね押しは無視する） */
       /* 「いまの打刻を取り消す」（完了の画面・待受）。出した直後の重ね押しでは開かない */
       if (b && b.getAttribute('data-k') === 'undo') { if (view === 'done' ? Date.now() - doneAt >= TAP_GUARD_MS : !tooSoon() && !bandSoon()) startUndo(b.getAttribute('data-u')); return; }
+      if (b && b.getAttribute('data-k') === 'enr') { if (view === 'done' && Date.now() - doneAt >= TAP_GUARD_MS) startEnr(b.getAttribute('data-u')); return; }
       if (view === 'done' && e.target.closest && e.target.closest('#k-panel')) { if (Date.now() - doneAt >= TAP_GUARD_MS) reset(); return; }
       if (!b) return;
       armIdle();
@@ -944,7 +1054,7 @@
       if (sid) { if (view === 'pick' && !tooSoon()) pickStaff(sid); return; }
       var k = b.getAttribute('data-k');
       if (!k) return;
-      if (k === 'home') { reset(); return; }
+      if (k === 'home') { if (view !== 'qr' || !tooSoon()) reset(); return; }   /* 「決定」の重ね押しで、出たばかりの QR を閉じない */
       if (k === 'bycode') { if (!tooSoon() && !bandSoon()) toCode(); return; }
       if (k === 'back') { if (view === 'who') toCode(); else reset(); return; }   /* 「番号を入れ直す」は番号の画面へ・送れなかった打刻の「戻る」は待受へ */
       if (k === 'no') { if (view === 'confirm' && who) { if (who.flow === 'name') reset(); else paintWho(false); } return; }
@@ -956,21 +1066,21 @@
         }
         return;
       }
-      if ((view === 'pass' || view === 'undo') && tooSoon()) return;   /* 氏名・取り消しを押した指がそのままテンキーに当たらないように */
+      if ((view === 'pass' || view === 'undo' || view === 'enr') && tooSoon()) return;   /* 氏名・取り消しを押した指がそのままテンキーに当たらないように */
       press(k);
     });
     document.addEventListener('keydown', function (e) {
       if (view === 'done' && (e.key === 'Enter' || e.key === ' ')) {
-        if (e.target && e.target.getAttribute && e.target.getAttribute('data-k') === 'undo') return;   /* 取り消すボタンに焦点がある時は、そのボタンを押す */
+        if (e.target && e.target.getAttribute && /^(undo|enr)$/.test(e.target.getAttribute('data-k') || '')) return;   /* 取り消す・スマホに登録のボタンに焦点がある時は、そのボタンを押す */
         if (Date.now() - doneAt >= TAP_GUARD_MS) reset(); e.preventDefault(); return;
       }
-      if (view === 'code' || view === 'pass' || view === 'undo') {
+      if (view === 'code' || view === 'pass' || view === 'undo' || view === 'enr') {
         if (e.metaKey || e.ctrlKey || e.altKey) return;   /* 読み込み直しなどの近道のキーは横取りしない */
         if (/^[0-9A-Za-z]$/.test(e.key)) { press(e.key.toUpperCase()); e.preventDefault(); }
         else if (e.key === 'Backspace') { press('clr'); e.preventDefault(); }
         else if (e.key === 'Enter') { press('ok'); e.preventDefault(); }
         else if (e.key === 'Escape') reset();
-      } else if (e.key === 'Escape' && view !== 'boot' && view !== 'gate') reset();
+      } else if (e.key === 'Escape' && view !== 'boot' && view !== 'gate' && !(view === 'wait' && enr)) reset();   /* 登録の答えを待つ間は閉じない（パスコードが変わったかを知らせるため） */
     });
     window.addEventListener('online', function () { flush(); });
     /* 本体が点いて戻った時は、押さなくても待受を出し、控えの打刻をすぐ送る */
@@ -1021,7 +1131,7 @@
   function start() {
     clearTimeout(gateT); gateWait = false;
     window.SUAppGate.run('kintai-clock', {
-      dirty: function () { return view === 'who' || view === 'confirm' || view === 'wait' || view === 'sending' || view === 'undo'; },
+      dirty: function () { return view === 'who' || view === 'confirm' || view === 'wait' || view === 'sending' || view === 'undo' || view === 'enr' || view === 'qr'; },
       onDeny: function (d) { if (d && d.why === 'error' && !started) { gateWait = true; gateT = setTimeout(start, 20000); } return false; }
     }).then(function (ok) {
       if (!ok) { if (!started) view = 'gate'; return; }

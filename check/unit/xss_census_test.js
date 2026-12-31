@@ -403,6 +403,7 @@ const CENSUS = {
   "kintai-yearly.js": [],   /* 2026-11-25: 年別・事業所別の集計の純関数（DOM に触れない） */
   "kintai-views.js": [],
   "kintai-list.js": [],
+  "kintai-enroll.js": [],   /* 2026-12-31: スマホの登録の進み具合の文を作るだけ（入れるのは kintai.js の paint・氏名・事業所・番号は渡された esc を通す） */
   "kintai-names.js": [],   /* 2026-12-23: 打刻画面の名前。表示は textContent と createElement だけ（代入0か所） */
   "kintai-rejects.js": [],   /* 2026-12-26: 記録されていない打刻の知らせ。表示は textContent と createElement だけ（代入0か所） */
   "kintai-timecard.js": [],   /* 2026-11-30: 個人の月のタイムカードの文を作るだけ（innerHTML へ入れるのは kintai.js の paint・日付・メモ・事業所名・祝日の名前は ctx.esc を通し、数は月の集計の値だけ） */   /* 2026-11-28: 勤怠一覧・シフト表の文を作るだけ（innerHTML へ入れるのは kintai.js の paint・外からの値は esc を通す） */
@@ -723,6 +724,7 @@ const CENSUS = {
     [F, "sel.innerHTML = '<option value=\"\">— 保存済みから読込 —</option>'"]
   ],
   "help-sec.js": [],
+  "help-sheet.js": [],       /* 職員へ配る紙の印刷・画面に入れない（写しは cloneNode・2026-12-31） */
   "help-find-calc.js": [],   /* 使い方の探す入口の純関数・画面に入れない（2026-12-06） */
   "help-vocab.js": [],       /* 見つからなかった言葉を数える語の一覧（データだけ・画面に入れない・2026-12-08） */
   "help-alias.js": [],       /* 節の言い換え（データだけ・画面に入れない・2026-12-08） */
