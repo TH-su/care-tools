@@ -2,7 +2,8 @@
  *   node check/annual_plan_e2e.mjs [--shots <保存先>]
  * 材料は check/fixtures/annual-plan.mjs の架空の職員と架空の記録。共通 DB の口は材料の中の真似が答える（ネットへは出ない）。時計は 2026-01-14（2025年度）。
  * 確かめること: 年間の表と期限の順の一覧の切り替え・回の窓（研修の出欠の保存は番号だけ・委員会の予定）・開いた記録を自動で作らない・
- *   後から受けた記録（3問）・過去の記録・紙・見張りの控えとメニューの札・現場の端末と現場のアカウントの守り・口が無い時の帯。
+ *   後から受けた記録（3問）・過去の記録・紙・見張りの控えとメニューの札・現場の端末と現場のアカウントの守り・口が無い時の帯・
+ *   過去の記録を表から貼ってまとめて入れる・見張りを始める日の前と後の数・実施状況の一覧（A4 1枚）。
  * ★架空データだけ。 */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -274,6 +275,92 @@ console.log('12. 選択肢で足した資格');
   t('共通 DB が古く選択肢が届かない時は、前と同じ「まだ」で、画面は落ちない', noOpts.col > 0 && /まだ/.test(noOpts.out['選択 甲']) && noOpts.out['架空 甲'] === '—' && noOpts.errs.length === 0, noOpts);
   const badOpts = await cellsOf({ qualOpts: { x1: '歯科衛生士' } });
   t('選択肢の形が違う答え（配列でない）でも落ちず、「まだ」のまま', /まだ/.test(badOpts.out['選択 甲']) && badOpts.errs.length === 0, badOpts);
+}
+
+/* ── 9. 過去の記録を表から貼ってまとめて入れる・見張りを始める日の前と後・実施状況の一覧（2026-12-31 本人指示） ── */
+console.log('9. 表から貼ってまとめて入れる・見張りの前と後・実施状況の一覧');
+{
+  const P = await open({ role: 'office' }); await ready(P.page);
+  const okBtn = async () => { await P.page.waitForSelector('dialog.sud-dlg[open]'); await P.page.evaluate(() => document.querySelector('dialog.sud-dlg[open] .sud-btn.pri').click()); };
+  await P.page.click('#anp-tabs [data-tab="past"]');
+  await P.page.waitForSelector('#anp-paste-sec textarea');
+  const sheet = ['開いた日\t種類\t題\t出席の人数\t記録のある場所',
+    '令和7年5月21日\t消防訓練\t夜間を想定した避難\t12名\t事務所の棚の青いファイル',
+    '2025/10/2\t感染症\t\t\t',
+    '12/9\t虐待防止研修\t\t\t',
+    'R7.12.3\t身体拘束適正化委員会\t\t6\t書庫の委員会のファイル',
+    '2025/5/21\t消防訓練\t\t\t'].join('\n');
+  const n0 = P.log.length;
+  await P.page.fill('#anp-paste-sec textarea', sheet);
+  await P.page.click('#anp-paste-sec button:has-text("一覧で確かめる")');
+  await P.page.waitForSelector('#anp-paste');
+  const v = await P.page.evaluate(() => ({ sum: document.getElementById('anp-paste-sum').textContent, rows: [...document.querySelectorAll('#anp-paste tbody tr')].map((r) => ({ on: r.querySelector('input').checked, dis: r.querySelector('input').disabled, why: r.lastChild.textContent })), go: document.getElementById('anp-paste-go').textContent }));
+  t('貼った表は、入れる前に一覧で出る（入れられる2・直す所がある2・もう入っている1）', /読んだ行\s*5\s*件/.test(v.sum) && /入れられる\s*2\s*件/.test(v.sum) && /直す所がある\s*2\s*件/.test(v.sum) && /もう入っている\s*1\s*件/.test(v.sum) && v.rows.length === 5, v);
+  t('年の無い日付・種類が決まらない行・同じ日の同じ種類は、✔︎を付けられない。名前から種類を選んだ行は、初めは✔︎が外れている', !v.rows[0].on && !v.rows[0].dis && /名前から選びました/.test(v.rows[0].why) && !v.rows[3].on && [1, 2, 4].every((i) => !v.rows[i].on && v.rows[i].dis) && /種類を選んでください/.test(v.rows[1].why) && /読めません/.test(v.rows[2].why) && /もう入っています/.test(v.rows[4].why), v.rows);
+  t('一覧で確かめただけでは、1件も保存しない', P.log.slice(n0).filter((l) => /_put$/.test(l.name)).length === 0 && /0 件を入れる/.test(v.go), P.log.slice(n0).map((l) => l.name));
+  await P.page.check('#anp-paste input[aria-label="2行目を入れる"]');
+  await P.page.check('#anp-paste input[aria-label="5行目を入れる"]');
+  t('人が✔︎を付けた行だけが、入れる数に入る', /2 件を入れる/.test(await text(P.page, '#anp-paste-go')));
+  t('貼った文字と一覧を端末に残さない', await P.page.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).every((k) => { const x = String(localStorage.getItem(k) || sessionStorage.getItem(k) || ''); return x.indexOf('青いファイル') < 0 && x.indexOf('消防訓練') < 0; })));
+  await P.page.screenshot({ path: path.join(OUT, '9_paste.png'), fullPage: true });
+  await P.page.click('#anp-paste-go');
+  await P.page.waitForSelector('dialog.sud-dlg[open]');
+  const ask = await text(P.page, 'dialog.sud-dlg[open] .sud-msg');
+  t('入れる前に、件数を出して確かめる', /2 件/.test(ask) && /よろしいですか/.test(ask), ask);
+  await okBtn();
+  await P.page.waitForFunction(() => /2 件を入れました/.test((document.querySelector('#anp-paste-sec .msg') || {}).textContent || ''));
+  const puts = P.log.slice(n0).filter((l) => /_put$/.test(l.name) && !(l.name === 'anp_put' && l.body.p_kind === 'watch'));
+  const pa = puts.find((l) => l.name === 'anp_put'), pm = puts.find((l) => l.name === 'cmt_meet_put');
+  t('入れるのは✔︎を付けた2件だけ（研修・訓練は過去の記録・委員会は紙の記録の会議）', puts.length === 2 && !!pa && !!pm && pa.body.p_kind === 'past' && pa.body.p_item === 'd_fire' && pa.body.p_date === '2025-05-21', puts.map((l) => [l.name, l.body.p_kind, l.body.p_item, l.body.p_date]));
+  t('題・出席の人数・記録のある場所は、メモの決まった行で残る', !!pa && pa.body.p_body.note === '題：夜間を想定した避難\n出席：12名\n記録の場所：事務所の棚の青いファイル' && JSON.stringify(pa.body.p_body.sites) === '["facility"]', pa && pa.body.p_body);
+  const mb = pm && (pm.body.p_body || {});
+  t('委員会は、話し合った事が決まった文で始まる「開催した」会議として入る', !!pm && pm.body.p_status === 'held' && pm.body.p_date === '2025-12-03' && String(mb.discuss || '').indexOf('紙・ファイルで保管している記録のとおり') === 0 && /出席：6名\n記録の場所：書庫の委員会のファイル$/.test(mb.discuss), pm && pm.body);
+  t('送る中身に氏名が無い', puts.every((l) => NAMES.every((n) => JSON.stringify(l.body).indexOf(n) < 0)));
+  const after = await P.page.evaluate(() => ({ left: document.querySelectorAll('#anp-paste tbody tr').length, list: [...document.querySelectorAll('table[aria-label="入れた過去の記録"] tbody tr')].map((r) => r.textContent) }));
+  t('入れた行は一覧から消え、直す所のある行は残る。入れた記録は下の一覧に出る', after.left === 3 && after.list.some((x) => /2025年5月21日/.test(x) && /消火・避難の訓練/.test(x)) && after.list.some((x) => /2025年12月3日/.test(x)), after);
+  /* 種類を人が選ぶと入れられる */
+  await P.page.selectOption('#anp-paste select[aria-label="3行目の種類"]', { label: '研修：感染症の予防及びまん延の防止のための研修' });
+  const v2 = await P.page.evaluate(() => ({ row: [...document.querySelectorAll('#anp-paste tbody tr')][0].lastChild.textContent, go: document.getElementById('anp-paste-go').textContent, dis: document.getElementById('anp-paste-go').disabled }));
+  t('種類が決まらない行は、人が選ぶと入れられる', /入れられます/.test(v2.row) && /1 件を入れる/.test(v2.go) && !v2.dis, v2);
+  /* 入れている途中に事業所を替えても、終わりの知らせまで進む */
+  await P.page.click('#anp-paste-go'); await okBtn();
+  const sw = await P.page.evaluate(() => { const X = window.Anp, now = X.S.site; X.go(() => { X.S.site = 'visit'; X.S.win = null; }); return new Promise((r) => setTimeout(() => r([now, X.S.site]), 0)); });
+  await P.page.waitForFunction(() => /1 件を入れました/.test((document.querySelector('#anp-paste-sec .msg') || {}).textContent || ''));
+  t('入れている途中に事業所を替えても、入れ終えた知らせが出る（画面は止まらない）', sw[0] !== sw[1] && P.errs.length === 0, [sw, P.errs]);
+  await P.page.evaluate(() => { const X = window.Anp; X.go(() => { X.S.site = 'facility'; }); });
+  /* 見張りを始める日の前と後 */
+  await P.page.click('#anp-tabs [data-tab="cfg"]');
+  await P.page.waitForSelector('#anp-watch-pre');
+  const w0 = await text(P.page, '#anp-watch-pre');
+  const n1 = P.log.length;
+  await P.page.fill('#anp-watch-from', '2024-04-01');
+  await P.page.waitForFunction(() => /この日にすると/.test(document.getElementById('anp-watch-pre').textContent));
+  const w1 = await text(P.page, '#anp-watch-pre');
+  const num = (s, re) => { const m = re.exec(s); return m ? [+m[1], +m[2]] : null; };
+  const a = num(w1, /今の見張り（2025年4月1日 から）：未開催(\d+)回・未受講(\d+)人/), b = num(w1, /この日にすると（2024年4月1日 から）：未開催(\d+)回・未受講(\d+)人/);
+  t('はじめは今の見張りの数だけが出る', /今の見張り（2025年4月1日 から）：未開催\d+回・未受講\d+人/.test(w0) && !/この日にすると/.test(w0), w0);
+  t('日付を変えると、変えた後の「未開催 n・未受講 n」と、新しく数える回が並ぶ', !!a && !!b && b[0] > a[0] && new RegExp('新しく「未開催」に数える回 ' + (b[0] - a[0]) + '回').test(w1), w1.slice(0, 300));
+  t('今の見張りの数は、年間計画のまとめ・札と同じ', await P.page.evaluate((n) => { const w = window.AnpCalc.badgeText; const c = window.Anp.watchCount(window.Anp.watchFrom()); return c.over === n[0] && c.staff === n[1] && typeof w === 'function'; }, a || [-1, -1]));
+  t('数を出すだけでは保存しない（見張りは「保存」を押すまで変わらない）', P.log.slice(n1).filter((l) => /_put$/.test(l.name)).length === 0);
+  t('見張りの前と後の一覧に氏名が無い', NAMES.every((n) => w1.indexOf(n) < 0));
+  await P.page.screenshot({ path: path.join(OUT, '9_watch.png'), fullPage: true });
+  await P.page.fill('#anp-watch-from', '2025-04-01');
+  /* 実施状況の一覧 */
+  await P.page.click('#anp-tabs [data-tab="plan"]');
+  await P.page.click('#anp-sum button:has-text("実施状況の一覧を刷る")');
+  await P.page.waitForSelector('#anp-print .anps-st', { state: 'attached' });
+  await P.page.waitForFunction(() => window.__printed >= 1);
+  const st = await P.page.evaluate(() => { const e = document.querySelector('#anp-print .anps-st'); return { text: e.textContent, heads: [...e.querySelectorAll('thead th')].map((x) => x.textContent), sites: e.querySelectorAll('tr.sts').length, rows: e.querySelectorAll('tbody tr:not(.sts)').length, fire: ([...e.querySelectorAll('tbody tr')].find((r) => /消火・避難の訓練/.test(r.textContent)) || {}).textContent }; });
+  t('実施状況の一覧は 事業所ごと・種類ごとに 決まった回数・開いた回数・次の予定・記録の有無・根拠 を並べる', st.heads.join() === '種別,名前,決まった回数,開いた回数（開いた日）,次の予定,記録の有無,根拠' && st.sites === 3 && st.rows >= 30, st.heads);
+  t('貼って入れた回が、開いた回数と記録の有無（場所）に数えられる', /5\/21/.test(st.fire || '') && /場所1/.test(st.fire || ''), st.fire);
+  t('紙の下に 根拠の基準の条 と、一次資料の確かめた日 がある', /根拠の基準の条/.test(st.text) && /確かめた日 2026年12月26日/.test(st.text) && /消防法施行規則/.test(st.text), st.text.slice(-500));
+  t('紙に氏名が無い・施設名と印刷日がある', NAMES.every((n) => st.text.indexOf(n) < 0) && /印刷日/.test(st.text));
+  await P.page.emulateMedia({ media: 'print' });
+  const pdf = await P.page.pdf({ preferCSSPageSize: true, printBackground: true });
+  const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+  t('架空の3事業所の実施状況の一覧は A4 1枚に収まる', pages === 1, pages);
+  t('画面のエラーは無い', P.errs.length === 0, P.errs);
+  await P.ctx.close();
 }
 
 await browser.close(); srv.close && srv.close();
