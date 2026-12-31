@@ -37,8 +37,10 @@
  *   非公開のリポジトリに Issue を作る（care-backend の 0015・supabase/functions/su-report）。合言葉は要らない。
  *   ログインしていない端末・新しい受け口に届かない・断られた時だけ、移行の間は今までの合言葉の受け口へ送る（代表者の選択）。
  *
- * 使い方: 各ツールの </body> の直前で
- *   <script src="su-report.js?v=2026-10-10" data-tool="週間計画"></script>
+ * 使い方: 各ツールの </body> の直前で（?v= は今の版の日付・全画面で同じ値にそろえる）
+ *   <script defer src="su-report.js?v=YYYY-MM-DD" data-tool="週間計画"></script>
+ *   defer を付けて後読みにする（画面を描くのを待たせない・2026-12-30）。エラーの自動報告を行わない画面は data-auto="off" を足す。
+ *   決まりの全文は .claude/rules/shared-parts.md
  */
 (function () {
   'use strict';
