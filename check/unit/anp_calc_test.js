@@ -172,6 +172,116 @@ say('10. 反証レビュー（2026-12-26）で見つけた数え方');
   t('紙でも、前の年度の日付は年つきで最初の月に出す', /●2027\/2\/20/.test(ys2), ys2.slice(0, 200));
 }
 
+say('12. 過去の記録を表から貼ってまとめて入れる（2026-12-31 本人指示）');
+{
+  const items = A.itemsFor('facility', { cfg: A.normCfg({}), sec: null });
+  const o = { items, today: '2026-01-14', site: 'facility', sites: ['facility', 'visit', 'day'], siteLabels: { facility: '見本ホーム', visit: '見本ヘルパー', day: '見本の里' }, exists: () => false };
+  t('日付は 西暦・令和・平成 を読み、年の無い日付は読まない（年度を推し量らない）', A.pasteDate('2025/6/10') === '2025-06-10' && A.pasteDate('2025年6月10日') === '2025-06-10' && A.pasteDate('令和7年6月10日') === '2025-06-10' && A.pasteDate('R7.6.10') === '2025-06-10'
+    && A.pasteDate('令和元年5月1日') === '2019-05-01' && A.pasteDate('２０２５／６／１０（火）') === '2025-06-10' && A.pasteDate('6/10') === '' && A.pasteDate('2025/2/30') === '' && A.pasteDate('') === '',
+    [A.pasteDate('2025/6/10'), A.pasteDate('令和7年6月10日'), A.pasteDate('R7.6.10'), A.pasteDate('２０２５／６／１０（火）'), A.pasteDate('6/10')]);
+  t('タブ区切りを ます に分け、"…" の中の改行とタブはそのまま読む。空の行は捨てる', JSON.stringify(A.pasteCells('a\tb\n\n"c\nd"\t"e""f"\n')) === JSON.stringify([['a', 'b'], ['c\nd', 'e"f']]), A.pasteCells('a\tb\n\n"c\nd"\t"e""f"\n'));
+  t('タブが無ければカンマ区切り', JSON.stringify(A.pasteCells('2025/6/10,消防訓練')) === JSON.stringify([['2025/6/10', '消防訓練']]));
+  t('種類は、当たる項目が1つの時だけ決める', A.matchItem('消防訓練', items).code === 'd_fire' && A.matchItem('身体拘束適正化委員会', items).code === 'c_restraint' && A.matchItem('虐待防止研修', items).code === 't_abuse' && A.matchItem('ＢＣＰ訓練', items).code === 'd_bcp',
+    ['消防訓練', '身体拘束適正化委員会', '虐待防止研修', 'ＢＣＰ訓練'].map((n) => A.matchItem(n, items)));
+  const amb = A.matchItem('感染症', items), none = A.matchItem('お花見', items);
+  t('当たる項目が2つ以上・0 の時は決めず、人が選ぶ', amb.code === '' && amb.cands.length >= 2 && none.code === '' && none.cands.length === 0 && A.matchItem('', items).code === '', [amb, none]);
+  t('名前がそのまま同じ項目は、その項目', items.every((it) => A.matchItem(it.label, items).code === it.code), items.filter((it) => A.matchItem(it.label, items).code !== it.code).map((it) => it.label));
+  t('足した項目は名前で当てる', A.matchItem('口腔ケアの勉強会', items.concat([{ code: 'u_abc', type: 't', label: '口腔ケアの勉強会', n: 1 }])).code === 'u_abc');
+
+  const text = ['開催日\t名称\tテーマ\t参加人数\t保管場所\t事業所',
+    '令和7年5月20日\t消防訓練\t夜間想定の避難\t12名\t事務所の棚 青いファイル\t',
+    '2025/6/10\t身体拘束適正化委員会\t\t6\t\t',
+    '12/9\t虐待防止研修\t\t\t\t',
+    '2025/9/12\t感染症\t\t多数\t\t',
+    '2026/3/1\t消防訓練\t\t\t\t',
+    '2025/5/20\t消防訓練\t\t\t\t',
+    '2025/8/5\t虐待防止委員会\t\t\t\t全事業所',
+    '2025/8/6\t虐待防止委員会\t\t\t\tどこか'].join('\n');
+  const r = A.pasteRows(text, o), R = r.rows;
+  t('見出しの行があれば列の名前で読む（別の呼び名も）', r.head === true && r.cols.join() === 'date,kind,title,count,where,site' && R.length === 8 && R[0].line === 2, r.cols);
+  t('読めた行は 日付・種類・題・人数・場所・事業所 がそろう', R[0].date === '2025-05-20' && R[0].code === 'd_fire' && R[0].title === '夜間想定の避難' && R[0].count === '12' && R[0].where === '事務所の棚 青いファイル' && R[0].sites.join() === 'facility' && R[0].errs.length === 0 && !R[0].dup, R[0]);
+  t('年の無い日付・数字でない人数・今日より後の日・読めない事業所は、直す所として出す', /読めません/.test(R[2].errs.join()) && /数字/.test(R[3].errs.join()) && /今日より後/.test(R[4].errs.join()) && /事業所/.test(R[7].errs.join()), R.map((x) => x.errs));
+  t('同じ貼り付けの中の同じ日・同じ種類は「もう入っている」', R[5].dup === true && R[0].dup === false);
+  t('事業所の欄は「全事業所」で全部', R[6].sites.join() === 'facility,visit,day');
+  const r2 = A.pasteRows('2025/5/20\t消防訓練\n2025/6/10\t身体拘束適正化委員会', Object.assign({}, o, { exists: (code, date) => code === 'd_fire' && date === '2025-05-20' }));
+  t('見出しが無ければ決まった順で読み、もう入っている回は印を付ける', r2.head === false && r2.rows.length === 2 && r2.rows[0].dup === true && r2.rows[1].dup === false && r2.rows[1].code === 'c_restraint', r2.rows);
+  t('貼った行に無い回は1つも作らない（行の数は貼った行の数）', A.pasteRows('', o).rows.length === 0 && A.pasteRows('\n\n', o).rows.length === 0 && r2.rows.length === 2);
+  /* 反証レビュー（2026-12-31）の指摘 */
+  const g = (n, list) => A.matchItem(n, list || items);
+  t('名前から選んだ行には印が付く（名前がそのまま同じ行には付かない）', R[0].guess === true && A.pasteRows('2025/5/20\t' + items.find((i) => i.code === 'd_fire').label, o).rows[0].guess === false);
+  t('洪水の避難訓練・防災訓練は、消火の訓練に1つだけ当てない（人が選ぶ）', g('洪水避難訓練').code === '' && g('洪水避難訓練').cands.length >= 2 && g('防災訓練').code === '' && g('防災訓練').cands.length >= 2, [g('洪水避難訓練'), g('防災訓練')]);
+  t('1人1回の研修と、種類の語が2つある名前・種類の語が無い名前は、自動で決めない', g('認知症ケア研修').code === '' && g('感染症研修及び訓練').code === '' && g('事故防止委員会・研修').code === '' && g('虐待').code === '', [g('認知症ケア研修'), g('感染症研修及び訓練'), g('虐待')]);
+  t('あいまいな見出し（場所・内容・出席・名前・区分）は列に当てない', A.pasteRows('開催日\t名称\t場所\t内容\n2025/5/20\t消防訓練\t2階会議室\t避難', o).rows[0].where === '' && A.pasteRows('開催日\t名称\t場所\t内容\n2025/5/20\t消防訓練\t2階会議室\t避難', o).rows[0].title === '');
+  t('閉じていない " があっても、後ろの行を1ますに飲み込まない', A.pasteCells('"a\tb\nc\td').length === 2, A.pasteCells('"a\tb\nc\td'));
+  const by = { facility: items, visit: A.itemsFor('visit', { cfg: A.normCfg({}), sec: null }), day: A.itemsFor('day', { cfg: A.normCfg({}), sec: null }) };
+  const o2 = Object.assign({}, o, { itemsBySite: by, single: (c) => /^c_(abuse|restraint|infection|accident)$/.test(c) });
+  const rs = A.pasteRows(['2025/5/20\tBCP研修\t\t\t\t', '2025/5/20\tBCP研修\t\t\t\t全事業所', '2025/8/5\t虐待防止委員会\t\t\t\t', '2025/8/5\t虐待防止委員会\t\t\t\t訪問', '2025/7/1\t身体拘束適正化委員会\t\t\t\t訪問'].join('\n'), o2).rows;
+  t('事業所の欄が違っても、同じ日の同じ研修（事業所が重なる）・同じ委員会は「もう入っている」', !rs[0].dup && rs[1].dup && !rs[2].dup && rs[3].dup, rs.map((x) => [x.code, x.sites, x.dup]));
+  t('行の事業所に無い種類は、無い事業所を答える', rs[4].code === '' || A.siteMiss(rs[4], by).join() === 'visit' ? true : false, rs[4]);
+  t('事業所に無い種類の見分け（siteMiss）', A.siteMiss({ code: 'c_restraint', sites: ['facility', 'visit'] }, by).join() === 'visit' && A.siteMiss({ code: 't_abuse', sites: ['facility', 'visit'] }, by).length === 0);
+  const nest = Object.assign({}, o, { siteLabels: { facility: 'ひまわり', visit: 'ヘルパーひまわり', day: 'デイサービスひまわり' } });
+  t('呼び名が入れ子でも、書いた事業所だけに当てる', A.pasteRows('2025/5/20\t消防訓練\t\t\t\tデイサービスひまわり', nest).rows[0].sites.join() === 'day' && A.pasteRows('2025/5/20\t消防訓練\t\t\t\tひまわり', nest).rows[0].sites.join() === 'facility'
+    && A.pasteRows('2025/5/20\t消防訓練\t\t\t\tひまわり・デイサービスひまわり', nest).rows[0].sites.join() === 'facility,day');
+  const big = Array.from({ length: A.PASTE_MAX + 7 }, (_, i) => '2025/5/20\t消防訓練').join('\n');
+  t('多すぎる行は読まず、読まなかった数を答える', A.pasteRows(big, o).rows.length === A.PASTE_MAX && A.pasteRows(big, o).more === 7);
+  const note = A.paperNote({ title: '夜間想定の避難', count: '12', where: '事務所の棚', note: '消防署の立ち会い' });
+  t('題・出席の人数・記録の場所は決まった行で書き、同じ形で読み戻せる', note === '題：夜間想定の避難\n出席：12名\n記録の場所：事務所の棚\n消防署の立ち会い' && JSON.stringify(A.paperParse(note)) === JSON.stringify({ title: '夜間想定の避難', count: '12', where: '事務所の棚', note: '消防署の立ち会い' }), [note, A.paperParse(note)]);
+  t('前に入れたメモ（決まった行の無い文）はそのままメモとして読む', A.paperParse('紙で保管').note === '紙で保管' && A.paperParse('紙で保管').where === '' && A.paperNote({}) === '');
+  t('紙の委員会の記録は、話し合った事が決まった文で始まる「開催した」会議だけ', A.isPaperMeet({ status: 'held', body: { discuss: A.PAPER + '\n題：見本' } }) && !A.isPaperMeet({ status: 'plan', body: { discuss: A.PAPER } }) && !A.isPaperMeet({ status: 'held', body: { discuss: '話し合った' } })
+    && A.paperMeetText({ status: 'held', body: { discuss: A.PAPER + '\n題：見本' } }) === '題：見本');
+  const ask = A.askSheetText(items, '見本ホーム').split('\n');
+  const need = items.filter((i) => !i.once && i.n).reduce((a, i) => a + i.n, 0);
+  t('記入用の表は、貼り付けの口と同じ見出しで、決まった回数の分の行（開いた日・題・人数・場所は空）', ask[0] === '開いた日\t種類\t題\t出席の人数\t記録のある場所\t事業所' && ask.length === need + 1 && ask.slice(1).every((l) => { const c = l.split('\t'); return c[0] === '' && c[1] && c[2] === '' && c[3] === '' && c[4] === '' && c[5] === '見本ホーム'; }), ask.slice(0, 3));
+  const back = A.pasteRows(ask.join('\n'), o);
+  t('書く前の記入用の表を貼っても、入れられる行は無い（開いた日が無い）', back.head && back.rows.length === need && back.rows.every((x) => x.errs.length > 0 && x.code), back.rows.filter((x) => !x.errs.length || !x.code).slice(0, 2));
+}
+
+say('13. 見張りを始める日の前と後（2026-12-31 本人指示）');
+{
+  const items = A.itemsFor('facility', { cfg: A.normCfg({}), sec: null });
+  const fire = items.find((i) => i.code === 'd_fire'), ab = items.find((i) => i.code === 't_abuse');
+  const mk = (wf) => ({ facility: [fire, ab].map((it) => ({ it, slots: A.slotsOf(it, A.fyRange(2025, 4), [], '2026-01-14', 'facility', wf) })), day: [{ it: fire, slots: A.slotsOf(fire, A.fyRange(2025, 4), [], '2026-01-14', 'day', wf) }] });
+  const now = A.overList(mk('2026-01-01')), was = A.overList(mk('2025-04-01'));
+  t('見張りの日を前にすると、期限を過ぎた回が増える', now.length === 0 && was.length > 0, [now.length, was.length]);
+  t('同じ項目・同じ期限は、複数の事業所でも1回（札と同じ数え方）', was.filter((x) => x.code === 'd_fire').every((x) => x.sites.join() === 'facility,day') && new Set(was.map((x) => x.code + x.due)).size === was.length, was);
+  t('期限の順に並ぶ', was.every((x, i) => !i || was[i - 1].due <= x.due));
+  const d = A.overDiff(now, was), d2 = A.overDiff(was, now);
+  t('前と後の違いは、新しく数える回と数えなくなる回', d.add.length === was.length && d.drop.length === 0 && d2.add.length === 0 && d2.drop.length === was.length && A.overDiff(was, was).add.length === 0);
+}
+
+say('14. 年度の実施状況の一覧（A4 縦1枚・2026-12-31 本人指示）');
+{
+  const items = A.itemsFor('facility', { cfg: A.normCfg({}), sec: null });
+  const fire = items.find((i) => i.code === 'd_fire'), ab = items.find((i) => i.code === 't_abuse'), dem = items.find((i) => i.once);
+  const recs = [{ id: 'rec00101', kind: 'held', item: 'd_fire', date: '2025-05-20', rev: 1, body: { sites: ['facility'], tg: ['S0001'], att: ['S0001'] } },
+    { id: 'rec00102', kind: 'past', item: 'd_fire', date: '2025-11-18', rev: 1, body: { sites: ['facility'], note: A.paperNote({ title: '夜間想定', count: '9', where: '事務所の棚' }) } }];
+  const fr25 = A.fyRange(2025, 4), opt = { fyr: fr25, today: '2026-01-14', nFiles: () => 0 };
+  const rowF = { it: fire, slots: A.slotsOf(fire, fr25, recs, '2026-01-14', 'facility', '2025-04-01') };
+  const sF = A.statusRow(rowF, opt);
+  t('開いた回数・開いた日・記録の形を数える（画面の記録と、場所の書いてある過去の記録）', sF.all === 2 && sF.held === 2 && sF.dates.join() === '2025-05-20,2025-11-18' && sF.rec.app === 1 && sF.rec.where === 1 && sF.rec.none === 0 && sF.next === '済' && !sF.late, sF);
+  t('添付のある過去の記録は「添付」、メモだけの過去の記録は「メモ」、何も無い過去の記録は「無」', A.recKind(recs[1], 2) === 'file' && A.recKind({ kind: 'past', body: { note: '紙で保管' } }, 0) === 'memo' && A.recKind({ kind: 'past', body: { note: '' } }, 0) === 'none' && A.recKind(recs[0], 0) === 'app' && A.recKind(null, 0) === 'none'
+    && A.recKind({ status: 'held', body: { discuss: A.PAPER + '\n記録の場所：書庫' } }, 0) === 'where' && A.recKind({ status: 'held', body: { discuss: '話し合った事' } }, 0) === 'app');
+  t('記録の有無の文', A.statusRecText(sF.rec) === '有2（画面1・場所1）' && A.statusRecText({ app: 0, file: 0, where: 0, none: 0 }) === '—' && A.statusRecText({ app: 1, file: 0, where: 0, none: 2 }) === '有1（画面1）／無2' && A.statusRecText({ app: 0, file: 0, where: 0, none: 1 }) === '無1' && A.statusRecText({ app: 0, file: 0, where: 0, memo: 2, none: 0 }) === '有2（メモ2）');
+  const rowA = { it: ab, slots: A.slotsOf(ab, fr25, [], '2026-01-14', 'facility', '2025-04-01') };
+  const sA = A.statusRow(rowA, opt);
+  t('開いていない回は「開いた」に数えず、期限を過ぎた回は未開催と期限を出す', sA.held === 0 && sA.dates.length === 0 && (sA.late ? /^未開催（期限 /.test(sA.next) : /予定$/.test(sA.next)), sA);
+  const fire1 = Object.assign({}, fire, { n: 1 });
+  const sD = A.statusRow({ it: fire1, slots: A.slotsOf(fire1, fr25, [], '2026-01-14', 'facility', '2025-04-01') }, opt);
+  t('基準に回数がある物を違う回数にした時は ※ でなく ＊（基準に定めが無い物と分ける）', fire.fixed === true && sF.own === false && sF.diff === false && sD.diff === true && sD.own === false && sA.diff === false, [sF.own, sF.diff, sD.own, sD.diff]);
+  t('見張りを始める日より前の回は、開いた回数の分母に数えない（年間の表と同じ）', A.statusRow({ it: fire, slots: A.slotsOf(fire, fr25, [], '2026-01-14', 'facility', '2025-12-01') }, opt).all === A.rowSum(A.slotsOf(fire, fr25, [], '2026-01-14', 'facility', '2025-12-01')).all);
+  t('1人1回の研修は回数を数えず、受講の一覧へ案内する', !!dem && A.statusRow({ it: dem, slots: [] }, opt).next === '受講の一覧で確かめる' && A.mineText(dem) === '1人1回');
+  const evil = '<img src=x onerror=1>';
+  const html = A.statusSheet({ fyr: fr25, today: '2026-01-14', facility: evil, printedOn: '2026-01-14', muni: '', nFiles: () => 0,
+    blocks: [{ title: evil, rows: [rowF, { it: Object.assign({}, ab, { label: evil, clause: evil }), slots: rowA.slots }, { it: dem, slots: [] }] }] });
+  t('紙は文字を全部エスケープして組む', html.indexOf('<img') < 0 && html.indexOf('&lt;img') >= 0 && /class="anps anps-st d0"/.test(html));
+  t('紙に 決まった回数・開いた回数・次の予定・記録の有無・根拠 の列がある', ['決まった回数', '開いた回数（開いた日）', '次の予定', '記録の有無', '根拠'].every((w) => html.indexOf('>' + w + '<') >= 0));
+  t('根拠の基準の条は番号で引き、紙の下に並べる（同じ条は同じ番号）', /<b>根拠の基準の条<\/b>/.test(html) && html.indexOf('(1) ' + fire.clause.replace(/&/g, '&amp;')) >= 0 && (html.match(/<td class="r">\d+<\/td>/g) || []).length === 3);
+  t('紙の下に、ひな形の一次資料の題と確かめた日がある', html.indexOf('確かめた日 ' + A.CHECKED.slice(0, 4) + '年') >= 0 && fire.src.every((k) => html.indexOf(A.sources('').find((x) => x.key === k).title.replace(/&/g, '&amp;')) >= 0), html.slice(-600));
+  t('紙に氏名・職員の番号・メモの中身（題・場所の文）は入らない', !/S0001|夜間想定|事務所の棚/.test(html));
+  const many = Array.from({ length: 50 }, () => rowA);
+  t('行が多い時は字の大きさの級を下げる（縮小の指定は使わない）', /anps-st d3"/.test(A.statusSheet({ fyr: fr25, today: '2026-01-14', blocks: [{ title: '見本', rows: many }], nFiles: () => 0 })) && !/zoom|scale\(/.test(html));
+}
+
 say('');
 say('合格 ' + pass + ' / 不合格 ' + fail);
 process.exit(fail ? 1 : 0);
