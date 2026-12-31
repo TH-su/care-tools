@@ -26,7 +26,7 @@ t('現場の端末へ変わった時は、名簿を消してから読み込み�
 t('登録で送るのは 名前2つ・番号・版 だけ', /rpc\('res_list_cfg_put', \{ p_a: c\.a, p_b: c\.b, p_ids: c\.ids, p_rev: S\.saved\.rev \}\)/.test(JS));
 
 t('型で送るのは 名前・題・列（見出しと項目の印）・空いている居室の印・版 だけ', /'res_list_type_put', \{ p_id: id, p_row: \{ name: t\.name, title: t\.title, cols: t\.cols, vac: t\.vac \}, p_rev: rev \}/.test(JS) && /'res_list_type_del', \{ p_id: t\.id, p_rev: t\.rev \}/.test(JS));
-t('型を送る前に、名簿の方の氏名が入っていないかを確かめる', /L\.hasName\([\s\S]{0,120}S\.people\)[\s\S]{0,200}return; \}\s*typeCall\('res_list_type_put'/.test(JS));
+t('型を送る前に、名簿の方の氏名と居室の番号が入っていないかを確かめる', /L\.hasName\([\s\S]{0,120}S\.people\)[\s\S]{0,200}return; \}\s*if \(L\.hasRoom\([^\n]*return; \}\s*typeCall\('res_list_type_put'/.test(JS));
 t('現場の端末へ変わった時は、自動で入れる項目も消す', /S\.people = \[\]; S\.vals = null; S\.valKeys = \[\];/.test(JS));
 
 console.log('3. 紙');

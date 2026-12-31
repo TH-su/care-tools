@@ -4,7 +4,7 @@
  *   列に自動で入れると選んだ項目（res_list_vals_get・選んだ時だけ・食事の形と薬局・居宅の名前だけ）
  * ・書く物: その設定（res_list_cfg_put）と型（res_list_type_put・res_list_type_del＝名前・題・見出し・項目の印・空いている居室の印）だけ。氏名は送らない。端末・URL には何も残さない
  * ・画面に見えている紙が、そのまま印刷される紙（別に組まない）。紙の形は resident-list-calc.js が決める。外部の AI へは送らない
- * ・設定の口・型の口がまだ無い時（統合 0271・0290 の前）も、その場で名前と受ける方・題と見出しを入れて刷れる
+ * ・設定の口・型の口がまだ無い時（統合 0271・0292 の前）も、その場で名前と受ける方・題と見出しを入れて刷れる
  * ・試験: check/unit/resident_list_page_test.js・check/resident_list_e2e.mjs（架空の方だけ） */
 (function (root) {
   'use strict';
@@ -54,6 +54,7 @@
 
   /* ── 読み込み ── */
   function load() {
+    if (S.tbusy) { S.again = true; return; }   /* 型を残している間は、終わってから読み直す */
     var my = ++S.gen;
     S.state = 'loading'; S.err = ''; S.msg = null; render();
     /* 名簿は新しい保存先からだけ読む（Google へは流さない） */
@@ -82,21 +83,33 @@
     });
   }
 
-  /* ── チェック一覧表の型（統合 0290） ── */
+  /* ── チェック一覧表の型（統合 0292） ── */
   function readTypes() {
     return rpc('res_list_types_get').then(function (d) { if (!d || d.ok !== true) throw { message: 'bad answer' }; return { list: L.normTypes(d), none: false, bad: false }; })
       ['catch'](function (e) { var m = missing(e); if (!m) note('型の読み込み', e); return { list: [], none: m, bad: !m }; });
+  }
+  function rereadTypes() {
+    var my = S.gen;
+    S.tbusy = true; paintTypes();
+    readTypes().then(function (r) {
+      S.tbusy = false;
+      if (my !== S.gen) return;
+      S.typesBad = r.bad; S.noTypes = r.none; if (!r.bad) S.types = r.list;
+      paintTypes(); later();
+    });
   }
   function nowType() { return L.typeOf({ title: S.title, cols: S.cols, heads: S.heads, fields: S.fields, vac: S.vacChk }); }
   function curType() { return S.types.filter(function (t) { return t.id === S.tid; })[0] || null; }
   function snap() { return { title: S.title, cols: S.cols, heads: S.heads.slice(), fields: S.fields.slice(), vac: S.vacChk, tid: S.tid }; }
   function putBack(o) { S.title = o.title; S.cols = o.cols; S.heads = o.heads.slice(); S.fields = o.fields.slice(); S.vacChk = o.vac; S.tid = o.tid; }
   function useType(t) {
+    if (t.id === S.tid && L.sameType(nowType(), t)) return;   /* 続けて2回押した時に「元に戻す」を消さない */
     var was = snap(), blank = !was.tid && L.sameType(nowType(), L.typeOf({ cols: L.DEF_COLS, vac: true })), same = curType() && L.sameType(nowType(), curType());
     putBack({ title: t.title, cols: t.cols.length, heads: t.cols.map(function (c) { return c.h; }), fields: t.cols.map(function (c) { return c.f; }), vac: t.vac, tid: t.id });
     S.tdel = false;
     /* 残していない入力があった時は、戻せるようにする */
-    S.tmsg = blank || same ? null : { cls: '', text: '入れてあった題と見出しを「' + t.name + '」に替えました。', back: was };
+    var back = blank ? null : same ? S.tmsg && S.tmsg.back : was;   /* 続けて別の型を押した時は、手で入れた分へ戻せるままにする */
+    S.tmsg = !back ? null : { cls: '', text: '入れてあった題と見出しを「' + t.name + '」に替えました。', back: back };
     paintSet(); paintSheet(); needVals(); focusOn('rl-t-' + t.id);
   }
   function focusOn(id) { var e = $(id); if (e) e.focus(); }
@@ -104,7 +117,8 @@
     var er = d && d.error;
     return er === 'full' ? '型は' + L.MAX_TYPES + '個までです。使わない型を消すと、残せます。'
       : er === 'dup' ? '同じ名前の型があります。別の名前にしてください。'
-        : er === 'conflict' || er === 'gone' ? 'ほかの端末で先に変わっていたので、型の一覧を読み直しました。画面の内容はそのままです。確かめてから、もう一度押してください。'
+        : er === 'gone' ? 'この型は、ほかの端末で消されていました。画面の内容はそのままです。残す時は、新しい名前を付けて「型に残す」を押してください。'
+        : er === 'conflict' ? 'ほかの端末で先に変わっていたので、型の一覧を読み直しました。画面の内容はそのままです。確かめてから、もう一度押してください。'
           : '残せませんでした。題・見出し・名前に < > { } は使えません。';
   }
   /* 型の保存・消すの共通の流れ。成功・食い違いの後は一覧を読み直す（ほかの端末で足した型も出る） */
@@ -115,26 +129,30 @@
     rpc(name, args).then(function (d) {
       if (!d || (d.ok !== true && !d.error)) throw { message: 'bad answer' };
       return readTypes().then(function (r) {
-        if (my !== S.gen) { S.tbusy = false; return; }
-        S.tbusy = false; S.typesBad = r.bad;
+        S.tbusy = false;
+        if (my !== S.gen) return;
+        S.typesBad = r.bad;
         if (!r.bad) S.types = r.list;
         if (d.ok === true) ok(d); else S.tmsg = { cls: 'err', text: typeNg(d) };
         if (S.tid && !curType()) S.tid = '';
-        S.tdel = false; paintTypes();
+        S.tdel = false; paintTypes(); later();
       });
     })['catch'](function (e) {
       S.tbusy = false; note('型の保存', e);
       if (my !== S.gen) return;
       S.tmsg = { cls: 'err', text: txt(e && e.code) === '42501' ? 'このアカウントでは型を変えられません（事務所・管理者だけ）。' : '型を変えられませんでした。通信の状態を確かめて、もう一度押してください。印刷はこのままできます。' };
-      paintTypes();
+      paintTypes(); later();
     });
   }
+  function later() { if (S.again) { S.again = false; load(); } }
   function saveType(id, rev, name) {
     var t = nowType(); t.name = txt(name).trim();
     if (!t.name) { S.tmsg = { cls: 'err', text: '型の名前を入れてください。' }; paintTypes(); focusOn('rl-tname'); return; }
     if (L.hasName([t.name, t.title].concat(t.cols.map(function (c) { return c.h; })), S.people)) { S.tmsg = { cls: 'err', text: '入居者の氏名が入っているので残せません。氏名を消してから押してください。' }; paintTypes(); return; }
+    if (L.hasRoom([t.name, t.title].concat(t.cols.map(function (c) { return c.h; })), S.rooms.concat(S.people.map(function (p) { return p.room; })))) { S.tmsg = { cls: 'err', text: '居室の番号が入っているので残せません。番号を消してから押してください。' }; paintTypes(); return; }
     typeCall('res_list_type_put', { p_id: id, p_row: { name: t.name, title: t.title, cols: t.cols, vac: t.vac }, p_rev: rev }, function (d) {
-      S.tid = txt(d.id); S.tname = '';
+      S.tid = txt(d.id);
+      if (!id && S.tname.trim() === t.name) S.tname = '';   /* 待つ間に入れた次の名前は消さない */
       S.tmsg = { cls: 'ok', text: '「' + t.name + '」を残しました。ほかの事務所の端末でも使えます。' };
     });
   }
@@ -145,6 +163,8 @@
   /* ── 列に自動で入れる項目（食事の形・薬局・居宅の名前は、選んだ時に初めて読む） ── */
   function wantKeys() { return S.fields.slice(0, S.cols).filter(function (k, i, a) { var f = L.fieldOf(k); return f && f.db && a.indexOf(k) === i; }); }
   function valsShort() { return S.tab === 'chk' && wantKeys().some(function (k) { return S.valKeys.indexOf(k) < 0; }); }
+  /* 読めた答えに入っていない方の人数（名簿と項目を読んだ時刻がずれた時など） */
+  function valsLack() { return S.tab === 'chk' && S.vals && !valsShort() && wantKeys().length ? S.people.filter(function (p) { return !S.vals[p.id]; }).length : 0; }
   function needVals(again) {
     var my = S.gen, lack = wantKeys().filter(function (k) { return S.valKeys.indexOf(k) < 0; });
     if (S.state !== 'ok' || !lack.length || S.valState === 'loading' || (S.valState === 'err' && !again)) { paintMsg(); paintPrint(); return; }
@@ -220,7 +240,7 @@
   }
   function print() {
     if (S.state !== 'ok' || (valsShort() && S.valState === 'loading')) return;
-    var go = function () { try { if (!S.rooms.length) { S.rooms = L.roomsOf(F() ? F().roomPlan() : null); paintSheet(); } root.print(); } catch (e) { note('印刷', e); S.msg = { cls: 'err', text: '印刷を開けませんでした。もう一度押してください。' }; paintMsg(); } };
+    var go = function () { if (valsShort() && S.valState === 'loading') { ng('列に入れる項目を読んでいます。終わってから、もう一度押してください。'); return; } try { if (!S.rooms.length) { S.rooms = L.roomsOf(F() ? F().roomPlan() : null); paintSheet(); } root.print(); } catch (e) { note('印刷', e); S.msg = { cls: 'err', text: '印刷を開けませんでした。もう一度押してください。' }; paintMsg(); } };
     var ng = function (m) { S.msg = { cls: 'warn', text: txt(m) }; paintMsg(); };
     if (root.SUPrint && typeof root.SUPrint.facGate === 'function') root.SUPrint.facGate(go, ng); else go();
   }
@@ -242,13 +262,14 @@
   function paintMsg() {
     var bad = S.state === 'ok' && S.cfgBad, b = $('rl-msg');
     var short = S.state === 'ok' && valsShort() && S.valState === 'err';   /* 自動で入れる列が空のまま、気づかずに刷らないため */
-    var m = S.msg || (short ? { cls: 'warn', text: '列に自動で入れる項目を読めませんでした。その列は空のままです。もう一度読み込んでください。' } : null) || (bad ? { cls: 'warn', text: '登録してある歯科の名前と受ける方を読めませんでした。もう一度読み込むか、この場で入れて印刷してください。' } : null);
+    var lack = S.state === 'ok' ? valsLack() : 0;
+    var m = (short ? { cls: 'warn', text: (S.msg ? S.msg.text + ' ' : '') + '列に自動で入れる項目を読めませんでした。その列は空のままです。もう一度読み込んでください。' } : null) || (lack ? { cls: 'warn', text: (S.msg ? S.msg.text + ' ' : '') + '自動で入れる項目を読めなかった方が ' + lack + '名います。その方の欄は空です。' } : null) || S.msg || (bad ? { cls: 'warn', text: '登録してある歯科の名前と受ける方を読めませんでした。もう一度読み込むか、この場で入れて印刷してください。' } : null);
     b.className = 'rl-msg' + (m ? ' ' + m.cls : ''); clear(b); b.hidden = !m;
     if (m) b.appendChild(document.createTextNode(m.text));
     if (short) b.appendChild(h('button', { type: 'button', class: 'rl-btn', id: 'rl-vals-re', onclick: function () { needVals(true); } }, 'もう一度読み込む'));
     else if (bad) b.appendChild(h('button', { type: 'button', class: 'rl-btn', id: 'rl-reload', onclick: load }, 'もう一度読み込む'));
   }
-  function paintPrint() { var b = $('rl-print'), w = S.state === 'ok' && valsShort() && S.valState === 'loading'; b.disabled = S.state !== 'ok' || w; b.textContent = w ? '項目を読んでいます…' : '印刷する（A4 縦）'; }
+  function paintPrint() { var b = $('rl-print'), w = S.state === 'ok' && valsShort() && S.valState === 'loading'; b.disabled = S.state !== 'ok' || w; $('rl-work').classList.toggle('wait', w); b.textContent = w ? '項目を読んでいます…' : '印刷する（A4 縦）'; }
   function paintSave() { var b = $('rl-save'); if (!b) return; b.hidden = S.noDb; b.disabled = S.saving || !dirty(); b.textContent = S.saving ? '登録しています…' : dirty() ? '登録する' : '登録済み'; }
   function field(label, input, hint) { return h('label', { class: 'rl-f' }, [h('span', null, label), input, hint ? h('small', null, hint) : null]); }
   function input(id, val, at, on) {
@@ -286,9 +307,9 @@
       } }, '名簿にいない方 ' + lost + '名を外す') : null,
       saveBtn()];
   }
-  /* 型の箱: 一覧から1押しで呼び出す・今の内容を残す・直す・消す。口が無い時（統合 0290 の前）は出さない */
+  /* 型の箱: 一覧から1押しで呼び出す・今の内容を残す・直す・消す。口が無い時（統合 0292 の前）は出さない */
   function paintTypes() {
-    var box = $('rl-types'); if (!box) return;
+    var box = $('rl-types'); if (!box || (S.comp && box.contains(S.comp))) return;   /* 型の名前を日本語に変換している間は描き直さない */
     var act = document.activeElement, had = act && box.contains(act) ? act.id : '', pos = had === 'rl-tname' ? act.selectionStart : null;
     clear(box);
     if (S.noTypes) return;
@@ -298,7 +319,7 @@
       return h('button', { type: 'button', id: 'rl-t-' + t.id, 'aria-pressed': t.id === S.tid ? 'true' : 'false', disabled: S.tbusy, onclick: function () { useType(t); } }, [h('b', null, t.name), t.id === S.tid && edited ? h('small', null, '直しています') : h('small', null, t.cols.length + '列')]);
     })));
     else if (!S.typesBad) box.appendChild(h('p', { class: 'rl-n' }, 'まだありません。下の題と見出しを入れて、名前を付けて残すと、ここから1押しで出せます。'));
-    if (S.typesBad) box.appendChild(h('p', { class: 'rl-tm err' }, '型の一覧を読めませんでした。題と見出しを入れて刷ることはできます。'));
+    if (S.typesBad) box.appendChild(h('p', { class: 'rl-tm err' }, ['型の一覧を読めませんでした。題と見出しを入れて刷ることはできます。', h('button', { type: 'button', class: 'rl-lk', id: 'rl-tre', disabled: S.tbusy, onclick: rereadTypes }, 'もう一度読み込む')]));
     if (S.tmsg) box.appendChild(h('p', { class: 'rl-tm ' + S.tmsg.cls, role: 'status' }, [S.tmsg.text, S.tmsg.back ? h('button', { type: 'button', class: 'rl-lk', id: 'rl-tback', onclick: function () { putBack(S.tmsg.back); S.tmsg = null; paintSet(); paintSheet(); needVals(); focusOn('rl-title'); } }, '元に戻す') : null]));
     if (cur && S.tdel) box.appendChild(h('div', { class: 'rl-ta', role: 'group', 'aria-label': '型を消す確かめ' }, [h('span', null, '「' + cur.name + '」を消しますか？'),
       h('button', { type: 'button', class: 'rl-btn', id: 'rl-tdel-ok', disabled: S.tbusy, onclick: function () { dropType(cur); } }, '消す'),
@@ -308,11 +329,11 @@
       h('button', { type: 'button', class: 'rl-btn', id: 'rl-tdel', disabled: S.tbusy, onclick: function () { S.tdel = true; S.tmsg = null; paintTypes(); focusOn('rl-tdel-no'); } }, '消す')]));
     if (S.types.length >= L.MAX_TYPES) box.appendChild(h('p', { class: 'rl-n' }, '型は' + L.MAX_TYPES + '個までです。使わない型を消すと、新しく残せます。'));
     else if (!S.typesBad) box.appendChild(h('div', { class: 'rl-ta' }, [
-      h('input', { type: 'text', id: 'rl-tname', value: S.tname, maxlength: 20, autocomplete: 'off', placeholder: '新しい型の名前', 'aria-label': '新しい型の名前', oninput: function () { S.tname = this.value; } }),
+      h('input', { type: 'text', id: 'rl-tname', value: S.tname, maxlength: 20, autocomplete: 'off', placeholder: '新しい型の名前', 'aria-label': '新しい型の名前', oninput: function () { S.tname = this.value; }, oncompositionstart: function () { S.comp = this; }, oncompositionend: function () { S.comp = null; S.tname = this.value; setTimeout(paintTypes, 0); } }),
       h('button', { type: 'button', class: 'rl-btn', id: 'rl-tnew', disabled: S.tbusy, onclick: function () { saveType(null, null, S.tname); } }, S.tbusy ? '残しています…' : '型に残す')]));
     if (had) { var e = $(had); if (e) { e.focus(); if (pos !== null) e.setSelectionRange(pos, pos); } }
   }
-  /* 列に入れる物の選び。食事の形・薬局・居宅は、口が無い時（統合 0290 の前）は出さない */
+  /* 列に入れる物の選び。食事の形・薬局・居宅は、口が無い時（統合 0292 の前）は出さない */
   function fieldPick(k) {
     var sel = h('select', { id: 'rl-f' + k, 'aria-label': (k + 1) + '列目に入れる物', onchange: function () {
       var was = L.fieldOf(S.fields[k]), now = L.fieldOf(this.value), head = txt(S.heads[k]).trim();
@@ -370,14 +391,14 @@
     $('rl-gate').hidden = true; $('rl-app').hidden = false;
     $('rl-print').addEventListener('click', print);
     Array.prototype.forEach.call($('rl-tabs').querySelectorAll('button'), function (b) {
-      b.addEventListener('click', function () { S.tab = b.getAttribute('data-tab'); S.msg = null; S.tmsg = null; S.tdel = false; render(); });
+      b.addEventListener('click', function () { S.tab = b.getAttribute('data-tab'); S.msg = null; if (S.tmsg && !S.tmsg.back && S.tmsg.cls !== 'err') S.tmsg = null; S.tdel = false; render(); });
     });
     root.addEventListener('beforeunload', function (e) { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
     root.addEventListener('storage', function (e) { if (!e.key || e.key === 'su_device_role') leave(); });   /* 開いている間に現場の端末へ変わった */
     root.addEventListener('pageshow', function (e) { if (e.persisted) leave(); });   /* 「戻る」で前の画面がそのまま戻った */
     /* 開いたままの画面で古い名簿を刷らない: 30分たって戻った時は読み直す（登録していない変更がある時は読み直さない） */
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden || leave() || S.state !== 'ok' || S.saving || S.noDb || dirty() || Date.now() - S.at < 30 * 60000) return;
+      if (document.hidden || leave() || S.state !== 'ok' || S.saving || S.tbusy || S.noDb || dirty() || Date.now() - S.at < 30 * 60000) return;
       load();
     });
     if (F() && typeof F().onReady === 'function') F().onReady(function () { load(); }); else load();

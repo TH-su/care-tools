@@ -16,7 +16,7 @@
   var CHECK_SCALE = 1.1;                /* チェック一覧表は Excel の拡大 110% */
   var MAX_COLS = 8, DEF_COLS = 7, MAX_TYPES = 10;
   /* 列に自動で入れてよい項目（決まった一覧。病名・薬・アレルギーは入れない）。db＝共通 DB の口 res_list_vals_get で読む物（無い物は名簿に入っている）。
-     足す時は統合 0290 の private.res_list_cols_ok と res_list_vals_get の一覧も一緒に変える */
+     足す時は統合 0292 の private.res_list_cols_ok と res_list_vals_get の一覧も一緒に変える */
   var FIELDS = [
     { k: 'floor', nm: '階' }, { k: 'careLevel', nm: '介護度' }, { k: 'gender', nm: '性別' }, { k: 'kana', nm: 'ふりがな' },
     { k: 'mealForm', nm: '食形態', db: true }, { k: 'mealStaple', nm: '主食', db: true }, { k: 'mealSide', nm: '副食', db: true }, { k: 'thickener', nm: 'とろみ', db: true },
@@ -81,11 +81,13 @@
     ppl.forEach(function (p) { byId['_' + p.id] = p; });
     return rows.map(function (r) { return { id: r.id, room: r.room, name: r.name, v: fields.map(function (f) { return f ? valueOf(f, r, byId, vals) : ''; }) }; });
   }
-  /* 型（統合 0290）。中身は 題・列（見出しと項目の印）・空いている居室の印だけ。氏名と居室は入れない */
+  /* 型（統合 0292）。中身は 題・列（見出しと項目の印）・空いている居室の印だけ。氏名と居室は入れない */
+  /* 表計算から貼った文字に混じるタブなどは空白に替える（共通 DB が断るため） */
+  function plain(v) { return str(v).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').trim(); }
   function typeOf(o) {
     var cols = [], i;
-    for (i = 0; i < normCols(o.cols); i++) cols.push({ h: str((o.heads || [])[i]).trim(), f: fieldOf((o.fields || [])[i]) ? o.fields[i] : '' });
-    return { title: str(o.title).trim(), cols: cols, vac: !!o.vac };
+    for (i = 0; i < normCols(o.cols); i++) cols.push({ h: plain((o.heads || [])[i]), f: fieldOf((o.fields || [])[i]) ? o.fields[i] : '' });
+    return { title: plain(o.title), cols: cols, vac: !!o.vac };
   }
   function sameType(a, b) {
     return a.title === b.title && a.vac === b.vac && a.cols.length === b.cols.length && a.cols.every(function (c, i) { return c.h === b.cols[i].h && c.f === b.cols[i].f; });
@@ -102,6 +104,11 @@
   function hasName(texts, ppl) {
     var all = texts.map(function (x) { return str(x).replace(/[\s　]+/g, ''); });
     return ppl.some(function (p) { var n = p.name.replace(/　/g, ''); return n.length > 1 && all.some(function (x) { return x.indexOf(n) >= 0; }); });
+  }
+
+  /* 型に残す文字に居室の番号（3けた以上）が入っているか */
+  function hasRoom(texts, rooms) {
+    return texts.some(function (x) { return (str(x).normalize('NFKC').match(/[0-9]+/g) || []).some(function (n) { return n.length > 2 && rooms.indexOf(n) >= 0; }); });
   }
 
   /* 今日（YYYY-MM-DD）→ 日付の欄に入れておく令和の年。12月は翌年の分を作るので翌年 */
@@ -236,6 +243,6 @@
   }
   function sameCfg(x, y) { return x.a.trim() === y.a.trim() && x.b.trim() === y.b.trim() && x.ids.slice().sort().join('\n') === y.ids.slice().sort().join('\n'); }
 
-  return { FIELDS: FIELDS, MAX_TYPES: MAX_TYPES, fieldOf: fieldOf, autoRows: autoRows, typeOf: typeOf, sameType: sameType, normTypes: normTypes, hasName: hasName, MAX_COLS: MAX_COLS, DEF_COLS: DEF_COLS, people: people, roomsOf: roomsOf, rowsOf: rowsOf, cmpRoom: cmpRoom, roomKey: roomKey, defaultYear: defaultYear, dateLine: dateLine,
+  return { FIELDS: FIELDS, MAX_TYPES: MAX_TYPES, fieldOf: fieldOf, autoRows: autoRows, typeOf: typeOf, sameType: sameType, normTypes: normTypes, hasName: hasName, hasRoom: hasRoom, MAX_COLS: MAX_COLS, DEF_COLS: DEF_COLS, people: people, roomsOf: roomsOf, rowsOf: rowsOf, cmpRoom: cmpRoom, roomKey: roomKey, defaultYear: defaultYear, dateLine: dateLine,
     clinicAll: clinicAll, clinicFew: clinicFew, checkList: checkList, normCols: normCols, normCfg: normCfg, sameCfg: sameCfg, mergeCfg: mergeCfg, fit: fit, fitWrap: fitWrap };
 });

@@ -105,6 +105,8 @@ body.rl h1, body.rl h2, body.rl p { margin: 0; }
   body.rl > *:not(#rl-app), #rl-app > *:not(#rl-work), .rl-set { display: none !important; }
   .rl-work, .rl-sheets { display: block; width: auto; margin: 0; }
   .rl-paper { padding: 0; overflow: visible; }
+  .rl-work.wait .rls { display: none; }
+  .rl-work.wait::before { content: "列に入れる項目を読んでいる途中です。読み終わってから、もう一度印刷してください。"; display: block; padding: 20mm; }
   .rls { break-after: page; break-inside: avoid; }
   .rls:last-child { break-after: auto; }
 }

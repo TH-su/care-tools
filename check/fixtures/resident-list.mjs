@@ -3,7 +3,7 @@
  * snap.mjs の材料の形（URL・match・storage・routes・sheets・respond）。
  *   sheets … 歯科（全員・A4 1枚）・歯科（受ける方だけ・4回分・A4 1枚）・入居者チェック一覧表（全室・7列・A4 1枚）の3枚
  *   routes … 切り替えスイッチは master_live だけ入。Supabase への通信を全部横取りし、ログインの確かめ・アプリの使える人・名簿の読み取り・
- *            設定の口（res_list_cfg_get・res_list_cfg_put＝統合 0271 の契約どおり）・型の口（統合 0290 の契約どおり）に架空の応答を返す。保存は横取りの間だけメモリに覚える
+ *            設定の口（res_list_cfg_get・res_list_cfg_put＝統合 0271 の契約どおり）・型の口（統合 0292 の契約どおり）に架空の応答を返す。保存は横取りの間だけメモリに覚える
  * ★架空データだけ（CLAUDE.md §2-1）。氏名は記号的な架空の名前・歯科も架空。間取りは見本の施設情報に架空の37室（101〜118・201〜219）を足して使う。
  * ★鍵・メールアドレスは架空（example.invalid）。本物の Supabase へは出ない。
  */
@@ -29,7 +29,7 @@ export const RESIDENTS = ROOMS.filter((r) => VACANT.indexOf(r) < 0).map((room, i
   .concat([{ id: 'K900', name: '退居 済', kana: 'たいきょ', room: '112', gender: '女', careLevel: '要介護1', active: false }]);
 export const CFG = { ok: true, ver: 1, rev: 1, a: '見本第一歯科', b: '架空歯科', ids: ['K024', 'K021'] };
 
-/* 型（統合 0290）の見本と、列に自動で入れる項目の架空の値。K003 だけ、とても長い薬局の名前 */
+/* 型（統合 0292）の見本と、列に自動で入れる項目の架空の値。K003 だけ、とても長い薬局の名前 */
 export const TYPES = [
   { id: '00000000-0000-4000-8000-0000000000a1', rev: 1, name: '連絡の確認', title: '連絡の確認', cols: [{ h: '連絡方法 LINE/TEL', f: '' }, { h: '備考', f: '' }], vac: true },
   { id: '00000000-0000-4000-8000-0000000000a2', rev: 3, name: '薬局と食事', title: '薬局と食事の確かめ', cols: [{ h: '階', f: 'floor' }, { h: '介護度', f: 'careLevel' }, { h: '食形態', f: 'mealForm' }, { h: 'かかりつけ薬局', f: 'pharmacy' }, { h: '確認', f: '' }], vac: true },
@@ -48,7 +48,7 @@ const PROFILE_ROUTE = {
 const FLAGS_ROUTE = { match: '**/su-backend.json*', handle: (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ supabase: { master_live: true } }) }) };
 
 /* opt: { role: 'office'|'admin'|'field', log: [], noDb: 設定の口が無い（統合 0271 の前）, rosterNg: 名簿を読めない, cfg: 初めの設定, residents: 名簿,
-         noTypes: 型の口が無い（統合 0290 の前）, types: 初めの型, valsNg: 自動で入れる項目を読めない } */
+         noTypes: 型の口が無い（統合 0292 の前）, types: 初めの型, valsNg: 自動で入れる項目を読めない } */
 export function routesFor(opt = {}) {
   const role = opt.role || 'office', log = opt.log || null;
   let cfg = Object.assign({}, opt.cfg || CFG);
