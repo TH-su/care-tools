@@ -154,6 +154,23 @@ try {
     t('やり直しのボタンは、声の無い録音には出ない', (await b.evaluateAll((x) => x.map((n) => n.offsetParent !== null).join())) === 'true,false'); st.list = EMPTY; await b.first().click();
     await page.waitForFunction(() => /もう一度、文字にする順番に入れました/.test(document.getElementById('v-list').textContent)); t('もう一度文字にする → 録音の番号だけを送る', JSON.stringify(calls(st, 'vn_retry').map((x) => x.body)) === '[{"p_clip":"f1"}]'); await ctx.close();
   }
+  {
+    /* 文字にできなかった録音・30分超え・Mac の最後の時刻（2026-12-31 本人指示） */
+    const F = { clip: 'clip-7', at: now(), secs: 12, err: 'empty', again: true };
+    const st = { role: 'field', list: EMPTY, answers: { vn_send: { ok: true, id: 'clip-7' } } }, { ctx, page, errs } = await open(br, srv, 'voice-note.html', st); await page.waitForSelector('#v-start:visible', { timeout: 20000 });
+    st.list = Object.assign({}, EMPTY, { waiting: 1, oldest: now(), late: 0, macSeen: now() }); await talk(page); await page.click('#v-end'); await page.waitForFunction(() => /1本/.test(document.getElementById('v-list').innerText));
+    t('現場の端末には、Mac の最後の時刻を出さない', !/最後に見に来た/.test(await page.innerText('#v-list')));
+    const L = FX.listOf(now()); st.list = Object.assign({}, L, { failed: [F] }); await page.waitForFunction(() => /いま送った録音は、文字にできませんでした。もう一度話してください。/.test(document.getElementById('v-msg').textContent), null, { timeout: 9000 });
+    t('いま送った録音が失敗したら、話した人の画面にその場で出る', await page.isVisible('#v-start') && /の録音（12秒）は、文字にできませんでした。もう一度話してください。（声を聞き取れませんでした）/.test(await page.innerText('#v-list')));
+    t('失敗の知らせは、届いた下書きより上', await page.evaluate(() => { const c = [...document.querySelectorAll('.su-vn-card')]; return c.length === 3 && /文字にできませんでした/.test(c[0].innerText); }));
+    await page.screenshot({ path: path.join(OUT, '3b-failed.png'), fullPage: true }); t('エラーなし', errs.length === 0, errs); await ctx.close();
+    const s2 = { role: 'office', list: Object.assign({}, EMPTY, { waiting: 2, oldest: new Date(Date.now() - 3600000).toISOString(), late: 1, macSeen: new Date(Date.now() - 3000000).toISOString() }) };
+    const p2 = await open(br, srv, 'voice-note.html', s2, { storage: { su_device_role: 'office' } }); await p2.page.waitForFunction(() => /最後に見に来た/.test(document.getElementById('v-list').innerText), null, { timeout: 20000 });
+    t('事務所の画面: 30分超えの数と、Mac の最後の時刻・電源の案内', /そのうち 1本は、30分を超えても文字になっていません/.test(await p2.page.innerText('#v-list')) && /文字にする Mac が最後に見に来た時刻: \d+月\d+日.*5分より長く来ていません/.test(await p2.page.innerText('#v-list')));
+    await p2.page.screenshot({ path: path.join(OUT, '3b-late.png'), fullPage: true }); await p2.ctx.close();
+    const p3 = await open(br, srv, 'moushiokuri-viewer.html', { role: 'office', list: s2.list }, { storage: { su_device_role: 'office' } }); await p3.page.waitForSelector('.su-vn-band:visible', { timeout: 20000 });
+    t('申送ビューアの帯: 下書きが0件でも、30分超えだけで出る', /30分を超えても文字になっていない録音が 1本あります/.test(await p3.page.innerText('.su-vn-band'))); await p3.ctx.close();
+  }
   console.log('\n— 3c. マイクから音が来ない（2026-12-24） —');
   {
     /* 1つ目のマイクは無音・ほかを選ぶと音の来る偽のマイク */

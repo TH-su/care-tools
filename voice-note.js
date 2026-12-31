@@ -261,6 +261,8 @@
     if (timer) { clearTimeout(timer); timer = null; }
     return list.refresh().then(function () {
       if (list.state.code === 'nofn' && list.state.err) { st.off = true; paint(); }
+      /* いま送った録音が文字にならずに終わったら、話した人へその場で知らせる（2026-12-31 本人指示） */
+      if (st.lastId && st.mode === 'idle' && list.state.data && !list.state.err && list.state.data.failed.some(function (f) { return f.clip === st.lastId; })) { st.lastId = ''; paint(); say('いま送った録音は、' + C.CLIP_FAIL, true); }
       if (list.state.data && list.state.data.waiting) timer = setTimeout(function () { if (document.hidden) { timer = null; return; } look(); }, C.lookMs(waited(list.state.data.oldest)));
     });
   }

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-4+2QLBQdTLma+Wx91pfHxnKdHMIAd5phiidhoyQ9hDo=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-Z6O9GCScXxyTGqhLq3/zpdh7yqoyF/nuDnnEGH0MUnU=' 'sha256-TVbEOJDeBDmK2CggUWPJiMk+geDujtYYmMtA8pAlr7Q=' 'sha256-HWUy8NZkTgvZp+3MJ7uCW+jDovd0dARWhPTK1/yXljA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <!-- 検索エンジンにこのページと配下ツールを辿らせない。
@@ -82,6 +82,7 @@
 <link rel="preload" as="script" href="su-kclock-badge.js?v=2026-12-31">
 <link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
 <link rel="preload" as="script" href="su-event-badge.js?v=2026-12-23">
+<link rel="preload" as="script" href="su-voice-badge.js?v=2027-01-01">
 <link rel="preload" as="script" href="su-tile-alert.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-cs-health-auto.js?v=2026-12-13">
 <link rel="preload" as="script" href="su-device-role.js?v=2026-11-08">
@@ -145,6 +146,7 @@
 <script src="su-kclock-badge.js?v=2026-12-31"></script>
 <script src="res-event-calc.js?v=2026-12-23.5"></script>
 <script src="su-event-badge.js?v=2026-12-23"></script>
+<script src="su-voice-badge.js?v=2027-01-01"></script>
 <!-- ボタンの中の注意の札を、赤い星の印と小窓にまとめる（2026-12-25 本人指示）。読めない時は今までどおり札の文がボタンの中に出る -->
 <script src="su-tile-alert.js?v=2026-12-25"></script>
 <!-- 接続設定の「接続を確かめる」を、事務所の端末でその日最初にメニューを開いた時に1回だけ、接続設定を隠したフレームで開いて回す（2026-12-13 本人指示）。
@@ -289,6 +291,8 @@ main {
 .tile .fedue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 出来事の未確定の札（su-event-badge.js・2026-12-23）。証の期限の札と同じ見た目・.due でない */
 .tile .evdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+/* 話して残すの札（su-voice-badge.js・2026-12-31）。出来事の札と同じ見た目・.due でない */
+.tile .vndue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 証の期限の札（su-ins-badge.js・2026-12-20）。薬の見守りの札と同じ見た目・.due でない */
 .tile .insdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 書類の台帳の札（su-paper-badge.js・2026-12-26）。証の期限の札と同じ見た目・.due でない（今日やることの帯には drawToday が .paperdue を1行として読む） */
@@ -464,6 +468,7 @@ main {
   .tile .anpdue { font-size: 0.9375rem; }
   .tile .kclockdue, .tile .kclockmon { font-size: 0.9375rem; }
   .tile .evdue { font-size: 0.9375rem; }
+  .tile .vndue { font-size: 0.9375rem; }
   .sec .sup { font-size: 0.9375rem; }
   .foot, .foot a { font-size: 0.9375rem; }
   .role-band { font-size: 0.9375rem; }
@@ -527,6 +532,7 @@ main {
   .tile .anpdue { color: var(--tc-danger); }
   .tile .kclockdue, .tile .kclockmon { color: var(--tc-danger); }
   .tile .evdue { color: var(--tc-danger); }
+  .tile .vndue { color: var(--tc-danger); }
   .menu-broken { background: #33280F; color: #EBB765; }
   .role-band { --rb-bar: #586E7E; --rb-bg: var(--tc-surface); --rb-tx: var(--tc-ink2); }
   .today { background: var(--tc-surface); border-color: #586E7E; border-left-color: var(--tc-danger); }
@@ -1660,7 +1666,8 @@ main {
     try { if (window.SUKaiteiBadge) SUKaiteiBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUAnpBadge) SUAnpBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
     try { if (window.SUKclockBadge) SUKclockBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
-    try { if (window.SUEventBadge) SUEventBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
+    try { if (window.SUEventBadge) SUEventBadge.apply(main); } catch (e) { /* 付けられなくても動く */ }
+    try { if (window.SUVoiceBadge) SUVoiceBadge.apply(main); } catch (e) { /* 付けられなくても動く */ } }
   try { if (window.SUFamOrderBadge) SUFamOrderBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* 受診の結果の薬の変更の候補のうち、渡してから3日以上確定されていない数の札（2026-12-14 本人指示・su-hvmed-badge.js）。決められる方（看護職・薬剤師・管理者）だけ・数は共通 DB が決める */
   try { if (window.SUHvMedBadge) SUHvMedBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
@@ -1686,6 +1693,8 @@ main {
   try { if (window.SUKclockBadge) SUKclockBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* 出来事（入院・退院など）のまだ確定していない数の札（本人指示 2026-12-23・su-event-badge.js）。管理者だけ・数だけ */
   try { if (window.SUEventBadge) SUEventBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
+  /* 話して残す: 30分を超えて文字になっていない録音・文字にできなかった録音の数の札（本人指示 2026-12-31・su-voice-badge.js）。管理者だけ・数だけ */
+  try { if (window.SUVoiceBadge) SUVoiceBadge.start(main); } catch (e) { /* 確かめられなくても動く */ }
   /* ボタンの中の注意の札を、赤い星の印と小窓にまとめる（2026-12-25 本人指示・su-tile-alert.js）。札が付く・外れるたびに自分で合わせる */
   try { if (window.SUTileAlert) SUTileAlert.start(main); } catch (e) { /* 動かなくても札の文がボタンの中に出る */ }
   function fill() {

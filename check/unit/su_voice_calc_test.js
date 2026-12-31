@@ -56,6 +56,18 @@ t('形の違う答えは null・崩れた行は捨てる', C.normList({ ok: true
 t('録音の形は共通 DB が受ける3つだけ', C.pickMime((m) => m === 'audio/mp4') === 'audio/mp4' && C.pickMime(() => false) === '' && C.pickMime(() => { throw new Error('x'); }) === ''
   && C.baseMime('audio/webm;codecs=opus') === 'audio/webm');
 
+console.log('— 5a. 文字にならなかった録音・30分超え・Mac の最後の時刻（2026-12-31） —');
+{
+  const L = (o) => C.normList(Object.assign({ ok: true, waiting: 0, items: [], people: [], failed: [] }, o)), NOW = Date.parse('2026-03-10T10:00:00+09:00'), ago = (m) => new Date(NOW - m * 60000).toISOString();
+  const f = L({ failed: [{ clip: 'a', err: 'empty', again: true }, { clip: 'b', err: 'silent', again: false }, { clip: 'c', err: 'whisper' }, { clip: 'd', err: 'empty' }] }).failed;
+  t('やり直せるかは共通 DB の答えで決める（答えに無い間は、声の無い録音だけ出さない）', eq(f.map((x) => x.again), [true, false, true, false]));
+  t('失敗の文は本人の指示の文で始まり、分かる時だけ訳を足す', ['silent', 'empty', 'decode', 'whisper', 'tries', 'x', ''].every((c) => C.clipNg(c).indexOf('文字にできませんでした。もう一度話してください。') === 0) && /声が入っていませんでした/.test(C.clipNg('silent')) && C.clipNg('tries') === C.CLIP_FAIL);
+  t('30分超えは共通 DB の数・数が無い間はいちばん古い録音で見る', C.lateOf(L({ late: 3 }), NOW) === 3 && C.lateOf(L({ late: 0, waiting: 1, oldest: ago(99) }), NOW) === 0 && C.lateOf(L({ waiting: 2, oldest: ago(31) }), NOW) === 1 && C.lateOf(L({ waiting: 2, oldest: ago(29) }), NOW) === 0);
+  t('最後の時刻: 5分までは時刻だけ・過ぎたら電源の案内・記録なし・答えに無い間は出さない', C.seenText(ago(4), NOW) === '文字にする Mac が最後に見に来た時刻: 3月10日（火） 9:56' && /9:54。5分より長く来ていません。.*電源/.test(C.seenText(ago(6), NOW))
+    && /まだ記録がありません/.test(C.seenText(L({ macSeen: null }).macSeen, NOW)) && C.seenText(L({}).macSeen, NOW) === '', C.seenText(ago(4), NOW));
+  t('帯の文: 届いた分があっても、30分超えと失敗を隠さない・全部0なら空', C.bandText(2, 1, 1) === '仕上げ番から 2件の申し送りが届いています。30分を超えても文字になっていない録音が 1本あります。文字にできなかった録音が 1本あります' && C.bandText(0, 0, 0) === '');
+}
+
 console.log('— 5b. 話しながら字が出る欄（2026-12-31） —');
 t('出すのは Apple の端末だけ', C.canDictate('Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)') && C.canDictate('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)') && !C.canDictate('Mozilla/5.0 (Windows NT 10.0; Win64; x64)') && !C.canDictate('Mozilla/5.0 (Linux; Android 14)') && !C.canDictate(null));
 t('Mac と名乗る iPad は、指で触れる端末として分ける', C.isMac('Macintosh', 0) && !C.isMac('Macintosh', 5));
