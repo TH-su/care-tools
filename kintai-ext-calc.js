@@ -64,13 +64,25 @@
     if (x.lk === true) return 'locked';
     if (!okDate(today)) return 'bad';
     if (x.d > today) return 'future';
-    if (x.d === today && isMin(nowMin, 0, 1440) && x.e > nowMin) return 'notyet';
-    if (diffDays(today, x.d) > 31) return 'old';
+    /* 予定の打刻は、その支援の当日だけ（本人指示 2026-12-31）。前の日の押し忘れは事務所へ */
+    if (x.d < today) return 'pastday';
+    if (isMin(nowMin, 0, 1440) && x.e > nowMin) return 'notyet';
     return null;
   }
   function ready(list, today, nowMin) {
     return clean(list).filter(function (x) { return canDone(x, today, nowMin) === null; })
       .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.s - b.s; });
+  }
+
+  /* 今日の予定の一覧（始まりの順）。打刻できるかは canDone で1件ずつ決める */
+  function todayList(list, today) {
+    return clean(list).filter(function (x) { return x.d === today; })
+      .sort(function (a, b) { return a.s - b.s || a.e - b.e || (keyOf(a) < keyOf(b) ? -1 : 1); });
+  }
+  /* 一覧の行の右に出す、押せない時の短い語（押せる時は null） */
+  function waitText(x, today, nowMin) {
+    var why = canDone(x, today, nowMin);
+    return why === null ? null : why === 'done' ? '打刻済み' : why === 'skipped' ? '中止' : why === 'locked' ? '締め済み' : why === 'notyet' ? hm(x.e) + ' から' : '—';
   }
 
   /* 1日分の枠の置き方: 重なる枠は横に並べる。答えは [{slot, top, len, col, cols}]（top・len は分・len は見た目の最小の長さ以上） */
@@ -132,6 +144,7 @@
     future: '先の日の予定は、まだ打刻できません。その日の支援が終わってから押してください。',
     notyet: 'この支援の終わりの時刻を過ぎてから押せます。早く終わった時は、先に「日時・内容を変える」で時間を直してください。',
     old: '31日より前の予定は、ここからは打刻できません。事務所に伝えてください。',
+    pastday: '予定の打刻は、その支援の当日だけです。前の日の予定は、ここからは打刻できません。押し忘れた時は、事務所に伝えてください。',
     locked: 'この月分は締め済みのため、変えられません。事務所に伝えてください。',
     overlap: 'ほかの打刻済みの支援と時間が重なっています。時間を直してから、もう一度押してください。',
     done: 'この予定は打刻済みです。時間を直す時は「打刻の時間を直す」を使ってください。',
@@ -159,7 +172,7 @@
 
   var api = { STEP: STEP, MIN_SHOW: MIN_SHOW, CATS: CATS, hm: hm, hm2: hm2, parseHm: parseHm, range: range, dur: dur, snap: snap,
     okDate: okDate, addDays: addDays, diffDays: diffDays, wd: wd, dayLabel: dayLabel, days: days, okSlot: okSlot, clean: clean,
-    keyOf: keyOf, refOf: refOf, what: what, stateText: stateText, canDone: canDone, ready: ready, layout: layout, hours: hours,
+    keyOf: keyOf, refOf: refOf, what: what, stateText: stateText, canDone: canDone, ready: ready, todayList: todayList, waitText: waitText, layout: layout, hours: hours,
     moved: moved, resized: resized, checkEdit: checkEdit, overlaps: overlaps, planText: planText, errText: errText, doneText: doneText,
     changeText: changeText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
