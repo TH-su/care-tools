@@ -82,12 +82,12 @@
     ws.value = who.value; wl.appendChild(ws); box.appendChild(wl);
     if (who.blocked) box.appendChild(el('p', 'su-vn-note', '同じ名字・同じ居室の方がいて、この画面では見分けられません。事務所の人に、申送ビューアから確定してもらってください。'));
 
-    var bl = el('label', 'su-vn-f', '本文（録音と見比べて直してください）'), bt = el('textarea', 'su-vn-in');
+    var bl = el('label', 'su-vn-f', item.typed ? '本文（読み直して、違う所を直してください）' : '本文（録音と見比べて直してください）'), bt = el('textarea', 'su-vn-in');
     bt.value = item.body; bt.maxLength = 2000; bl.appendChild(bt); box.appendChild(bl);
 
-    var more = el('details', 'su-vn-more'); more.appendChild(el('summary', '', '文字にした元の文を見る')); more.appendChild(el('p', '', item.transcript)); more.hidden = !item.transcript;
+    var more = el('details', 'su-vn-more'); more.appendChild(el('summary', '', item.typed ? '直す前の文を見る' : '文字にした元の文を見る')); more.appendChild(el('p', '', item.transcript)); more.hidden = !item.transcript;
     var ar = el('div', 'su-vn-row'), ab = btn('録音を聞く'); ab.hidden = !item.audio; ar.appendChild(ab);
-    if (!item.audio) ar.appendChild(el('p', 'su-vn-note', '録音は保管の日数を過ぎたため、もう聞けません。'));
+    if (!item.audio && !item.typed) ar.appendChild(el('p', 'su-vn-note', '録音は保管の日数を過ぎたため、もう聞けません。'));
     box.appendChild(ar); box.appendChild(more);
 
     var fs = el('fieldset', 'su-vn-rads'); fs.appendChild(el('legend', '', '勤務帯'));
@@ -105,7 +105,7 @@
     var rl = el('label', 'su-vn-f su-vn-half', '記入者'), ri = el('input', 'su-vn-in'); ri.type = 'text'; ri.maxLength = 20; ri.autocomplete = 'off';
     rl.appendChild(ri); row.appendChild(rl); box.appendChild(row);
 
-    var act = el('div', 'su-vn-row su-vn-act'), ok = btn('この内容で確定する', true), no = btn('使わない'), ov = btn('ほかの方の声が入っている');
+    var act = el('div', 'su-vn-row su-vn-act'), ok = btn('この内容で確定する', true), no = btn('使わない'), ov = btn(item.typed ? 'すぐに消す' : 'ほかの方の声が入っている');
     act.appendChild(ok); act.appendChild(no); act.appendChild(ov); box.appendChild(act);
     var ask = el('div', 'su-vn-ask'); ask.hidden = true; box.appendChild(ask);
     var msg = el('p', 'su-vn-msg'); msg.setAttribute('role', 'alert'); box.appendChild(msg);
@@ -140,8 +140,8 @@
       confirmBox('この下書きを使わないことにします。申し送りには入りません。', '使わない', function () { send('vn_reject', { p_id: item.id, p_rev: item.rev, p_reason: 'wrong' }, 'この下書きは使わないことにしました。'); });
     };
     ov.onclick = function () {
-      confirmBox('この録音と、録音から作った下書き（同じ録音のほかの分も）をすぐに消します。元に戻せません。', '録音ごと消す',
-        function () { send('vn_reject', { p_id: item.id, p_rev: item.rev, p_reason: 'othervoice' }, '録音と下書きを消しました。'); });
+      confirmBox(item.typed ? 'この下書きの文をすぐに消します。元に戻せません。' : 'この録音と、録音から作った下書き（同じ録音のほかの分も）をすぐに消します。元に戻せません。', item.typed ? '消す' : '録音ごと消す',
+        function () { send('vn_reject', { p_id: item.id, p_rev: item.rev, p_reason: 'othervoice' }, item.typed ? '下書きを消しました。' : '録音と下書きを消しました。'); });
     };
     ab.onclick = function () {
       if (busy || dead) return; lock(true); msg.textContent = '';
@@ -164,7 +164,7 @@
   function board(host, opts) {
     opts = opts || {};
     var cards = {}, state = { data: null, err: '', gen: 0, me: me() };
-    var info = el('p', 'su-vn-note'), live = el('p', 'su-vn-note'), fails = el('div', 'su-vn-list'), box = el('div', 'su-vn-list'), rate = el('p', 'su-vn-note');
+    var info = el('p', 'su-vn-note'), live = el('p', 'su-vn-note'), fails = el('div', 'su-vn-list'), box = el('div', 'su-vn-list'), rate = el('p', 'su-vn-note'), failSig = '';
     live.setAttribute('role', 'status'); rate.hidden = true;
     [live, info, box, fails, rate].forEach(function (n) { host.appendChild(n); });
 
@@ -176,7 +176,7 @@
       if (!d) { info.textContent = '読み込んでいます…'; return; }
       var late = d.waiting && Date.now() - Date.parse(d.oldest) > C.LATE_MS;
       info.textContent = (count() ? '確かめ待ちの下書きが ' + count() + '件あります。1件ずつ見比べて確定してください。' : '確かめ待ちの下書きはありません。')
-        + (d.waiting ? ' 文字にしている途中の録音が ' + d.waiting + '本あります。' + (late ? '30分より長く待っています。事務所の Mac の電源が入っているか確かめてください。' : '2〜5分ほどで届きます。') : '');
+        + (d.waiting ? ' 文字にしている途中の録音が ' + d.waiting + '本あります。' + (late ? '30分より長く待っています。事務所の Mac の電源が入っているか確かめてください。' : 'ふつうは1分以内に届きます。') : '');
       changed();
     }
     function take(d) {
@@ -197,7 +197,9 @@
         if (cards[k].dirty()) live.textContent = 'ほかの端末で確定か取り消しがあった下書きが残っています。確定を押すと一覧から外れます。';
         else drop(k);
       });
-      fails.textContent = '';
+      /* 中身が同じなら作り直さない（見回りのたびに、押そうとしたボタンが消えないように） */
+      var sig = JSON.stringify(d.failed); if (sig === failSig) return;
+      failSig = sig; fails.textContent = '';
       d.failed.forEach(function (f) {
         var s = C.slot(f.at), r = el('div', 'su-vn-card su-vn-row'), b = btn('この録音を消す');
         r.appendChild(el('p', 'su-vn-text', (s ? C.dayText(s.days[0]) + ' ' + s.time : '') + ' の録音（' + f.secs + '秒）は、' + C.clipNg(f.err) + '。もう一度話すか、手で書いてください。'));
@@ -213,7 +215,7 @@
     }
     function drop(k) { if (!cards[k]) return; cards[k].close(); cards[k].node.remove(); delete cards[k]; }
     /* ログインが切れた・別の人に変わった時は、書きかけでも全部外す（前の人の下書きを次の人に見せない） */
-    function wipe() { Object.keys(cards).forEach(drop); fails.textContent = ''; state.data = null; rate.hidden = true; live.textContent = ''; }
+    function wipe() { Object.keys(cards).forEach(drop); fails.textContent = ''; failSig = ''; state.data = null; rate.hidden = true; live.textContent = ''; }
     function focusNext() { var k = Object.keys(cards)[0]; if (k) cards[k].focus(); else if (opts.onEmpty) opts.onEmpty(); }
     function refresh() {
       var my = ++state.gen, now = me();

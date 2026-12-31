@@ -9,9 +9,9 @@
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-30.2">
 <link rel="preload" as="script" href="su-facility.js?v=2026-12-30">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
-<link rel="preload" as="script" href="su-voice-calc.js?v=2026-12-23">
-<link rel="preload" as="script" href="su-voice.js?v=2026-12-23">
-<link rel="preload" as="script" href="voice-note.js?v=2026-12-24">
+<link rel="preload" as="script" href="su-voice-calc.js?v=2026-12-31">
+<link rel="preload" as="script" href="su-voice.js?v=2026-12-31">
+<link rel="preload" as="script" href="voice-note.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-28">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
 <link rel="preload" as="script" href="su-appnav.js?v=2026-12-30.2">
@@ -30,8 +30,8 @@
 <script src="su-app-gate.js?v=2026-12-30.2"></script>
 <script src="su-facility.js?v=2026-12-30"></script>
 <script src="su-dialog.js?v=2026-12-17"></script>
-<script src="su-voice-calc.js?v=2026-12-23"></script>
-<script src="su-voice.js?v=2026-12-23"></script>
+<script src="su-voice-calc.js?v=2026-12-31"></script>
+<script src="su-voice.js?v=2026-12-31"></script>
 <style>
 /* 話して残す（2026-12-23 本人指示・文と位置は仮置き）。現場の iPad・iPhone で片手で押せるよう、主役は「話し始める」の1つだけ。
    色は su-theme.css の藍と生成り。文字は 17px・押す所は 44px 以上（主役は 88px）・幅は iPhone でも横にはみ出さない */
@@ -112,14 +112,26 @@ main{max-width:760px; margin:0 auto; padding:14px 16px 80px}
       <div class="v-row" id="v-undo" hidden><button type="button" class="su-vn-btn" id="v-undo-b">いま送った録音を消す（ほかの方の声が入った時など）</button></div>
       <p class="v-days" id="v-days"></p>
     </section>
-    <section class="panel" aria-labelledby="v-h2">
+  <section class="panel" id="v-live-w" aria-labelledby="v-h3" hidden>
+    <h2 id="v-h3">話しながら字を見る</h2>
+    <button type="button" class="su-vn-btn v-big" id="v-live-open">話しながら字を見る欄を開く</button>
+    <div id="v-live" hidden>
+      <p class="v-mic" id="v-live-how"></p>
+      <label class="su-vn-f">申し送りの文（お名前から話す・1人ずつ）<textarea class="su-vn-in" id="v-live-t" maxlength="4000" autocomplete="off" placeholder="例：〇〇さん、昼食は半分、水分は200です"></textarea></label>
+      <div class="v-row"><button type="button" class="su-vn-btn su-vn-main" id="v-live-b">この文を下書きにする</button><button type="button" class="su-vn-btn" id="v-live-x">やめる</button></div>
+    </div>
+    <p class="v-say" id="v-live-say" role="status"></p>
+    <p class="su-vn-msg" id="v-live-msg" role="alert"></p>
+    <p class="v-days">この欄は、端末に付いている音声入力で字を入れます。録音は残らず、事務所の Mac も使いません。</p>
+  </section>
+  <section class="panel" aria-labelledby="v-h2">
       <h2 id="v-h2">届いた下書き</h2>
       <div id="v-list"></div>
     </section>
   </div>
 </main>
 
-<script src="voice-note.js?v=2026-12-24"></script>
+<script src="voice-note.js?v=2026-12-31"></script>
 <!-- 見出しの「使い方」と役割の札・インターネットにつながっていない時の帯（画面だけ・通信と保存には触れない） -->
 <script src="su-shell.js?v=2026-12-28"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
