@@ -234,7 +234,7 @@ try {
 
   say('— G. 暗証番号の違い —');
   await page.fill('#in-pin', '0000'); await page.click('#b-pin');
-  await page.waitForFunction(() => !document.querySelector('#pin-msg').hidden);
+  await page.waitForFunction(() => { const m = document.querySelector('#pin-msg'); return !m.hidden && !/開いています/.test(m.textContent); });   /* 待つ間の「開いています…」ではなく、答えの文を待つ */
   t('違えば開かず、残りの回数が出る', /あと 3 回/.test(await page.textContent('#pin-msg')) && !(await vis(page, '#v-app')));
 
   say('— F. 2分さわらない —');
