@@ -163,6 +163,10 @@ body.anp .mk { width: 1rem; height: 1rem; margin-right: var(--sp-1); vertical-al
 .anp h2.h:first-child { margin-top: 0; }
 .anp .srcs td a { color: var(--c-link); word-break: break-all; }
 .anp .lead { font-size: var(--fs-sm); color: var(--c-ink2); margin-bottom: var(--sp-2); }
+/* 見張りを始める日の、決める前と後の数・貼った表の一覧 */
+#anp-watch-pre { margin-top: var(--sp-2); } #anp-watch-pre .files { margin-bottom: var(--sp-2); }
+#anp-paste-sec textarea { font-family: var(--ff-mono, ui-monospace, monospace); white-space: pre; overflow: auto; }
+#anp-paste-sec .counts { margin: var(--sp-2) 0; } #anp-paste select { max-width: 100%; } #anp-paste input[type="checkbox"] { width: 20px; height: 20px; }
 
 /* 後から受けた記録の窓 */
 .anp dialog.dlg { width: min(44rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; border: 1px solid var(--c-border-strong); border-radius: var(--r-md); background: var(--c-surface); color: var(--c-ink); box-shadow: var(--shadow-3); }
@@ -214,6 +218,21 @@ body.anp .mk { width: 1rem; height: 1rem; margin-right: var(--sp-1); vertical-al
   .anps { font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", Meiryo, sans-serif; font-size: 10.5pt; line-height: 1.5; color: #000; break-after: page; }
   .anps:last-child { break-after: auto; }
   .anps-year, .anps-staff { page: anpland; font-size: 8.5pt; }
+  /* 年度の実施状況の一覧（A4 縦 1枚）。行の数で字の大きさを決める（d0〜d3・anp-calc.js の statusSheet が付ける）。縮小（zoom・scale）は使わない */
+  .anps.anps-st { --anps-st-fs: 8pt; font-size: var(--anps-st-fs); line-height: 1.3; }
+  .anps.anps-st.d1 { --anps-st-fs: 7.2pt; } .anps.anps-st.d2 { --anps-st-fs: 6.6pt; } .anps.anps-st.d3 { --anps-st-fs: 5.8pt; }
+  .anps.anps-st h1 { font-size: 12pt; margin: 0 0 1.5mm; }
+  .anps.anps-st .anps-top { font-size: 8pt; margin: 0 0 .5mm; }
+  .anps.anps-st th, .anps.anps-st td { padding: .45mm 1mm; vertical-align: middle; }
+  .anps.anps-st thead th, .anps.anps-st tr.sts th { background: #eee; font-weight: 700; }
+  .anps.anps-st thead th { text-align: center; }
+  .anps.anps-st table { width: calc(100% - .4mm); }
+  .anps-st .k { width: 11mm; } .anps-st .c { width: 21mm; } .anps-st .h { width: 37mm; } .anps-st .x { width: 28mm; } .anps-st .f { width: 21mm; } .anps-st .r { width: 9mm; }
+  .anps.anps-st td.c, .anps.anps-st td.x, .anps.anps-st td.r { text-align: center; }
+  .anps.anps-st tr.stl td.x { font-weight: 700; }
+  .anps-st tr { break-inside: avoid; }
+  .anps.anps-st .anps-leg, .anps.anps-st .anps-src { font-size: 6.6pt; margin: 1mm 0 0; line-height: 1.35; }
+  .anps-st .anps-src b { font-weight: 700; } .anps-st .anps-src span { white-space: nowrap; }
   .anps-top { text-align: right; font-size: 9pt; margin: 0 0 2mm; }
   .anps h1 { font-size: 14pt; text-align: center; margin: 0 0 3mm; font-weight: 700; }
   .anps h2 { font-size: 10pt; margin: 3mm 0 1mm; font-weight: 700; }
