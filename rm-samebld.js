@@ -14,7 +14,7 @@
 
   var LIB = 'samebld-diff-calc.js?v=2026-12-31', TO = 12;
   var S = fresh(), gen = 0, lastHtml = '';
-  function fresh() { return { on: false, lib: '' }; }
+  function fresh() { return { on: false, lib: '', first: false }; }
 
   function note(where, e) { rmNote_('同一建物減算の差の見込み（' + where + '）', { code: e && (e.code || e.name), message: '出せませんでした' }); }   /* 渡すのは失敗の種類だけ */
   function lib() {
@@ -69,6 +69,7 @@
     if (!c) return h + p('差の見込みを出せませんでした。「最新に取り直す」を押してください。');
     var d = c.d, sum = d.rows.reduce(function (a, x) { return a + x.visitYen; }, 0);
     h += p('適用期間 ' + R.ymLabel(P.apply.fromYm) + '〜' + R.ymLabel(P.apply.toYm) + '（' + P.judge.label + 'の判定期間 ' + ymd(P.judge.from) + '〜' + ymd(P.judge.to) + '・計算書の期限 ' + ymd(P.due) + '）');
+    h += p('書類を作る期限の日までは、終わった判定期間の分を出します');
     h += '<div class="rev-tw"><table class="rev-tbl vac-tbl"><caption>単位は円。差のマイナスは、介護報酬が減る額です</caption><thead><tr><th scope="col">月</th><th scope="col">入居者の<br>訪問介護の見込み</th><th scope="col">12%に<br>なった時の差</th></tr></thead><tbody>'
       + d.rows.map(function (x) { return tr(R.ymLabel(x.ym), x.visitYen, x.diffYen); }).join('') + '</tbody><tfoot>'
       + tr('6か月の合計', sum, d.totalDiff) + tr('1か月の平均', sum / d.rows.length, d.monthlyAvg) + '</tfoot></table></div>';
@@ -93,15 +94,18 @@
     var h = '<h2 id="revSbH" tabindex="-1">同一建物減算（訪問介護）が12%になった時の差の見込み</h2>';
     try { h += body(); } catch (e) { note('描く', e); h += p('差の見込みを出せませんでした。「最新に取り直す」を押してください。'); }
     if (h === lastHtml && box.querySelector('#revSbH')) return;
-    var first = !box.querySelector('#revSbH') && box.contains(document.activeElement);   /* 押したボタンが消えるので、見出しへ移す */
+    var a = document.activeElement, id = a && box.contains(a) ? a.id : '';
+    /* 最初に出した時は見出しへ移す（押したボタンは、読み込み中に押せなくした時に焦点を失い、差し替えで消える）。待つ間にほかの所へ移っていれば動かさない */
+    if (S.first && (id || !a || a === document.body)) id = 'revSbH';
+    S.first = false;
     box.innerHTML = h; lastHtml = h;
-    if (first) $('revSbH').focus();
+    if (id && $(id)) $(id).focus();
   }
   function purge() { gen++; S = fresh(); lastHtml = ''; var b = $('revSb'); if (b) b.textContent = ''; }
 
   window.RmSameBld = {
     /* 「差の見込みを出す」を押した時 */
-    open: function () { if (!revOk_()) return; S.on = true; if (S.lib === 'err') S.lib = ''; lib(); paint(); },
+    open: function () { if (!revOk_()) return; S.on = true; S.first = true; if (S.lib === 'err') S.lib = ''; lib(); paint(); },
     /* 収支の見通しを描き直した時（force＝「最新に取り直す」） */
     show: function (force) { if (!S.on || !revOk_()) return; if (force && S.lib === 'err') { S.lib = ''; lib(); } paint(); },
     purge: purge

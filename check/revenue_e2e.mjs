@@ -571,8 +571,9 @@ try {
     await v.waitForFunction(() => document.querySelector('#revVac .vac-two') && REV.st && !REV.stLoading && RmVacancy.state() === 'ok' && !!csShare_, null, { timeout: 30000 });
     const sentBefore = q.sent.length;
     if (w === 1280) t('21. 押すまでは部品を読まない', !q.files.some((x) => /samebld/.test(x)) && await seen(v, '#sbOpen'), q.files);
-    await v.click('#sbOpen');
+    if (w === 1280) { await v.focus('#sbOpen'); await v.keyboard.press('Enter'); } else await v.click('#sbOpen');
     await v.waitForSelector('#revSb .rev-tbl', { timeout: 15000 });
+    if (w === 1280) t('21i. キーボードで押した後、焦点は節の見出しに移る', await v.evaluate(() => document.activeElement.id) === 'revSbH', await v.evaluate(() => document.activeElement.outerHTML.slice(0, 120)));
     const T = await v.$eval('#revSb', (e) => e.innerText.replace(/[\s ]+/g, ' '));
     if (w === 1280) {
       /* 訪問の割合が分かり、訪問を使うのは1人目だけ: 訪問 244単位×週2回・通所 週1回（介護度の3h）。適用期間は 2027年4〜9月で、1か月まるごと居る */
@@ -584,6 +585,11 @@ try {
     t('21d. ' + at + '：横にはみ出さない・表の右が切れない・数字は右寄せ', lay.over <= 0 && lay.cut === 0 && lay.al === 'right', lay);
     if (shots) { fs.mkdirSync(shots, { recursive: true }); await v.addStyleTag({ content: '#suReportBtn,#suAppNavBtn{visibility:hidden}' }); await v.locator('#revSb').screenshot({ path: path.join(shots, 'samebld-' + w + '.png') }); }
     if (w === 1280) {
+      /* 前提の「差し引く単位」を 2,000 → 3,000 に変える（数字だけの描き直し）。訪問の見込みが (限度額−3,000)×10円 の訪問の分に変わる */
+      const lv2 = fx.respond({ action: 'getRoster' }).roster[0].careLevel, visit2 = Math.round((LIMITS[lv2] - 3000) * 10 * 488 / (488 + RM_DC[lv2])), c2 = (n) => n.toLocaleString('en-US');
+      await v.fill('[data-rev="p"][data-k="deduct"]', '3000'); await v.press('[data-rev="p"][data-k="deduct"]', 'Tab');
+      const T2 = await v.$eval('#revSb', (e) => e.innerText.replace(/[\s ]+/g, ' '));
+      t('21j. 前提の数字を変えると、節の見込みと差も変わる', !T.includes('2027年4月 ' + c2(visit2)) && T2.includes('2027年4月 ' + c2(visit2) + ' −' + c2(Math.round(visit2 * 2 / 100))), T2.slice(0, 400));
       await v.evaluate(() => { REV.force = true; renderRoster(); });
       t('21e. 画面を作り直しても、出した表が残る', await v.$('#revSb .rev-tbl') !== null);
       const nm = await v.evaluate(() => roster.map((r) => r.name).filter(Boolean)), left = await v.evaluate(() => { const o = {}; Object.keys(localStorage).filter((k) => /rev|same|douitsu/i.test(k)).forEach((k) => { o[k] = localStorage.getItem(k); }); return JSON.stringify(o) + JSON.stringify(Object.assign({}, sessionStorage)) + location.href; });
@@ -595,6 +601,15 @@ try {
       await v.waitForFunction(() => revSt_ === 'no', null, { timeout: 10000 });
       t('21h. 事務所のアカウントへ替わると、節が画面から消え、率も捨てる', !(await seen(v, '#revSb')) && await v.evaluate(() => csDouitsu_ === null));
     }
+    await q.ctx.close();
+  }
+
+  {   /* 率は週間計画の応答から読む: 応答が0なら「なし」と12ポイント分の差になる */
+    const q = await open('office', 1280, { q: '?view=rev', office: { visitAddons: { douitsuGensan: 0 } } });
+    await q.p.waitForFunction(() => document.querySelector('#sbOpen') && !!csShare_, null, { timeout: 30000 });
+    await q.p.click('#sbOpen'); await q.p.waitForSelector('#revSb .rev-tbl', { timeout: 15000 });
+    const T = await q.p.$eval('#revSb', (e) => e.innerText.replace(/[\s ]+/g, ' ')), lv = fx.respond({ action: 'getRoster' }).roster[0].careLevel, visit = Math.round((LIMITS[lv] - 2000) * 10 * 488 / (488 + RM_DC[lv]));
+    t('21k. 応答の率が0の時は「なし（対象外）」と12ポイント分の差・請求を確かめる文が出る', T.includes('今入っている率：なし（対象外）') && T.includes('2027年4月 ' + visit.toLocaleString('en-US') + ' −' + Math.round(visit * 12 / 100).toLocaleString('en-US')) && /請求で減算が入っているかを確かめてください/.test(T), T.slice(0, 500));
     await q.ctx.close();
   }
 

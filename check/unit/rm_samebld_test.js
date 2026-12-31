@@ -18,7 +18,7 @@ const fn = (name) => { const a = JS.indexOf('\nfunction ' + name + '(') + 1; ret
 const PEOPLE = [['k1', '架空 甲', '2025-01-10', 1], ['k2', '架空 乙', '2025-01-10', 0.5], ['k3', '架空 丙', '2025-01-10', null], ['k4', '架空 丁', '2027-02-01', 1]];
 function harness(o) {
   o = Object.assign({ ok: true, pct: 10 }, o);
-  const loaded = [], notes = [], toasts = [];
+  const held = [], loaded = [], notes = [], toasts = [];
   const node = (id) => ({ id, innerHTML: '', _t: '', get textContent() { return this._t; }, set textContent(v) { this._t = v; this.innerHTML = ''; }, disabled: false, focus() {}, contains: () => false, querySelector(q) { return this.innerHTML.includes('id="' + q.slice(1) + '"') ? {} : null; } });
   const els = { revSb: node('revSb'), sbOpen: node('sbOpen'), revSbH: node('revSbH') };
   const ctx = {
@@ -33,10 +33,10 @@ function harness(o) {
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(rd('revenue-calc.js'), ctx);
-  ctx.RmLazy = { loadFile: (s) => { loaded.push(s.split('?')[0]); if (o.offline) return Promise.reject(new Error('x')); vm.runInContext(rd(s.split('?')[0]), ctx); return Promise.resolve(); } };
+  ctx.RmLazy = { loadFile: (s) => { loaded.push(s.split('?')[0]); if (o.hold) return new Promise((ok) => { held.push(() => { vm.runInContext(rd(s.split('?')[0]), ctx); ok(); }); }); if (o.offline) return Promise.reject(new Error('x')); vm.runInContext(rd(s.split('?')[0]), ctx); return Promise.resolve(); } };
   vm.runInContext(fn('revSb_'), ctx);
   const text = () => els.revSb.innerHTML.replace(/<\/(p|tr|h2|caption|th|td)>/g, ' ').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
-  return { ctx, els, loaded, notes, toasts, text, open: async () => { ctx.revSb_('open'); await tick(); } };
+  return { ctx, els, held, loaded, notes, toasts, text, open: async () => { ctx.revSb_('open'); await tick(); } };
 }
 
 (async () => {
@@ -53,6 +53,15 @@ function harness(o) {
   t('決まった注記を出す', ['収支の見通しと同じ数え方の概算です（限度額−差し引く単位×1単位の円のうち訪問の分）。処遇改善加算の減りは入っていません', '12%になるのは、判定期間の割合が90%以上で、正当な理由が無い時だけです。割合はワークスケジュールの設定の『同一建物減算の割合』で数えます', 'この画面は請求の中身も週間計画の設定も変えません'].every((x) => h.text().includes(x)));
   h.ctx.st.ok = false; h.ctx.RmSameBld.purge();
   t('ログインが替わって捨てると、中身が消え、管理者に戻っても押すまで出さない', h.els.revSb.innerHTML === '' && (h.ctx.st.ok = true) && (h.ctx.revSb_(), h.els.revSb.innerHTML === ''));
+
+  for (const [n, k] of [['画面の部品', 0], ['計算の部品', 1]]) {
+    h = harness({ hold: true }); await h.open();
+    if (k) { h.held[0](); await tick(); }
+    h.ctx.st.ok = false; if (h.ctx.RmSameBld) h.ctx.RmSameBld.purge(); h.held[k](); await tick();
+    t('押してから' + n + 'が届くまでに権限が外れたら、届いても出さない', h.held.length === k + 1 && h.els.revSb.innerHTML === '' && h.loaded.length === k + 1, [h.loaded, h.text()]);
+  }
+  h = harness({ hold: true }); await h.open(); h.held[0](); await tick(); h.held[1](); await tick();
+  t('（対）権限がそのままなら、遅れて届いても出す', /2027年4月 150,000 −3,000 /.test(h.text()), h.text());
 
   h = harness({ leave: { k1: '2027-06-15' } }); await h.open();
   t('退去の予定がある方は、退去日までの日割りで数える', /2027年6月 100,000 −2,000 2027年7月 50,000 −1,000 /.test(h.text()), h.text());
