@@ -482,7 +482,7 @@
         txt.appendChild(el('div', 'nm', label(t.nm) + (t.ext ? ' ↗' : '')));
         var tags = el('div', 'tags');
         if (officeOnlyTile(t, s)) tags.appendChild(el('span', 'tag', '現場端末・現場のアカウントには出ません'));
-        if (t.adminOnly) tags.appendChild(el('span', 'tag', '管理者にだけ出ます'));
+        if (t.adminOnly) tags.appendChild(el('span', 'tag', t.soumuToo ? '管理者と総務にだけ出ます' : '管理者にだけ出ます'));
         if (homeOf[t.href] && homeOf[t.href] !== s.id) tags.appendChild(el('span', 'tag me', '移したボタン'));
         if (t.custom) tags.appendChild(el('span', 'tag me', '足したタイル'));
         if (SUMenu.KEEP[t.href]) tags.appendChild(el('span', 'tag me', '全員に出ます'));

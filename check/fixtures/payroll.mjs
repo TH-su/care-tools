@@ -964,7 +964,7 @@ export function routesFor(opt = {}) {
       if (/\/rest\/v1\/rpc\/my_account/.test(u)) return json({ role, mfa: aal === 'aal2' });
       if (/\/rest\/v1\/allowed_accounts/.test(u)) return json({ role, label: '' });
       if (/\/auth\/v1\/factors|\/auth\/v1\/user/.test(u)) return json({ id: '00000000-0000-4000-8000-00000000a1a1', factors: [] });
-      if (/\/rest\/v1\/rpc\/app_access_mine/.test(u)) return json({ ok: true, role, rules: null, mine: role === 'office' ? { payroll: true } : null, updatedAt: null });
+      if (/\/rest\/v1\/rpc\/app_access_mine/.test(u)) return json({ ok: true, role, rules: null, mine: null, grp: role === 'office' ? 'soumu' : null, grpRules: null, updatedAt: null });
       if (/\/rest\/v1\/rpc\/kintai_month_get/.test(u)) {
         let q = {}; try { q = JSON.parse(req.postData() || '{}'); } catch (e) { q = {}; }
         calls.push({ name: 'kintai_month_get', args: q });

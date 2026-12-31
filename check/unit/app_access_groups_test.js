@@ -70,6 +70,36 @@ t('2f 段と合わない区分の決まりは効かない', G.effective(K, 'offi
 t('2g 管理者は常に開ける', G.effective(K, 'admin', { [K]: { office: false } }, { [K]: false }, 'jimu', { [K]: { jimu: false } }).allow === true);
 t('2h 役割が分からない時は開けない', G.effective(K, 'pending', null, null, 'jimu', { [K]: { jimu: true } }).allow === false);
 
+console.log('\n— 2の2 給与は管理者と総務だけに固定（本人指示 2026-12-31・統合 0287）—');
+{
+  const all = { payroll: { soumu: false, jimu: true, houmon: true, tsusho: true, shisetsu: true, chori: true } }, on = { payroll: { office: true, field: true } };
+  const pay = (role, grp, mine) => G.effective('payroll', role, on, mine === undefined ? { payroll: true } : mine, grp, all).allow;
+  t('p1 管理者は開ける・総務は、残っている「―」や人ごとの決まりがあっても開ける', pay('admin') && pay('office', 'soumu') && pay('office', 'soumu', { payroll: false }));
+  t('p2 事務・訪問・通所・区分なし・知らない区分は、どの決まりで「使える」にしても開けない', ['jimu', 'houmon', 'tsusho', null, undefined, 'x', 'SOUMU'].every((g) => !pay('office', g)));
+  t('p3 現場の段は、総務の区分が残っていても開けない', ['soumu', 'shisetsu', 'chori', 'houmon', null].every((g) => !pay('field', g)));
+  const st = { status: 'ok', role: 'office' }, ans = (o) => Object.assign({ role: 'office', rules: on, mine: { payroll: true }, grp: null, grpRules: all }, o);
+  t('p4 開く前の確かめ: 総務だけ通す・決まりを読めない・答えの関数が無い・段の答えが現場なら開けない', G.decide('payroll', true, st, ans({ grp: 'soumu' })).allow === true
+    && !G.decide('payroll', true, st, ans({ grp: 'jimu' })).allow && !G.decide('payroll', true, st, { error: true }).allow && !G.decide('payroll', true, st, { missing: true }).allow
+    && !G.decide('payroll', true, st, ans({ role: 'field', grp: 'soumu' })).allow);
+  t('p5 管理者の6桁の前は開けず、2段階認証へ案内する', (() => { const d = G.decide('payroll', true, { status: 'mfa_verify' }, ans({})); return !d.allow && d.why === 'mfa'; })());
+  t('p6 固定のアプリは給与だけ', G.APPS.filter((a) => a.onlyGrp).map((a) => a.key).join() === 'payroll');
+  t('p7 メニューに出してよい一覧（grantHrefs）は総務の時だけ給与・管理者と現場とほかの区分は空', G.grantHrefs('office', { grp: 'soumu' }).join() === 'payroll.html'
+    && [['office', 'jimu'], ['office', null], ['field', 'soumu'], ['admin', null], ['pending', 'soumu']].every((x) => G.grantHrefs(x[0], { grp: x[1], mine: { payroll: true }, grpRules: all }).length === 0) && G.grantHrefs('office', null).length === 0);
+  const def = JSON.parse(/<script type="application\/json" id="menuDef">([\s\S]*?)<\/script>/.exec(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'))[1]);
+  const has = (cfg, role, h) => M.view(def, cfg, role).sections.some((s) => s.tiles.some((x) => x.href === (h || 'payroll.html')));
+  const g = M.withAcc(null, [], ['payroll.html']);
+  t('p8 メニュー: 総務と確かめられた事務所の人には給与が出る・印が無い（読めない）時と、現場・ログインなし・役割の分からない間は出ない', has(g, 'office') && has(null, 'admin')
+    && !has(null, 'office') && !has({ ver: 1 }, 'office') && !has(g, 'field') && !has(g, null) && !has(g, 'pending'));
+  t('p9 印があっても採用管理は出ない・控えの印に採用管理を書いても出ない', !has(g, 'office', 'ats.html') && !has({ ver: 1, grant: ['ats.html'] }, 'office', 'ats.html'));
+  t('p10 足したタイル（payroll.html#a）は総務にも出ない・形の違う印は捨てる', !has({ ver: 1, grant: ['payroll.html', 'payroll.html#a'], add: [{ href: 'payroll.html#a', nm: '別口', sec: 'sec-resident' }] }, 'office', 'payroll.html#a')
+    && !('grant' in M.clean({ ver: 1, grant: 'payroll.html' })) && !('grant' in M.clean({ ver: 1, grant: [1, null] })));
+  t('p12 印は端末に残さない（控えに書かず、控えにあっても読まない）', (() => {
+    const src = fs.readFileSync(path.join(ROOT, 'su-menu.js'), 'utf8');
+    return /function writeCache\(role, config\) \{\s*if \(config && config\.grant\) \{ config = copy\(config\); delete config\.grant; \}/.test(src) && /if \(cfg\) delete cfg\.grant;/.test(src);
+  })());
+  t('p11 印は数え直すたびに置き換わる（前の人の分が残らない）', !('grant' in M.withAcc(g, [], [])) && !('grant' in (M.withAcc(g, null) || {})));
+}
+
 console.log('\n— 3 メニューのボタン —');
 t('3a 確かめのあるアプリのボタンは開く時と同じ答え', G.tileAllowed(A.href, 'field', {}).allow === false && G.tileAllowed(A.href, 'office', {}).allow === true);
 t('3b 同じファイル名の ? つきのボタンは同じアプリ', (G.appOfHref(A.href + '?view=x') || {}).key === K);

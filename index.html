@@ -46,7 +46,7 @@
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-cfg-hint.js?v=2026-11-21.2">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
-<link rel="preload" as="script" href="su-menu.js?v=2026-12-30.2">
+<link rel="preload" as="script" href="su-menu.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-itomari.js?v=2026-12-28">
 <link rel="preload" as="script" href="su-sync-stale.js?v=2026-10-26">
 <link rel="preload" as="script" href="su-health-calc.js?v=2026-12-07">
@@ -92,7 +92,7 @@
 <script src="su-errors.js?v=2026-12-23"></script>
 <script src="su-cfg-hint.js?v=2026-11-21.2"></script>
 <script src="su-perf.js?v=2026-12-06.2"></script>
-<script src="su-menu.js?v=2026-12-30.2"></script>
+<script src="su-menu.js?v=2026-12-31"></script>
 <!-- メニューの毬（藤の手毬・菊かがり・麻の葉）を描く部品（2026-10-26 代表者の決定・藤の手毬は 2026-11-10 本人指示）。読めなくてもメニューは動く（毬のボタンを出さないだけ） -->
 <script src="su-itomari.js?v=2026-12-28"></script>
 <!-- 写しが止まっている時の札（2026-10-26 本人指示）。現場端末では何も読まない・読めなくてもメニューは動く -->
@@ -641,7 +641,8 @@ main {
      "note": "給与の計算・明細・振込データ",
      "officeOnly": true,
      "adminOnly": true,
-     "_why": "給与（2026-11-19 新設）。締めた勤怠から給与を計算し、明細・振込データ・仕訳・賃金台帳を出す。adminOnly: 金額を見られるのは管理者と給与の名簿の人だけ。名簿の事務員にタイルを見せる方法はデータベースの口ができてから決める（仮置き・それまでは管理者だけに出す）。アプリ側も su-app-gate.js と payroll_bootstrap で確かめる＝二重"
+     "soumuToo": true,
+     "_why": "給与（2026-11-19 新設）。締めた勤怠から給与を計算し、明細・振込データ・仕訳・賃金台帳を出す。adminOnly＋soumuToo: 管理者と、区分が総務と確かめられた人にだけ出す（読めない時は出さない・本人指示 2026-12-31）。アプリ側もデータベースも同じ決まりで断る＝二重"
     },
     {
      "href": "annual-plan.html",

@@ -104,7 +104,7 @@
   // ログインの部品。各画面が読む時と同じ版を書く（su-auth.js を直して ?v= を上げたら、ここも上げる・su-report.js と同じ）
   var AUTH_SRC = ['supabase-js-2.112.4.js', 'su-auth.js?v=2026-11-21'];
   // 開く前の確かめの部品（使えないアプリのボタンを隠す計算に使う・2026-12-29）。各画面が読む時と同じ版を書く（su-app-gate.js の ?v= を上げたら、ここも上げる）
-  var GATE_SRC = 'su-app-gate.js?v=2026-12-30.2';
+  var GATE_SRC = 'su-app-gate.js?v=2026-12-31';
   var ACC_MAX = 200;
 
   function strArr(a, re) {
@@ -152,6 +152,11 @@
     if (Array.isArray(cfg.acc)) {
       var acc = cfg.acc.filter(function (k) { return typeof k === 'string' && KEY_RE.test(k); }).slice(0, ACC_MAX);
       if (acc.length) out.acc = acc;
+    }
+    // 管理者専用のボタンのうち、この人にも出してよいリンク先（総務の人の「給与」・2026-12-31）。acc と同じくデータベースの設定には無い
+    if (Array.isArray(cfg.grant)) {
+      var gr = cfg.grant.filter(function (k) { return typeof k === 'string' && KEY_RE.test(k); }).slice(0, 5);
+      if (gr.length) out.grant = gr;
     }
     // 0167 の施設で足したタイル。形の違う1件と、同じ href の2件目からを捨てる
     out.add = [];
@@ -305,13 +310,14 @@
 
   /* ── 役割の決まり（2026-10-29 本人承認・メニューの設定では外せない）──
      role: 'admin' | 'office' | 'field' ＝ログインの役割／null ＝ログインしていない／'pending' ＝ログインの記録はあるが役割がまだ分からない
-     ・管理者専用（adminOnly）は管理者にだけ出す
+     ・管理者専用（adminOnly）は管理者にだけ出す。ただし soumuToo の印のあるボタン（給与）は、本人の決まりから「出してよい」と確かめられた
+       総務の人にも出す（grant＝fetchMenu が su-app-gate.js の grantHrefs で数えたリンク先。無い・確かめられない時は出さない・本人指示 2026-12-31）
      ・事務所専用（ボタンの officeOnly か、区分の officeOnly）は、現場のアカウントと役割が分からない間は出さない
        （現場端末では今までどおり is-field の仕組みでも隠れる。分からない間に出してから消すと、一瞬でも中の名前を見せるため）
      ・使い方・困った時（KEEP）は必ず出す */
-  function autoHidden(t, secOfficeOnly, role) {
+  function autoHidden(t, secOfficeOnly, role, grant) {
     if (!t || KEEP[t.href]) return false;
-    if (t.adminOnly && role !== 'admin') return true;
+    if (t.adminOnly && role !== 'admin' && !(role === 'office' && t.soumuToo === true && Array.isArray(grant) && grant.indexOf(t.href) >= 0)) return true;
     if ((t.officeOnly || secOfficeOnly) && (role === 'field' || role === 'pending')) return true;
     return false;
   }
@@ -322,12 +328,12 @@
     if (fieldDevice) return false;
     return role === 'admin' || role === 'office';
   }
-  function roleView(view, role) {
+  function roleView(view, role, grant) {
     if (!view || typeof view !== 'object' || !Array.isArray(view.sections)) return view;
     var cut = false;
     var secs = view.sections.map(function (s) {
       if (!s || !Array.isArray(s.tiles)) return s;
-      var keep = s.tiles.filter(function (t) { return !autoHidden(t, !!s.officeOnly, role); });
+      var keep = s.tiles.filter(function (t) { return !autoHidden(t, !!s.officeOnly, role, grant); });
       if (keep.length === s.tiles.length) return s;
       cut = true;
       var ns = copy(s); ns.tiles = keep;
@@ -427,7 +433,8 @@
   function view(def, config, role, apps, absent) {
     var v = def;
     try { v = config ? arrange(def, config, role) : def; } catch (e) { v = def; }
-    v = roleView(v, role);
+    var cc = null; try { cc = config ? clean(config) : null; } catch (e) { cc = null; }
+    v = roleView(v, role, cc && cc.grant);
     try { v = appsView(v, apps); } catch (e) { /* 絞れない時は絞らない */ }
     try { return officesView(v, absent); } catch (e) { return v; }
   }
@@ -439,10 +446,15 @@
     try {
       var c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
       if (!c || typeof c !== 'object' || ROLES.indexOf(c.role) < 0) return null;
-      return { role: c.role, config: clean(c.config) };
+      var cfg = clean(c.config);
+      if (cfg) delete cfg.grant;   // 総務の「給与」の印は控えから読まない（下の writeCache・別の人や区分を外された人に出さない）
+      return { role: c.role, config: cfg };
     } catch (e) { return null; }
   }
+  /* 総務の「給与」の印（grant）は端末に残さない（そのページの間のメモリだけ）。控えには誰の物かの印が無く、別の人・区分を外された人に
+     ボタンが残るため（本人指示 2026-12-31「メニューにも絶対表示されず」・反証レビュー）。メニューでは確かめが終わってから出る */
   function writeCache(role, config) {
+    if (config && config.grant) { config = copy(config); delete config.grant; }
     try { localStorage.setItem(CACHE_KEY, JSON.stringify({ role: role, config: config, at: new Date().toISOString() })); } catch (e) { /* 書けなくても動く */ }
   }
   function clearCache() {
@@ -496,14 +508,14 @@
   }
   /* 使えないアプリのボタン（リンク先の一覧）を、本人の決まり（app_access_mine・統合 0273）から数える（2026-12-29 本人指示）。
      数えるのは su-app-gate.js の hiddenHrefs（開く時の確かめと同じ計算）。候補は、確かめのあるアプリ・決まりの付いたリンク先・
-     メニューの定義（この画面にある時）・施設で足したタイル。答え: 配列（0件も含む）／null＝数えられなかった（前の控えのままにする）。
+     メニューの定義（この画面にある時）・施設で足したタイル。答え: { acc: 隠すリンク先, grant: 管理者専用でもこの人に出すリンク先（総務の「給与」・2026-12-31） }／null＝数えられなかった（前の控えのままにする）。
      ★端末に残るのはリンク先の一覧だけ（su_menu_v1 の config.acc）。区分・決まり・氏名は残さない */
   function accHidden(c, role, config) {
-    if (role !== 'office' && role !== 'field') return Promise.resolve([]);
+    if (role !== 'office' && role !== 'field') return Promise.resolve({ acc: [], grant: [] });
     return Promise.all([Promise.resolve(c.rpc('app_access_mine')), loadGate()]).then(function (x) {
       var r = x[0], G = window.SUAppGate;
       if (!G || typeof G.hiddenHrefs !== 'function') return null;
-      if (r && r.error) return r.error.code === 'PGRST202' ? [] : null;   // 関数がまだ無い＝隠さない
+      if (r && r.error) return r.error.code === 'PGRST202' ? { acc: [], grant: [] } : null;   // 関数がまだ無い＝隠さない
       var d = r && r.data;
       if (!isObj(d) || d.ok !== true || d.role !== role) return null;
       var acc = { rules: d.rules, mine: d.mine, grp: d.grp, grpRules: d.grpRules };
@@ -518,16 +530,19 @@
         var at = document.getElementById('menuDef'), def = at ? JSON.parse(at.textContent) : null;
         if (def && Array.isArray(def.sections)) def.sections.forEach(function (s) { (s && Array.isArray(s.tiles) ? s.tiles : []).forEach(function (t) { add(t && t.href); }); });
       } catch (e) { /* 定義の無い画面は、上の候補だけで数える */ }
-      return G.hiddenHrefs(hrefs, role, acc).filter(function (h) { return !KEEP[h]; }).slice(0, ACC_MAX);
+      return { acc: G.hiddenHrefs(hrefs, role, acc).filter(function (h) { return !KEEP[h]; }).slice(0, ACC_MAX),
+        grant: typeof G.grantHrefs === 'function' ? G.grantHrefs(role, acc) : [] };
     }).catch(function () { return null; });
   }
   /* 設定に、使えないアプリのボタンの一覧を足す（設定が無い施設でも隠せるように、空の設定に足す）。0件の時は鍵を持たない */
-  function withAcc(config, acc) {
+  function withAcc(config, acc, grant) {
     var out = config ? copy(config) : null;
-    if (out) delete out.acc;
-    if (!acc || !acc.length) return out;
+    if (out) { delete out.acc; delete out.grant; }
+    var g = Array.isArray(grant) && grant.length ? grant : null;
+    if ((!acc || !acc.length) && !g) return out;
     out = out || clean({ ver: 1 });
-    out.acc = acc.slice();
+    if (acc && acc.length) out.acc = acc.slice();
+    if (g) out.grant = g.slice();
     return out;
   }
 
@@ -545,13 +560,14 @@
           var d = r.data;
           if (!d || d.ok !== true || ROLES.indexOf(d.role) < 0) return { kind: 'error' };
           var cfg0 = clean(d.config), name = cleanName(d.name);
-          return accHidden(c, d.role, cfg0).then(function (acc) {
+          return accHidden(c, d.role, cfg0).then(function (x) {
+            var acc = x ? x.acc : null;
             if (acc === null) {
-              // 数えられなかった時は、同じ役割の前の控えの一覧のまま（一度隠したボタンを、通信の失敗で出さない）
+              // 数えられなかった時は、同じ役割の前の控えの一覧のまま（一度隠したボタンを、通信の失敗で出さない）。給与は確かめられた時だけ出す（grant は引き継がない）
               var b = readCache();
               acc = b && b.role === d.role && b.config && Array.isArray(b.config.acc) ? b.config.acc : [];
             }
-            return { kind: 'ok', role: d.role, config: withAcc(cfg0, acc), name: name };
+            return { kind: 'ok', role: d.role, config: withAcc(cfg0, acc, x && x.grant), name: name };
           });
         });
       });
@@ -785,19 +801,24 @@
       try { if (typeof onDone === 'function') onDone(kind, who()); }
       catch (e) { try { if (window.SUErrors) window.SUErrors.report('メニュー', e, 'su-menu.js'); } catch (e2) { /* 何もしない */ } }
     }
+    var granted = false;   // いま総務の「給与」を出しているか（出したまま確かめ直した時は、必ず描き直す）
     function run() {
-      var before = readCache();
+      var before = readCache(), had = granted;
+      granted = false;
       var t = new Promise(function (ok) { setTimeout(function () { ok({ kind: 'error' }); }, 15000); });
       Promise.race([fetchMenu(), t]).catch(function () { return { kind: 'error' }; }).then(function (r) {
         try {
           lastWho = (r && r.kind === 'ok') ? { name: r.name || '', role: r.role } : { name: '', role: null };
           if (r.kind === 'ok') {
             writeCache(r.role, r.config);
-            if (!before || before.role !== r.role || !same(before.config, r.config)) onChange(r.config, r.role);
+            granted = !!(r.config && r.config.grant);
+            if (had || !before || before.role !== r.role || !same(before.config, r.config)) onChange(r.config, r.role);
           } else if (r.kind === 'out') {
             // ログインしていない・使えない人は既定のメニュー（控えも消す＝前の人の並びを残さない）
             clearCache();
-            if (before) onChange(null, null);
+            if (before || had) onChange(null, null);
+          } else if (had) {
+            onChange(before ? before.config : null, before ? before.role : 'pending');   // 確かめ直せない時は「給与」を引っ込める
           }
           // 確かめられない（通信できない・関数がまだ無い）時は、今出している控え（または既定）のまま
         } catch (e) {
