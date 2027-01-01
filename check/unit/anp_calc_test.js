@@ -282,6 +282,99 @@ say('14. 年度の実施状況の一覧（A4 縦1枚・2026-12-31 本人指示�
   t('行が多い時は字の大きさの級を下げる（縮小の指定は使わない）', /anps-st d3"/.test(A.statusSheet({ fyr: fr25, today: '2026-01-14', blocks: [{ title: '見本', rows: many }], nFiles: () => 0 })) && !/zoom|scale\(/.test(html));
 }
 
+say('15. いつから必要になったか・（未記録）の旗（2027-01-01 本人指示）');
+{
+  const all = { cfg: A.normCfg({}), sec: null, dayLocal: true, all: true };
+  const S3 = { facility: A.itemsFor('facility', all), visit: A.itemsFor('visit', all), day: A.itemsFor('day', all) };
+  const at = (site, code) => S3[site].find((i) => i.code === code);
+  /* 事業所 項目 種類 努力義務の開始 必要になった日 資料の鍵 条に入る語 */
+  const R = (codes, sites, kind, soft, must, src, word) => codes.split(' ').flatMap((c) => sites.split(' ').map((s) => [s, c, kind, soft, must, src, word]));
+  const T = [].concat(
+    R('c_infection t_infection d_infection', 'visit day', 'rule', '2021-04-01', '2024-04-01', 'r3', '附則第4条'),
+    R('t_bcp d_bcp', 'visit day', 'rule', '2021-04-01', '2024-04-01', 'r3', '附則第3条'),
+    R('c_abuse t_abuse', 'visit day', 'rule', '2021-04-01', '2024-04-01', 'r3', '附則第2条'),
+    R('t_dementia', 'day', 'rule', '2021-04-01', '2024-04-01', 'r3', '附則第5条'),
+    R('t_harassment', 'visit day', 'rule', '', '2021-04-01', 'r3', '経過措置なし'),
+    R('d_disaster', 'day', 'old', '', '2016-04-01', 's37v16', '第103条'),
+    R('c_suishin', 'day', 'rule', '', '2016-04-01', 's34v', '第34条'),
+    R('c_restraint t_restraint', 'facility', 'guide', '', '2018-07-01', 'y30', '老発0402第1号'),
+    R('c_abuse c_infection t_infection d_infection t_bcp d_bcp t_dementia t_harassment d_disaster t_abuse', 'facility', 'guide', '', '2021-07-01', 'y3', '老発0401第14号'),
+    R('c_accident t_accident c_kondan d_emergency', 'facility', 'old', '', '2018-07-01', 'y30', '改正の前からある定め'),
+    R('d_fire', 'facility day', 'old', '', '2017-04-01', 'fire17', '第3条第10項'),
+    R('d_flood', 'facility day', 'rule', '', '2017-06-19', 'flood17', '第15条の3'));
+  const bad = T.filter(([s, c, kind, soft, must, src, word]) => { const i = at(s, c), v = i && i.since; return !v || v.kind !== kind || v.soft !== soft || v.must !== must || v.from !== (c === 't_harassment' ? '' : must) || v.src !== src || v.clause.indexOf(word) < 0; });
+  t('項目と事業所ごとの 種類・努力義務の開始・必要になった日・資料が、確かめた表のとおり', bad.length === 0, bad);
+  const listed = new Set(T.map((x) => x[0] + '|' + x[1]));
+  t('ひな形の項目は、どれにも時期がある（表に無い項目が増えていない）', Object.keys(S3).every((s) => S3[s].every((i) => listed.has(s + '|' + i.code))) && T.length === S3.facility.length + S3.visit.length + S3.day.length, [T.length, S3.facility.length, S3.visit.length, S3.day.length]);
+  const notes = { 't_dementia|day': '新しく入った方は採用後1年まで（解釈通知）', 't_harassment|visit': '義務は方針の明確化と周知・啓発。研修の回数は当事業所の決め', 't_harassment|day': '義務は方針の明確化と周知・啓発。研修の回数は当事業所の決め',
+    't_abuse|facility': '定期的な研修の形になった日。虐待防止の研修そのものは前からある', 'd_flood|facility': '市の地域防災計画に名前が載った施設だけ。訓練の結果の報告は令和3年7月15日から', 'd_flood|day': '市の地域防災計画に名前が載った施設だけ。訓練の結果の報告は令和3年7月15日から' };
+  t('添える一言は、決めた項目だけに付く', Object.keys(S3).every((s) => S3[s].every((i) => i.since.note === (notes[i.code + '|' + s] || ''))));
+  const own = A.itemsFor('day', { cfg: A.normCfg({ extra: [{ code: 'u_abcd1234', type: 't', label: '見本の研修' }], n: { u_abcd1234: { day: 1 } } }), sec: null, cmtMonths: () => 3,
+    cmtDefs: [{ code: 'x1', label: '見本の委員会', kind: 'committee', sites: ['day'] }, { code: 'restraint', label: '身体拘束', kind: 'committee', sites: ['facility', 'day'] }] });
+  t('事業所で足した項目・ひな形でその事業所に無い委員会には、時期を付けない（ほかの事業所の日を流用しない）', ['u_abcd1234', 'c_x1', 'c_restraint'].every((c) => own.some((i) => i.code === c && i.since === null)), own.map((i) => [i.code, i.since]));
+
+  t('和暦: 令和は 2019-05-01 から・平成は 1989-01-08 から・1年目は元年', A.wareki('2024-04-01') === '令和6年4月1日' && A.wareki('2019-05-01') === '令和元年5月1日' && A.wareki('2019-04-30') === '平成31年4月30日' && A.wareki('1989-01-08') === '平成元年1月8日' && A.wareki('') === '' && A.wareki('2024-02-30') === '');
+  t('長い文: 義務（努力義務あり・なし）', A.sinceText(at('visit', 'c_abuse')) === '令和6年4月1日から義務（令和3年4月1日から令和6年3月31日までは努力義務）' && A.sinceText(at('day', 'c_suishin')) === '平成28年4月1日から義務', A.sinceText(at('visit', 'c_abuse')));
+  t('長い文: 国の指針', A.sinceText(at('facility', 't_bcp')) === '令和3年7月1日から（国の指針の適用日）');
+  t('長い文: 前からある定め（確かめた日あり・なし）', A.sinceText(at('facility', 'c_accident')) === '前からある定め（始まりの日は未確認。平成30年7月1日には定めあり）' && A.sinceText({ since: { kind: 'old', soft: '', must: '', from: '', note: '' } }) === '前からある定め（始まりの日は未確認）');
+  t('長い文: 一言は全角の空白1つの後に続く・時期の無い項目は空', A.sinceText(at('day', 't_dementia')) === '令和6年4月1日から義務（令和3年4月1日から令和6年3月31日までは努力義務）　新しく入った方は採用後1年まで（解釈通知）' && A.sinceText({ since: null }) === '');
+  t('短い文', A.sinceShort(at('visit', 't_bcp')) === '2024年4月から義務' && A.sinceShort(at('facility', 't_bcp')) === '2021年7月から（指針）' && A.sinceShort(at('facility', 'd_fire')) === '前からある定め' && A.sinceShort({ since: null }) === '');
+
+  /* ハラスメント防止の研修: 基準の定めは方針の明確化と周知・啓発で、研修の開催ではない。時期は出すが（未記録）は出さない */
+  const har = ['facility', 'visit', 'day'].map((st) => at(st, 't_harassment'));
+  t('ハラスメント防止の研修は、時期の文は出すが、（未記録）を出し始める日は持たない', har.every((x) => x.since && x.since.must && x.since.from === '' && A.sinceText(x) !== ''), har.map((x) => x.since));
+  t('ハラスメント防止の研修の過去の回は、どの年度でも（未記録）の旗が付かない', [2021, 2022, 2024].every((fy) => A.slotsOf(har[1], A.fyRange(fy, 4), [], '2026-01-14', 'visit', '2025-04-01').every((x) => x.state === 'off' && !x.need)));
+  const src = A.sinceSources();
+  t('時期の資料には URL と確かめた日があり、項目の資料の鍵が全部ある', src.every((x) => /^https:\/\//.test(x.url) && x.title && x.checked === '2027-01-01') && T.every((x) => src.some((y) => y.key === x[5])) && A.SINCE_CHECKED === '2027-01-01', src.map((x) => x.key));
+  t('ひな形のもとにした資料（紙に出る物）は前のまま', A.sources('').length === 11 && A.CHECKED === '2026-12-26' && !src.some((x) => A.sources('').some((y) => y.key === x.key)));
+
+  /* 研修・訓練の回: 今日 2026-01-14・見張りを始める日 2025-04-01 */
+  const TD = '2026-01-14', WF = '2025-04-01', bcp = at('visit', 't_bcp'), fireD = at('day', 'd_fire');
+  const slot = (it, fy, recs, wf) => A.slotsOf(it, A.fyRange(fy, 4), recs || [], TD, 'visit', wf === undefined ? WF : wf);
+  const y24 = slot(bcp, 2024), y23 = slot(bcp, 2023);
+  t('必要になった日より後・見張りより前の記録の無い回は off で旗つき（2024年11月）', y24.length === 1 && y24[0].state === 'off' && y24[0].need === true && y24[0].ym === '2024-11', y24);
+  t('必要になった日より前の回には旗を付けない（2023年11月＝努力義務の間）', y23.length === 1 && y23[0].state === 'off' && !y23[0].need, y23);
+  const ab24 = Object.assign({}, bcp, { mon: 3 });
+  t('期限が必要になった日の前の日なら旗なし・その月の末なら旗あり', !slot(ab24, 2023)[0].need && slot(ab24, 2023)[0].due === '2024-03-31' && slot(Object.assign({}, bcp, { mon: 4 }), 2024)[0].due === '2024-04-30' && slot(Object.assign({}, bcp, { mon: 4 }), 2024)[0].need === true);
+  t('開いた記録があれば「開いた」で旗なし', (() => { const s = slot(bcp, 2024, [{ id: 'rec00901', kind: 'past', item: 't_bcp', date: '2024-11-20', body: { sites: ['visit'] } }]); return s[0].state === 'held' && !s[0].need; })());
+  t('見張りの中の未開催・これからの回には旗を付けない', slot(bcp, 2025)[0].state === 'over' && !slot(bcp, 2025)[0].need && slot(bcp, 2026).every((s) => s.state !== 'off' && !s.need));
+
+  /* 旗の有無で、札・年度の進み・紙の数が変わらない（時期を外した同じ項目と比べる） */
+  const mk = (strip) => { const o = {}; ['facility', 'visit', 'day'].forEach((site) => { o[site] = [];
+    for (let fy = 2018; fy <= 2026; fy++) S3[site].filter((i) => i.n && !i.once).forEach((i) => { const it = strip ? Object.assign({}, i, { since: null }) : i; o[site].push({ it, slots: A.slotsOf(it, A.fyRange(fy, 4), [], TD, site, '2024-10-01') }); }); }); return o; };
+  const w1 = mk(false), w0 = mk(true), rows = (o) => [].concat(o.facility, o.visit, o.day);
+  const sum = (o) => JSON.stringify({ st: rows(o).map((r) => r.slots.map((s) => s.state)), sum: rows(o).map((r) => A.rowSum(r.slots)), row: rows(o).map((r) => A.statusRow(r, { today: TD })), watch: A.watch({ rowsBySite: o, followups: [], newcomers: [], today: TD }), over: A.overList(o) });
+  t('状態・年度の進み・実施状況・見張りの数・未開催の一覧は、旗の有無で変わらない', rows(w1).some((r) => r.slots.some((s) => s.need)) && !rows(w0).some((r) => r.slots.some((s) => s.need)) && sum(w1) === sum(w0) && A.watch({ rowsBySite: w1, followups: [], newcomers: [], today: TD }).over > 0);
+  /* 決まりから書いた固定の値: 今日 2026-01-14・見張りを始める日 2024-10-01。消火の訓練は5月と11月・訪問の BCP の研修は11月（2018〜2026年度）。* は旗 */
+  const st = (it, site) => { const o = []; for (let fy = 2018; fy <= 2026; fy++) o.push(A.slotsOf(it, A.fyRange(fy, 4), [], TD, site, '2024-10-01').map((s) => s.state + (s.need ? '*' : '')).join('+')); return o.join(' '); };
+  t('消火の訓練: 見張りより前は off（2018年度から旗）・見張りの後は未開催・先の回は予定', st(at('facility', 'd_fire'), 'facility') === 'off*+off* off*+off* off*+off* off*+off* off*+off* off*+off* off*+over over+over wait+wait', st(at('facility', 'd_fire'), 'facility'));
+  t('訪問の BCP の研修: 旗は義務になった後だけ（2024年11月は見張りの中なので未開催・旗は付かない）', st(bcp, 'visit') === 'off off off off off off over over wait', st(bcp, 'visit'));
+  const pick = { facility: w1.facility.filter((r) => r.it.code === 'd_fire'), visit: w1.visit.filter((r) => r.it.code === 't_bcp'), day: [] };
+  const wf = A.watch({ rowsBySite: pick, followups: [], newcomers: [], today: TD }), f24 = pick.facility.find((r) => r.slots[0].from === '2024-04-01');
+  t('その2つの未開催は5回（消火 2024-11・2025-05・2025-11、BCP 2024-11・2025-11）で、旗の回は数に入らない', wf.over === 5 && A.overList(pick).map((x) => x.code + ' ' + x.due).sort().join() === 'd_fire 2024-11-30,d_fire 2025-05-31,d_fire 2025-11-30,t_bcp 2024-11-30,t_bcp 2025-11-30', [wf.over, A.overList(pick)]);
+  t('2024年度の消火の訓練は、進みも実施状況も1回分（旗の5月は分母に入らない）', JSON.stringify(A.rowSum(f24.slots)) === '{"all":1,"done":0,"over":1}' && (() => { const r = A.statusRow(f24, { today: TD }); return r.all === 1 && r.held === 0 && r.next === '未開催（期限 11/30）'; })());
+  const paper = (o) => A.yearSheet({ fyr: A.fyRange(2024, 4), blocks: [{ title: '見本', rows: o.visit.filter((r) => r.slots[0].from >= '2024-04-01' && r.slots[0].from < '2025-04-01') }], facility: '見本', printedOn: TD });
+  t('年度の一覧の紙に（未記録）も時期も出ない（旗の有無で同じ紙）', paper(w1) === paper(w0) && !/未記録|から義務|前からある定め/.test(paper(w1)));
+
+  /* 委員会の回 */
+  const C = require(path.join(__dirname, '..', '..', 'cmt-meet-calc.js')), F24 = A.fyRange(2024, 4);
+  const meets = [{ id: 'm1', code: 'abuse', status: 'held', date: '2024-08-05', body: {} }];
+  const per = (ms) => C.periods('2024-04', 6, F24.to, ms);
+  t('opt の無い呼び方は前と同じ（見張りより前は off・旗なし）', JSON.stringify(A.cmtSlots(per([]), [], F24, TD, WF).map((s) => [s.state, s.need, s.pre])) === '[["off",null,null],["off",null,null]]');
+  const late = '2020-04-01';   /* 見張りを始める日をずっと前にした時 */
+  t('始める月より前の区切りは、見張りの日付が古くても未開催にせず off（同じ材料で始める月が無ければ未開催）', A.cmtSlots(per([]), [], F24, TD, late, { needFrom: '2021-07-01', preBefore: '2025-04-01' }).every((s) => s.state === 'off' && s.need === true) && A.cmtSlots(per([]), [], F24, TD, late, { needFrom: '2021-07-01' }).every((s) => s.state === 'over' && !s.need));
+  const pr = A.cmtSlots(per(meets), meets, F24, TD, late, { needFrom: '2021-07-01', preBefore: '2025-04-01' });
+  t('始める月より前でも、開いた記録があれば「開いた」', pr[0].state === 'held' && !pr[0].need && pr[1].state === 'off' && pr[1].need === true, pr.map((s) => [s.state, s.need]));
+  const sk = [{ id: 'm3', code: 'abuse', status: 'skip', date: '2024-09-30', body: {} }], ps = A.cmtSlots(per(sk), sk, F24, TD, late, { needFrom: '2021-07-01', preBefore: '2025-04-01' });
+  t('始める月より前でも、開催していない期間の記録があれば skip（（未記録）にしない）', ps[0].state === 'skip' && !ps[0].need && ps[0].skip === sk[0] && ps[1].state === 'off' && ps[1].need === true, ps.map((s) => [s.state, s.need]));
+  const F26 = A.fyRange(2025, 4), fut = A.cmtSlots(C.periods('2025-04', 6, F26.to, []), [{ id: 'm2', code: 'abuse', status: 'plan', date: '2026-02-03', body: {} }], F26, TD, WF, { needFrom: '2021-07-01', preBefore: '2026-04-01' });
+  t('始める月が先の時: 期限の来ていない区切りは、予定があっても off で旗なし（見張りの控えに入らない）', fut.length === 2 && fut[0].state === 'off' && fut[0].need === true && fut[1].state === 'off' && !fut[1].need && A.watch({ rowsBySite: { facility: [{ it: at('facility', 'c_abuse'), slots: fut }] }, today: TD }).snap.ses.length === 0, fut.map((s) => [s.state, s.need]));
+
+  /* 一覧 */
+  const nl = A.needList([{ it: fireD, slots: A.slotsOf(fireD, F24, [], TD, 'day', WF) }, { it: bcp, slots: y24 }, { it: bcp, slots: slot(bcp, 2025) }]);
+  t('（未記録）の一覧は月の順・同じ月は行の並びの順で、未開催の回は入れない', JSON.stringify(nl.map((x) => [x.code, x.type, x.ym, x.due])) === JSON.stringify([['d_fire', 'd', '2024-05', '2024-05-31'], ['d_fire', 'd', '2024-11', '2024-11-30'], ['t_bcp', 't', '2024-11', '2024-11-30']]) && nl[2].label === bcp.label, nl);
+}
+
 say('');
 say('合格 ' + pass + ' / 不合格 ' + fail);
 process.exit(fail ? 1 : 0);

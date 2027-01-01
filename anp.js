@@ -5,6 +5,7 @@
  * ・書く物: anp_put（研修・訓練の記録・設定・見張りの控え＝日付と数だけ）・cmt_meet_put（委員会の会議）。端末に残すのは表示の選び（anp_view）だけ
  * ・計算は anp-calc.js・cmt-meet-calc.js・staff-master-calc.js・accident-report-calc.js。外部の AI へは送らない
  * ・年間計画の表示は「年間の表」（既定）と「期限の順の一覧」を選べる（本人の決定 2026-12-26）
+ * ・開催が必要になった日より後で、見張りを始める日より前の、記録の無い回は（未記録）と出す（表示だけ・札の数にも紙にも入れない・押すと「過去の記録」へ。2027-01-01 本人指示）
  * ・回の窓は anp-win.js、ほかのタブ（研修の受講・過去の記録・ひな形と回数）は anp-tabs.js
  * ・試験: check/unit/anp_page_test.js・check/annual_plan_e2e.mjs（架空の職員だけ） */
 (function (root) {
@@ -105,16 +106,21 @@
   function watchFrom() { return S.cfg.watchFrom || A.fyRange(nowFy(), S.cfg.start).from; }
   function ctx(all) { return { sec: S.sec, cfg: S.cfg, cmtDefs: cmtDefs(), cmtMonths: cmtMonths, dayLocal: dayLocal(), all: !!all }; }
   function itemsBySite(all) { var o = {}; sites().forEach(function (s) { o[s] = A.itemsFor(s, ctx(all)); }); return o; }
+  /* 委員会の回。職員マスタの「始める月」が、必要になった月より後の時は、始める月を周期ずつ前へ戻して区切りを作り、（未記録）を置けるようにする。
+     戻した分は、記録が無ければ off（未開催に数えない・札の数は変わらない）。開いた記録・開催していない期間の記録があれば、ほかの回と同じに並べて数える */
+  function cmtRow(it, fr, wf) {
+    var cr = cmtCfg(it.cmt), ms = meetsOf(it.cmt), start = C.startOf(cr ? cr.body : null, cmtDef(it.cmt)), from = it.since && it.since.from, ym = start, opt = from ? { needFrom: from } : null;
+    if (from) {
+      for (var i = 0; i < 240 && ym > from.slice(0, 7); i++) ym = A.addMonthsYm(ym, -it.months);
+      if (ym !== start) opt.preBefore = start + '-01';
+    }
+    return A.cmtSlots(C.periods(ym, it.months, fr.to, ms), ms, fr, S.today, wf, opt);
+  }
   /* wf: 見張りを始める日を仮に置き換えて数える時だけ渡す（「ひな形と回数」の、決める前と後の数） */
   function rowsFor(site, fr, wf) {
     fr = fr || fyr(); wf = wf || watchFrom();
     return A.itemsFor(site, ctx()).map(function (it) {
-      var slots;
-      if (it.cmt) {
-        var cr = cmtCfg(it.cmt), ms = meetsOf(it.cmt);
-        slots = A.cmtSlots(C.periods(C.startOf(cr ? cr.body : null, cmtDef(it.cmt)), it.months, fr.to, ms), ms, fr, S.today, wf);
-      } else slots = A.slotsOf(it, fr, S.recs, S.today, site, wf);
-      return { it: it, slots: slots, site: site };
+      return { it: it, slots: it.cmt ? cmtRow(it, fr, wf) : A.slotsOf(it, fr, S.recs, S.today, site, wf), site: site };
     });
   }
   function itemOf(code) {
@@ -464,6 +470,7 @@
     if (S.mode === 'table') {
       if (S.win) { X.win.render(main, { wide: true }); return; }
       main.appendChild(h('div', { class: 'scroll' }, yearTable(rows, fr)));
+      if (rows.some(function (r) { return needOk(r) && r.slots.some(function (s) { return s.need; }); })) main.appendChild(h('div', { class: 'foot', id: 'anp-need-note' }, h('span', null, '（未記録）は、開催が必要になった日より後で、開いた記録が入っていない回です。過去の年度にも今の回数と予定の月を当てはめて置いているので、「定期的に」としか定めの無い物の月は当事業所の決めた月です。メニューの札の数には入りません。')));
       main.appendChild(h('div', { class: 'foot' }, [h('span', null, '今日は' + A.jp(S.today) + '。月の欄を押すと、その回の窓（案内・資料・出欠・議事録・決めたこと）が開きます'), h('span', null, '期限は、予定の月の末日（委員会は周期の終わりの日）。回数と予定の月は「ひな形と回数」で直せます')]));
       return;
     }
@@ -471,6 +478,17 @@
     main.appendChild(h('div', { class: 'split' }, [h('div', null, listTable(rows)), right]));
     if (S.win) X.win.render(right, { wide: false });
     else right.appendChild(h('p', { class: 'empty' }, '左の一覧から回を選ぶと、ここに開きます。'));
+  }
+  /* 会議の記録か職員の名簿（委員会の表が一緒に届く）を読めていない時の委員会は、記録が無いのか読めないだけなのかが分からないので（未記録）と出さない */
+  function cmtReadOk() { return S.meetsOk && !S.staffState; }
+  function needOk(r) { return !r.it.cmt || cmtReadOk(); }
+  /* （未記録）のますを押した時: 窓は開かず、種類を選んだ「過去の記録」へ移る。記録は作らない */
+  function openNeed(r, s) {
+    go(function () {
+      if (X.pastPick) X.pastPick(r.it.code);
+      S.tab = 'past'; S.win = null;
+      S.msg = { cls: '', text: A.jpYm(s.ym) + 'に開催が必要だった「' + r.it.label + '」の記録がありません。開いた記録が紙などで残っていれば、下の欄に日付を入れてください。開いていない回は、入れないでください。' };
+    });
   }
   function slotKey(r, s) { return r.site + '|' + r.it.code + '|' + s.from; }
   function openSlot(r, s, rec) {
@@ -486,7 +504,7 @@
     var by = {}, first = fyr().months[0], put = function (ymv, e) { (by[ymv] = by[ymv] || []).push(e); };
     r.slots.forEach(function (s) {
       if (s.state === 'held') { s.held.forEach(function (rec) { var m = rec.date.slice(0, 7), early = m < first; put(early ? first : m, { slot: s, rec: rec, cls: 'done', kids: [icon('ok'), (early ? (+rec.date.slice(0, 4)) + '/' : '') + A.md(rec.date)], label: A.jp(rec.date) + ' に開いた' }); }); return; }
-      if (s.state === 'off') return;
+      if (s.state === 'off') { if (s.need && needOk(r)) put(s.ym, { slot: s, cls: 'none', kids: ['（未記録）'], label: '開催が必要だった月・記録なし', need: true }); return; }
       if (s.state === 'over') put(s.ym, { slot: s, cls: 'late', kids: [icon('ng'), '未開催'], label: '期限を過ぎて開いていない' });
       else if (s.state === 'skip') put(s.ym, { slot: s, cls: 'skip', kids: ['記録あり'], label: '開催していない期間の記録あり' });
       else if (s.state === 'plan') put(s.ym, { slot: s, cls: 'plan' + (s.ym === S.today.slice(0, 7) ? ' now' : ''), kids: [h('span', { class: 'face num' }, [h('span', null, '予定'), h('span', null, A.md(s.plan.date))])], label: A.jp(s.plan.date) + ' の予定' });
@@ -519,12 +537,12 @@
     rows.forEach(function (r) {
       var by = cellsOf(r), first = r.it.type !== last;
       last = r.it.type;
-      var nm = h('th', { class: 'l nm', scope: 'row' }, [h('b', null, r.it.alias && r.it.alias !== r.it.label ? r.it.alias + '（' + r.it.label + '）' : r.it.label), h('small', null, A.freqText(r.it))]);
+      var nm = h('th', { class: 'l nm', scope: 'row' }, [h('b', null, r.it.alias && r.it.alias !== r.it.label ? r.it.alias + '（' + r.it.label + '）' : r.it.label), h('small', null, [A.freqText(r.it), A.sinceShort(r.it) ? '　' : null, A.sinceShort(r.it) ? h('span', { class: 'since' }, A.sinceShort(r.it)) : null])]);
       var tr = h('tr', { class: first ? 'grp' : '' }, [h('th', { class: 'l kind' }, first ? A.TYPE_LABEL[r.it.type] : ''), nm]);
       fr.months.forEach(function (m) {
         var td = h('td');
         (by[m] || []).forEach(function (e) {
-          td.appendChild(h('button', { type: 'button', class: 'cell ' + e.cls, 'aria-label': r.it.label + ' ' + (+m.slice(5, 7)) + '月 ' + e.label, onclick: function () { openSlot(r, e.slot, e.rec); } }, e.kids));
+          td.appendChild(h('button', { type: 'button', class: 'cell ' + e.cls, 'aria-label': r.it.label + ' ' + (+m.slice(5, 7)) + '月 ' + e.label, onclick: function () { if (e.need) openNeed(r, e.slot); else openSlot(r, e.slot, e.rec); } }, e.kids));
         });
         tr.appendChild(td);
       });
@@ -539,8 +557,10 @@
   function listTable(rows) {
     var ym = S.today.slice(0, 7), G = { over: [], now: [], wait: [], done: [] };
     rows.forEach(function (r) {
-      r.slots.forEach(function (s, i) {
-        var e = { r: r, s: s, no: i + 1 };
+      /* 始める月より前の、記録の無い区切りは（未記録）を置くためだけの物なので、何回目かに数えない */
+      var list = r.slots.filter(function (s) { return !(s.pre && s.state === 'off'); });
+      list.forEach(function (s, i) {
+        var e = { r: r, s: s, no: i + 1, n: list.length };
         if (s.state === 'off') return;
         if (s.state === 'over') G.over.push(e);
         else if (s.state === 'held' || s.state === 'skip') G.done.push(e);
@@ -559,7 +579,7 @@
         var when = s.state === 'held' ? A.md(s.held[0].date) : (s.plan ? A.md(s.plan.date) + '・期限 ' + A.md(s.due) : (+s.ym.slice(5, 7)) + '月・期限 ' + A.md(s.due));
         body.appendChild(h('tr', { class: 'rowpick' + (cls ? ' ' + cls : '') + (sel ? ' sel' : ''), 'aria-selected': sel ? 'true' : 'false' }, [
           h('td', { class: 'l' }, st),
-          h('td', { class: 'l nm' }, h('button', { type: 'button', class: 'rowbtn', onclick: function () { openSlot(e.r, s, s.held[0] || null); } }, [h('b', null, e.r.it.label), h('small', null, A.TYPE_LABEL[e.r.it.type] + (e.r.slots.length > 1 ? '・' + e.no + '回目' : ''))])),
+          h('td', { class: 'l nm' }, h('button', { type: 'button', class: 'rowbtn', onclick: function () { openSlot(e.r, s, s.held[0] || null); } }, [h('b', null, e.r.it.label), h('small', null, A.TYPE_LABEL[e.r.it.type] + (e.n > 1 ? '・' + e.no + '回目' : ''))])),
           h('td', { class: 'l num' }, when)]));
       });
     };
@@ -639,6 +659,6 @@
     rpc: rpc, putAnp: putAnp, putMeet: putMeet, saveCfg: saveCfg, sites: sites, siteLabel: siteLabel, facilityName: facilityName, fyr: fyr, nowFy: nowFy, watchFrom: watchFrom, watchCount: watchCount, syncWatch: syncWatch,
     rowsFor: rowsFor, itemsBySite: itemsBySite, itemOf: itemOf, typeOf: typeOf, exemptOf: exemptOf, lateDays: lateDays, followups: followups, newcomers: newcomers, nameOf: nameOf,
     cmtDef: cmtDef, cmtCfg: cmtCfg, cmtMonths: cmtMonths, meetsOf: meetsOf, cmtMembers: cmtMembers, roleLabel: roleLabel, filesOf: filesOf, fileBox: fileBox, printHtml: printHtml,
-    openSlot: openSlot, slotKey: slotKey, db: db, win: null, tabs: {} };
+    openSlot: openSlot, slotKey: slotKey, needOk: needOk, cmtReadOk: cmtReadOk, db: db, win: null, tabs: {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
 })(window);

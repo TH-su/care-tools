@@ -54,6 +54,16 @@ say('2b. 表から貼ってまとめて入れる・見張りの前と後・実�
   t('使い方に 貼って入れる・見張りの前と後・実施状況の一覧 がある', ['記入用の表を写す', '一覧で確かめる', '実施状況の一覧を刷る（A4）', '見張りを始める日'].every((w) => read('help.html').indexOf(w) >= 0));
 }
 
+say('2c. （未記録）の表示（2027-01-01 本人指示）');
+{
+  const J = strip(JS), TB = strip(TABS), need = J.slice(J.indexOf('function openNeed('), J.indexOf('function slotKey(')), box = TB.slice(TB.indexOf('function needBox('), TB.indexOf('function pastList('));
+  t('ますの文字は「（未記録）」・読み上げの名前は「開催が必要だった月・記録なし」', /kids: \['（未記録）'\], label: '開催が必要だった月・記録なし', need: true/.test(J));
+  t('（未記録）のますは、回の窓でなく「過去の記録」へ移る道を通る', /if \(e\.need\) openNeed\(r, e\.slot\); else openSlot\(/.test(J) && need.length > 100 && /S\.tab = 'past'/.test(need) && !/X\.win\.open|openSlot\(/.test(need));
+  t('（未記録）の道と一覧は、記録を作らない・保存しない', box.length > 100 && !/putAnp|putMeet|_put|saveCfg|kind: '|status: '/.test(need + box));
+  t('紙の道に（未記録）を渡さない（計算の部品の紙にも文字が無い）', !/未記録/.test(strip(read('anp-calc.js'))));
+  t('使い方に（未記録）と いつから必要か がある', ['（未記録）', 'いつから必要か'].every((w) => read('help.html').indexOf(w) >= 0));
+}
+
 say('3. メニューの札');
 let opt = null;
 const win = { SUTileBadge: { make: (o) => { opt = o; return { start() {}, apply() {} }; } } };
