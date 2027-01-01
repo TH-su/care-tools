@@ -589,7 +589,7 @@
     if (VSx) VSx.syncTabs(vsOn || tab === 'visit', tab);
     if (VSx && typeof XT !== 'undefined' && XT) XT.badge(vsCtx());   /* タブの名前に、まだ確認していない予定の変更の数を出す（2026-12-31） */
     if (tab === 'visit' && !VSx) { tab = 'home'; paintTabs(); }
-    var f = { home: paintHome, day: paintDay, review: paintReview, requests: paintRequests, grid: paintGrid, person: paintPerson, staff: paintStaff, leave: paintLeave, close: paintClose, settings: paintSettings, shaho: paintShaho, daitai: paintDaitai, allow: function () { return paintAllow(); }, cert: function () { return (typeof CT !== 'undefined' && CT) ? CT.paint(ctCtx()) : ''; }, visit: function () { return (VSx ? VSx.paint(vsCtx()) : '') + ((typeof XT !== 'undefined' && XT) ? XT.paint(vsCtx()) : ''); } }[tab];
+    var f = { home: paintHome, day: paintDay, review: paintReview, requests: paintRequests, grid: paintGrid, person: paintPerson, staff: paintStaff, leave: paintLeave, close: function () { return paintCloseTop(); }, settings: paintSettings, shaho: paintShaho, daitai: paintDaitai, allow: function () { return paintAllow(); }, cert: function () { return (typeof CT !== 'undefined' && CT) ? CT.paint(ctCtx()) : ''; }, visit: function () { return (VSx ? VSx.paint(vsCtx()) : '') + ((typeof XT !== 'undefined' && XT) ? XT.paint(vsCtx()) : ''); } }[tab];
     var kb = typeof window !== 'undefined' && window.KintaiBoard ? window.KintaiBoard : null;   /* 段B（統合 0130・kintai-board.js）: 申請のタブの下にお知らせと補助項目の申請・締めの画面の上に補助項目の承認待ち（無ければ空） */
     var pos = twPos();
     m.innerHTML = bands() + (kb && tab === 'close' ? kb.closeHtml() : '') + (vwT ? vwApi.paint(tab, vwCtx()) : klT ? KLI.paint(tab, klCtx()) : f()) + (kb && tab === 'requests' ? kb.html() : '');
@@ -897,7 +897,7 @@
         if (!inP) { out.push(boxHtml({ key: 'today', title: '今日', count: 0, level: 'ok', rows: [] }, 'data-act="day-today"', '<span class="hl">今日（' + esc(md(td)) + '）はこの月分に入っていません。押すと今日の月分を開きます。</span>')); return; }
         var c = b.counts;
         var tbx = ntWrap(boxHtml(b, 'data-tab="day" data-date="' + esc(td) + '"', '<span class="hl">出勤予定 ' + c.scheduled + '・出勤済み ' + c.clockedIn + '・勤務中 ' + c.working + '・まだ出勤していない ' + c.notInYet + '</span>'), noticeHtml('not_in'));
-        out.push((typeof TDY !== 'undefined' && TDY) ? '<div class="tdw">' + tbx + noPunchHtml(td) + todayBoardHtml(td) + ((typeof STF !== 'undefined' && STF) ? STF.homeHtml(stfCtx()) : '') + '</div>' : tbx);   /* 2026-11-28: その下に今日の人員配置（入れた時だけ） */   /* 2026-11-27: 箱のすぐ下に今日の出勤状況（予定・勤務の1つごとに1行）。部品が無い時は今の箱だけ */
+        out.push((typeof TDY !== 'undefined' && TDY) ? '<div class="tdw">' + tbx + noPunchHtml(td) + pvHomeHtml() + todayBoardHtml(td) + ((typeof STF !== 'undefined' && STF) ? STF.homeHtml(stfCtx()) : '') + '</div>' : tbx);   /* 2026-11-28: その下に今日の人員配置（入れた時だけ） */   /* 2026-11-27: 箱のすぐ下に今日の出勤状況（予定・勤務の1つごとに1行）。部品が無い時は今の箱だけ */
         return;
       }
       if (b.key === 'a36') {
@@ -1722,6 +1722,88 @@
     else act = '<button type="button" class="btn pri" data-tab="close">締めと出力へ進む</button>';
     return '<section class="hflow no-print" aria-label="この月分の進み具合"><h3>この月分の進み具合</h3>' + closeStepsHtml(review, lk, !!stop) + '<div class="row hf-act">' + act + '</div></section>';
   }
+  /* 締めの前の下見（kintai-preview-calc.js・care-backend 統合 0298・本人指示 2027-01-01・文と位置と数え方は仮置き）。
+     数え方は部品が持ち、ここは月の結果（month）と読み込んだ打刻（取り消した分も）を渡して並べるだけ。氏名はこの画面の中だけ。
+     数は今の月分だけ、データベースへ数だけ控える（メニューの管理者の札が読む・同じ数は送り直さない・口が無ければ何もしない）。部品が無ければ何も出さない */
+  var PV = window.KintaiPreview || null, pvF = '', pvSent = '', pvNoDb = false, pvWait = 0;
+  function pvRes() {
+    if (!PV || !month || !data || !data.period) return null;
+    var fs = C.cleanFreeStaff(((data.settings && data.settings.config) || {}).freeStaff) || {};
+    return PV.scan(month, data.punches || [], { from: data.period.from, to: data.period.to, today: today(), nowMs: Date.now(), days: data.days || [],
+      free: function (sid, date) { return freeSched[sid + '|' + date]; }, isFree: function (sid) { return fs[sid] === true; } });
+  }
+  function pvPut(res) {
+    if (pvNoDb || isLocked() || impYm || ym !== todayYmOfPeriod() || Date.now() < pvWait) return;
+    var kinds = PV.kindsOf(res), key = ym + '|' + today() + '|' + res.total + '|' + JSON.stringify(kinds);
+    if (key === pvSent) return;
+    pvSent = key;
+    /* 送れなかった時は5分あけてから送り直す（30秒ごとの描き直しのたびに送らない・反証レビュー 2027-01-01） */
+    var ng = function (e) { pvSent = ''; pvWait = Date.now() + 300000; if (noDb(e)) pvNoDb = true; else note('下見の数の控え', e); };
+    rpc('kintai_preview_put', { p_ym: ym, p_n: res.total, p_kinds: kinds }).then(function (r) { if (!(r && r.ok === true)) ng(new Error((r && r.error) || 'ng')); }, ng);
+  }
+  /* 今日が入っている月分か（札は今日が入る月分の数を読むので、ほかの月分の数は控えない） */
+  function todayYmOfPeriod() { return data && data.period && inPer(today()) ? ym : ''; }
+  function pvNever() {
+    if (!PV || !data) return [];
+    var to = data.period && data.period.to;
+    return PV.neverPunched(data.staff || [], data.punches || [], function (s) {
+      var m = masterOf(s);
+      return !!m && ((m.hire_date && to && m.hire_date > to) || !inService(m));
+    });
+  }
+  function pvStaff(sid) { return (data.staff || []).filter(function (s) { return String(s.staff_id) === sid; })[0] || null; }
+  function pvName(sid) { var s = pvStaff(sid); return s ? dispName(s) : sid; }
+  function pvSchedDays(sid) {
+    var td = today(), o = {};
+    (data.schedule || []).forEach(function (r) { if (String(r.staff_id) === sid && (r.kind === 'work' || r.kind === 'night') && r.work_date <= td && inPer(r.work_date)) o[r.work_date] = 1; });
+    return Object.keys(o).length;
+  }
+  function pvHtml() {
+    if (!data || !data.period || data.period.from > today()) return '';   /* まだ始まっていない月分には出さない（全員が「押していない」に並ぶため・反証レビュー 2027-01-01） */
+    var res = pvRes();
+    if (!res) return '';
+    pvPut(res);
+    if (pvF && !res.byKind[pvF]) pvF = '';
+    var list = pvF ? res.rows.filter(function (r) { return r.kind === pvF; }) : res.rows;
+    var chips = '<div class="chips no-print" role="group" aria-label="下見の種類（押すとその種類だけに絞ります）">' + [''].concat(PV.KINDS).map(function (k) {
+      var n = k ? res.byKind[k] : res.total;
+      return !n && k ? '' : '<button type="button" class="chip" data-act="pvf" data-f="' + k + '" aria-pressed="' + (pvF === k ? 'true' : 'false') + '">' + (k ? PV.LABEL[k] : '全部') + ' <b>' + n + '</b></button>';
+    }).join('') + '</div>';
+    var rows = list.map(function (r) {
+      return '<tr><td>' + md(r.date) + '（' + wd(r.date) + '）</td><td>' + esc(pvName(r.sid)) + '</td><td>' + esc(PV.LABEL[r.kind]) + '</td>' +
+        '<td><button type="button" class="btn sm" data-act="edit" data-sid="' + esc(r.sid) + '" data-date="' + esc(r.date) + '">直す</button></td></tr>';
+    }).join('');
+    var h = '<div class="cd no-print" id="k-pv"><h2 style="font-size:16px;margin:0 0 8px">締めの前の下見</h2>' +
+      '<p><b>残り ' + res.total + ' 件</b>（' + esc(md(data.period.from)) + '〜' + esc(md(data.period.to < today() ? data.period.to : today())) + ' の分）</p>' +
+      '<p class="help">締める前に直す打刻を、日ごと・人ごとに数えています。「直す」を押すと、その人・その日の窓が開きます（打刻を足す・欠勤にする・確認済みにする）。「確認済み」「欠勤」にした勤務は数えません。取り消した打刻は、前後3時間に出勤・退勤の打刻が無く、その勤務の出勤と退勤がそろっていない時に数えます。確かめて直すものが無い時は、窓で「確認済み」にすると消えます。</p>' +
+      (res.total ? chips + '<div class="tw"><table><thead><tr><th>日</th><th>職員</th><th>種類</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<div class="band ok" role="status">下見で直す打刻はありません。</div>');
+    if (PV.hasNewYear(data.period.from, data.period.to)) {
+      var ny = PV.newYear(res.rows, today());
+      h += '<h3 style="font-size:15px;margin:14px 0 6px">年末年始手当の確かめ ' + ny.count + '名</h3><p class="help">' + esc(PV.NIGHT_LINE) + ' 年末年始手当は打刻から数えるので、12/31・1/1〜1/3 に予定があって打刻が無い人を出しています。出勤していた時は「直す」で打刻を足してください。</p>' +
+        (ny.rows.length ? '<div class="tdnp-l">' + ny.rows.map(function (r) {
+          return '<button type="button" class="btn sm" data-act="edit" data-sid="' + esc(r.sid) + '" data-date="' + esc(r.date) + '">' + esc(md(r.date)) + ' ' + esc(pvName(r.sid)) + '</button>';
+        }).join('') + '</div>' : '');
+    }
+    var nv = pvNever();
+    h += '<h3 style="font-size:15px;margin:14px 0 6px">まだ1回も自分で押していない人 ' + nv.length + '人</h3>' +
+      (nv.length ? '<p class="help">打刻の画面に名前が出る人のうち、読み込んだ期間に自分で押した打刻が1つも無い人です。休みか・番号が分からないかを確かめてください。番号が分からない時は「はじめのパスコードに戻す」で戻せます。</p>' +
+        '<div class="tw"><table><thead><tr><th>職員</th><th>この月分の出勤の予定</th><th></th></tr></thead><tbody>' + nv.map(function (sid) {
+          var n = pvSchedDays(sid);
+          return '<tr><td>' + esc(pvName(sid)) + '</td><td>' + (n ? n + ' 日' : '予定なし') + '</td><td><button type="button" class="btn sm" data-act="person" data-sid="' + esc(sid) + '">個人の月</button> <button type="button" class="btn sm" data-act="pass-back" data-sid="' + esc(sid) + '">はじめのパスコードに戻す</button></td></tr>';
+        }).join('') + '</tbody></table></div>' : '');
+    return h + '</div>';
+  }
+  /* ホームの1行（今日が入る月分だけ・締めた月分には出さない） */
+  function pvHomeHtml() {
+    if (!PV || isLocked() || !todayYmOfPeriod()) return '';
+    var res = pvRes();
+    if (!res) return '';
+    pvPut(res);
+    return '<p class="tdnp no-print' + (res.total ? ' on' : '') + '" id="k-pvh">締めの前の下見 残り <b>' + res.total + '</b>件 <button type="button" class="btn sm" data-tab="close">下見を見る</button></p>';
+  }
+
+  /* 締めと出力のいちばん上に、締めていない月分だけ下見の箱を出す（締めの画面の中身は変えない） */
+  function paintCloseTop() { return (isLocked() ? '' : pvHtml()) + paintClose(); }
   function paintClose() {
     var lk = isLocked(), afterLock = month.people.some(function (p) { return p.days.some(function (d) { return d.flags.indexOf('after_lock') >= 0; }); });
     var review = month.totals.reviewCount;
@@ -5320,6 +5402,7 @@
       if (!a) return;
       if (a === 'shh-go') { shhGo(); return; }   /* 0229: 帯の「変わった予定を見る」 */
       if (a === 'tdof') { var o0 = b.getAttribute('data-o') || ''; officeFilter = ['facility', 'visit', 'day'].indexOf(o0) >= 0 ? o0 : ''; paint(); return; }   /* ホームの今日の出勤状況の事業所（日ごとの絞り込みと同じ・2026-11-27） */
+      if (a === 'pvf') { pvF = b.getAttribute('data-f') || ''; paint(); return; }   /* 締めの前の下見の種類の絞り込み（画面の中だけ） */
       if (a === 'rvf') { rvF = b.getAttribute('data-f') || ''; paint(); return; }   /* 要確認の種類の絞り込み */
       if (a.indexOf('vw-') === 0) { if (typeof VW !== 'undefined' && VW) VW.act(a, b, vwCtx()); return; }   /* 年別・事業所別・休日（2026-11-25） */
       if (a.indexOf('ct-') === 0) { if ((typeof CT !== 'undefined' && CT)) CT.act(a, b, ctCtx()); return; }   /* 資格の期限（2026-11-25） */
