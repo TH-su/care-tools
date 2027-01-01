@@ -24,7 +24,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-06';
+  var VERSION = '2027-01-01';
 
   /* ── 日付の下ごしらえ（すべて整数演算） ───────────────────────── */
 
@@ -1316,6 +1316,26 @@
     return o;
   }
 
+  /* ── 有料老人ホームの国の指針の時期と項（2027-01-01 本人指示）──
+     「委員会・研修・訓練」（anp-calc.js のひな形）と同じ時期・同じ項を、委員会の一覧の「根拠」「いつから」に添える（画面だけ・紙には出さない）。
+     ★上の COMMITTEE_DEFAULTS（サーバーと1字一句そろえる既定）は変えない。市の指針の時期は今までどおり「確認できず」のまま。
+     ★文は anp-calc.js の sinceText と項（by の「国の指針 …」）と同じにする。ずれると試験 cmt_anp_link_test が落ちる。
+       一次資料（老発0401第14号・老発0402第1号）と確かめた日は anp-calc.js の SRC_SINCE が正本。 */
+  var CMT_GUIDE = {
+    restraint: { since: '国の指針: 平成30年7月1日から（国の指針の適用日）', basis: '国の指針 9(7)イ' },
+    abuse: { since: '国の指針: 令和3年7月1日から（国の指針の適用日）', basis: '国の指針 9(4)' },
+    infection: { since: '国の指針: 令和3年7月1日から（国の指針の適用日）', basis: '国の指針 8(7)イ' },
+    accident: { since: '国の指針: 前からある定め（始まりの日は未確認。平成30年7月1日には定めあり）', basis: '国の指針 12(8)' },
+    kondan: { since: '国の指針: 前からある定め（始まりの日は未確認。平成30年7月1日には定めあり）', basis: '国の指針 8(11)' }
+  };
+  /* 委員会の記号 → { since, basis }。表に無い・施設が対象でない時は null */
+  function committeeGuide(code, sites) {
+    var c = trim(code);
+    if (!Object.prototype.hasOwnProperty.call(CMT_GUIDE, c)) return null;
+    if (Object.prototype.toString.call(sites) === '[object Array]' && sites.indexOf('facility') < 0) return null;
+    return { since: CMT_GUIDE[c].since, basis: CMT_GUIDE[c].basis };
+  }
+
   /* 施設情報から所在自治体を決める。opt = {municipality, homeGuidelineName, homeGuidelineUrl}（どれも省略可） */
   function localityFrom(opt) {
     var mun = trim(opt && opt.municipality), name = trim(opt && opt.homeGuidelineName), url = trim(opt && opt.homeGuidelineUrl);
@@ -2459,6 +2479,7 @@
     setEnums: setEnums,
     visibleEnum: visibleEnum,
     COMMITTEE_DEFAULTS: COMMITTEE_DEFAULTS,
+    committeeGuide: committeeGuide,
     RETIRED_DEFAULT_FREQ: RETIRED_DEFAULT_FREQ,
     RETIRED_DEFAULT_ALIAS: RETIRED_DEFAULT_ALIAS,
     COMMITTEE_ROLES: COMMITTEE_ROLES,

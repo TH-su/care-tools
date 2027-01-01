@@ -101,6 +101,13 @@ t('印刷の後に紙が空・印が外れる', p1.left === 'false' && p2.left =
 /* 4-1b. 「委員会・研修・訓練」へのリンク（2027-01-01）: 上の札と、開いている委員会の欄の2か所・新しいタブ・紙に出ない箱の中 */
 const jl = await page.evaluate(() => [...document.querySelectorAll('.cmtm-jump a')].map((a) => [a.getAttribute('href'), a.target, a.rel, !!a.closest('.cmt-noprint')]));
 t('委員会・研修・訓練へのリンク: 上の札と委員会の欄に1つずつ・新しいタブ・印刷しない', jl.length === 2 && jl.every((x) => x[0] === 'annual-plan.html?tab=plan' && x[1] === '_blank' && x[2] === 'noopener' && x[3]), jl);
+/* 4-1c. 国の指針の項と時期（2027-01-01）: 施設が対象の委員会の「根拠」「いつから」に添える・画面だけ（紙では隠す型） */
+const gd = await page.evaluate(() => [...document.querySelectorAll('#cmtBody tr[data-cmt]')].map((tr) => [tr.getAttribute('data-cmt'), [...tr.querySelectorAll('.cmt-guide')].map((e) => [e.textContent, e.classList.contains('mst')])]));
+const gOf = (c) => (gd.filter((x) => x[0] === c)[0] || [0, []])[1];
+t('国の指針の文: 虐待防止は項と「令和3年7月1日から（国の指針の適用日）」・身体拘束は平成30年7月1日・紙で隠す型',
+  gOf('abuse').length === 2 && gOf('abuse')[0][0] === '国の指針 9(4)' && gOf('abuse')[1][0] === '国の指針: 令和3年7月1日から（国の指針の適用日）' &&
+  gOf('restraint')[1] && gOf('restraint')[1][0] === '国の指針: 平成30年7月1日から（国の指針の適用日）' && gd.every((x) => x[1].every((y) => y[1])), gd.filter((x) => x[1].length));
+t('国の指針の文: 表に無い体制（BCP など）には出さない', gd.some((x) => x[0] === 'bcp') && gOf('bcp').length === 0, gd.map((x) => [x[0], x[1].length]));
 /* リンクで開く: ?scr=cmt&cmt=記号 で、委員会のタブとその委員会が開く。
    別の端末（控えが空）で開き、開いただけでは画面・委員会の控えを書かない事、URL から印が外れる事、崩れた値は捨てる事を見る */
 {
