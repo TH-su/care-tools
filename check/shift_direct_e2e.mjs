@@ -59,6 +59,8 @@ async function boot(timee) {
   o.raw = (l) => pg.evaluate((x) => __raw(x), l);
   o.cells = (l) => pg.evaluate((x) => JSON.parse(__cells(x)), l);
   o.dlg = () => pg.evaluate(() => __dlg());
+  /* 窓に並ぶマスの月は、画面が開いている月（試験を回す日で変わる。12月と決め打ちにすると月が変わった日から落ちる） */
+  o.mo = await pg.evaluate(() => Number(String(ShiftApp.ym).slice(5)));
   o.go = (l) => pg.evaluate((x) => ShiftApp.gotoLayer(x), l);
   o.yes = async () => { await pg.click('#dlgConfirmYes', { timeout: 2000 }); await pg.waitForTimeout(80); };
   o.no = async () => { await pg.click('#dlgConfirmNo', { timeout: 2000 }); await pg.waitForTimeout(80); };
@@ -114,7 +116,7 @@ try {
   const b2 = await o.cells('draft:' + d2);
   await o.go('draft:' + d2); await o.confirm(d2);
   let d = await o.dlg();
-  t('2-1 確定の前に、確定版の直し 2マスを並べて聞く', !!d && d.title === '確定した後に、確定版でも直したマスがあります' && /確定版で直した 2マス/.test(d.msg) && /見本 一郎 12\/1：確定版「日1」／編集用「早」/.test(d.msg) && /見本 一郎 12\/3：確定版「早」／編集用「（空）」|12\/3/.test(d.msg), d);
+  t('2-1 確定の前に、確定版の直し 2マスを並べて聞く', !!d && d.title === '確定した後に、確定版でも直したマスがあります' && /確定版で直した 2マス/.test(d.msg) && d.msg.includes('・見本 一郎 ' + o.mo + '/1：確定版「日1」／編集用「早」') && d.msg.includes('・見本 一郎 ' + o.mo + '/3：確定版「早」／編集用「空」') && d.msg.split('\n・').length === 3, d);
   t('2-2 ボタンは「確定版の直しを入れる」「編集用のままにする」', !!d && d.yes === '確定版の直しを入れる' && d.no === '編集用のままにする', d);
   t('2-3 聞いている間、編集用は変わっていない', JSON.stringify(await o.cells('draft:' + d2)) === JSON.stringify(b2));
   await o.no(); d = await o.dlg();
@@ -211,7 +213,7 @@ try {
   await o.go('draft:' + d1);
   t('7-2 編集用を開いても変わらず、説明に 1マスと出る', (await o.raw('draft:' + d1)) === b1 && /確定版で直した 1マスは/.test(await o.stamp()), await o.stamp());
   await o.confirm(d1); let d = await o.dlg();
-  t('7-3 確定の前に、タイミーの数のマスを並べて聞く', !!d && d.title === '確定した後に、確定版でも直したマスがあります' && /タイミー介 12\/5/.test(d.msg), d);
+  t('7-3 確定の前に、タイミーの数のマスを並べて聞く', !!d && d.title === '確定した後に、確定版でも直したマスがあります' && /確定版で直した 1マス/.test(d.msg) && d.msg.includes('・タイミー介 ' + o.mo + '/5：確定版「' + auto + '」／編集用「空」') && d.msg.split('\n・').length === 2, d);
   await o.yes(); g = 0; while (await o.dlg() && g++ < 5) await o.yes();
   t('7-4 「確定版の直しを入れる」で、確定版の数が残る', ((await o.cells('plan')).s_t || {})[5] === auto, await o.cells('plan'));
   t('7-5 画面のエラー 0', o.errs.length === 0, o.errs);
@@ -256,7 +258,7 @@ try {
   await o.go('draft:' + d1);
   t('9-1 説明に 2マスと出る（タイミーの数も数える）', /確定版で直した 2マスは/.test(await o.stamp()), await o.stamp());
   await o.confirm(d1); const d = await o.dlg();
-  t('9-2 窓に、職員のマスとタイミーの数のマスの両方が並ぶ', !!d && /確定版で直した 2マス/.test(d.msg) && /タイミー介 12\/5/.test(d.msg) && /見本 花子 12\/5/.test(d.msg), d);
+  t('9-2 窓に、職員のマスとタイミーの数のマスの両方が並ぶ', !!d && /確定版で直した 2マス/.test(d.msg) && d.msg.includes('・タイミー介 ' + o.mo + '/5：') && d.msg.includes('・見本 花子 ' + o.mo + '/5：') && d.msg.split('\n・').length === 3, d);
   await o.yes(); g = 0; while (await o.dlg() && g++ < 5) await o.yes();
   const p = await o.cells('plan');
   t('9-3 「確定版の直しを入れる」で、どちらも確定版に残る', (p.s_t || {})[5] === auto && (p.s_b || {})[5] === '早', p);
