@@ -1,11 +1,12 @@
-/* check/report_nav_e2e.mjs — 狭い幅（640px 以下）の「不具合を報告」を、右上の丸の窓の一番下の行から開く形の通し試験（代表者の決定 2026-12-28 案C）
- *   node check/report_nav_e2e.mjs [--only combo|act|flash|gap|pages] [--shots <置き場所>]
+/* check/report_nav_e2e.mjs — 「不具合を報告」を、どの幅でも右上の丸の窓の一番下の行から開く形の通し試験（代表者の決定 2026-12-28 案C・2027-01-01 の本人指示で PC へ広げた）
+ *   node check/report_nav_e2e.mjs [--only combo|act|flash|gap|pages|wide] [--shots <置き場所>]
  * 本物の Chromium で開き、外へは通信しない（ログインと答えは偽物・架空データだけ・報告は送らない）。
  *   combo  浮いたボタンと窓の行の組み合わせ: 部品が読めない・遅い・古い版が混ざる・順番が逆・覆いなどの時も、使えるのは必ず片方だけ
  *   act    行を押した時の動き: 丸の窓が閉じてから報告の窓が出る・送る中身・焦点・Esc・二度押し・「画面の場所を指して報告」の配置図
  *   flash  確認の窓を閉じた後・門のある画面を開いた直後に、浮いたボタンと下の空きが一瞬だけ出て消えない（1コマごとに見る）
  *   gap    最後の行が下の固定の帯に隠れない（ふつうの字では空きを足さない・字200% では隠れる分だけ足す・紙には足さない）
  *   pages  su-report.js を読む全部の画面を幅390・320px で開き、丸のある画面は行へ移り、丸の無い画面（メニュー・自分の勤怠）は浮いたまま
+ *   wide   同じ全部の画面を幅1280・1024・1440px で: 開いてから一度もボタンが見えない・行が窓の一番下に1つ・押すと報告の窓が出る・紙に何も出ず空きも付かない
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +21,7 @@ let pass = 0, fail = 0;
 const t = (n, c, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? '  → ' + JSON.stringify(e).slice(0, 700) : '')); } };
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const srv = await startServer(ROOT), browser = await chromium.launch();
-const PH = { width: 390, height: 844 };
+const PH = { width: 390, height: 844 }, PC = { width: 1280, height: 800 };
 
 /* ログインの偽物（管理者・2段階認証済み・架空のアカウント） */
 const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -85,7 +86,7 @@ const APN = read('su-appnav.js'), REP = read('su-report.js');
 const cut = (s, a, b) => { if (!s.includes(a)) throw new Error('試験の差し替えの目印が無い: ' + a); return s.replace(a, b); };
 
 if (want('combo')) {
-  console.log('■ 組み合わせ（幅390px・使えるのは必ず片方だけ）');
+  console.log('■ 組み合わせ（書いていなければ幅390px・使えるのは必ず片方だけ）');
   const P = 'unsent.html', H = read(P);
   const A = /<script src="su-appnav\.js[^>]*><\/script>/.exec(H)[0], R = /<script defer src="su-report\.js[^>]*><\/script>/.exec(H)[0];
   const list = [
@@ -105,14 +106,22 @@ if (want('combo')) {
     ['su-appnav.css が4秒遅れて届く', P, { over: { 'su-appnav.css': 4000 }, after: 2600, until: 'domcontentloaded' }, isFab, 'ボタン', isRow],
     ['<dialog> を出せないブラウザ', P, { init: () => { delete HTMLDialogElement.prototype.showModal; } }, isFab, 'ボタン'],
     ['丸だけを画面が消している', P, { init: () => { setInterval(() => { const e = document.getElementById('su-apn'); if (e && e.style.display !== 'none') e.style.setProperty('display', 'none', 'important'); }, 20); } }, isFab, 'ボタン'],
-    ['幅641px', P, { vp: { width: 641, height: 900 } }, isFab, 'ボタン'],
+    ['幅641px', P, { vp: { width: 641, height: 900 } }, isRow, '行'],
     ['幅640px', P, { vp: { width: 640, height: 900 } }, isRow, '行'],
+    ['幅1280px: ログインしていない', P, { vp: PC, login: false }, isRow, '行'],
+    ['幅1280px: メニュー（丸が無い）', 'index.html', { vp: PC }, isFab, 'ボタン'],
+    ['幅1280px: 自分の勤怠（丸が無い）', 'kintai-self.html', { vp: PC, login: false }, isFab, 'ボタン'],
+    ['幅1280px: su-appnav.js が読めない', P, { vp: PC, over: { 'su-appnav.js': null } }, isFab, 'ボタン'],
+    ['幅1280px: su-appnav.css が読めない', P, { vp: PC, over: { 'su-appnav.css': null } }, isFab, 'ボタン'],
+    ['幅1280px: 古い su-appnav.js と新しい su-report.js', P, { vp: PC, over: { 'su-appnav.js': cut(APN, 'api.report = report;', '') } }, isFab, 'ボタン'],
+    ['幅1280px: su-report.css が読めない', P, { vp: PC, over: { 'su-report.css': null } }, isRow, '行'],
+    ['幅1280px: 丸だけを画面が消している', P, { vp: PC, init: () => { setInterval(() => { const e = document.getElementById('su-apn'); if (e && e.style.display !== 'none') e.style.setProperty('display', 'none', 'important'); }, 20); } }, isFab, 'ボタン'],
   ];
   for (const [n, file, o, ok, nm, then] of list) {
     const { ctx, page, errs } = await open(file, o), s = await until(page, ok, then ? 0 : 6000);
     t(n + ' → ' + nm, ok(s) && !errs.length, { s, errs });
     if (then) { const s2 = await until(page, then); t(n + '（届いた後）→ 行へ移る', then(s2), s2); }
-    if (n === '自分の勤怠（丸が無い）' || n === 'メニュー（丸が無い）') { await page.click('.sur-fab'); t(n + ': 押すと報告の窓が出る', await page.evaluate(() => document.querySelector('.sur-dlg').open)); }
+    if (/（丸が無い）$/.test(n)) { await page.click('.sur-fab'); t(n + ': 押すと報告の窓が出る', await page.evaluate(() => document.querySelector('.sur-dlg').open)); }
     await ctx.close();
   }
   {
@@ -121,72 +130,79 @@ if (want('combo')) {
     const s = await look(F()); t('枠（iframe）の中 → 丸もボタンも出さない（今までと同じ・外の画面が報告の道を持つ）', !s.seen && !s.inPanel && !s.cls, s);
     await ctx.close();
   }
-  {
-    const { ctx, page } = await open(P);
+  for (const vp of [PH, PC]) {
+    const W = '幅' + vp.width + 'px: ', { ctx, page } = await open(P, { vp });
     await until(page, isRow);
-    await page.setViewportSize({ width: 844, height: 390 }); let s = await until(page, isFab); t('横に向けて幅が640px を超える → ボタンへ戻る', isFab(s) && s.pad === '72px', s);
-    await page.setViewportSize(PH); s = await until(page, isRow); t('縦へ戻す → 行へ戻る', isRow(s) && s.pad === '0px', s);
+    await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(900); let s = await look(page); t(W + '幅が変わっても（横向き・窓の大きさ）行のまま・空きも付かない', isRow(s) && s.pad === '0px', s);
+    await page.setViewportSize(vp); await page.waitForTimeout(900); s = await look(page); t(W + '元の幅へ戻しても行のまま', isRow(s) && s.pad === '0px', s);
     /* 丸だけが隠れる覆い（右上だけの窓）: 右下に何も無ければボタンを出す。下まで覆う窓: ボタンも今までどおり窓の下なので出さない */
     await page.evaluate(() => { const d = document.createElement('div'); d.id = 'x'; d.setAttribute('role', 'dialog'); d.style.cssText = 'position:fixed;right:0;top:0;width:200px;height:200px;background:#fff;z-index:500'; document.body.appendChild(d); });
-    { const t0 = Date.now(); s = await until(page, isFab); t('丸だけが窓の下に隠れた時 → 待ちすぎずに（3秒以内）ボタンが出る', s.fab && !s.row && !s.cls && Date.now() - t0 < 3000, [s, Date.now() - t0]); }
+    { const t0 = Date.now(); s = await until(page, isFab); t(W + '丸だけが窓の下に隠れた時 → 待ちすぎずに（3秒以内）ボタンが出る', s.fab && !s.row && !s.cls && Date.now() - t0 < 3000, [s, Date.now() - t0]); }
     await page.evaluate(() => { document.getElementById('x').style.cssText = 'position:fixed;inset:0;background:#fff;z-index:500'; });
-    await page.waitForTimeout(900); s = await look(page); t('画面全体の窓の下では、ボタンも行も押せない（今までと同じ）', !s.fab && !s.row, s);
-    await page.evaluate(() => document.getElementById('x').remove()); s = await until(page, isRow); t('窓が消えたら行へ戻る', isRow(s), s);
+    await page.waitForTimeout(900); s = await look(page); t(W + '画面全体の窓の下では、ボタンも行も押せない（今までと同じ）', !s.fab && !s.row, s);
+    await page.evaluate(() => document.getElementById('x').remove()); s = await until(page, isRow); t(W + '窓が消えたら行へ戻る', isRow(s), s);
     await page.emulateMedia({ media: 'print' });
-    t('印刷では、ボタンも丸も窓も出ない', await page.evaluate(() => ['.sur-fab', '.sur-dlg', '.su-apn', '.su-apn-panel'].every((q) => getComputedStyle(document.querySelector(q)).display === 'none')));
+    t(W + '印刷では、ボタンも丸も窓も出ない', await page.evaluate(() => ['.sur-fab', '.sur-dlg', '.su-apn', '.su-apn-panel'].every((q) => getComputedStyle(document.querySelector(q)).display === 'none')));
     await ctx.close();
   }
 }
 
 const OPENED = (p) => p.evaluate(() => ({ rep: document.querySelector('.sur-dlg').open, nav: document.querySelector('.su-apn-panel').open, act: document.activeElement.id || document.activeElement.className || document.activeElement.tagName }));
-const openNav = async (p, key) => { if (key) { await p.focus('.su-apn-ball'); await p.keyboard.press('Enter'); } else await p.tap('.su-apn-ball'); await p.waitForSelector('.su-apn-panel[open] .su-apn-rep'); await p.waitForTimeout(450); };
+const openNav = async (p, key, touch = true) => { if (key) { await p.focus('.su-apn-ball'); await p.keyboard.press('Enter'); } else await p[touch ? 'tap' : 'click']('.su-apn-ball'); await p.waitForSelector('.su-apn-panel[open] .su-apn-rep'); await p.waitForTimeout(450); };
 if (want('act')) {
   console.log('■ 行を押した時の動き');
   const norm = (s) => s.replace(/^【不具合報告】.*$/m, '【不具合報告】').replace(/画面 \d+×\d+（倍率[\d.]+）/, '画面').replace(/端末: [^/]+\/ [^/]+\//, '端末:').replace(/^版: .*$/m, '版:');   // 時刻の入る行（先頭・版）は中身を比べず、行がある事と形だけを下で見る
   const HEAD = /^【不具合報告】\d{4}\/\d{1,2}\/\d{1,2} \d{1,2}:\d{2}:\d{2}$/m, VER = /^版: .+ ／ この画面を開いてから \d+分$/m;
-  const wide = await open('unsent.html', { vp: { width: 1000, height: 844 } }); await until(wide.page, isFab); await wide.page.click('.sur-fab');
-  const before = norm(await wide.page.textContent('#sur-prev')); await wide.ctx.close();
-  const { ctx, page, errs } = await open('unsent.html'); await until(page, isRow);
-  await openNav(page);
+  const fab = await open('unsent.html', { vp: { width: 1000, height: 844 }, over: { 'su-appnav.js': null } }); await until(fab.page, isFab); await fab.page.click('.sur-fab');   // 丸の部品が読めない時の浮いたボタン
+  const before = norm(await fab.page.textContent('#sur-prev')); await fab.ctx.close();
+  for (const vp of [PH, PC]) {
+  const touch = vp === PH, press = (q) => page[touch ? 'tap' : 'click'](q);   // スマホは指・PC はマウス
+  console.log('  幅' + vp.width + 'px（' + (touch ? '指' : 'マウス') + '）');
+  const { ctx, page, errs } = await open('unsent.html', { vp }); await until(page, isRow);
+  const ballAt = await page.evaluate(() => { const b = document.querySelector('.su-apn-ball').getBoundingClientRect(); return [(b.left + b.right) / 2, (b.top + b.bottom) / 2]; });
+  await openNav(page, false, touch);
   const g = await page.evaluate(() => { const r = document.querySelector('.su-apn-rep'), q = r.getBoundingClientRect(), b = document.querySelector('.su-apn-panel').getBoundingClientRect(); return { h: q.height, bottom: Math.abs(q.bottom - b.bottom), w: b.width - q.width, name: r.textContent, seen: document.elementFromPoint(q.left + 40, q.top + q.height / 2) === r }; });
   t('行は窓の一番下・高さ44px 以上・窓の幅いっぱい・いつも見える', g.h >= 44 && g.bottom <= 1 && g.w <= 2 && g.seen, g);
   t('読み上げの名前は「不具合を報告」のボタン1つ', (await page.getByRole('button', { name: '不具合を報告', exact: true }).count()) === 1 && g.name === '不具合を報告');
-  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'nav-open.png') });
-  await page.tap('.su-apn-rep'); await page.waitForTimeout(300);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'nav-open-' + vp.width + '.png') });
+  await press('.su-apn-rep'); await page.waitForTimeout(300);
   let s = await OPENED(page); t('丸の窓が閉じて報告の窓が出る・焦点は書く欄', s.rep && !s.nav && s.act === 'sur-sym', s);
-  t('送る中身は、広い画面のボタンから開いた時と同じ', norm(await page.textContent('#sur-prev')) === before, [norm(await page.textContent('#sur-prev')), before]);
+  t('送る中身は、浮いたボタンから開いた時と同じ', norm(await page.textContent('#sur-prev')) === before, [norm(await page.textContent('#sur-prev')), before]);
   { const v = await page.textContent('#sur-prev'); t('時刻の行と版の行も、今までの形で入っている', HEAD.test(v) && VER.test(v), v); }
   await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-  s = await OPENED(page); t('Esc で報告の窓だけが閉じる・指で開いた時は焦点を丸に残さない', !s.rep && !s.nav && !/su-apn/.test(s.act), s);
+  s = await OPENED(page); t('Esc で報告の窓だけが閉じる・指・マウスで開いた時は焦点を丸に残さない', !s.rep && !s.nav && !/su-apn/.test(s.act), s);
   let st = await until(page, isRow); t('閉じた後も行のまま', isRow(st), st);
   await page.waitForTimeout(1100);
-  await openNav(page, true);
+  await openNav(page, true, touch);
   let hit = false; for (let i = 0; i < 80 && !hit; i++) { await page.keyboard.press('Tab'); hit = await page.evaluate(() => document.activeElement.className === 'su-apn-rep'); }
   t('キーボードの Tab で行へ行ける', hit);
   await page.keyboard.press('Enter'); await page.waitForTimeout(300); s = await OPENED(page);
   t('Enter で報告の窓が出る', s.rep && !s.nav && s.act === 'sur-sym', s);
   await page.click('#sur-close'); await page.waitForTimeout(900); s = await OPENED(page);
   t('キーボードで開いた時は、とじると焦点が丸へ戻る', !s.rep && /su-apn-ball/.test(s.act), s);
-  await page.waitForTimeout(1100); await openNav(page); await page.mouse.click(4, 4); await page.waitForTimeout(400); s = await OPENED(page);
+  await page.waitForTimeout(1100); await openNav(page, false, touch); await page.mouse.click(4, 4); await page.waitForTimeout(400); s = await OPENED(page);
   t('背景を押すと丸の窓だけが閉じ、報告の窓は出ない', !s.rep && !s.nav, s);
-  await page.waitForTimeout(1100); await openNav(page);
+  await page.waitForTimeout(1100); await openNav(page, false, touch);
   const q = await page.evaluate(() => { const r = document.querySelector('.su-apn-rep').getBoundingClientRect(); return [r.left + 60, r.top + r.height / 2]; });
   await page.mouse.dblclick(q[0], q[1]); await page.waitForTimeout(400); s = await OPENED(page);
   t('二度押ししても報告の窓が1つ出たまま', s.rep && !s.nav, s);
   /* 画面の場所を指して報告（管理者）: 窓や丸が配置図・指摘の対象に入らない */
   await page.waitForTimeout(700);
-  await page.waitForSelector('#sur-pick', { state: 'visible', timeout: 8000 }); await page.tap('#sur-pick'); await page.waitForSelector('.sua-board', { state: 'attached' }); await page.waitForTimeout(700);
+  await page.waitForSelector('#sur-pick', { state: 'visible', timeout: 8000 }); await press('#sur-pick'); await page.waitForSelector('.sua-board', { state: 'attached' }); await page.waitForTimeout(700);
   s = await page.evaluate(() => ({ nav: document.querySelector('.su-apn-panel').open, ball: getComputedStyle(document.querySelector('.su-apn-ball')).visibility, fab: getComputedStyle(document.querySelector('.sur-fab')).visibility }));
   t('指摘の間は、丸の窓は閉じ、丸も浮いたボタンも見えない', !s.nav && s.ball === 'hidden' && s.fab === 'hidden', s);
-  await page.click('.sua-bar [data-a="move"]'); await page.waitForTimeout(200); await page.touchscreen.tap(366, 40); await page.waitForTimeout(300);   // 指摘の帯を下へ動かしてから、丸のあった所を指す
-  const sel = await page.evaluate(() => { const p = document.querySelector('.sua-pop'); return p ? p.textContent : ''; });
-  t('丸のあった所を指しても、丸は指摘の対象に選ばれない', !!sel && !/su-apn/.test(sel), sel);
+  await page.click('.sua-bar [data-a="move"]'); await page.waitForTimeout(200); await (touch ? page.touchscreen.tap(...ballAt) : page.mouse.click(...ballAt)); await page.waitForTimeout(300);   // 指摘の帯を下へ動かしてから、丸のあった所を指す
+  /* PC の幅では、丸のあった所が画面の余白（選べる部品が無い所）なので、何も選ばれないのが正しい。その時は題の字を指して続ける */
+  const sel = await page.evaluate(() => { const p = document.querySelector('.sua-pop'); return p ? p.textContent : ''; }), blank = !sel && await page.evaluate(([x, y]) => document.elementsFromPoint(x, y).every((e) => e.closest('.sua-root,.su-apn') || e === document.body || e === document.documentElement || e.tagName === 'MAIN'), ballAt);
+  t('丸のあった所を指しても、丸は指摘の対象に選ばれない', sel ? !/su-apn/.test(sel) : blank, { sel, blank });
+  if (!sel) { const h = await page.evaluate(() => { const r = document.querySelector('h1').getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; }); await page.mouse.click(h[0], h[1]); await page.waitForSelector('.sua-pop textarea'); }
   await page.fill('.sua-pop textarea', '架空の指摘'); await page.click('.sua-pop .sua-btn.pri'); await page.waitForTimeout(200);
   await page.click('.sua-bar [data-a="done"]'); await page.waitForTimeout(800); s = await OPENED(page);
   const pv = await page.textContent('#sur-prev'); t('「できた」で報告の窓へ戻り、指摘が入る・丸の部品の名前は入らない', s.rep && /架空の指摘/.test(pv) && !/su-apn/.test(pv), pv);
   await page.click('#sur-close'); st = await until(page, isRow); t('指摘の後も行のまま', isRow(st), st);
   t('画面のエラー 0', !errs.length, errs);
   await ctx.close();
+  }
 }
 
 /* 1コマごとに、浮いたボタンが見えたか・下の空き（72px）が付いたかを数える */
@@ -194,18 +210,18 @@ const WATCH = () => { window.__seen = { fab: 0, pad: 0, n: 0 }; const f = () => 
   if (b) { const c = getComputedStyle(b); if (c.display !== 'none' && c.visibility !== 'hidden' && b.getClientRects().length) window.__seen.fab++; }
   if (document.body && document.body.classList.contains('sur-has-fab')) window.__seen.pad++; requestAnimationFrame(f); }; requestAnimationFrame(f); };
 if (want('flash')) {
-  console.log('■ ボタンが一瞬だけ出て消えない（幅390px）');
-  for (const f of ['resident-master.html', 'facesheet.html', 'supplies.html', 'weight-record.html', 'hospital-visit.html', 'staff-master.html']) {
-    const { ctx, page } = await open(f, { after: 2600 }); await until(page, isRow);
+  console.log('■ ボタンが一瞬だけ出て消えない（幅390・1280px）');
+  for (const f of ['resident-master.html', 'facesheet.html', 'supplies.html', 'weight-record.html', 'hospital-visit.html', 'staff-master.html']) for (const vp of [PH, PC]) {
+    const { ctx, page } = await open(f, { vp, after: 2600 }); await until(page, isRow);
     await page.evaluate(WATCH);
     for (let i = 0; i < 4; i++) {
       await page.evaluate(() => { window.__p = window.SUDialog.confirm('架空の確認です'); }); await page.waitForTimeout(700 + i * 130);
       await page.keyboard.press('Escape'); await page.waitForTimeout(900);
     }
     const s = await page.evaluate(() => window.__seen), e = await until(page, isRow);
-    t(f + ': 確認の窓を4回閉じても、ボタンも下の空きも出ない', s.n > 20 && !s.fab && !s.pad && isRow(e), { s, e }); await ctx.close();
+    t(f + ' ' + vp.width + 'px: 確認の窓を4回閉じても、ボタンも下の空きも出ない', s.n > 20 && !s.fab && !s.pad && isRow(e), { s, e }); await ctx.close();
   }
-  for (const f of GATED) {
+  for (const f of GATED) {   // PC の幅は wide の組が全部の画面で見る
     const { ctx, page } = await open(f, { init: WATCH, after: 3500 }); const e = await until(page, isRow), s = await page.evaluate(() => window.__seen);
     t(f + ': 門のある画面を開いた直後にも、ボタンは見えない', s.n > 20 && !s.fab && isRow(e), { s, e }); await ctx.close();
   }
@@ -213,8 +229,8 @@ if (want('flash')) {
 
 if (want('gap')) {
   console.log('■ 最後の行が下の固定の帯に隠れない（ふつうの字・字200%）');
-  for (const f of ['resident-master.html', 'facesheet.html', 'moushiokuri-viewer.html']) for (const w of [390, 320]) for (const z of [100, 200]) {
-    const { ctx, page } = await open(f, { vp: { width: w, height: w === 320 ? 568 : 844 }, after: 2600 });
+  for (const f of ['resident-master.html', 'facesheet.html', 'moushiokuri-viewer.html']) for (const w of [390, 320, 1280]) for (const z of [100, 200]) {
+    const { ctx, page } = await open(f, { vp: { width: w, height: w === 320 ? 568 : w === 390 ? 844 : 800 }, after: 2600 });
     if (z === 200) { await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important')); await page.waitForTimeout(2300); }
     const tabs = f === 'moushiokuri-viewer.html' ? await page.$$eval('.bnav button', (a) => a.map((_, i) => i)) : [-1], out = [];
     for (const i of tabs) {
@@ -232,10 +248,11 @@ if (want('gap')) {
   }
 }
 
+const NO_BALL = ['index.html', 'kintai-self.html'];
+const ALL = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && /<script(?: defer)? src="su-report\.js\?v=/.test(read(f))).sort();
 if (want('pages')) {
   console.log('■ su-report.js を読む全部の画面（幅390・320px）');
-  const NO_BALL = ['index.html', 'kintai-self.html'];
-  const all = fs.readdirSync(ROOT).filter((f) => /\.html$/.test(f) && /<script(?: defer)? src="su-report\.js\?v=/.test(read(f))).sort(), moved = new Set();
+  const all = ALL, moved = new Set();
   t('丸の無い画面はメニューと自分の勤怠だけ（' + all.length + '画面）', JSON.stringify(all.filter((f) => !/<script src="su-appnav\.js\?v=/.test(read(f)))) === JSON.stringify(NO_BALL));
   for (const f of all) for (const w of [390, 320]) {
     const { ctx, page } = await open(f, { vp: { width: w, height: w === 320 ? 568 : 844 }, after: 1800 }), no = NO_BALL.includes(f);
@@ -250,6 +267,38 @@ if (want('pages')) {
   }
   console.log('  行へ移った画面: ' + moved.size + '／' + all.length);
 }
+
+if (want('wide')) {
+  console.log('■ su-report.js を読む全部の画面（幅1280・1024・1440px）');
+  const moved = new Set();
+  for (const f of ALL) {
+    const no = NO_BALL.includes(f), { ctx, page } = await open(f, { vp: PC, init: WATCH, after: 1500 }), out = [];
+    for (const w of [1280, 1024, 1440]) {
+      if (w !== 1280) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(700); }
+      const s = await until(page, no ? isFab : isRow);
+      const g = no ? null : await page.evaluate(() => { const b = document.querySelector('.su-apn-ball').getBoundingClientRect(); return { n: document.querySelectorAll('.su-apn-panel .su-apn-rep').length, right: Math.round(innerWidth - b.right), top: Math.round(b.top) }; });
+      const ok = no ? isFab(s) : isRow(s) && g.n === 1 && s.pad !== '72px' && s.inner === 0;
+      t(f + ' ' + w + 'px: ' + (no ? '浮いたボタンのまま' : 'ボタンは浮かず、行が窓の中に1つ・ボタンのための空きは無い'), ok, { s, g }); out.push(ok);
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, f.replace('.html', '') + '-' + w + '.png') });
+    }
+    if (!no) {
+      const seen = await page.evaluate(() => window.__seen);
+      t(f + ': 開いてから幅を変え終わるまで、ボタンも下の空きも1コマも出ない', seen.n > 20 && !seen.fab && !seen.pad, seen);
+      await page.click('.su-apn-ball'); await page.waitForSelector('.su-apn-panel[open] .su-apn-rep'); await page.waitForTimeout(450);
+      const r = await page.evaluate(() => { const r = document.querySelector('.su-apn-rep'), q = r.getBoundingClientRect(), b = document.querySelector('.su-apn-panel').getBoundingClientRect(); return { h: q.height, bottom: Math.abs(q.bottom - b.bottom), in: b.bottom <= innerHeight && b.right <= innerWidth, w: b.width, seen: document.elementFromPoint(q.left + 40, q.top + q.height / 2) === r }; });
+      await page.click('.su-apn-rep'); await page.waitForTimeout(300);
+      const o = await page.evaluate(() => ({ rep: document.querySelector('.sur-dlg').open, nav: document.querySelector('.su-apn-panel').open }));
+      await page.keyboard.press('Escape'); await page.waitForTimeout(900); const e = await until(page, isRow);
+      t(f + ': 行は窓の一番下（44px 以上）・押すと報告の窓だけが出て、閉じても行のまま', r.h >= 44 && r.bottom <= 1 && r.in && r.seen && o.rep && !o.nav && isRow(e), { r, o, e });
+      if (out.every(Boolean)) moved.add(f);
+    }
+    await page.emulateMedia({ media: 'print' });
+    const p = await page.evaluate(() => ({ shown: ['.sur-fab', '.sur-dlg', '.su-apn', '.su-apn-panel'].filter((q) => { const e = document.querySelector(q); return e && getComputedStyle(e).display !== 'none'; }), mb: getComputedStyle(document.body).marginBottom }));
+    t(f + ': 紙にはボタンも丸も窓も出ず、空きも付かない', !p.shown.length && p.mb !== '72px', p);
+    await ctx.close();
+  }
+  console.log('  行へ移った画面: ' + moved.size + '／' + ALL.length);
+}
 await browser.close(); if (srv.close) srv.close();
-console.log('\n' + (fail ? '✗' : '✓') + ' 狭い幅の「不具合を報告」（右上の丸の窓の行）: 成功 ' + pass + '／失敗 ' + fail);
+console.log('\n' + (fail ? '✗' : '✓') + ' 「不具合を報告」（右上の丸の窓の行）: 成功 ' + pass + '／失敗 ' + fail);
 process.exit(fail ? 1 : 0);
