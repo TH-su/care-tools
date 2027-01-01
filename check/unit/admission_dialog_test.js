@@ -147,7 +147,7 @@ async function run() {
       const log = { sent: [], toasts: [] };
       const b = { SUDialog: d.SUDialog, afDlgNote_: () => {}, Promise, String, Array, Number, Object, filesBusy: false, filesRev: 0, curId: 'c1',
         FILES: { c1: [{ fid: 'f1', title: '架空の書類' }] }, DB: { candidates: [{ id: 'c1', name: '架空 一郎' }] },
-        toast: (m) => log.toasts.push(m), renderView() {}, renderList() {}, afErrWords_: (e) => String(e),
+        toast: (m) => log.toasts.push(m), renderView() {}, renderList() {}, undoHold_: () => { log.holds = (log.holds || 0) + 1; }, afErrWords_: (e) => String(e),
         apiFiles: (q) => { log.sent.push(q); return Promise.resolve({ ok: true, filesRev: 1 }); } };
       vm.createContext(b);
       vm.runInContext([grabFn('asStr'), grabFn('asArr'), grabFn('candFiles'), grabFn('findCand'), grabFn('removeFileEntry'), grabFn('removeFileEntryGo_')].join('\n'), b);

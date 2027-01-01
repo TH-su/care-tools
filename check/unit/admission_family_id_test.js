@@ -29,13 +29,14 @@ function cutF(name) {
 }
 const line = re => { const m = re.exec(SRC); if (!m) throw new Error('行が見つかりません: ' + re); return m[0]; };
 function box() {
-  const b = { window: {}, Date, String, Math, Array, Object, JSON, Number };
+  const b = { window: {}, tplIdOf: () => '', Date, String, Math, Array, Object, JSON, Number };
   vm.createContext(b);
   vm.runInContext([line(/var DB_V = [^\n]*/), line(/var STAGES = \[[\s\S]*?\];/), line(/var STAGE_MIGRATE = [^\n]*/),
     line(/var CLEAR_META = \{[\s\S]*?\};/), line(/var CLEAR_MARK_RE = [^\n]*/), line(/var UNDO_ARRAY_KEYS = [^\n]*/),
     ...['newId', 'nowIso', 'isObj', 'asObj', 'asArr', 'asStr', 'stageIdx', 'isBlankVal', 'clearHash', 'parseClearMark', 'pickClearMark', 'reviveMark',
         'applyCleared', 'famLegacyKey_', 'famLegacyId_', 'famEnsureIds_', 'famStamp_', 'famSaveMerge_', 'famLive_', 'normalizeCand', 'normalizeDb',
-        'mergeById', 'mergeShallowPreferFilled', 'mergeAssess', 'mergeCand', 'mergeDb', 'undoKeyOf', 'afCanon_', 'undoApply'].map(cutF)].join('\n'), b);
+        'mergeById', 'mergeShallowPreferFilled', 'mergeAssess', 'mergeCand', 'mergeDb', 'undoKeyOf', 'afCanon_', 'undoApply', 'undoRow_'].map(cutF),
+    'function afStamp_(o) { o.updatedBy = "架空の職員"; return o; }'].join('\n'), b);
   return b;
 }
 const T0 = '2026-11-13T01:00:00.000Z', T1 = '2026-11-13T02:00:00.000Z', T2 = '2026-11-13T03:00:00.000Z';
@@ -172,6 +173,47 @@ console.log('\n— 5. 画面・転載・取り消し —');
   b.undoApply(cur6, clone(pre), null);
   t('直後の姿が無い時も消した家族が見えるようになる（墓標は残す）',
     b.famLive_(cur6.family).length === 2 && cur6.family.some(f => f.deleted && f.id === pre.family[1].id), cur6.family);
+}
+
+console.log('\n— 5-2. 一覧の行の中の変更（タスクの状態・連絡済みの印）の取り消し（2027-01-01） —');
+for (const [list, before, after] of [['tasks', { id: 'x1', title: '架空の件', st: 'todo', doneAt: '', updatedAt: T0 }, { id: 'x1', title: '架空の件', st: 'done', doneAt: T1, updatedAt: T1, updatedBy: '架空の職員' }],
+  ['nudges', { id: 'x1', title: '架空の件', done: false }, { id: 'x1', title: '架空の件', done: true, doneAt: T1 }]]) {
+  const b = box(), base = b.normalizeCand(clone(legacy())), pre = clone(base), post = clone(base), key = list === 'tasks' ? 'st' : 'done';
+  pre[list] = [clone(before)]; post[list] = [clone(after)]; post.updatedAt = T1;
+  const undo = (cur) => { b.undoApply(cur, clone(pre), clone(post)); b.undoRow_(cur, clone(pre), clone(post), { list, id: 'x1' }); cur.updatedAt = b.nowIso(); return cur; };
+  const cur = undo(clone(post));
+  t(list + ': 行の中の変更が操作の前へ戻る', cur[list].length === 1 && cur[list][0][key] === before[key] && !cur[list][0].doneAt, cur[list]);
+  for (const M of [b.mergeCand(clone(cur), clone(post)), b.mergeCand(clone(post), clone(cur))]) t(list + ': 操作の直後の姿を持つ端末と統合しても、戻した姿が残る', M[list].length === 1 && M[list][0][key] === before[key] && !M[list][0].doneAt, M[list]);
+  const cur2 = clone(post); cur2[list][0].note = '他の端末で足した文'; undo(cur2);
+  t(list + ': ほかの端末が後から変えた行は戻さない', cur2[list][0][key] === after[key] && cur2[list][0].note === '他の端末で足した文', cur2[list]);
+  const cur3 = clone(post); cur3[list] = []; undo(cur3);
+  t(list + ': ほかの端末が消した行があっても落ちない', Array.isArray(cur3[list]), cur3[list]);
+}
+
+console.log('\n— 5-3. 取り直し（項目の並びが変わる）の後の取り消し・手で足した標準タスクと同じ件名（2027-01-01） —');
+{
+  /* 新しい保存先（jsonb）は、項目を「キーの長さ → 文字の順」に並べ直して返す */
+  const jsonb = (v) => Array.isArray(v) ? v.map(jsonb) : v && typeof v === 'object'
+    ? Object.fromEntries(Object.keys(v).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map((k) => [k, jsonb(v[k])])) : v;
+  const b = box(), pre = b.normalizeCand(clone(legacy()));
+  pre.assess = { updatedAt: T0, memo: '前', adl: { walk: '自立', eat: '自立' } }; pre.stageDates = { inquiry: '2025-12-01' };
+  const post = clone(pre); post.assess = { updatedAt: T1, updatedBy: '架空の職員', memo: '後', adl: { walk: '自立', eat: '自立' } };
+  const cur = b.normalizeCand(jsonb(clone(post)));
+  t('（前提）取り直すと並びが変わる', JSON.stringify(cur.assess) !== JSON.stringify(post.assess), '');
+  b.undoApply(cur, clone(pre), clone(post));
+  t('アセスメントを直して保存 → 取り直し → 元に戻す で、アセスメントが戻る', cur.assess.memo === '前', cur.assess);
+  const ps = clone(pre); ps.stage = 'tour'; ps.stageDates = { inquiry: '2025-12-01', tour: '2026-01-10' };
+  const cs = b.normalizeCand(jsonb(clone(ps))); b.undoApply(cs, clone(pre), clone(ps));
+  t('段階を変える → 取り直し → 元に戻す で、段階も段階の日付も戻る', cs.stage === 'inquiry' && JSON.stringify(cs.stageDates) === '{"inquiry":"2025-12-01"}', [cs.stage, cs.stageDates]);
+  const co = b.normalizeCand(jsonb(clone(post))); co.assess.memo = '他の端末の文'; b.undoApply(co, clone(pre), clone(post));
+  t('取り直しの後にほかの端末が変えていれば、戻さない', co.assess.memo === '他の端末の文', co.assess);
+  /* 標準タスクと同じ分類・件名を手で足したタスク（今の台帳の側だけ、番号 tplId がまだ無い） */
+  b.tplIdOf = (x) => (x && x.title === '架空の標準の件' ? 'std-1' : '');
+  const q0 = clone(pre); q0.tasks = [{ id: 'x1', cat: 'other', title: '架空の標準の件', st: 'todo', doneAt: '' }];
+  const q1 = clone(q0); q1.tasks[0].st = 'wait';
+  const qc = clone(q1), pn = b.normalizeCand(clone(q0)), qn = b.normalizeCand(clone(q1));
+  b.undoApply(qc, pn, qn); b.undoRow_(qc, pn, qn, { list: 'tasks', id: 'x1' });
+  t('標準タスクと同じ件名を手で足したタスクも、状態が戻る', qc.tasks[0].st === 'todo', qc.tasks);
 }
 
 console.log('\n— 6. 行ごとの時刻 —');

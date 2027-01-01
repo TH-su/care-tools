@@ -266,7 +266,7 @@ const CENSUS = {
   "admission-kpi-calc.js": [],   // 段階ごとの集計（経路別・2026-12-12）: 代入なし（HTML の文字列を返すだけ・値は esc を通す）
   "admission-flow.html": [
     [E, "$('lgrp').innerHTML = defs.map(function (d) { var on = (listGroup === d[0]); return '<button type=\"button\" data-g=\"' + d[0] + '\" class=\"' + (on ? 'on' : '') + '\" aria-pressed=\"' + (on ? 'true' : 'false') + '\">' + esc(d[1]) + '<b>' + n[d[0]] + '</b></button>'; }).join('')"],
-    [N, "$('sumbar').innerHTML = fpill('month', '今月の問い合わせ', inThisMonth) + fpill('working', '進行中', working) + fpill('movein', '今月入居予定', moveThisMonth) + fpill('nudge', '連絡待ち', nudgeAll, 'border-color:#ffcc80') + fpill('over', '期限超過', overAll, 'border-color:#f5c6c0') + (listFilter ? '<button class=\"pill f\" id=\"clearF\" type=\"button\">✕ しぼりこみを解除</button>' : '') + (delCount ? '<button class=\"pill\" id=\"toggleDel\" type=\"button\" style=\"cursor:pointer\">' + (showDeleted ? '削除済みを隠す' : '削除済みも表示 (' + delCount + ')') + '</button>' : '') + (canUndo() ? '<button class=\"pill\" id=\"undoBtn\" type=\"button\" style=\"cursor:pointer\">↩ 元に戻す</button>' : '')"],   /* 件数と固定のボタン */
+    [N, "$('sumbar').innerHTML = fpill('month', '今月の問い合わせ', inThisMonth) + fpill('working', '進行中', working) + fpill('movein', '今月入居予定', moveThisMonth) + fpill('nudge', '連絡待ち', nudgeAll, 'border-color:#ffcc80') + fpill('over', '期限超過', overAll, 'border-color:#f5c6c0') + (listFilter ? '<button class=\"pill f\" id=\"clearF\" type=\"button\">✕ しぼりこみを解除</button>' : '') + (delCount ? '<button class=\"pill\" id=\"toggleDel\" type=\"button\" style=\"cursor:pointer\">' + (showDeleted ? '削除済みを隠す' : '削除済みも表示 (' + delCount + ')') + '</button>' : '') + (canUndo() ? '<button class=\"pill\" id=\"undoBtn\" type=\"button\"' + undoMark_() + ' style=\"cursor:pointer\">↩ 元に戻す</button>' : '')"],   /* 件数と固定のボタン */
     [F, "box.innerHTML = (listQ || listFilter) ? '<div class=\"empty\">条件に合う案件がありません。<br>検索語を消すか、しぼりこみを解除してください。' + (listGroup !== 'all' ? '<br>上の「すべて」を押すと、ほかの区分の案件も対象になります。' : '') + '</div>' : (listGroup !== 'all' && DB.candidates.some(function (c) { return !c.deleted; })) ? '<div class=\"empty\">この区分の案件はありません。<br>上の「すべて」を押すと全部を表示します。</div>' : '<div class=\"empty\">まだ案件がありません。<br>問い合わせが来たら右下の「＋」で起票してください。</div>'"],
     [E, "box.innerHTML = h"],
     [E, "$('todayBox').innerHTML = h"],
@@ -275,7 +275,7 @@ const CENSUS = {
     [E, "$('cnBody').innerHTML = (nudge ? '<p class=\"note warn\"><b>' + esc(nudge.title) + '</b><br>' + esc(nudge.why) + '</p>' : '') + (href || (ct && ct.fax) ? '<div class=\"acts\" style=\"display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px\">' + (href ? '<a class=\"btn sm pri\" href=\"' + esc(href) + '\">📞 ' + esc(ct.tel) + ' へ発信</a>' : '') + (ct && ct.fax ? '<button class=\"btn sm\" type=\"button\" id=\"cnFax\">📠 FAX ' + esc(ct.fax) + ' をコピー</button>' : '') + '</div>' : '') + '<div class=\"frow\">' + '<div class=\"fld\"><label for=\"cnAt\">日時</label><input id=\"cnAt\" type=\"datetime-local\"></div>' + '<div class=\"fld\"><label for=\"cnPartner\">相手</label><input id=\"cnPartner\" type=\"text\" value=\"' + esc(partner) + '\"></div>' + '<div class=\"fld\"><label for=\"cnMethod\">手段</label><select id=\"cnMethod\">' + METHODS.map(function (m) { return '<option>' + esc(m) + '</option>'; }).join('') + '</select></div>' + '</div><div class=\"fld\" style=\"margin-top:8px\"><label for=\"cnSummary\">内容（1行）</label>' + '<input id=\"cnSummary\" type=\"text\" value=\"' + esc(summary) + '\"></div>'"],
     [N, "sel.innerHTML = FILE_KINDS.map(function (p) { return '<option value=\"' + esc(p[0]) + '\">' + esc(p[1]) + '</option>'; }).join('')"],
     [E, "$('editBox').innerHTML = h"],
-    [E, "box.innerHTML = '<div class=\"viewbar\"><button class=\"btn sm\" id=\"shBack\" type=\"button\">← 詳細へ</button><span class=\"sp\"></span>' + (canUndo() ? '<button class=\"btn sm\" id=\"shUndo\" type=\"button\">↩ 元に戻す</button>' : '') + '<button class=\"btn sm\" id=\"shPrint\" type=\"button\">🖨 印刷</button></div>' + '<p class=\"note\">値の欄を押すと、その場で書き換えられます。紙の様式とまったく同じ並びです。</p>' + '<div class=\"shwrap\">' + renderSheetGrid(c, 'edit') + '</div>'"],
+    [E, "box.innerHTML = '<div class=\"viewbar\"><button class=\"btn sm\" id=\"shBack\" type=\"button\">← 詳細へ</button><span class=\"sp\"></span>' + (canUndo() ? '<button class=\"btn sm\" id=\"shUndo\" type=\"button\"' + undoMark_() + '>↩ 元に戻す</button>' : '') + '<button class=\"btn sm\" id=\"shPrint\" type=\"button\">🖨 印刷</button></div>' + '<p class=\"note\">値の欄を押すと、その場で書き換えられます。紙の様式とまったく同じ並びです。</p>' + '<div class=\"shwrap\">' + renderSheetGrid(c, 'edit') + '</div>'"],
     [F, "$('msBody').innerHTML = '<p class=\"note err\">入居者マスタの接続先が未設定です。<a href=\"connection-settings.html\">接続設定</a>で「入居者マスタ」のURL・合言葉を設定してください。</p>'"],
     [E, "$('msBody').innerHTML = '<p style=\"font-size:0.84375rem\">以下の内容で入居者マスタに<b>新規登録</b>します。登録後の変更はマスタ側で行ってください。</p>' + '<table>' + rows.join('') + '</table>' + '<div class=\"fld\" style=\"max-width:16em\"><label for=\"msAdm\">入居日（予定）</label>' + dateCellHtml('msAdm', '', adm, '入居日（予定）') + '</div>' + '<p class=\"note warn\"><b>登録するとその方は週間計画・デイ利用表に「入居済」として出ます。</b>' + '入居者マスタには「入居前」という区別がないためです。入居日より前に登録する場合は、登録後に' + '<a href=\"care-schedule.html\">週間計画</a>でその方を開き「入居前」を押してください。</p>' + (undone.length ? '<p class=\"note warn\">未完了の連携タスクが ' + undone.length + ' 件あります（登録は可能です。未完了の一覧はマスタの「入居までの経過」欄に注記されます）。</p>' : '')"],
     [E, "box.innerHTML = renderPrintSheet(c)"],
@@ -314,7 +314,7 @@ const CENSUS = {
     [E, "b.innerHTML=bodyHtml_(activeList_(base))"],
     [E, "s.outerHTML=sumHtml_(base,endedCount_())"],
     [E, "p.innerHTML=boardHtml_()"],
-    [E, "u.innerHTML='<span>'+esc(text)+'</span><button type=\"button\" class=\"btn sm\" data-act=\"undo\">元に戻す</button>'"],
+    [E, "u.innerHTML='<span>'+esc(text)+'</span><button type=\"button\" class=\"btn sm\" data-act=\"undo\"'+(at!=null&&window.SUUndo&&window.SUUndo.seq()!==at?' data-undo-skip':'')+'>元に戻す</button>'"],
     [F, "u.innerHTML=''"],
     [F, "p.innerHTML=''"],
     [F, "p.innerHTML=''"],
@@ -977,6 +977,7 @@ const CENSUS = {
   "su-export.js": [],
   "su-facility.js": [],
   "su-intro.js": [],
+  "su-undo.js": [],   /* 今あるボタンを押すだけで、HTML も字も入れない（2027-01-01） */
   "su-net.js": [],   /* 帯の文は固定の文を textContent で入れる（2026-11-12） */
   "su-office-look.js": [],   /* パンくず・丸い月の並びの文は textContent で入れる（2026-11-27） */
   "su-mfa-self.js": [],   /* 自分の2段階認証の手段（2026-12-08）: 代入なし（textContent と replaceChildren だけ・QR は img.src） */

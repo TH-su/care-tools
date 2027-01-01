@@ -97,7 +97,7 @@ function mk(opt) {
     syncTarget: () => ({ endpoint: 'x', token: '' }),
     setSync: (m, c) => log.sync.push([m, c || '']),
     toast: (m) => log.toasts.push(m),
-    renderAll: () => { log.renders++; },
+    renderAll: () => { log.renders++; }, undoHold_: () => { log.holds = (log.holds || 0) + 1; },
     busyEditing: () => !!b.__editing,
     normalizeDb: (d) => JSON.parse(JSON.stringify(d)),
     liveCount: (db) => db.candidates.filter((c) => c && !c.deleted).length,
@@ -242,7 +242,7 @@ async function run() {
     const answers = (opt.answers || [true]).slice();
     const b = { localStorage: ls, JSON, Promise, String, Array, Number, Date: opt.Date || Date,
       SUDialog: { confirm(m) { log.asked.push(m); const a = answers.length ? answers.shift() : false; return new Promise((r) => setTimeout(() => { if (opt.before) opt.before(b); r(a); }, 0)); } },
-      toast: (m) => log.toasts.push(m), afDlgNote_() {}, afNote_: (w) => log.notes.push(w), renderAll() {}, setSync() {}, fmtDt: (x) => x,
+      toast: (m) => log.toasts.push(m), afDlgNote_() {}, afNote_: (w) => log.notes.push(w), renderAll() {}, undoHold_() { log.holds = (log.holds || 0) + 1; }, setSync() {}, fmtDt: (x) => x,
       asStr: (v) => (v == null ? '' : String(v)), asArr: (a) => (Array.isArray(a) ? a : []),
       nowIso: () => '2026-11-14T00:00:20.000Z',
       normalizeDb: (d) => JSON.parse(JSON.stringify(d)),
