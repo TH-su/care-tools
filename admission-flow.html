@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-xPT5IqNgeWvocGTMDA1mrLlqBcX8kmLmhiKR8+zNQG8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-36lXkgfzsWvUD/bu8eMn+FtXmBiFBtOZp08+Lkq3KBI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co http://127.0.0.1:8971; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -27,6 +27,7 @@
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-intro.js?v=2027-01-01">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
+<link rel="preload" as="script" href="su-undo.js?v=2027-01-01">
 <link rel="preload" as="script" href="su-appnav.js?v=2027-01-01">
 <link rel="preload" as="script" href="su-report.js?v=2027-01-01">
 <!-- /su-preload -->
@@ -1869,7 +1870,7 @@ function restoreFromBackup(slot) {
     /* ★置き換えではなく統合。置き換えにすると、バックアップ以降に増えた案件と、
        他端末がサーバーへ入れた新しい内容を、この端末の古い版で潰すことになる。 */
     /* 人が意図して古い値を戻す操作なので、消した印を効かせない（keepFilled） */
-    DB = mergeDb(DB, n, { keepFilled: true });
+    DB = mergeDb(DB, n, { keepFilled: true }); undoHold_();
     DB.updatedAt = nowIso();
     afWipeHold_ = false;   // 人が戻した＝送信で断られたらもう一度聞く
     dirty = true; saveCache(); renderAll(); schedulePush();
@@ -2422,7 +2423,7 @@ function afTakeServer_(sentAt) {
       toast('⚠️ この端末の内容を控えられなかったため、合わせるのをやめました（この端末の内容はそのままです）');
       return false;
     }
-    DB = remote; kvRev = Number(g.rev) || 0;
+    DB = remote; kvRev = Number(g.rev) || 0; undoHold_();
     dirty = false; afWipeHold_ = false; retryWait = 0;
     afSbTook_();   /* 仕上げ番から足した案件の保存を待っていた時は、合わせた台帳で決める（2026-12-12） */
     /* 端末の控えへ書けなかった時は saveCache が「端末に保存できませんでした」を出す。合わせた知らせは書けた時だけ出す */
@@ -2456,7 +2457,7 @@ function restoreDiscarded_() {
     var raw2 = null;
     try { raw2 = localStorage.getItem(CACHE_DISCARD); } catch (e) { raw2 = null; }
     if (raw2 !== raw) { toast('控えが変わったため、戻すのをやめました'); return; }
-    DB = mergeDb(DB, n, { keepFilled: true });
+    DB = mergeDb(DB, n, { keepFilled: true }); undoHold_();
     /* markDirty と同じ手順。統合なので新しい値に負けて戻らない欄がある＝戻した後も控えは消さない（7日の期限か［消す］でだけ消える・#579 の反証）。
        控えが残るので、端末の控えが容量不足でも控えを消して書き直さない（keepDiscard） */
     afWipeHold_ = false;   // 送信で断られたらもう一度聞く
@@ -2671,6 +2672,29 @@ function pushUndo(entry) { undoStack.push(entry); if (undoStack.length > 30) und
 function pushUndoCand(c, label) {
   pushUndo({ kind: 'cand', id: c.id, label: label, snap: JSON.stringify(c), post: '' });
 }
+/* 行の中を書き換える操作（タスクの状態・連絡済みの印）は、どの一覧のどの行かも控える（2027-01-01）。
+   undoApply の一覧の戻し方は「足した行を外す・消した行を戻す」だけで、行の中の変更は戻さないため */
+function pushUndoRow_(c, label, list, id) { pushUndoCand(c, label); undoStack[undoStack.length - 1].row = { list: list, id: id }; }
+/* その行が操作の直後から変わっていない時だけ、操作の前の行へ戻す（時刻と直した人は比べない・戻した行には今の時刻を入れる） */
+function undoRow_(cur, pre, post, row) {
+  var at = function (c) { var i = asArr(c[row.list]).map(function (x) { return x && x.id; }).indexOf(row.id); return i < 0 ? null : c[row.list][i]; };
+  var bare = function (x) { var o = JSON.parse(JSON.stringify(x)); delete o.updatedAt; delete o.updatedBy; delete o.updatedByAt; return afCanon_(o); };
+  /* 比べるのは同じ読み直し（標準タスクの番号を付けるなど）を通した姿どうし。pre・post は doUndo が通している */
+  var x = at(cur), n = at(normalizeCand(JSON.parse(JSON.stringify(cur)))), p = at(pre), q = at(post);
+  if (!x || !n || !p || !q || bare(n) !== bare(q)) return;
+  var back = JSON.parse(JSON.stringify(p));
+  back.updatedAt = nowIso(); afStamp_(back);   /* 入れないと、操作の後の姿を持つ端末との統合で戻した分が負ける */
+  cur[row.list][cur[row.list].indexOf(x)] = back;
+}
+/* この履歴に積めない操作（外へ書く物・新しい案件・取り込みなど）をした後に呼ぶ。次に積まれる操作があるまで、
+   Command＋Z では戻さない（直前でない操作が戻るため）。「元に戻す」のボタンは今までどおり効く（2027-01-01・su-undo.js の data-undo-skip） */
+function undoHold_() {
+  var e = undoStack[undoStack.length - 1];
+  if (!e) return;
+  e.hold = true;
+  ['undoBtn', 'vUndo', 'shUndo'].forEach(function (id) { var b = $(id); if (b) b.setAttribute('data-undo-skip', ''); });
+}
+function undoMark_() { var e = undoStack[undoStack.length - 1]; return e && e.hold ? ' data-undo-skip' : ''; }
 /* 直前に積んだ取り消し記録へ「操作後の姿」を封じる。touch() から呼ぶ＝全ての変更経路を拾う */
 function sealUndo(c) {
   var e = undoStack[undoStack.length - 1];
@@ -2700,7 +2724,7 @@ function undoApply(cur, pre, post) {
         return !(postIds[id] && !preIds[id]);
       });
       /* ご家族は番号で突き合わせるので、行の中の直し（電話など）も戻す。操作の直後の姿がある時は、そこから変わっていない行だけ
-         （編集の保存は操作の直後の姿を残さないので、その時は単純な項目と同じく操作前へ戻す）。比べは項目の並びを問わない。
+         （直後の姿が無い時は、単純な項目と同じく操作前へ戻す）。比べは項目の並びを問わない。
          自分が消した行（墓標）は墓標のまま残し、操作前の行を新しい番号で入れ直す
          （墓標を外して戻すと、墓標を受け取った他の端末との統合で消えたままになるため） */
       if (key === 'family') {
@@ -2732,25 +2756,36 @@ function undoApply(cur, pre, post) {
       return;
     }
     /* 単純項目・アセスメント: 操作直後から変わっていない時だけ戻す */
-    if (post && JSON.stringify(cur[key]) !== JSON.stringify(post[key])) return;
+    if (post && afCanon_(cur[key]) !== afCanon_(post[key])) return;   /* 新しい保存先から取り直すと項目の並びが変わるので、並びを問わずに比べる */
     if (Object.prototype.hasOwnProperty.call(pre, key)) cur[key] = pre[key];
     else delete cur[key];
   });
 }
+/* 戻す前と後を比べるための姿。時刻・直した人・消した印は除き、項目の並びを問わない */
+function undoSeen_(c) {
+  return afCanon_(JSON.parse(JSON.stringify(c, function (k, v) { return /^(updatedAt|updatedBy|updatedByAt|clearedAt)$/.test(k) ? undefined : v; })));
+}
 function doUndo() {
   var e = undoStack.pop();
   if (!e) { toast('元に戻せる操作はありません'); return; }
+  if (e.hold) undoHold_();   /* 積めない操作より前へは、ボタンで1つ戻した後もキーでは届かないままにする */
   if (e.kind === 'cand') {
-    var cur = findCand(e.id);
+    var cur = findCand(e.id), was = cur ? undoSeen_(cur) : '';
     var snap = normalizeCand(JSON.parse(e.snap));
     if (!cur) { DB.candidates.push(snap); }
     else {
       var post = e.post ? normalizeCand(JSON.parse(e.post)) : null;
       undoApply(cur, snap, post);
+      if (e.row && post) undoRow_(cur, snap, post, e.row);
       cur.updatedAt = nowIso(); afStamp_(cur);
     }
     markDirty(); renderAll();
-    toast('元に戻しました（' + (e.label || '直前の操作') + '）');
+    /* ご相談シートは renderAll が描かないので、開いている時はここで描き直す（字・ボタンの有無・キーの印がそろう） */
+    var sh = $('sc-sheet').classList.contains('on') && curId && findCand(curId);
+    if (sh) renderSheetScreen(sh);
+    var what = '（' + (e.label || '直前の操作') + '）';
+    /* ほかの端末が後から変えた所などは戻さない。1つも戻らなかった時は、戻したと言わない（文は仮置き） */
+    toast(cur && undoSeen_(cur) === was ? '元に戻せませんでした' + what + '。今の内容を確かめて、必要なら手で直してください' : '元に戻しました' + what);
   }
 }
 
@@ -2960,7 +2995,7 @@ function renderList() {
     (listFilter ? '<button class="pill f" id="clearF" type="button">✕ しぼりこみを解除</button>' : '') +
     (delCount ? '<button class="pill" id="toggleDel" type="button" style="cursor:pointer">' +
       (showDeleted ? '削除済みを隠す' : '削除済みも表示 (' + delCount + ')') + '</button>' : '') +
-    (canUndo() ? '<button class="pill" id="undoBtn" type="button" style="cursor:pointer">↩ 元に戻す</button>' : '');
+    (canUndo() ? '<button class="pill" id="undoBtn" type="button"' + undoMark_() + ' style="cursor:pointer">↩ 元に戻す</button>' : '');
 
   if (!cands.length) {
     box.innerHTML = (listQ || listFilter)
@@ -3454,7 +3489,7 @@ function renderView(c) {
 
   h += '<div class="viewbar">' +
     '<button class="btn sm" id="vBack" type="button">← 一覧</button><span class="sp"></span>' +
-    (canUndo() ? '<button class="btn sm" id="vUndo" type="button">↩ 元に戻す</button>' : '') +
+    (canUndo() ? '<button class="btn sm" id="vUndo" type="button"' + undoMark_() + '>↩ 元に戻す</button>' : '') +
     '<button class="btn sm" id="vEdit" type="button">✏️ 編集</button>' +
     '<button class="btn sm" id="vSheet" type="button">📄 ご相談シート</button>' +
     '<button class="btn sm" id="vPrint" type="button">🖨 ご相談シートを印刷</button>' +
@@ -3733,7 +3768,7 @@ function bindViewEvents(c) {
     b.addEventListener('click', function () {
       var g = asArr(c.nudges).filter(function (x) { return x.id === b.getAttribute('data-nddone'); })[0];
       if (!g) return;
-      pushUndoCand(c, '連絡済みにする');
+      pushUndoRow_(c, '連絡済みにする', 'nudges', g.id);
       g.done = true; g.doneAt = nowIso();
       touch(c); renderView(c); toast('連絡済みにしました');
     });
@@ -3753,6 +3788,7 @@ function bindViewEvents(c) {
     var title = $('tkTitle').value.trim();
     if (!title) { toast('内容を入力してください'); return; }
     if (!normalizeDateInput($('tkDue'))) { toast('期限の' + DATE_BAD_MSG); $('tkDue').focus(); return; }
+    pushUndoCand(c, 'タスクの追加');
     c.tasks.push(afStamp_({ id: newId('t'), cat: $('tkCat').value, title: title, dir: $('tkDir').value, due: $('tkDue').value || '', st: 'todo', doneAt: '', note: '', updatedAt: nowIso() }));
     touch(c); renderView(c); toast('タスクを追加しました');
   });
@@ -3760,6 +3796,7 @@ function bindViewEvents(c) {
     var sum = $('lgSummary').value.trim();
     if (!sum) { toast('内容を入力してください'); return; }
     var at = $('lgAt').value;
+    pushUndoCand(c, 'やりとりの記録');
     c.log.push({ id: newId('l'), at: at ? new Date(at).toISOString() : nowIso(), partner: $('lgPartner').value.trim(), method: $('lgMethod').value, summary: sum, by: afWho_() });
     touch(c); renderView(c); toast('記録しました');
   });
@@ -3774,7 +3811,7 @@ function bindViewEvents(c) {
     b.addEventListener('click', function () { removeFileEntry(c, b.getAttribute('data-fdel')); });
   });
   if ($('msOpenBtn')) $('msOpenBtn').addEventListener('click', function () { openMasterModal(c); });
-  if ($('msVerifyBtn')) $('msVerifyBtn').addEventListener('click', function () { verifyMaster(c); });
+  if ($('msVerifyBtn')) $('msVerifyBtn').addEventListener('click', function () { undoHold_(); verifyMaster(c); });
   if ($('vDel')) $('vDel').addEventListener('click', function () {
     var cid = c.id;
     SUDialog.confirm('「' + (c.name || 'この案件') + '」を削除しますか？\n\n内容は消えません。一覧の「削除済みも表示」から元に戻せます。\n（見送りの場合は削除ではなく「見送りにする」を使ってください）').then(function (ok) {
@@ -3864,6 +3901,7 @@ function setStage(c, key) {
 function cycleTask(c, tid) {
   var t = (c.tasks || []).filter(function (x) { return x.id === tid; })[0];
   if (!t) return;
+  pushUndoRow_(c, 'タスクの状態の変更', 'tasks', tid);
   t.st = t.st === 'todo' ? 'wait' : (t.st === 'wait' ? 'done' : 'todo');
   t.doneAt = t.st === 'done' ? todayYmd() : '';
   t.updatedAt = nowIso(); afStamp_(t);
@@ -3951,6 +3989,7 @@ $('cnSaveBtn').addEventListener('click', function () {
   var sum = $('cnSummary').value.trim();
   if (!sum) { toast('内容を入力してください'); return; }
   var at = $('cnAt').value;
+  if (cnCtx.nudgeId) pushUndoRow_(c, 'やりとりの記録', 'nudges', cnCtx.nudgeId); else pushUndoCand(c, 'やりとりの記録');
   c.log.push({
     id: newId('l'), at: at ? new Date(at).toISOString() : nowIso(),
     partner: $('cnPartner').value.trim(), method: $('cnMethod').value, summary: sum, by: afWho_()
@@ -4262,7 +4301,7 @@ function doUploadFile() {
         (r && r.detail && r.detail.length ? '（' + r.detail.join('／') + '）' : ''));
       return;
     }
-    FILES[c.id] = candFiles(c.id).concat([r.file]);
+    FILES[c.id] = candFiles(c.id).concat([r.file]); undoHold_();
     filesRev = Number(r.filesRev) || filesRev;
     closeModal('mk-file');
     renderView(c); renderList();
@@ -4277,6 +4316,7 @@ function doUploadFile() {
       var now = candFiles(c.id).filter(function (x) {
         return !beforeFids[asStr(x && x.fid)] && asStr(x && x.name) === asStr(f.name);
       });
+      if (now.length) undoHold_();
       renderView(c); renderList();
       if (now.length) {
         $('flErr').hidden = true; $('flErr').textContent = '';
@@ -4374,6 +4414,7 @@ function removeFileEntry(c, fid) {
     if (filesBusy) { toast('ほかの書類の処理中です。少し待ってからお試しください'); return; }
     var c2 = findCand(cid);
     if (!c2 || curId !== cid || !candFiles(cid).some(function (x) { return asStr(x && x.fid) === asStr(fid); })) return;
+    undoHold_();   // 応答を待つ間も効かせない
     removeFileEntryGo_(c2, fid);
   }).catch(function (e) { afDlgNote_('書類を外す', e); });
 }
@@ -5019,7 +5060,7 @@ function saveEdit() {
   var saved;
   if (isNew) {
     editing.updatedAt = nowIso(); afStamp_(editing);
-    DB.candidates.push(editing);
+    DB.candidates.push(editing); undoHold_();
     saved = editing;
   } else {
     var ck = changedKeys(editBase, editing);
@@ -5051,6 +5092,7 @@ function saveEdit() {
       noteCleared(target, 'c', k, prev[k], target[k]);
     });
     target.updatedAt = nowIso(); afStamp_(target);
+    sealUndo(target);   /* 操作の直後の姿をここで封じる。封じないと、後に付いた入居者マスタの番号まで「元に戻す」で消える（2027-01-01） */
     saved = target;
   }
   var n = applyNudgeRules(prev, saved);
@@ -5407,6 +5449,8 @@ function shOpenEditor(td) {
 
 /* 入力欄の中身を保存して閉じる。戻り値は「保存できた」か */
 function shCommit() {
+  /* シートを離れた・描き直されて画面に無い書きかけ（読めない日付のまま離れた時）は、次の操作を断る理由にしない */
+  if (shEditing && (!shEditing.isConnected || !$('sc-sheet').classList.contains('on'))) shEditing = null;
   if (!shEditing) return true;
   var td = shEditing, box = td.querySelector('.shin');
   var c = curId && findCand(curId);
@@ -5462,12 +5506,12 @@ function renderSheetScreen(c) {
   if (!box) return;
   box.innerHTML =
     '<div class="viewbar"><button class="btn sm" id="shBack" type="button">← 詳細へ</button><span class="sp"></span>' +
-    (canUndo() ? '<button class="btn sm" id="shUndo" type="button">↩ 元に戻す</button>' : '') +
+    (canUndo() ? '<button class="btn sm" id="shUndo" type="button"' + undoMark_() + '>↩ 元に戻す</button>' : '') +
     '<button class="btn sm" id="shPrint" type="button">🖨 印刷</button></div>' +
     '<p class="note">値の欄を押すと、その場で書き換えられます。紙の様式とまったく同じ並びです。</p>' +
     '<div class="shwrap">' + renderSheetGrid(c, 'edit') + '</div>';
   $('shBack').addEventListener('click', function () { shCommit(); openView(c.id); });
-  if ($('shUndo')) $('shUndo').addEventListener('click', function () { shCommit(); doUndo(); });
+  if ($('shUndo')) $('shUndo').addEventListener('click', function () { if (shCommit()) doUndo(); });   /* 読めない日付の書きかけは、捨てずに直してもらう */
   $('shPrint').addEventListener('click', function () { shCommit(); printSheet(c); });
 }
 
@@ -5808,6 +5852,7 @@ $('msSendBtn').addEventListener('click', function () {
   var cid = c.id;
   preflightDuplicate(c).then(function (go) {
     if (!go) { $('msSendBtn').disabled = false; toast('登録を中止しました'); return; }
+    undoHold_();   // ここから外へ書く。応答を待つ間も Command＋Z を効かせない
     /* 確かめの間に台帳を読み直した時は今の案件で送る。案件が無くなった・別の案件を開いた・もう登録が済んでいた時は送らない（2026-11-13） */
     var c2 = findCand(cid);
     if (!c2 || curId !== cid || (c2.masterId != null && c2.masterId !== '')) { $('msSendBtn').disabled = false; return; }
@@ -6456,7 +6501,7 @@ function afImportText_(text) {
     if (!ok) return;
     /* 統合は答えた時の台帳に対して行う（窓の間に読み直した分も消さない・2026-11-13） */
     DB = mergeDb(DB, incoming, { keepFilled: true });   /* 取り込みも人の意図＝消した印を効かせない */
-    markDirty(); renderAll(); closeModal('mk-sync');
+    markDirty(); undoHold_(); renderAll(); closeModal('mk-sync');
     toast('取り込みました（' + DB.candidates.length + '件）');
   }).catch(function (e) { afDlgNote_('控えのファイルの取り込み', e); });
 }
@@ -6574,7 +6619,7 @@ function afSbCommit_() {
   }
   if (adds.length) {
     DB = mergeDb(DB, { candidates: adds });   /* 新しい番号の案件だけ。keepFilled を使わない（今の案件を古い値で埋め直さない） */
-    markDirty(); renderAll();
+    markDirty(); undoHold_(); renderAll();
     toast(adds.length + '件を足しました。保存が終わると仕上げ番に知らせます');
   }
   afSbWait_ = { nonce: s.nonce, after: afPushSeq_, n: adds.length, add: adds.map(function (c) { return c.id; }), ids: ids, done: done };
@@ -6758,6 +6803,7 @@ function afStart_() {
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
+<script src="su-undo.js?v=2027-01-01" data-undo="#undoBtn,#vUndo,#shUndo"></script>
 <script src="su-appnav.js?v=2027-01-01"></script>
 <script defer src="su-report.js?v=2027-01-01" data-tool="入居申込・調整"></script>
 </body>
