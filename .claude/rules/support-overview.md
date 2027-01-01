@@ -26,3 +26,7 @@ paths:
 - 全支援 週間俯瞰で受入れ案内の印刷の窓を出した回数を、その端末の中だけで日付と回数だけ数える（鍵 so_accept_printed・`{"v":1,"d":{"YYYY-MM-DD":回数}}`・氏名・事業所・時刻は持たない・書くのは `so-accept-calc.js` の printedBump を通した soAcceptPrinted_ だけ・200日より前は書く時に落とす・現場の端末では数えない・どこにも送らない）。紙に実際に出たかは数えない（窓を出した回数）。読むのは入居申込・調整の「受入れ相談の案内」の箱だけ（本人指示 2026-12-17・仮置き）。
 - 全支援・訪問の週間俯瞰の「写しから表示中」の帯は、取り直しに失敗して写しの盤面が残っている間は消さない。
 - 全支援 週間俯瞰の「実績と照合」（`visit-recon.js`・純関数 `visit-recon-calc.js`・見た目 `visit-recon.css`）は、ワイズマンの実績の一覧（1日分のエクセル・CSV・貼った表）とワークスケジュールの予定の違う訪問だけを窓に出す（本人の決定 2026-12-26「入力はすぐろくのまま、突き合わせだけ作る」）。事務所の端末の全支援の盤面だけに出し、現場の端末・訪問だけの盤面・左右比較の枠の中では出さない。選んだファイルと結果はメモリだけに持ち、端末に残さず・送らず・印刷せず、閉じたら捨てる。どちらのデータも直さない。列は見出しの文字で探し、似た氏名を推測で結ばない。時刻の変更は「止」の行と新しい行の2行になるので、先に「止」でない行と組にする。始まりが120分より離れたら別の訪問とみなす（仮置き）。試験は `check/unit/visit_recon_calc_test.js` と `check/overview_live_e2e.mjs`。
+
+## CLAUDE.md §3 の表から移した行（2027-01-01・文は一字一句そのまま。外部の AI への送り方を決めた1句だけは CLAUDE.md の表に残し、ここからは除いた。表の同じ行にある週間計画・ワークスケジュール・デイ利用表の名前は CLAUDE.md の表に残し、ここにはこの画面の分だけを移した）
+
+- 予定・支援: `support-overview.html`（全支援俯瞰・`?view=visit` で訪問俯瞰＝「訪問だけ」・訪問の処理は `visit-overview.js`・受入れ案内の数え方は `so-accept-calc.js`・実績と照合は `visit-recon.js` と `visit-recon-calc.js`） `visit-overview.html`（前の URL を残す転送だけ・`visit-overview-go.js`） `support-overview.html?view=compare`（左右比較・処理は `overview-compare.js`） `overview-compare.html`（前の URL を残す転送だけ・`overview-compare-go.js`）
