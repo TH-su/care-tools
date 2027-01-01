@@ -21,7 +21,8 @@
  * ★2026-10-04（代表者の決定）: 全画面に置く。画面で起きたエラー（su-errors.js が拾ったもの）は、
  *   送信先が設定されている端末からだけ【自動で】送る。同じエラーは30分に1回に間引く。
  *   送信先が無い端末では何もしない＝今までどおり。
- * ★ボタンの置き場所: 右下が基本。右下に別の固定要素（週間計画の「＋」等）が重なるなら左下へ、
+ * ★ボタンの置き場所: 右上の丸（su-appnav.js）がある画面では、どの幅でもボタンを浮かべず、丸の窓の一番下の行から開く（下の navLook）。
+ *   丸の無い画面（メニュー・自分の勤怠）と、丸の部品が使えない時だけ、次のとおり浮かべる。右下が基本。右下に別の固定要素（週間計画の「＋」等）が重なるなら左下へ、
  *   下端のバー（.bnav 等）があればその上へ、自分で測って置く。印刷には出さない。
  *   重なり順は画面のモーダルより下（z-index 30）＝モーダルの「保存」を覆わない。モーダルの中では報告できない（閉じてから押す）。
  *   他の画面の中に枠（iframe）として埋め込まれている時はボタンを出さない（自動報告は効く）。
@@ -251,7 +252,7 @@
 
   // ── 画面の指摘（管理者だけ）──
   var annot = null;   // { marks: [{ n, note, sel, desc, el }], layout }
-  var ANNOT_SRC = 'su-annot.js?v=2026-12-28';
+  var ANNOT_SRC = 'su-annot.js?v=2027-01-01';
   // 管理者かどうかを聞くための部品。各画面が読む時と同じ版を書く（su-auth.js を直して ?v= を上げたら、ここも上げる）
   var AUTH_SRC = ['supabase-js-2.112.4.js', 'su-auth.js?v=2026-11-21'];
   var loading = {};
@@ -395,7 +396,7 @@
      以前は <style> を差し込んでいたが、CSP で直書きの style を禁じる画面（メニューの設定）では止まり、
      ボタンがページの途中に素のボタンで出ていた。<link> の外部 CSS は style-src 'self' で効く。中身は差し込んでいた文字列と同じ。
      ボタンは CSS が届いてから置く（届く前に置くと一瞬ページの途中に出る）。届かない・遅い時も CSS_WAIT_MS で置く＝素のボタンでも報告はできる */
-  var CSS_HREF = 'su-report.css?v=2026-12-28';
+  var CSS_HREF = 'su-report.css?v=2027-01-01';
   var CSS_WAIT_MS = 3000;
   var cssReady = false, cssWaiters = [];
   function cssDone() {
@@ -558,8 +559,8 @@
   function overlaps(a, b, gap) {
     return !(a.right + gap <= b.left || b.right + gap <= a.left || a.bottom + gap <= b.top || b.bottom + gap <= a.top);
   }
-  /* 狭い幅（640px 以下）では、浮いたボタンの代わりに、右上の丸の窓の一番下の行から報告する（代表者の決定 2026-12-28 案C）。
-     一覧の行の字を隠さないため。報告の道が無くなる画面を作らない:
+  /* どの幅でも、浮いたボタンの代わりに、右上の丸の窓の一番下の行から報告する（代表者の決定 2026-12-28 案C はスマホの幅だけ・
+     2027-01-01 の本人指示で PC を含む全部の幅へ）。一覧の行やボタンを隠さないため。報告の道が無くなる画面を作らない:
      ・行へ移すのは、su-appnav.js の SUAppNav.report が「行へ行ける」（'on'）と答えた時だけ。丸の無い画面（メニュー・自分の勤怠）・
        部品が読めない時・古い su-appnav.js の時は、今までどおりボタンを浮かべる
      ・丸が一時的に隠れている時（'hide'）は、ボタンの場所も窓や覆いの下なら移したまま。上に何も無ければボタンを浮かべる
@@ -567,7 +568,7 @@
        要素に直接付けるので、古い su-report.css が残っていても両方は出ない
      ・丸が隠れてから戻るまで（窓を閉じた直後など）は NAV_HOLD_MS だけ移したまま待つ。戻らなければボタンを浮かべる
      ・body の印 sur-in-nav は、ボタンのために取っていた空きを画面ごとに詰めるため（su-report.css の説明） */
-  var NAV_MAX = '(max-width: 640px)', NAV_WAIT_MS = 1000, NAV_HOLD_MS = 600, inNav = false, navWait = 0, navHold = 0;
+  var NAV_WAIT_MS = 1000, NAV_HOLD_MS = 600, inNav = false, navWait = 0, navHold = 0;
   function navNow() { return window.performance.now(); }   // 端末の時計を直しても、待ちが終わらない・飛ぶ事が無い時計
   function navSet(on) {
     if (inNav !== on) {
@@ -592,7 +593,6 @@
     var N = window.SUAppNav, can = !!N && typeof N.report === 'function';
     try {
       if (!can) return navSet(false);
-      if (!window.matchMedia(NAV_MAX).matches) { N.report(null); return navSet(false); }
       /* 画面の止めの覆い（su-app-gate など）が本文の部品を全部消している間は、決めない（丸もボタンも出ない・今までと同じ） */
       if (window.getComputedStyle(fab).display === 'none') {
         if (navWait === 0) navSet(true);   // まだ一度も決めていない: 覆いが外れた瞬間にボタンが見えないよう隠しておく（外れてから下で決め、丸が無ければ出す）
