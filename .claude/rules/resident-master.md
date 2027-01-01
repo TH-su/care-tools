@@ -215,3 +215,9 @@ paths:
 - メニューの札（su-cert-badge.js）は「認定の申請 まだn・30日結果なしn」（両方0・読めない・口が無い時は出さない）。「今日やること」の帯には「認定の申請」の1行として出し、押すと resident-master.html?open=cert で窓が開く（印は開いた時に住所から外す）。入口の文（rm-lazy.js の certLabel）は res-cert-calc.js の entryText と同じ文にする（試験でそろえる）。
 - 担当者会議の次回の候補日への反映は `.claude/rules/care-meeting.md`。
 - 試験は `check/unit/res_cert_calc_test.js`・`check/unit/rm_cert_test.js`・`check/unit/su_cert_badge_test.js`・`check/res_cert_e2e.mjs` と care-backend の `99_…_res_cert_apps_test.sql`。
+
+## CLAUDE.md §3 の表から移した行（2027-01-01・文は一字一句そのまま。外部の AI への送り方を決めた1句だけは CLAUDE.md の表に残し、ここからは除いた）
+
+- 証の期限: `rm-ins.js` + `res-ins-calc.js`（入居者マスタの「🪪 証の期限」・後から読む窓）・`su-ins-badge.js`（メニューの札）。介護保険の被保険者証・負担割合証・医療保険証の期限と負担割合証の7月の確かめ・事務所PCで事務所・管理者だけ・保存先は共通 DB（統合 0238）だけ・写しは添付の口の種類 res（統合 0239）・氏名は画面の中だけ。
+- 書類の台帳: `rm-paper.js` + `res-paper-calc.js`（入居者マスタの「📁 書類の台帳」・後から読む窓）・`su-paper-badge.js`（メニューの札と「今日やること」の1行）。ケアプラン・モニタリング・提供票・契約書などの、届いていない物と期限の近い物だけを出す・事務所PCで事務所・管理者だけ・保存先は共通 DB（統合 0268）だけ・氏名と居宅は画面の中だけ。
+- 認定の申請: `rm-cert.js` + `res-cert-calc.js`（入居者マスタの「認定の申請」・後から読む窓）・`su-cert-badge.js`（メニューの札と「今日やること」の1行）。認定の終わりまで60日以内の方（更新）と区分変更を申請した方の、申請した日から結果までを順に記録し、申請がまだの方・申請から30日たっても結果の無い申請の数を出す・結果は認定期間の履歴へ入れる窓へ続け、担当者会議の次回の候補日に反映する・事務所PCで事務所・管理者だけ・保存先は共通 DB（統合 0278）だけ・氏名は画面の中だけ。
