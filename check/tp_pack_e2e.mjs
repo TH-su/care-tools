@@ -6,7 +6,7 @@
  *   開いたまま現場の端末になったら作らない・画面の例外 0 */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadPlaywright, startServer, parseArgs, ensureDir } from './lib.mjs';
+import { loadPlaywright, startServer, parseArgs, ensureDir, FIXED_TIME } from './lib.mjs';
 import * as fx from './fixtures/training-plan.mjs';
 const repoDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), args = parseArgs(process.argv.slice(2));
 const OUT = ensureDir(path.resolve(String(args.shots || path.join(repoDir, 'check/out/tp_pack'))));
@@ -32,6 +32,8 @@ await ctx.route('**/rest/v1/rpc/tp_eval_src', async (route) => {
 });
 await ctx.addInitScript((st) => { for (const k of Object.keys(st)) localStorage.setItem(k, st[k]); window.print = () => { window.__printed = (window.__printed || 0) + 1; }; }, fx.storage);
 const page = await ctx.newPage(), errs = []; page.setDefaultTimeout(20000); page.on('pageerror', (e) => errs.push(e.message));
+/* 時計を止める: 「直近2年」は今日から数えるので、止めないと材料の古い書類が期間の外へ出る日（2027-06-01）から落ちる。止める日は材料（check/fixtures/training-plan.mjs）と帳票の撮影が「今日」としている日（lib.FIXED_TIME）にそろえる */
+await page.clock.setFixedTime(FIXED_TIME);
 await page.goto(srv.url + '/training-plan.html');
 await page.waitForSelector('button[data-id="T02"]');
 const kasan = () => page.click('.bnav button[data-scr="scr-kasan"]');
@@ -61,6 +63,7 @@ const made = await page.evaluate(() => {
 });
 t('並び: 1枚目が目次・続いて計画書と評価・終わりに一覧の2枚', made.n === 7 && made.kinds.join(',') === 'toc,sheet,sheet,sheet,sheet,list,list', made.kinds);
 t('目次: 欠けている書類は「無し」と出て太字の印が付き、計画書の無い期も行になる', made.none >= 5 && made.noneOk && /無し/.test(made.tocText) && /計画書が無い期|無し/.test(made.tocText), { none: made.none, ok: made.noneOk });
+t('目次: 評価の時期がまだ来ていない期は「無し（評価の時期の前）」と出る（材料の3つ目の期）', /無し（評価の時期の前）/.test(made.tocText), made.none);
 t('目次: 氏名は紙の中に出て、欠けの数の1行と綴じている順が付く', made.tocText.includes(NAME) && /「無し」/.test(made.tocText) && /居宅訪問/.test(made.last2[0]) && /月ごとの回数/.test(made.last2[1]), made.last2);
 t('作っている間は紙だけを出す（加算の表を隠す）', made.open && made.scr === 'none' && made.info.includes('全 7点'), made.info);
 await page.locator('#packHost .pk-page').first().screenshot({ path: path.join(OUT, '2_toc.png') });

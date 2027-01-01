@@ -27,8 +27,8 @@
 <link rel="preload" as="script" href="cs-recon.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-31">
-<link rel="preload" as="script" href="su-appnav.js?v=2026-12-31">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-31">
+<link rel="preload" as="script" href="su-appnav.js?v=2027-01-01">
+<link rel="preload" as="script" href="su-report.js?v=2027-01-01">
 <!-- /su-preload -->
 <!-- 検索エンジンに載せない（公開URLだが業務用ツールのため） -->
 <meta name="robots" content="noindex,nofollow">
@@ -581,6 +581,9 @@ body.is-dragging-resize * { cursor: s-resize  !important; }
 }
 .fab:hover { transform: scale(1.07); }
 .fab:active { transform: scale(.96); }
+/* 日曜の夜の予定が「＋」の下に隠れたままにならないよう、盤面の下を空ける。前は共通の「不具合を報告」ボタン（su-report.js）の空きが兼ねていた分で、
+   ボタンが右上の丸の窓へ移ったため画面で持つ（量は前と同じ・641px 以上だけ・紙には効かせない） */
+@media screen and (min-width:641px) { body.sur-in-nav:not(.su-printing):not(.printing) .grid-scroll { padding-bottom: 72px; } }
 
 /* ── Modal ── */
 .mk {
@@ -12566,7 +12569,7 @@ function csRunAction_(el, type, e) {
 <script src="su-health.js?v=2026-11-14"></script>
 <!-- アプリの使える人で「―」にした人が開いた時だけ覆う（軽い確かめ・読めなくても画面は動く・2026-12-29） -->
 <script src="su-app-gate.js?v=2026-12-31" data-soft="care-schedule.html"></script>
-<script src="su-appnav.js?v=2026-12-31"></script>
-<script defer src="su-report.js?v=2026-12-31" data-tool="週間計画"></script>
+<script src="su-appnav.js?v=2027-01-01"></script>
+<script defer src="su-report.js?v=2027-01-01" data-tool="週間計画"></script>
 </body>
 </html>

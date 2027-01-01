@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-q5xqtgcHufB3kMQkk/lYc4O82zyY3bjKK6PSKW+CVn8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-kBpQbQjKi0ISzrh5xKB/7Dr7cGLpdP5adWgDw7QpzfE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
@@ -14,7 +14,7 @@
 <link rel="preload" as="script" href="su-res-read.js?v=2026-12-17">
 <link rel="preload" as="script" href="su-kv-shadow.js?v=2026-11-16">
 <link rel="preload" as="script" href="su-print.js?v=2026-11-13">
-<link rel="preload" as="script" href="su-appnav.js?v=2026-12-30.2">
+<link rel="preload" as="script" href="su-appnav.js?v=2027-01-01">
 <link rel="preload" as="script" href="su-report.js?v=2026-12-31">
 <!-- /su-preload -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.2, user-scalable=yes">
@@ -384,6 +384,12 @@ body.printing .b-cmt-line { stroke: #000; stroke-width: 0.8px; stroke-dasharray:
   opacity: .9; pointer-events: none; z-index: 12;
 }
 .b-task.done .t-cmt-badge { display: none; }
+/* 2人で入る支援の2人目の札: 元の予定が変わった知らせ（画面だけ・buildTask は印刷の時に作らない・2027-01-01） */
+.b-task .t-twin-badge {
+  position: absolute; right: 1px; bottom: 0; font-size: 0.5625rem; line-height: 1.2; padding: 0 2px;
+  background: #fff3cd; color: #5c3a00; border: 1px solid #8a5a00; border-radius: 3px;
+  pointer-events: none; z-index: 12; white-space: nowrap;
+}
 /* 編集モーダル: コメントのスタイル設定行 */
 .cmt-style { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; font-size: 0.8125rem; }
 .cmt-style label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
@@ -3141,6 +3147,55 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
     return any || blocked ? { tasks: any ? out : before, moved: moved, trayed: trayed, blocked: blocked } : null;
   }
+  /* ── 2人で入る支援の2人目の札（人が足した札 dupByHand）に、元の予定が変わった知らせの印を付ける（2027-01-01 本人指示）──
+   * before＝週間計画と合わせる前の札／after＝合わせた後の札。同じ方・同じ開始で組になっていた元の札（印の無い支援）の開始が変わった時だけ、
+   * 2人目の札に planTwin = { from: 2人目の今の開始, start: 元の札の新しい開始, end: 新しい終了 } を付ける。2人目の札の時刻・列は変えない。
+   * 元の札が無くなり、同じ方の新しい札が1枚だけできた時（予定の作り直し）は、その札の時刻を入れる。
+   * 元の札が無くなっただけの時（新しい札が無い・2枚以上）は planTwin = { from, gone: true }（時刻は入れない）。
+   * 合わせた後も同じ方・同じ開始の元の札が残っている時（組のまま）は付けない。列に置いていない札（未配置）には付けない（印を描く場所が無い）。
+   * 人が編集の窓で確かめた印（seen）も、同じ変更なら付け直さない。
+   * 返り値 { tasks, flagged: [印を付けた札] }。付ける物が無ければ null。入力は書き換えない */
+  function flagDupTwins(before, after) {
+    var had = indexById_(before), now = indexById_(after), out = null, flagged = [], i, j, d, o, m, w, key, fresh, c, p, np;
+    function orig_(x, k) { return !!x && x.kind === 'care' && !x.dupByHand && normName_(x.residentName) === k; }
+    for (i = 0; i < (after || []).length; i++) {
+      d = after[i];
+      if (!d || d.kind !== 'care' || !d.dupByHand || !d.residentName || !had['.' + d.id]) continue;
+      if (d.staffId === null || d.staffId === undefined || d.parked) continue;
+      key = normName_(d.residentName); o = null;
+      for (j = 0; j < before.length && !o; j++) if (orig_(before[j], key) && before[j].start === d.start) o = before[j];
+      if (!o) continue;
+      m = now['.' + o.id]; w = null;
+      if (m) { if (orig_(m, key) && m.start !== o.start) w = m; }
+      else {
+        fresh = [];
+        for (j = 0; j < after.length; j++) if (orig_(after[j], key) && !had['.' + after[j].id]) fresh.push(after[j]);
+        w = fresh.length === 1 ? fresh[0] : { gone: true };
+      }
+      if (!w) continue;
+      for (j = 0; j < after.length && w; j++) if (orig_(after[j], key) && after[j].start === d.start) w = null;
+      if (!w) continue;
+      np = w.gone ? { from: d.start, gone: true } : { from: d.start, start: w.start, end: w.end };
+      p = d.planTwin;
+      if (p && p.from === np.from && p.start === np.start && p.end === np.end && !!p.gone === !!np.gone) continue;
+      if (!out) out = after.slice();
+      c = cloneTask_(d); c.planTwin = np;
+      out[i] = c; flagged.push(c);
+    }
+    return out ? { tasks: out, flagged: flagged } : null;
+  }
+  /* 2人目の札に「元の予定が変更」の印を出すか: 印を付けた時の開始のままで、同じ方・同じ開始の元の札が今は無い時だけ。
+   * 人が時刻を動かした後・元の札がまた同じ開始にそろった後は出さない（印そのものは札に残るだけで、何も動かさない） */
+  function planTwinShown(t, tasks) {
+    var p = t && t.planTwin, i, o, key;
+    if (!p || p.seen || t.kind !== 'care' || !t.dupByHand || !(typeof p.start === 'number' || p.gone === true) || t.start !== p.from) return false;
+    key = normName_(t.residentName);
+    for (i = 0; i < (tasks || []).length; i++) {
+      o = tasks[i];
+      if (o && o.id !== t.id && o.kind === 'care' && !o.dupByHand && o.start === t.start && normName_(o.residentName) === key) return false;
+    }
+    return true;
+  }
   /* 氏名の書き方の違い（空白・旧字）をそろえた名前。自由枠に書いた名前と、週間計画の氏名を突き合わせる時だけに使う（保存しない） */
   var NAME_VARIANT_ = { '德': '徳', '髙': '高', '﨑': '崎', '濵': '浜', '濱': '浜', '邉': '辺', '邊': '辺', '齋': '斎', '齊': '斉', '澤': '沢', '嶋': '島', '廣': '広', '眞': '真' };
   function personKey(s) { return normName_(s).replace(/[様]$/, '').replace(/./g, function (c) { return NAME_VARIANT_[c] || c; }); }
@@ -3512,11 +3567,46 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    * 「ローカルが祖先から変えていればローカル・そうでなければサーバー」で決める。
    * 項目のチェックは内容の何番目かでなく文言で合わせる（片方が内容を並べ替えても、別の項目に付かない）。 */
   var MARK_KEYS_ = ['done', 'checks', 'comment'];
+  /* 2人目の札の「元の予定が変更」の知らせ（planTwin）は、画面が自動で足す印。盤面を変えた事にも、札を変えた事にも数えない
+   * （数えると、印を付けただけの端末の古い札が、ほかの PC の人の直し・消去に勝つ・2027-01-01 反証レビュー） */
   function boardSig_(t) {
     if (!t || typeof t !== 'object') return stableStringify(t);
     var c = {}, k;
-    for (k in t) if (Object.prototype.hasOwnProperty.call(t, k) && MARK_KEYS_.indexOf(k) < 0) c[k] = t[k];
+    for (k in t) if (Object.prototype.hasOwnProperty.call(t, k) && MARK_KEYS_.indexOf(k) < 0 && k !== 'planTwin') c[k] = t[k];
     return stableStringify(c);
+  }
+  function sigNoTwin_(t) {
+    if (!t || typeof t !== 'object' || !Object.prototype.hasOwnProperty.call(t, 'planTwin')) return stableStringify(t);
+    var c = {}, k;
+    for (k in t) if (Object.prototype.hasOwnProperty.call(t, k) && k !== 'planTwin') c[k] = t[k];
+    return stableStringify(c);
+  }
+  /* 統合した札の知らせの印を決め直す: サーバーが土台から変えていればサーバー（ほかの PC で人が確かめた印を戻さない）・そうでなければ端末。
+   * 片方にしか無い札はその札の印。決めた値が今と同じ札は書き換えない（入力の配列をそのまま返す）。
+   * 2台が同じ変更の印を別々に付けた時は、どちらかで人が確かめていれば「確かめた」（seen は付く方向にだけ動く）。
+   * 確定の版（serverWins）でサーバーにある札は、サーバーの印のまま。決めた札の開始が、印を付けた時の開始と違う（人が動かした後）確かめていない印は落とす
+   * （2027-01-01 反証レビュー2回目） */
+  function twinOf_(t) { return (t && t.planTwin) || null; }
+  function sameTwin_(x, y) { return !!x && !!y && x.from === y.from && x.start === y.start && x.end === y.end && !!x.gone === !!y.gone; }
+  function mergeTwinNote_(merged, aT, lT, sT, serverWins) {
+    var out = null, i, m, id, hasL, hasS, a0, l0, s0, v, c;
+    for (i = 0; i < merged.length; i++) {
+      m = merged[i];
+      if (!m) continue;
+      id = '.' + m.id;
+      hasL = Object.prototype.hasOwnProperty.call(lT, id); hasS = Object.prototype.hasOwnProperty.call(sT, id);
+      a0 = twinOf_(aT[id]); l0 = hasL ? twinOf_(lT[id]) : null; s0 = hasS ? twinOf_(sT[id]) : null;
+      if (serverWins && hasS) v = s0;
+      else if (hasL && hasS && sameTwin_(l0, s0)) v = l0.seen ? l0 : s0;
+      else v = !hasL ? s0 : !hasS ? l0 : (stableStringify(s0) !== stableStringify(a0) ? s0 : l0);
+      if (v && !v.seen && !(serverWins && hasS) && m.start !== v.from) v = null;
+      if (stableStringify(v) === stableStringify(twinOf_(m))) continue;
+      c = cloneTask_(m);
+      if (v) c.planTwin = JSON.parse(JSON.stringify(v)); else delete c.planTwin;
+      if (!out) out = merged.slice();
+      out[i] = c;
+    }
+    return out || merged;
   }
   /* 札のチェックを文言の形に {"c:<文言>": true, "x:<内容の後ろからの位置>": true}（同じ文言はどちらかに印があれば true） */
   function checkTextMap_(t) {
@@ -4479,7 +4569,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         continue;
       }
       if (serverWins && at && !st && !careIdentHit_(sIdentFold, lt)) continue;   /* 確定の版で消した札は、端末が変えていても戻さない（指摘1） */
-      if (at && st && taskSig(at) !== taskSig(lt)) {
+      if (at && st && sigNoTwin_(at) !== sigNoTwin_(lt)) {
         /* ローカル変更×サーバーにもある → 盤面は札単位（ローカルが変えていればローカル）・印は欄ごと（2026-10-11）。
          * 印しか違わない時もここに来る＝2台が同じ札に別々の印を付けても両方残る */
         var lBoard = boardSig_(at) !== boardSig_(lt), sBoard = boardSig_(at) !== boardSig_(st);
@@ -4488,7 +4578,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         if (lineCopied && lBoard && sBoard && sameSeat_(at, lt, a.staff, l.staff) && seatKnown_(st.staffId, s.staff || [], l.staff || [])) { lBoard = false; seatFromS[id] = 1; }
         merged.push(mergeMarks_(lBoard && !(serverWins && sBoard) ? lt : st, at, lt, st));
       }
-      else if (!at || taskSig(at) !== taskSig(lt)) merged.push(lt);     /* ローカル新規（またはサーバーに無いローカル変更）→ ローカル採用 */
+      else if (!at || sigNoTwin_(at) !== sigNoTwin_(lt)) merged.push(lt);     /* ローカル新規（またはサーバーに無いローカル変更）→ ローカル採用 */
       else if (st) merged.push(st);                                     /* ローカル不変 → サーバー版採用 */
       else if (careIdentHit_(sIdentFold, lt)) merged.push(lt);          /* サーバーの不在は「畳み」＝削除に追従しない（作り直しは除く） */
       /* ローカル不変×サーバー無し ＝ 他端末の削除に追従（採用しない） */
@@ -4499,10 +4589,11 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       id = '.' + st.id;
       if (Object.prototype.hasOwnProperty.call(seen, id)) continue;
       at = aT[id];
-      if (at && !Object.prototype.hasOwnProperty.call(lT, id) && taskSig(at) === taskSig(st) &&
+      if (at && !Object.prototype.hasOwnProperty.call(lT, id) && sigNoTwin_(at) === sigNoTwin_(st) &&
           !careIdentHit_(lIdentFold, st)) continue; /* ローカル削除×サーバー不変＝削除維持（ただしローカルに祖先からの同一支援が残っていれば畳み＝維持しない） */
       merged.push(st);   /* サーバー新規（またはローカル削除×サーバー変更＝消失回避で保持） */
     }
+    merged = mergeTwinNote_(merged, aT, lT, sT, serverWins);   /* 2人目の札の知らせの印だけ、札の中身とは別に決める（2027-01-01） */
     /* staff+columns は原子ペア（列とタスクの参照整合を守る） */
     var pairChanged = stableStringify([l.staff || null, l.columns || null]) !==
                       stableStringify([a.staff || null, a.columns || null]);
@@ -5869,7 +5960,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     lateCareId: lateCareId,
     isLateCare: isLateCare,
     lateCareNote: lateCareNote,
-    missingCarePlan: missingCarePlan, followPlanTimes: followPlanTimes, personKey: personKey, trayGone: trayGone, withLateCare: withLateCare, withoutErasedLate: withoutErasedLate,
+    missingCarePlan: missingCarePlan, followPlanTimes: followPlanTimes, flagDupTwins: flagDupTwins, planTwinShown: planTwinShown, personKey: personKey, trayGone: trayGone, withLateCare: withLateCare, withoutErasedLate: withoutErasedLate,
     careRelinkPlan: careRelinkPlan,
     planHasResidentDay: planHasResidentDay,
     careContentSig: careContentSig_,
@@ -5924,7 +6015,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
   /* ── 同一建物減算の割合の見張り（2026-10-16 本人指示・本人選択「集計の画面に、押した時だけ」）──
    * 令和6年度改定: 前6月の訪問介護の提供総数のうち、同一敷地内建物等の居住者に提供した割合が 100分の90 以上なら 12% 減算
    * （正当な理由がある場合を除く）。判定の期間は 3/1〜8/31（10/1〜3/31 に適用・届出 9/15）と 9/1〜2月末（4/1〜9/30 に適用・届出 3/15）。
-   * ここでは盤面に置いた支援の札を「訪問1回」として数える見込み（請求の回数そのものではない）。
+   * ここでは盤面に置いた支援の札を「訪問1回」として数える見込み（請求の回数そのものではない）。2人で入る支援の2枚は1回（2027-01-01）。
    * 入居者か外部かは週間計画の利用者の external（外部の利用者）で見分ける。見分けられない札は別に数えて割合から外す。
    * 人数の割合も並べて出す（資料によって回数と人数の書き方が違うため）。
    * days: [{ date:'YYYY-MM-DD', tasks:[…] }]、extOf(name): true=外部 / false=入居者 / それ以外=見分けられない */
@@ -5939,9 +6030,17 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       if (!d || typeof d.date !== 'string' || !d.tasks) continue;
       var m = mo(d.date.slice(0, 7));
       m.days++;
+      /* 2人で入る支援（同じ方・同じ開始のまま、人が複製・貼り付けで足した札 dupByHand を別の職員の列へ置いた物）は訪問1回と数える（2027-01-01 本人指示）。
+       * 足した札は、同じ日に同じ方・同じ開始の数える札がほかにある時は数えない。時刻の違う足した札と、印の無い札どうしは今までどおり1枚ずつ数える */
+      var seen = {}, sk;
+      for (k = 0; k < d.tasks.length; k++) {
+        var t0 = d.tasks[k];
+        if (t0 && t0.kind === 'care' && !t0.dupByHand && t0.staffId !== null && t0.staffId !== undefined && !t0.parked) seen['.' + normName_(t0.residentName) + '|' + t0.start] = 1;
+      }
       for (k = 0; k < d.tasks.length; k++) {
         var t = d.tasks[k];
         if (!t || t.kind !== 'care' || t.staffId === null || t.staffId === undefined || t.parked) continue;
+        if (t.dupByHand) { sk = '.' + normName_(t.residentName) + '|' + t.start; if (seen[sk]) continue; seen[sk] = 1; }
         var nm = String(t.residentName || '');
         var e = extOf(nm);
         if (e === true) { m.ext++; m.extP['.' + nm] = 1; }
@@ -11321,6 +11420,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (t.comment && t.comment.text && !t.comment.pinned) {
       b.appendChild(txt('div', 't-cmt-badge', '📝'));
     }
+    /* 2人で入る支援の2人目の札: 週間計画で元の予定の時刻が変わった知らせ（画面だけ。この札は自動では動かさない・2027-01-01 本人指示） */
+    if (ex.twin && !ex.print) {
+      b.appendChild(txt('div', 't-twin-badge', '元の予定が変更'));
+      b.title = (b.title ? b.title + '\n' : '') + (t.planTwin.gone ? '週間計画で、この方の元の予定がなくなりました。この札（2人目）は動かしていません'
+        : '週間計画で、この方の元の予定が ' + TS.minToTime(t.planTwin.start) + '〜' + TS.minToTime(t.planTwin.end) + ' に変わりました。この札（2人目）は動かしていません');
+    }
 
     b.appendChild(txt('div', 't-done', '✔'));
     if (t.groupId) {
@@ -11555,7 +11660,8 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
                  ooh: !opts.printMode && M.careOutOfHours(task, st), oohWs: st.workStart, oohWe: st.workEnd,
                  hosp: !!(task.kind === 'care' && hospSet[task.residentName]),
                  pre: !!(task.kind === 'care' && preSet[task.residentName]),
-                 moved: !!(task.kind === 'care' && moSoftSet[task.residentName]) };
+                 moved: !!(task.kind === 'care' && moSoftSet[task.residentName]),
+                 twin: !opts.printMode && !!task.planTwin && M.planTwinShown(task, day.tasks) };   /* 2人目の札の「元の予定が変更」の印（画面だけ・印刷には出さない・2027-01-01） */
       if (ex.hosp || ex.pre || ex.moved) ex.ooh = false;   /* 実施しない札（入院・入居前・退去）は赤くしない＝極薄・斜線の見え方を残す */
       var ovl = Object.prototype.hasOwnProperty.call(ovlMap, task.id) ? ovlMap[task.id] : null;
       var bEl = buildTask(task, scale, opts.selectedIds, nightByCol[st.col], ex);
@@ -15219,8 +15325,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       return;
     }
     weeklyChg_ = { date: '', n: 0 }; paintWeeklyChgBadge_();
+    var twinBefore_ = d0_ ? d0_.tasks : null;
     store.auto(function () {   /* 自動同期の全dispatchを履歴非汚染に＝Ctrl+Zはユーザー操作だけ戻す */
       try { reconcileWeeklyCore_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reconcileWeekly.2', e); }
+      try { if (twinBefore_) flagTwins_(twinBefore_); } catch (eTw) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reconcileWeekly.4', eTw); }
       try { autoPlaceCareInStore_(); } catch (eAP) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.reconcileWeekly.3', eAP); }
     });
   }
@@ -15306,10 +15414,21 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     missMemo_ = { day: d0, names: names, plan: plan };
     return missMemo_.plan;
   }
+  /* 2人で入る支援の2人目の札（人が足した札）に「元の予定が変更」の印を付けて知らせる（2027-01-01 本人指示）。
+   * before＝週間計画と合わせる前の札。2人目の札の時刻・列は変えない（印を足すだけ）。付けた枚数を返す */
+  function twinSay_(n) { return '2人で入る支援の2人目の札 ' + n + '件は動かしていません。「元の予定が変更」の印の札を確かめてください'; }
+  function flagTwins_(before) {
+    var fl = M.flagDupTwins(before, store.get().tasks), i;
+    if (!fl) return 0;
+    for (i = 0; i < fl.flagged.length; i++) store.dispatch({ type: 'UPDATE_TASK', id: fl.flagged[i].id, patch: { planTwin: fl.flagged[i].planTwin } });
+    toast(twinSay_(fl.flagged.length), false, 10000);
+    return fl.flagged.length;
+  }
   function addMissingCare_() {
     var p = missingCare_();
     if (!p || printing_() || wsDialogBusy_()) return 0;
-    store.auto(function () { store.dispatch({ type: 'SET_TASKS', tasks: p.tasks, added: p.added }); });
+    var fl = M.flagDupTwins(store.get().tasks, p.tasks), tasks_ = fl ? fl.tasks : p.tasks;
+    store.auto(function () { store.dispatch({ type: 'SET_TASKS', tasks: tasks_, added: p.added }); });
     try { countWeeklyPending_(); } catch (e) { if (typeof wsCatchNote_ === 'function') wsCatchNote_('c.addMissingCare_.1', e); }
     var say = [], who = [], mvd = [], i;
     if (p.moved) {
@@ -15321,6 +15440,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       say.push('週間計画にあるのに、この日の盤面に札が無かった支援 ' + p.added.length + '件（' + who.slice(0, 3).join('様・') + '様' +
         (who.length > 3 ? ' ほか' + (who.length - 3) + '名' : '') + '）を、未配置トレイに入れました。担当の列へ置いてください');
     } else if (p.fixed + p.gone) say.push('週間計画から未配置トレイへ入れた支援を、今の週間計画と盤面に合わせ直しました（' + (p.fixed + p.gone) + '件）');
+    if (fl) say.push(twinSay_(fl.flagged.length));
     toast(say.join('。'), false, p.added.length || p.moved ? 10000 : 6000);
     return p.added.length;
   }
@@ -16561,6 +16681,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         : null;
       patch.svcDirty = false;   /* ★区分は週間計画が正本＝ws側の保護フラグは立てない（2026-09-12） */
     }
+      /* 2人目の札の「元の予定が変更」の印は、人が編集の窓で保存した時に「確かめた」にする（印の無い札には何も足さない・2027-01-01）。
+       * 消さずに seen を足す＝ほかの PC が同じ変更の印を後から付け直しても、確かめた方が勝つ（M.rebaseDay の mergeTwinNote_） */
+      var twinT_ = M.findTask(store.get().tasks, ui.editingId);
+      if (twinT_ && twinT_.planTwin && !twinT_.planTwin.seen) {
+        var twinP_ = JSON.parse(JSON.stringify(twinT_.planTwin)); twinP_.seen = true; patch.planTwin = twinP_;
+      }
       store.dispatch({ type: 'UPDATE_TASK', id: ui.editingId, patch: patch });
     } else {
       var nt = M.newTask(patch);
@@ -21974,7 +22100,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       var tried = tryWeekly_(day0), mv = tried && M.followPlanTimes(day0.tasks, tried.tasks, day0.staff, { toTray: function (t, w) {
         return !!M.lineBand(t) && !!M.lineBand({ kind: 'care', start: w.start, svcCode: w.svcCode }) && !(t.oohHold && t.oohHold.length);
       } });
-      if (mv && mv.moved.length) { trayed = mv.trayed; day0 = { meta: day0.meta, staff: day0.staff, columns: day0.columns, tasks: mv.tasks }; }
+      if (mv && mv.moved.length) {
+        var flR = M.flagDupTwins(day0.tasks, mv.tasks);   /* 2人目の札に「元の予定が変更」の印（動かさない・2027-01-01） */
+        trayed = mv.trayed; day0 = { meta: day0.meta, staff: day0.staff, columns: day0.columns, tasks: flR ? flR.tasks : mv.tasks };
+      }
     }
     var r = M.applyRoutines(day0, R, { today: todayKey(), replace: true, lines: N.lines, singles: N.singles, comments: N.comments, night: N.night,
                                        addColumn: addSpare_, person: personName_() }) ||
@@ -21998,6 +22127,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     if (s.spare) rest += '。支援 ' + s.spare + '件は、時間の空いている職員がいないため、出勤者のいない列に置いています';
     if (r.left || s.spare) rest += '。担当の列へ移してください';
     if (r.kept) rest += '。実施の印・時間外の赤い札のある ' + r.kept + '件は、動かしていません';
+    if (flR) rest += '。' + twinSay_(flR.flagged.length);
     if (n && n.skipped) rest += '。夜勤の枠 ' + n.skipped + '枚は、入る場所が無いため写していません';
     if (s.noBreak) rest += '。' + s.noBreak + '人の休憩は、空いている1時間が無いため入っていません';
     if (r.frameTray && r.frameTray.length) rest += '。自由枠 ' + r.frameTray.join('・') + ' は、空いている列が無いため未配置に出ています。列へ置いてください';
@@ -23124,22 +23254,26 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     toast(n + '件を消去しました');
   }
   /* deleteキー用: 支援枠(kind==='care')は保護し、それ以外（施設業務/休憩/事務/自由枠）のみ削除（要件3）。
-   * 確認ダイアログ無しの即時削除＝支援枠を巻き込まないようバリデーションする。 */
-  function deleteSelectedNonCare() {
+   * 支援枠を巻き込まないようバリデーションする。
+   * 消す前に画面の中の窓で確かめる（2027-01-01 代表者の決定・文は消去ボタンと同じ）。OK の後にもう一度呼び、選んだ枠を取り直してから消す
+   * （札を開いて「閉じる」を押した直後は札が選ばれたままなので、続けて押した Delete で黙って消えていた） */
+  function deleteSelectedNonCare(ok_) {
     if (!ui.selectedIds.length) return;
+    if (ok_ !== WS_OK_ && wsDialogBusy_()) return;   /* 確かめの窓が出ている間のキーでは、窓を重ねない */
     var tasks = store.get().tasks;
     var ids = ui.selectedIds.slice();
-    var delIds = [], careCount = 0;
+    var delIds = [], delTasks = [], careCount = 0;
     for (var i = 0; i < ids.length; i++) {
       var t = M.findTask(tasks, ids[i]);
       if (!t) continue;
       if (t.kind === 'care') { careCount++; continue; }   /* 支援枠は delete では消さない */
-      delIds.push(ids[i]);
+      delIds.push(ids[i]); delTasks.push(t);
     }
     if (!delIds.length) {
       toast(careCount ? '支援枠はdeleteキーでは削除できません（施設業務枠などが対象です）' : '削除対象がありません');
       return;
     }
+    if (ok_ !== WS_OK_) { var v0_ = wsView_(); wsConfirm_(selBreakdown_(delTasks) + 'を消去しますか？', function () { if (wsView_() === v0_) deleteSelectedNonCare(WS_OK_); }); return; }
     store.dispatch({ type: 'DELETE_TASKS', ids: delIds });   /* 1操作＝Ctrl+Z 1回で全部戻る */
     /* 削除した非支援枠だけ選択解除し、保護された支援枠の選択は維持する */
     var keep = [];
@@ -23989,7 +24123,10 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
         e.preventDefault(); manualSave(); return;
       }
       if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z')) {
+        /* 文字の入力中・変換中はブラウザの文字の取り消しに任せ、窓が開いている間は裏の予定を戻さない（2027-01-01） */
+        if (e.isComposing || typingField_(e.target) || editingShown_()) return;
         e.preventDefault();
+        if (document.querySelector('.modal.on, .modal-bg.on')) return;
         if (e.shiftKey) store.redo(); else store.undo();   /* reconcileは呼ばない(上記btnUndo参照＝undoの再配置無効化を防ぐ) */
         return;
       }
@@ -25217,7 +25354,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20261231115148';
+  var WS_BUILD = '20270101135131';
   var WS_APP_VER = 2026122601;   /* 2026-12-26 複製・貼り付けで足した支援（dupByHand）を知らない前の版の画面が、2人目の札を元の札へ畳んで消して送らないよう上げた（本人指示・サーバーの下限もこの版へ上げる）
                                   * （2026122403: 2026-12-24 翌日へ写した夜勤の枠・片づけた中身の無い枠を、前の版の画面が開いた時に元へ戻して送らないよう上げた（サーバーの下限は上げていない）
                                   * （2026122401: 2026-12-24 手で作った20分未満の札を読み込みで捨てないようにした。前の版の画面が、開いただけでその札を捨てて送り返さないよう上げた
@@ -25265,9 +25402,26 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       return !!(ui.editingId && me && String(me.className || '').indexOf('on') >= 0);
     } catch (e) { return !!ui.editingId; }   /* 確かめられない時は今までどおり「入力の途中」（入力を消さない側） */
   }
+  /* 文字を打つ欄か（付箋の本文を含む）。チェック・色・ボタンなど文字を打てない INPUT と、選ぶ欄（SELECT）は数えない */
+  function typingField_(el) {
+    if (!el) return false;
+    if (el.tagName === 'INPUT') return !/^(checkbox|radio|range|color|button|submit|reset|image|file)$/.test(el.type || '');
+    return el.tagName === 'TEXTAREA' || el.isContentEditable === true;
+  }
+  /* 入力の窓が今、出ているか: 札の編集の窓（新規タスクは編集中の札の番号が無いので editingShown_ では数えられない）・列の編集・列の追加。
+   * 入力欄の外（窓の余白・ボタン）を触っている間も、新しい版への読み込み直しで入力を消さない（2027-01-01 本人指示）。窓を閉じた後は数えない。
+   * 設定・施設情報・案内だけの窓は今までどおり数えない（開いたままの画面で読み込み直しと送信を止め続けないため） */
+  function inputModalShown_() {
+    var ids = ['mEdit', 'mCol', 'mAddCol'], i, m;
+    for (i = 0; i < ids.length; i++) {
+      m = $(ids[i]);
+      if (m && /(^|\s)on(\s|$)/.test(String(m.className || ''))) return true;
+    }
+    return false;
+  }
   function editorOpen_() {
     try {
-      if (editingShown_()) return true;
+      if (editingShown_() || inputModalShown_()) return true;
       var ae = document.activeElement;
       /* 止めて知らせる窓の答えを待つ間も読み込み直さない（2026-11-13） */
       return !!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.closest && ae.closest('.modal.on')) || wsDialogBusy_();
@@ -25533,7 +25687,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
 })();
 </script>
 <!-- ほかのアプリを開く右上の丸（全画面共通・2026-12-26）。入口の整理だけで、画面の動き・保存・印刷には触れない -->
-<script src="su-appnav.js?v=2026-12-30.2"></script>
+<script src="su-appnav.js?v=2027-01-01"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <script defer src="su-report.js?v=2026-12-31" data-tool="ワークスケジュール"></script>
 </body>

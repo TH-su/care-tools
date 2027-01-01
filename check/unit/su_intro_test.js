@@ -24,8 +24,8 @@ const say = (m) => process.stdout.write(m + '\n');
 function t(label, cond, info) { if (cond) { ok++; say('  ✓ ' + label); } else { ng++; say('  ✗ ' + label + (info !== undefined ? '  → ' + JSON.stringify(info) : '')); } }
 const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
-const HELP = '困った時：画面の「不具合を報告」ボタンから知らせてください。';
-const HELP6 = '困った時：「使い方」のこの画面の説明（別のタブで開きます）を見るか、画面の「不具合を報告」ボタンから知らせてください。';
+const HELP = '困った時：右上の丸（三本線）の中の「不具合を報告」から知らせてください。';
+const HELP6 = '困った時：「使い方」のこの画面の説明（別のタブで開きます）を見るか、右上の丸（三本線）の中の「不具合を報告」から知らせてください。';
 const EXPECT = {
   'daycare-roster': ['この画面でできること：デイの利用日と時間を、帳票（利用表・利用者一覧・全員リスト・薬用・週間名簿）で見て印刷します。', 'はじめに：上のタブで帳票を選び、「印刷」で紙にします。', HELP],
   'facesheet': ['この画面でできること：入居者お一人ずつの基本情報を1枚で見て、印刷します。', 'はじめに：「入居者を検索」に氏名・ふりがな・居室を入れて、一覧から選びます。', HELP],
@@ -278,7 +278,7 @@ function closeBtn(band) { return band.children[1]; }
   for (const id of Object.keys(EXPECT)) {
     const html = read(id + '.html');
     const tags = html.match(/<script src="su-intro\.js\?v=[^"]+"><\/script>/g) || [];
-    t(id + '.html: su-intro.js?v=2026-12-06 を1回だけ読む', tags.length === 1 && tags[0] === '<script src="su-intro.js?v=2026-12-06"></script>', tags);
+    t(id + '.html: su-intro.js?v=2027-01-01 を1回だけ読む', tags.length === 1 && tags[0] === '<script src="su-intro.js?v=2027-01-01"></script>', tags);
     t(id + '.html: 見出しの入れ物（.hdr）が1つあるか、置き場の印 data-su-intro-after が1つある', (html.match(/<(?:header|div) class="hdr(?: noprint| su-shell-hdr)?">/g) || []).length === 1 || (html.match(/ data-su-intro-after[ >]/g) || []).length === 1);
     t(id + '.html: 置き場の印は多くても1つ', (html.match(/ data-su-intro-after[ >]/g) || []).length <= 1);
   }

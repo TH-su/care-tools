@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-GSDY1WwmSkUtOdN3UCFPjNEXE5tUqaoILufSCv7I/zc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-GwwbdhgroD6zeeruFAYBCSR+FNG28iu6igBhIFtbxqI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-perf.js?v=2026-12-06.2">
@@ -12,9 +12,9 @@
 <link rel="preload" as="script" href="equip-calc.js?v=2026-12-15">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-28">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
-<link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
-<link rel="preload" as="script" href="su-appnav.js?v=2026-12-31">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-31">
+<link rel="preload" as="script" href="su-intro.js?v=2027-01-01">
+<link rel="preload" as="script" href="su-appnav.js?v=2027-01-01">
+<link rel="preload" as="script" href="su-report.js?v=2027-01-01">
 <!-- /su-preload -->
 <!-- 拡大縮小を禁止しない（弱視の職員が読めなくなるため。HIG/WCAG準拠） -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1353,7 +1353,7 @@ function bgPrint_(){
 }
 /* 耐用年数を読めていない時は、更新が抜けた予算を紙にも CSV にも出さない（反証レビュー 2026-12-15） */
 function bgLifeNg_(what){
-  var t='耐用年数を'+(keep.state==='loading'||keep.state==='idle'?'読み込んでいる途中のため':'読み込めないため')+'、'+what+'（耐用年数から出す更新が抜けるため）。'+(keep.state==='loading'||keep.state==='idle'?'少し待ってから押してください。':'画面を読み直しても直らない時は「不具合を報告」から知らせてください。');
+  var t='耐用年数を'+(keep.state==='loading'||keep.state==='idle'?'読み込んでいる途中のため':'読み込めないため')+'、'+what+'（耐用年数から出す更新が抜けるため）。'+(keep.state==='loading'||keep.state==='idle'?'少し待ってから押してください。':'画面を読み直しても直らない時は右上の丸（三本線）の中の「不具合を報告」から知らせてください。');
   setMsg(t,'ng'); toast(t); return false;
 }
 function bgCsv_(){
@@ -2871,9 +2871,9 @@ init_();
 <!-- インターネットにつながっていない時の帯（2026-11-12 商用化の見直し・画面だけ・通信と保存には触れない） -->
 <script src="su-shell.js?v=2026-12-28"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>
-<script src="su-intro.js?v=2026-12-06"></script>
-<script src="su-appnav.js?v=2026-12-31"></script>
+<script src="su-intro.js?v=2027-01-01"></script>
+<script src="su-appnav.js?v=2027-01-01"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通）。画面の動き・保存・印刷には触れない -->
-<script defer src="su-report.js?v=2026-12-31" data-tool="設備・修繕の記録"></script>
+<script defer src="su-report.js?v=2027-01-01" data-tool="設備・修繕の記録"></script>
 </body>
 </html>

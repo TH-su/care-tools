@@ -976,7 +976,7 @@ try {
       const { ctx, page } = await openReal('unsent.html', PC, false);
       await settle(page);
       const vis = () => page.evaluate(() => getComputedStyle(document.getElementById('su-apn')).visibility), v0 = await vis();
-      await page.click('.sur-fab'); await page.click('#sur-pick'); await page.waitForSelector('.sua-board', { state: 'attached' }); await page.waitForTimeout(700);
+      await page.click('.su-apn-ball'); await page.waitForSelector('.su-apn-panel[open] .su-apn-rep'); await page.waitForTimeout(450); await page.click('.su-apn-rep'); await page.click('#sur-pick');   // 報告は丸の窓の行から（2027-01-01） await page.waitForSelector('.sua-board', { state: 'attached' }); await page.waitForTimeout(700);
       const v1 = await poll(page, vis, (v) => v === 'hidden');
       await page.click('.sua-bar [data-a="quit"]'); await page.waitForSelector('.sua-board', { state: 'detached' });
       await page.keyboard.press('Escape'); await page.waitForTimeout(900);   // 報告の枠へ戻るので、それも閉じる
