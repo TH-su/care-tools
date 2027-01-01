@@ -32,6 +32,8 @@ await ctx.route('**/rest/v1/rpc/tp_eval_src', async (route) => {
 });
 await ctx.addInitScript((st) => { for (const k of Object.keys(st)) localStorage.setItem(k, st[k]); window.print = () => { window.__printed = (window.__printed || 0) + 1; }; }, fx.storage);
 const page = await ctx.newPage(), errs = []; page.setDefaultTimeout(20000); page.on('pageerror', (e) => errs.push(e.message));
+/* 時計を止める: 「直近2年」は今日から数えるので、止めないと材料の古い書類が期間の外へ出る日（2027-06-01）から落ちる。材料（check/fixtures/training-plan.mjs）の日付を足す時は、この日より前にする */
+await page.clock.setFixedTime(new Date('2026-12-30T10:00:00+09:00'));
 await page.goto(srv.url + '/training-plan.html');
 await page.waitForSelector('button[data-id="T02"]');
 const kasan = () => page.click('.bnav button[data-scr="scr-kasan"]');
