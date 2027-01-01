@@ -1487,7 +1487,9 @@ function mpkStop_(i){
   mpk.undo={before:before, after:after};
   mpkSetTa_(ta, after);
   mpkMsg_((i+1)+'行目を消しました：'+ls[i], true);
-  var u=$('mpkUndo'); if(u) try{ u.focus(); }catch(e){}
+  var u=$('mpkUndo');
+  if(u&&window.SUUndo&&window.SUUndo.renew) window.SUUndo.renew(u);   /* 続けて消した時も、いま出した帯として Command＋Z が効く（su-undo.js） */
+  if(u) try{ u.focus(); }catch(e){}
 }
 function mpkUndo_(){
   var ta=mpkTa_(), u=mpk.undo;

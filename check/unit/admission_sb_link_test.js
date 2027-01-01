@@ -46,7 +46,7 @@ function mk(opt) {
   const log = { acks: [], drops: [], opens: [], starts: [], toasts: [], merges: [], dirty: 0, renders: 0, modal: [], puts: [] };
   const box = { innerHTML: '' }, go = { textContent: '' };
   const b = {
-    Promise, String, Number, Object, Array, JSON, setTimeout, clearTimeout,
+    Promise, String, Number, Object, Array, JSON, setTimeout, clearTimeout, undoHold_: () => { log.holds = (log.holds || 0) + 1; },
     window: { SUSbLink: {
       start(o) { log.starts.push(o); return true; },
       open(kind, fn) { log.opens.push(kind); b.__fn = fn; return true; },

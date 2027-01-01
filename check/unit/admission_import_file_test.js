@@ -61,7 +61,7 @@ function mk(opt) {
   const el = { value: 'C:\\fakepath\\x.json', files: null, handler: null, addEventListener(ev, fn) { if (ev === 'change') this.handler = fn; } };
   const b = {
     Promise, String, Number, Object, Array, JSON,
-    setTimeout, clearTimeout,
+    setTimeout, clearTimeout, undoHold_: () => { log.holds = (log.holds || 0) + 1; },
     $: (id) => (id === 'importFile' ? el : { addEventListener() {} }),
     FileReader: function () { this.result = null; this.onload = null; this.readAsText = (f) => { this.result = f.__text; const me = this; setTimeout(() => { if (me.onload) me.onload(); }, 0); }; },
     SUDialog: {
