@@ -363,6 +363,108 @@ console.log('9. 表から貼ってまとめて入れる・見張りの前と後�
   await P.ctx.close();
 }
 
+/* ── 14. （未記録）から記録を入れる（反証レビュー 2027-01-01 の指摘） ── */
+console.log('14. （未記録）から記録を入れる');
+{
+  const P = await open({ role: 'office' }); await ready(P.page);
+  /* 身体拘束の委員会の始める月を 2025年10月・3か月に1回にし、9月の会議が入っていない所から始める */
+  await P.page.evaluate(() => {
+    const X = window.Anp, C = X.C;
+    X.S.meets = X.S.meets.filter((m) => m.code !== 'restraint').concat([{ id: C.cfgId('restraint'), code: 'restraint', status: 'cfg', date: '', rev: 1, body: C.normBody({ start: '2025-10', months: 3 }) }]);
+    X.render();
+  });
+  const look = () => P.page.evaluate(() => { const tr = [...document.querySelectorAll('#anp-year tbody tr')].find((r) => /身体的拘束等適正化委員会/.test(r.textContent)); return { cells: [...tr.querySelectorAll('.cell')].map((b) => b.getAttribute('aria-label').replace(/^\S+ /, '')), prog: tr.querySelector('td.prog').textContent }; });
+  const b0 = await look();
+  t('始める月より前の2回は（未記録）で、年度の進みは始める月からの2回だけ', b0.prog === '0／2回' && b0.cells.filter((x) => /記録なし/.test(x)).length === 2, b0);
+  /* 別の種類の下書きを残したまま、9月の（未記録）を押す */
+  await P.page.click('#anp-tabs [data-tab="past"]');
+  await P.page.selectOption('#anp-main select', 't_abuse');
+  await P.page.fill('#anp-main input[type="date"]', '2025-06-01');
+  await P.page.fill('#anp-main input[placeholder^="例 紙の議事録"]', '別の種類の下書き');
+  await P.page.click('#anp-tabs [data-tab="plan"]');
+  await P.page.click('#anp-year button[aria-label="身体的拘束等適正化委員会 9月 開催が必要だった月・記録なし"]');
+  await P.page.waitForSelector('#anp-need');
+  const d = await P.page.evaluate(() => ({ sel: document.querySelector('#anp-main select').value, date: document.querySelector('#anp-main input[type="date"]').value, memo: document.querySelector('#anp-main input[placeholder^="例 紙の議事録"]').value }));
+  t('（未記録）から移った時、別の種類の下書きの日付とメモは残らない', d.sel === 'c_restraint' && d.date === '' && d.memo === '', d);
+  await P.page.fill('#anp-main input[placeholder^="例 紙の議事録"]', '');
+  await P.page.fill('#anp-main input[type="date"]', '2025-08-20');
+  await P.page.click('#anp-main button:text-is("入れる")');
+  await P.page.waitForFunction(() => /記録を入れました/.test(document.getElementById('anp-band').textContent));
+  await P.page.click('#anp-tabs [data-tab="plan"]'); await P.page.waitForSelector('#anp-year');
+  const b1 = await look();
+  t('入れた会議が「開いた」ますになり、年度の進みの済みと分母が1ずつ増える', b1.prog === '1／3回' && b1.cells.some((x) => /^8月 2025年8月20日 に開いた$/.test(x)) && b1.cells.filter((x) => /記録なし/.test(x)).length === 1, b1);
+  /* 一覧の「n回目」: 出ている回だけを 1 から数える（（未記録）の回は数えない） */
+  await P.page.click('#anp-sum .seg button:has-text("期限の順の一覧")'); await P.page.waitForSelector('#anp-list');
+  await P.page.click('button:has-text("済んだ回を見る")');
+  const nos = await P.page.evaluate(() => [...document.querySelectorAll('#anp-list .rowbtn')].filter((b) => /身体的拘束等適正化委員会/.test(b.textContent)).map((b) => (/(\d+)回目/.exec(b.textContent) || [])[1]).sort().join());
+  t('期限の順の一覧の「n回目」は、始める月より前に開いた回から 1・2・3', nos === '1,2,3', nos);
+  t('画面のエラーは無い', P.errs.length === 0, P.errs);
+  await P.ctx.close();
+  /* 名簿を読めない時（委員会の表が既定のままになる） */
+  const Q = await open({ role: 'office', staffNotLive: true }); await ready(Q.page);
+  await Q.page.click('#anp-prev'); await Q.page.waitForSelector('#anp-year .cell.none');
+  const q = await Q.page.evaluate(() => [...document.querySelectorAll('#anp-year .cell.none')].map((x) => x.getAttribute('aria-label')));
+  t('職員の名簿を読めない時、委員会の行に（未記録）を出さない（研修・訓練は出る）', q.some((x) => /研修/.test(x)) && q.some((x) => /訓練/.test(x)) && !q.some((x) => /委員会|懇談会/.test(x)), q);
+  await Q.page.click('#anp-tabs [data-tab="past"]');
+  const q2 = await Q.page.evaluate(() => { const e = document.getElementById('anp-need'); return { msg: (e.querySelector('.msg') || {}).textContent, why: [...e.querySelectorAll('td.why')].map((x) => x.textContent) }; });
+  t('一覧でも委員会を外し、その事を添える（名簿を読めない時）', q2.msg === '委員会の会議の記録か職員の名簿を読めていないため、委員会は出していません' && q2.why.length > 0 && !q2.why.some((x) => /委員会|懇談会/.test(x)), q2);
+  t('画面のエラーは無い（名簿を読めない時）', Q.errs.length === 0, Q.errs);
+  await Q.ctx.close();
+}
+
+/* ── 13. 開催が必要だった月で、記録の無い回（未記録）（2027-01-01 本人指示） ── */
+console.log('13. （未記録）');
+{
+  const P = await open({ role: 'office' }); await ready(P.page);
+  const count = () => P.page.evaluate(() => { const c = window.Anp.watchCount(window.Anp.watchFrom()); return c.over + '/' + c.staff; });
+  const c0 = await count(), n0 = P.log.length;
+  t('見張りを始める日が今の年度の始まりで、どの委員会も始める月が今の年度より前の時は、今の年度に（未記録）が無い（見張りの中の回は今までどおり未開催）', await P.page.evaluate(() => document.querySelectorAll('.cell.none').length === 0 && !document.getElementById('anp-need-note') && document.querySelectorAll('.cell.late').length > 0));
+  await P.page.click('#anp-prev');
+  await P.page.waitForSelector('#anp-year .cell.none');
+  const v = await P.page.evaluate(() => { const c = [...document.querySelectorAll('#anp-year .cell.none')]; return { n: c.length, txt: [...new Set(c.map((x) => x.textContent))], over: c.filter((x) => x.scrollWidth > x.clientWidth || x.scrollHeight > x.clientHeight).length, late: document.querySelectorAll('#anp-year .cell.late').length, sum: document.getElementById('anp-sum').textContent, note: !!document.getElementById('anp-need-note'), prog: [...document.querySelectorAll('#anp-year td.prog')].some((x) => /回/.test(x.textContent)) }; });
+  t('前の年度へ戻ると（未記録）が出て、ますからはみ出さず、未開催・年度の進みには数えない', v.n > 5 && v.txt.join() === '（未記録）' && v.over === 0 && v.late === 0 && /開いていない\s*0\s*回/.test(v.sum) && v.note && !v.prog, v);
+  await P.page.screenshot({ path: path.join(OUT, '13_need.png'), fullPage: true });
+  await P.page.click('#anp-year button[aria-label="業務継続計画（BCP）の訓練 11月 開催が必要だった月・記録なし"]');
+  await P.page.waitForSelector('#anp-need');
+  const g = await P.page.evaluate(() => ({ tab: window.Anp.S.tab, win: !!document.getElementById('anp-win-h'), sel: document.querySelector('#anp-main select').value, date: document.querySelector('#anp-main input[type="date"]').value, band: document.getElementById('anp-band').textContent, years: [...document.querySelectorAll('#anp-need tbody th')].map((x) => x.textContent) }));
+  t('押すと窓は開かず「過去の記録」へ移り、種類だけが選ばれ（日付は空）、案内が出る', g.tab === 'past' && !g.win && g.sel === 'd_bcp' && g.date === '' && /2024年11月に開催が必要だった「業務継続計画（BCP）の訓練」の記録がありません/.test(g.band), g);
+  t('年度ごとの一覧が古い順に並び、今の年度は入らない', g.years.length >= 5 && g.years.join() === g.years.slice().sort().join() && g.years[g.years.length - 1] === '2024年度', g.years);
+  await P.page.click('#anp-need button[aria-label="2022年度の表を開く"]');
+  await P.page.waitForSelector('#anp-year .cell.none');
+  t('「この年度の表を開く」で、その年度の年間の表が開く', (await text(P.page, '#anp-fy')) === '2022年度' && (await text(P.page, '#anp-band')) === '');
+  t('見て回っただけでは1件も保存せず、札の数も変わらない', P.log.slice(n0).filter((l) => /_put$/.test(l.name) && l.body.p_kind !== 'watch').length === 0 && (await count()) === c0, [c0, P.log.slice(n0).map((l) => l.name)]);
+  /* 過去の記録を入れると、その回の（未記録）が消えて「開いた」になる */
+  await P.page.click('#anp-next'); await P.page.click('#anp-next');
+  await P.page.click('#anp-year button[aria-label="業務継続計画（BCP）の訓練 11月 開催が必要だった月・記録なし"]');
+  await P.page.fill('#anp-main input[type="date"]', '2024-11-20');
+  await P.page.click('#anp-main button:text-is("入れる")');
+  await P.page.waitForFunction(() => /記録を入れました/.test(document.getElementById('anp-band').textContent));
+  await P.page.click('#anp-tabs [data-tab="plan"]');
+  await P.page.waitForSelector('#anp-year');
+  t('人が日付を入れると、その回が「開いた」になる', await P.page.evaluate(() => { const b = [...document.querySelectorAll('#anp-year button[aria-label^="業務継続計画（BCP）の訓練 11月"]')]; return b.length === 1 && b[0].classList.contains('done'); }) && (await count()) === c0);
+  /* 職員マスタの「始める月」を今の年度の途中（2025年10月）にした時: 今の年度の数は始める月からの分だけ（前と同じ）・前の年度は紙の記録が出て、残りが（未記録） */
+  const mid = await P.page.evaluate(() => {
+    const X = window.Anp, C = X.C, keep = X.S.meets.slice(), c0 = X.watchCount('2024-04-01').list.filter((x) => x.code === 'c_restraint').map((x) => x.due);
+    X.S.meets = keep.concat([{ id: C.cfgId('restraint'), code: 'restraint', status: 'cfg', date: '', rev: 1, body: C.normBody({ start: '2025-10', months: 3 }) }, { id: 'meet0restr0000', code: 'restraint', status: 'held', date: '2024-05-10', rev: 1, body: C.normBody({ discuss: X.A.PAPER }) }]);
+    const row = (fy) => X.rowsFor('facility', X.fyr(fy)).find((r) => r.it.code === 'c_restraint'), f = (r) => ({ sum: X.A.rowSum(r.slots), st: r.slots.map((s) => s.state + (s.need ? '*' : '')).join() });
+    const out = { y25: f(row(2025)), y24: f(row(2024)), c0, c1: X.watchCount('2024-04-01').list.filter((x) => x.code === 'c_restraint').map((x) => x.due) };
+    X.S.meets = keep; return out;
+  });
+  t('始める月が年度の途中の委員会: 始める月より前に開いた2回も、今の年度の進みに「開いた」と数える・前の年度は紙の記録が「開いた」、残りは（未記録）', JSON.stringify(mid.y25.sum) === '{"all":4,"done":2,"over":1}' && mid.y25.st === 'held,held,over,wait' && JSON.stringify(mid.y24.sum) === '{"all":1,"done":1,"over":0}' && mid.y24.st === 'held,off*,off*,off*', mid);
+  t('見張りを始める日を前にしても、始める月より前の回は未開催に数えない', mid.c0.includes('2024-06-30') && mid.c1.join() === '2025-12-31', mid);
+  /* 会議の記録を読めていない時は、委員会を（未記録）と言わない */
+  await P.page.evaluate(() => { window.Anp.S.meetsOk = false; window.Anp.render(); });
+  t('会議の記録を読めていない時、委員会の行に（未記録）を出さない（研修・訓練は出る）', await P.page.evaluate(() => { const c = [...document.querySelectorAll('#anp-year .cell.none')]; return c.length > 0 && !c.some((x) => /委員会|懇談会/.test(x.getAttribute('aria-label'))); }));
+  await P.page.click('#anp-tabs [data-tab="past"]');
+  t('一覧でも委員会を外し、その事を添える', await P.page.evaluate(() => { const e = document.getElementById('anp-need'); return /委員会の会議の記録か職員の名簿を読めていないため、委員会は出していません/.test(e.textContent) && ![...e.querySelectorAll('td.why')].some((x) => /委員会|懇談会/.test(x.textContent)); }));
+  /* ひな形と回数の列 */
+  await P.page.click('#anp-tabs [data-tab="cfg"]');
+  const k = await P.page.evaluate(() => ({ heads: [...document.querySelectorAll('#anp-cfg thead th')].map((x) => x.textContent), cell: [...document.querySelectorAll('#anp-cfg tbody tr')].filter((r) => /業務継続計画（BCP）の訓練/.test(r.textContent)).map((r) => r.children[3].textContent).join(), links: document.querySelectorAll('#anp-since-src a[target="_blank"][rel="noopener noreferrer"]').length }));
+  t('「ひな形と回数」に いつから必要か の列と、確かめた資料の表がある', k.heads[3] === 'いつから必要か' && k.cell === '令和3年7月1日から（国の指針の適用日）' && k.links === 7, k);
+  t('画面のエラーは無い', P.errs.length === 0, P.errs);
+  await P.ctx.close();
+}
+
 await browser.close(); srv.close && srv.close();
 console.log('\n合格 ' + pass + ' / 不合格 ' + fail);
 process.exit(fail ? 1 : 0);
