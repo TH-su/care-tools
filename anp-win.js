@@ -314,6 +314,7 @@
 
     /* 3 出席と欠席 */
     var s3 = sec('3', '出席と欠席', w.isCmt ? '委員は、職員マスタの今の委員会の欄から' : '対象は、職員マスタの在籍者から（' + w.members.length + '名）', [
+      w.isCmt && it.cmt ? h('a', { class: 'btn ghost', href: 'staff-master.html?scr=cmt&cmt=' + encodeURIComponent(it.cmt), target: '_blank', rel: 'noopener' }, '職員マスタの委員会を開く（新しいタブ）') : null,
       h('button', { type: 'button', class: 'btn ghost', onclick: function () { w.members.forEach(function (m) { w.pick[memberKey(m)] = 'att'; }); touch(); X.render(); } }, '全員を出席にする')],
       [attTable(), h('div', { class: 'bd' }, field('そのほかの出席者（外部の方など）', input('others', 'text', '')))], true);
 
