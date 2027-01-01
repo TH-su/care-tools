@@ -577,7 +577,9 @@ async function showScreen(key) {
     var on = (t === key) || (key === 'detail' && t === 'list');
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  if (SAVED_SCREENS.indexOf(key) >= 0) lsSet(UI_KEYS.scr, key);
+  /* リンク（?scr=）で開いた最初の1回は、端末の控えを書かない（次に普通に開いた時の画面を変えない） */
+  if (ST.fromLink && ST.fromLink === key) ST.fromLink = '';
+  else { ST.fromLink = ''; if (SAVED_SCREENS.indexOf(key) >= 0) lsSet(UI_KEYS.scr, key); }
   if (key === 'dash') renderDash();
   /* 刷るものは毎回「一覧と構成員」に戻す（2026-09-22.6）。端末にも残さない＝
      前回の設定が残って、欠けた紙を実地指導に出してしまうことを防ぐ */
@@ -5272,6 +5274,7 @@ function cmtSelected() {
 /* 人が押した時の入口。toggle=true（委員会名のボタン）は、開いているものをもう一度押すと閉じる。
    行そのものを押した時は閉じない（読もうとして畳んでしまうのを防ぐ）*/
 function cmtPick(code, toggle) {
+  ST.linkCmt = '';            /* 人が委員会を押したら、リンクの指定は使わない */
   code = txt(code);
   if (!code) return;
   if (toggle && txt(ST.cmtOpen) === code) { cmtCollapse(); return; }
@@ -5410,6 +5413,8 @@ function renderCmt() {
   /* 表を初めて描けた時だけ、選んでいる委員会を開く。開き直した直後なので画面は動かさない
      （人が押していないのに表示位置を動かさない）。以後の開閉は人の操作に従う */
   if (!ST.cmtAuto) { ST.cmtAuto = true; ST.cmtOpen = cmtSelected(); }
+  /* リンクで指された委員会: マスタに見つかった時に1回だけ開く（マスタが後から届いた時もここで開く・端末の控えは書かない） */
+  if (ST.linkCmt && cmtMaster().some(function (d) { return txt(d && d.code) === ST.linkCmt; })) { ST.cmtSel = ST.linkCmt; ST.cmtOpen = ST.linkCmt; ST.linkCmt = ''; }
   renderCmtSum(stats);             /* 表の上に「いま埋まっていない所」を出す（2026-09-22.5）*/
   renderCmtTable(stats);           /* 中で placeCmtOrg → markCmtRows まで通る */
   renderCmtOrg();
@@ -6347,6 +6352,20 @@ function doCmtExt() {
    ════════════════════════════════════════════════════════════════ */
 function restoreUi() {
   ST.screen = pickAllowed(UI_KEYS.scr, SAVED_SCREENS, 'list');
+  /* ほかの画面（委員会・研修・訓練）からのリンク: ?scr=cmt で委員会のタブ、&cmt=記号 でその委員会を開く（2027-01-01）。
+     決まった値だけを受け、開いただけでは端末に書かない（ST.fromLink の間は showScreen が控えを書かない・記号はマスタと突き合わせてから使う）。
+     受け取ったら URL から印を外す＝読み込み直した時は、人が最後に選んだ画面と委員会に戻る */
+  var urlCmt = '';
+  try {
+    var uq = new URLSearchParams(location.search), us = txt(uq.get('scr')), uc = txt(uq.get('cmt'));
+    if (SAVED_SCREENS.indexOf(us) >= 0) { ST.screen = us; ST.fromLink = us; }
+    if (/^[A-Za-z0-9_]{1,24}$/.test(uc)) urlCmt = uc;
+    if (uq.has('scr') || uq.has('cmt')) {
+      uq.delete('scr'); uq.delete('cmt');
+      var rest = uq.toString();
+      history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+    }
+  } catch (e) { actNote('開き方', e); }
   ST.filter = pickAllowed(UI_KEYS.filter, ['all', 'active', 'retired'], 'active');
   ST.sort = pickAllowed(UI_KEYS.sort, ['no', 'kana', 'hire', 'retire', 'office'], 'kana');
   ST.sortDir = pickAllowed(UI_KEYS.sortDir, ['asc', 'desc'], 'asc');
@@ -6359,6 +6378,7 @@ function restoreUi() {
   ST.asOf = DATE_RE.test(a) ? a : '';
   /* 委員会: 開いていた委員会と列の出し入れ。コードはマスタと突き合わせてから使う（cmtSelected） */
   ST.cmtSel = txt(lsGet(UI_KEYS.cmtSel));
+  ST.linkCmt = urlCmt;      /* リンクで指された委員会。マスタに見つかった時に1回だけ開く（renderCmt） */
   ST.cmtCol = (lsGet(UI_KEYS.cmtCol) === '1');
   $('cmtColChk').checked = ST.cmtCol;
   /* 出す列（2026-09-22.6）。★既知の値だけを受け入れ、壊れた値・未知の値は既定（両方オン）へ落とす
