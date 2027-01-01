@@ -98,19 +98,29 @@ console.log('\n— 2c. 月に1回の札（本人指示 2026-12-31） —');
   const w = { SUTileBadge: { make: (o) => { made.push(o); return { start: () => ev.push('s:' + o.cls), apply: () => ev.push('a:' + o.cls) }; } } };
   vm.runInNewContext(BADGE, { window: w, document: { readyState: 'complete' }, Date });
   const m = made[1], M = w.SUKclockBadge.monthText;
-  t('別の札: 管理者だけ・数だけの別の口・勤怠管理のタイル・.due でない・現場の端末に出さない', made.length === 2 && m.href === 'kintai.html' && m.cls === 'kclockmon' && JSON.stringify(m.roles) === '["admin"]' && m.rpc === 'kintai_clock_month_badge' && !m.due && !m.fieldOk && !m.args);
+  t('別の札: 管理者だけ・数だけの別の口・勤怠管理のタイル・.due でない・現場の端末に出さない', made.length === 4 && m.href === 'kintai.html' && m.cls === 'kclockmon' && JSON.stringify(m.roles) === '["admin"]' && m.rpc === 'kintai_clock_month_badge' && !m.due && !m.fieldOk && !m.args);
   t('札の文は月分の名前と人数だけ', M({ ok: true, show: true, ym: '2027-01', count: 2, name: '架空 一郎' }) === '1月分 1回も押していない人 2人' && M({ ok: true, show: true, ym: '2026-12', count: 11 }) === '12月分 1回も押していない人 11人');
   t('0人・出さない印・形が違う時は出さない', [null, {}, { ok: true, show: false }, { ok: true, show: true, ym: '2027-01', count: 0 }, { ok: true, show: true, ym: '2027-13', count: 1 }, { ok: true, show: true, ym: '<b>', count: 1 },
     { ok: true, show: true, ym: '2027-01', count: '2' }, { ok: true, show: true, ym: '2027-01', count: -1 }, { ok: false, show: true, ym: '2027-01', count: 1 }].every((d) => M(d) === ''));
   w.SUKclockBadge.start('R'); w.SUKclockBadge.apply('R');
-  t('始める・付け直す時は2つとも（3日の札が終わった後も月の札は聞く）', ev.join() === 's:kclockmon,s:kclockdue,a:kclockdue,a:kclockmon', ev);
+  t('始める・付け直す時は4つとも（3日の札が終わった後もほかの札は聞く）', ev.join() === 's:kclockmon,s:kclockpv,s:kclockny,s:kclockdue,a:kclockdue,a:kclockmon,a:kclockpv,a:kclockny', ev);
+
+  console.log('\n— 2d. 締めの前の下見の札と年末年始手当の確かめの札（本人指示 2027-01-01） —');
+  const pv = made[2], ny = made[3], P = w.SUKclockBadge.previewText, N = w.SUKclockBadge.newYearText;
+  t('下見の札: 管理者だけ・数だけの別の口・勤怠管理のタイル・.due でない・現場の端末に出さない', pv.href === 'kintai.html' && pv.cls === 'kclockpv' && JSON.stringify(pv.roles) === '["admin"]' && pv.rpc === 'kintai_preview_badge' && !pv.due && !pv.fieldOk && !pv.args);
+  t('年末年始の札: 管理者だけ・数だけの別の口・勤怠管理のタイル・.due でない・現場の端末に出さない', ny.href === 'kintai.html' && ny.cls === 'kclockny' && JSON.stringify(ny.roles) === '["admin"]' && ny.rpc === 'kintai_newyear_badge' && !ny.due && !ny.fieldOk && !ny.args);
+  t('下見の札の文は残りの数だけ・今日まだ数えていない日は「下見 未確認」', P({ ok: true, show: true, ym: '2027-01', n: 7, fresh: true, name: '架空 一郎' }) === '下見 残り7件' && P({ ok: true, show: true, ym: '2027-01', n: null, fresh: false }) === '下見 未確認');
+  t('下見の札: 0件・出さない日・形が違う時は出さない', [null, {}, { ok: true, show: false }, { ok: true, show: true, n: 0, fresh: true }, { ok: true, show: true, n: '3', fresh: true }, { ok: true, show: true, n: -1, fresh: true },
+    { ok: true, show: true, n: 3 }, { ok: true, show: true, n: 3, fresh: 'yes' }, { ok: false, show: true, n: 3, fresh: true }].every((d) => P(d) === ''));
+  t('年末年始の札の文は人数だけ（本人指示の文のまま）', N({ ok: true, show: true, count: 3, names: ['架空 一郎'] }) === '年末年始手当の確かめ 3名');
+  t('年末年始の札: 0名・出さない日・形が違う時は出さない', [null, {}, { ok: true, show: false }, { ok: true, show: true, count: 0 }, { ok: true, show: true, count: '2' }, { ok: true, show: true, count: 1.5 }, { ok: false, show: true, count: 2 }].every((d) => N(d) === ''));
 }
 
 console.log('\n— 3. メニューと公開 —');
 const ver = (s, f) => (s.match(new RegExp(f.replace('.', '\\.') + '\\?v=([0-9.-]+)', 'g')) || []);
 t('メニューは札の部品を、先読みと同じ版で読み、付け直しと開始を呼ぶ', ver(IDX, 'su-kclock-badge.js').length === 2 && new Set(ver(IDX, 'su-kclock-badge.js')).size === 1 && /SUKclockBadge\.apply\(main\)/.test(IDX) && /SUKclockBadge\.start\(main\)/.test(IDX));
 t('共通の作り（su-tile-badge.js）より後に読む', IDX.indexOf('<script src="su-tile-badge.js') >= 0 && IDX.indexOf('<script src="su-tile-badge.js') < IDX.indexOf('<script src="su-kclock-badge.js'));
-t('メニューの札の見た目は2つの札で同じ（3か所）', (IDX.match(/\.tile \.kclockdue, \.tile \.kclockmon \{/g) || []).length === 3);
+t('メニューの札の見た目は4つの札で同じ（3か所）', (IDX.match(/\.tile \.kclockdue, \.tile \.kclockmon, \.tile \.kclockpv, \.tile \.kclockny \{/g) || []).length === 3);
 t('公開の許可に部品がある', read('.gitignore').split('\n').indexOf('!/su-kclock-badge.js') >= 0);
 
 function finish() {
