@@ -2,7 +2,7 @@
 <html lang="ja" data-su-theme>
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-yrrntWKezm4IDvV8tUbR1mWtp5lDEYanjDuku4Hhi14=' 'sha256-OULc8NCNgJ7NDx2g8GHu1ntyKIJHum/CHdxdZ3QzqUs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-tJmHeM0a9v39Hqalic07BfjQA2nwWr3sXyxagimeeos=' 'sha256-Q8MdRY6+BVLd5ifNoJSBm5t0lexAE4zCvyiDKoUU/g8=' 'sha256-OULc8NCNgJ7NDx2g8GHu1ntyKIJHum/CHdxdZ3QzqUs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-12-23">
 <link rel="preload" as="script" href="su-devcfg.js?v=2026-12-06.2">
@@ -10547,7 +10547,7 @@ document.addEventListener('keydown', e => {
     manualSave();
     return;
   }
-  if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) {
+  if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z') && !e.shiftKey) {
     /* 文字入力中は OS/ブラウザ標準の「入力の取り消し」に任せる。ここで奪うと、
        一括取込の貼り付け欄で打ち間違えて Cmd+Z を押しただけで、取込そのものの
        取り消し（複数利用者にまたがる削除）が走る。 */
