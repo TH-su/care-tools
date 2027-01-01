@@ -5530,6 +5530,9 @@ function cmtTableRow(x) {
     basisCell.appendChild(h('span', { cls: 'cmt-basis-screen', text: basis }));
     basisCell.appendChild(h('span', { cls: 'cmt-basis-print', text: shortBasis }));
   }
+  /* 有料老人ホームの国の指針の項と時期（「委員会・研修・訓練」と同じ文・画面だけ・紙は .cmt-note.mst で隠す・2027-01-01 本人指示） */
+  var guide = !x.inactive && window.StaffCalc && StaffCalc.committeeGuide ? StaffCalc.committeeGuide(code, x.sites) : null;   /* 対象外にした行には出さない */
+  if (guide) basisCell.appendChild(h('span', { cls: 'cmt-note mst cmt-guide', text: guide.basis }));
   /* いつから（2026-09-23.2）。上段＝制度の対象開始月（見出し語は付けない）、
      下段＝当事業所が始めた月。下段は値がある時だけ出す（無い行に「—」を並べない＝読みにくいため）。
      紙の短縮は根拠と同じ作法で、出し分けは CSS だけで行う（画面の表示は変えない） */
@@ -5545,6 +5548,7 @@ function cmtTableRow(x) {
   } else {
     startedCell.appendChild(h('span', { text: '—' }));
   }
+  if (guide) startedCell.appendChild(h('span', { cls: 'cmt-note mst cmt-guide', text: guide.since }));
   if (txt(x.siteStartedAt)) {
     startedCell.appendChild(h('span', { cls: 'cmt-sitestarted', text: CMT_SITE_STARTED_LABEL + txt(x.siteStartedAt) }));
   }

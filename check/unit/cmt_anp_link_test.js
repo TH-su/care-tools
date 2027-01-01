@@ -25,8 +25,21 @@ t('職員マスタの名前があれば、年間計画もその名前で出す�
 t('年間計画に出すのは種類が「委員会」の物だけ（係・計画の会議は職員マスタだけで見る）', A.itemsFor('facility', { cmtDefs: defs, cmtMonths: (c) => C.cycleOf(c, null) })
   .filter((x) => x.type === 'c' && x.cmt).every((x) => defOf(x.cmt).kind === 'committee'));
 
-/* 行き来のリンク */
 const meet = read('cmt-meet.js'), tabs = read('anp-tabs.js'), win = read('anp-win.js'), sm = read('staff-master.js'), anp = read('anp.js');
+/* 国の指針の時期と項（職員マスタの一覧に添える文）が、年間計画のひな形と同じ */
+const fac = {};
+A.itemsFor('facility', { all: true }).forEach((x) => { if (x.type === 'c' && x.cmt) fac[x.cmt] = x; });
+t('国の指針の時期: 職員マスタに添える文が、年間計画の「いつから必要か」と同じ', codes.every((c) => { const g = S.committeeGuide(c, defOf(c).sites); return !!g && !!fac[c] && g.since === '国の指針: ' + A.sinceText(fac[c]); }),
+  codes.map((c) => [c, S.committeeGuide(c), fac[c] && A.sinceText(fac[c])]));
+t('国の指針の項: 職員マスタに添える文が、年間計画の根拠の項と同じ', codes.every((c) => S.committeeGuide(c).basis === String(fac[c].clause).split('・')[0]),
+  codes.map((c) => [c, S.committeeGuide(c).basis, fac[c] && fac[c].clause]));
+t('国の指針の文は、施設が対象でない時・表に無い記号では出さない', S.committeeGuide('abuse', ['visit', 'day']) === null && S.committeeGuide('bcp', ['facility']) === null && S.committeeGuide('', null) === null);
+t('国の指針の文を持つのは、年間計画のひな形にある委員会だけ（余分な行が無い）', defs.every((d) => !!S.committeeGuide(d.code) === (codes.indexOf(d.code) >= 0)), defs.map((d) => [d.code, !!S.committeeGuide(d.code)]));
+t('対象外にした行には出さない', /var guide = !x\.inactive && /.test(sm));
+t('サーバーとそろえる既定の「いつから」「根拠」は変えていない（市の指針の時期は確認できずのまま）', /熊本市指針が根拠で時期は確認できず$/.test(defOf('abuse').startedAt) && defOf('restraint').basis === '同指導指針');
+t('一覧は国の指針の文を画面だけに出す（紙で隠す型）', (sm.match(/cls: 'cmt-note mst cmt-guide'/g) || []).length === 2 && /body\.cmt-print #scr-cmt \.cmt-note\.mst\{display:none\}/.test(read('staff-master.html')));
+
+/* 行き来のリンク */
 t('職員マスタ → 委員会・研修・訓練: 上の札と委員会ごとの欄の2か所・新しいタブ', (meet.match(/planLink\('/g) || []).length === 2 && /href: 'annual-plan\.html\?tab=plan', target: '_blank', rel: 'noopener'/.test(meet));
 t('委員会・研修・訓練 → 職員マスタ: ひな形と回数の下・委員会の回の窓（その委員会を開く）', /staff-master\.html\?scr=cmt', target: '_blank', rel: 'noopener'/.test(tabs)
   && /staff-master\.html\?scr=cmt&cmt=' \+ encodeURIComponent\(it\.cmt\), target: '_blank', rel: 'noopener'/.test(win));
