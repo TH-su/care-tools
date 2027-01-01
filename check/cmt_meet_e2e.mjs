@@ -98,6 +98,32 @@ const p2 = await paper(() => page.click('#cmtMeet .cmtm-acts button:nth-of-type(
 t('開催の記録の一覧の紙: 期間ごとに出る', p2.n === 1 && p2.pages >= 1 && /開催の記録の一覧/.test(p2.text) && /未開催（記録なし）/.test(p2.text), p2);
 t('印刷の後に紙が空・印が外れる', p1.left === 'false' && p2.left === 'false', [p1.left, p2.left]);
 
+/* 4-1b. 「委員会・研修・訓練」へのリンク（2027-01-01）: 上の札と、開いている委員会の欄の2か所・新しいタブ・紙に出ない箱の中 */
+const jl = await page.evaluate(() => [...document.querySelectorAll('.cmtm-jump a')].map((a) => [a.getAttribute('href'), a.target, a.rel, !!a.closest('.cmt-noprint')]));
+t('委員会・研修・訓練へのリンク: 上の札と委員会の欄に1つずつ・新しいタブ・印刷しない', jl.length === 2 && jl.every((x) => x[0] === 'annual-plan.html?tab=plan' && x[1] === '_blank' && x[2] === 'noopener' && x[3]), jl);
+/* リンクで開く: ?scr=cmt&cmt=記号 で、委員会のタブとその委員会が開く。
+   別の端末（控えが空）で開き、開いただけでは画面・委員会の控えを書かない事、URL から印が外れる事、崩れた値は捨てる事を見る */
+{
+  const LS = () => JSON.stringify(Object.keys(localStorage).filter((k) => /scr|cmtSel/i.test(k)).sort().map((k) => [k, localStorage.getItem(k)]));
+  await page.evaluate(() => { window.__ls0 = Object.keys(localStorage).filter((k) => /scr|cmtSel/i.test(k)).map((k) => [k, localStorage.getItem(k)]); });
+  const keep = await page.evaluate(() => window.__ls0);
+  await page.evaluate((ks) => ks.forEach((x) => localStorage.removeItem(x[0])), keep);          /* 控えを空にする（同じ端末の別のタブで開く） */
+  const p2 = await page.context().newPage();
+  const open = async (q) => { await p2.goto(srv.url + '/staff-master.html' + q); await p2.waitForSelector('#cmtmMonths', { timeout: 15000 }); return p2.evaluate((f) => ({ cyc: document.getElementById('cmtmMonths').value, on: document.getElementById('scr-cmt').classList.contains('on'), url: location.search, ls: eval('(' + f + ')()') }), LS.toString()); };
+  const a6 = await open('?scr=cmt&cmt=infection'), a3 = await open('?scr=cmt&cmt=restraint');
+  t('リンクで開く: 委員会のタブと、記号で指した委員会が開く（周期の既定が 6か月・3か月）', a6.on && a6.cyc === '6' && a3.on && a3.cyc === '3', [a6, a3]);
+  t('リンクで開く: 開いただけでは画面・委員会の控えを書かない・URL から印を外す', a6.ls === '[]' && a3.ls === '[]' && a6.url === '' && a3.url === '', [a6.ls, a3.ls, a6.url]);
+  await p2.reload(); await p2.waitForTimeout(1200);
+  const r1 = await p2.evaluate(() => ({ list: document.getElementById('scr-list').classList.contains('on'), cmt: document.getElementById('scr-cmt').classList.contains('on') }));
+  t('リンクで開いたタブを読み込み直すと、控えどおり（初めての端末は一覧）に戻る', r1.list && !r1.cmt, r1);
+  await p2.goto(srv.url + '/staff-master.html?scr=%3Cx%3E&cmt=%22%3E%3Cimg%3E'); await p2.waitForTimeout(1200);
+  const r2 = await p2.evaluate(() => ({ list: document.getElementById('scr-list').classList.contains('on'), url: location.search }));
+  await p2.goto(srv.url + '/staff-master.html?scr=cmt&cmt=zzz_none'); await p2.waitForSelector('#cmtmMonths', { timeout: 15000 });
+  const r3 = await p2.evaluate((f) => ({ on: document.getElementById('scr-cmt').classList.contains('on'), ls: eval('(' + f + ')()') }), LS.toString());
+  t('リンクで開く: 崩れた値は捨てて一覧のまま・マスタに無い記号は控えを書かずに委員会のタブだけ開く', r2.list && r2.url === '' && r3.on && !/cmt/.test(r3.ls), [r2, r3]);
+  await p2.close();
+  await page.evaluate((ks) => ks.forEach((x) => localStorage.setItem(x[0], x[1])), keep);
+}
 /* 4-2. 見本の議事録（書き方の手本）: 保存しない・題の右肩に星・出席者は役の名前（実名を出さない）。担当の実名は別紙 */
 const dbN0 = DB.size, names = STAFF.map((x) => String(x.name || '')).filter(Boolean);
 const pS = await paper(() => page.click('#cmtSampleAllBtn'), 'sample');

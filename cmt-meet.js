@@ -162,6 +162,7 @@
       h('button', { type: 'button', cls: 'btn', text: '読み直す', disabled: M.busy ? true : null, onclick: function () { if (M.busy) return; M.state = 'idle'; load(true); redraw(); } })
     ]));
     box.appendChild(sampleBar(views));
+    box.appendChild(planLink('年間の予定と、研修・訓練の記録は「委員会・研修・訓練」にあります（会議の記録は、この画面と同じ物です）。'));
   }
 
   /* ── 見本の議事録（書き方の手本）: 保存しない・その場で組んで印刷するだけ。星つき・出席者は役の名前（cmt-meet-calc.js の sample） ── */
@@ -184,6 +185,11 @@
       var by = {}; membersAsAtt(v.code).forEach(function (a) { (by[a.role] = by[a.role] || []).push(a.name); });
       return { label: txt(v.def.label) || v.code, alias: txt(v.def.alias), rows: order.map(function (r) { return { role: roleLabel(r), names: by[r] || [] }; }) };
     }), { facility: X.facilityName(), printedOn: X.today(), asOf: typeof X.asOf === 'function' ? X.asOf() : X.today() });
+  }
+  /* 「委員会・研修・訓練」へのリンク（2027-01-01）。会議の記録は同じ物（cmt_meet）を2つの画面が読む。新しいタブで開き、この画面は残す */
+  function planLink(lead) {
+    return h('p', { cls: 'cmtm-jump' }, [h('span', { text: lead }),
+      h('a', { href: 'annual-plan.html?tab=plan', target: '_blank', rel: 'noopener', text: '委員会・研修・訓練を開く（新しいタブ）' })]);
   }
   function sampleBar(views) {
     var all = 0; views.forEach(function (v) { all += sampleCount(v); });
@@ -256,6 +262,7 @@
       h('button', { type: 'button', cls: 'btn', id: 'cmtFromSampleBtn', text: '見本を元に、開催した会議を記録する', disabled: can ? null : true, onclick: function () { openEdit(newFromSample(v), true); } }),
       h('button', { type: 'button', cls: 'btn', id: 'cmtSampleOneBtn', text: '★ 見本の議事録を印刷（' + sampleCount(v) + '回ぶん）', disabled: sampleCount(v) ? null : true, onclick: function () { printHtml(function () { return sampleSheets(v).join(''); }); } })
     ]));
+    box.appendChild(planLink('この委員会の予定と開催の記録は、「委員会・研修・訓練」の年間の表にも同じ物が出ます。'));
     /* 一覧: 予定 → 期間ごと（新しい順） */
     var tb = h('tbody');
     function line(when, st, cls, head, btns) {
