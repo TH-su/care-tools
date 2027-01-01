@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-kBpQbQjKi0ISzrh5xKB/7Dr7cGLpdP5adWgDw7QpzfE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" data-su-csp content="default-src 'self'; script-src 'self' 'sha256-5isENv1OdxNdv1uNuEwOqOHrK0HOjXe1H3fpdflBhsc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://jhbernqawjrzqwrmqrih.supabase.co wss://jhbernqawjrzqwrmqrih.supabase.co; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <!-- su-preload: 部品を同時に読み始める指示。下の部品と同じ並び・同じ版（CSP の meta があると先読みが止まり1本ずつ読まれるため）。部品の版を上げたら check/preload.mjs で作り直す -->
 <link rel="preload" as="script" href="su-errors.js?v=2026-10-27">
 <link rel="preload" as="script" href="su-dialog.js?v=2026-12-17">
@@ -3196,6 +3196,28 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     }
     return true;
   }
+  /* 人の操作で2人目の札の時刻か列が変わった時、その札の「元の予定が変更」の印を「確かめた」（seen）にする（2027-01-01 本人指示）。
+   * before＝操作の前の札／after＝操作の後の札。印を付けた時の開始に居た札が、この操作で動いた時だけ。札の時刻・列・ほかの中身は変えない。
+   * 印の無い札・確かめ済みの札・動いていない札には何もしない。変える札が無ければ null（入力は書き換えない）。
+   * 以前は印が札に残り、後で元の時刻へ戻すと古い知らせがまた出ていた。
+   * moved を渡した時は、動いたかどうかを moved（操作そのものの結果）で決め、印は after（重なりの解消の後）の札に書く
+   * ＝ほかの札を置いて押し出されただけの札は、確かめたにしない（反証レビュー） */
+  function ackMovedTwins(before, after, moved) {
+    var had = indexById_(before), mv = moved ? indexById_(moved) : null, out = null, i, t, b, p, c, np, k, m;
+    for (i = 0; i < (after || []).length; i++) {
+      t = after[i]; p = t && t.planTwin;
+      if (!p || p.seen || t.kind !== 'care' || !t.dupByHand) continue;
+      b = had['.' + t.id]; m = mv ? mv['.' + t.id] : t;
+      if (!b || !m || b === m || b.start !== p.from || (b.start === m.start && b.staffId === m.staffId)) continue;
+      np = {};
+      for (k in p) if (Object.prototype.hasOwnProperty.call(p, k)) np[k] = p[k];
+      np.seen = true;
+      c = cloneTask_(t); c.planTwin = np;
+      if (!out) out = after.slice();
+      out[i] = c;
+    }
+    return out;
+  }
   /* 氏名の書き方の違い（空白・旧字）をそろえた名前。自由枠に書いた名前と、週間計画の氏名を突き合わせる時だけに使う（保存しない） */
   var NAME_VARIANT_ = { '德': '徳', '髙': '高', '﨑': '崎', '濵': '浜', '濱': '浜', '邉': '辺', '邊': '辺', '齋': '斎', '齊': '斉', '澤': '沢', '嶋': '島', '廣': '広', '眞': '真' };
   function personKey(s) { return normName_(s).replace(/[様]$/, '').replace(/./g, function (c) { return NAME_VARIANT_[c] || c; }); }
@@ -5960,7 +5982,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
     lateCareId: lateCareId,
     isLateCare: isLateCare,
     lateCareNote: lateCareNote,
-    missingCarePlan: missingCarePlan, followPlanTimes: followPlanTimes, flagDupTwins: flagDupTwins, planTwinShown: planTwinShown, personKey: personKey, trayGone: trayGone, withLateCare: withLateCare, withoutErasedLate: withoutErasedLate,
+    missingCarePlan: missingCarePlan, followPlanTimes: followPlanTimes, flagDupTwins: flagDupTwins, planTwinShown: planTwinShown, ackMovedTwins: ackMovedTwins, personKey: personKey, trayGone: trayGone, withLateCare: withLateCare, withoutErasedLate: withoutErasedLate,
     careRelinkPlan: careRelinkPlan,
     planHasResidentDay: planHasResidentDay,
     careContentSig: careContentSig_,
@@ -10145,6 +10167,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
       dispatch: function (action) {
         var next = reduce(day, action);
         if (next === day) return;
+        var raw = next;
         var isInit = action.type === 'INIT_DAY';
         var unlock = !!(day.meta && day.meta.locked === true) && !(next.meta && next.meta.locked);
         /* frozen の更新は INIT_DAY と ロック解除遷移のみ（解除時は app が「過去日の自動保護が残るか」を action.frozen で渡す。
@@ -10165,6 +10188,12 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
           if (action.added) addToHistory_(day.tasks, next.tasks, action.added);
         }
         else {
+          /* 人の操作で2人目の札が動いた時は、その札の「元の予定が変更」の印を確かめたにする（同じ1操作の中＝取り消し1回で印ごと戻る）。
+           * 自動の処理・履歴に積まない操作・盤面の入れ替え（SET_TASKS・REPLACE_BOARD）では付けない（2027-01-01 本人指示） */
+          if (next.tasks !== day.tasks && action.type !== 'SET_TASKS' && action.type !== 'REPLACE_BOARD') {
+            var ackT = M.ackMovedTwins(day.tasks, next.tasks, raw.tasks);   /* raw＝操作そのものの結果（重なりの解消の前） */
+            if (ackT) next = { meta: next.meta, staff: next.staff, columns: next.columns, tasks: ackT };
+          }
           past.push(day);
           if (past.length > UNDO_LIMIT) past.shift();
           future = [];
@@ -25354,7 +25383,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=LZString;}
    *   ・WS_APP_VER … 送る盤面に付ける「アプリの版」の印。Supabase の kv_put がこれより古い（または無い）盤面の書き込みを断る
    *   ・眠りから覚めた（時計が5分以上飛んだ）／10分以上隠れていたタブが戻った時は、公開中の版を確かめ終えるまで送受信を止める
    *   ・使っていない時（3分操作なし）は30分ごとに確かめ、新しい版があれば読み込み直す（日付は URL に残る＝同じ画面に戻る） */
-  var WS_BUILD = '20270101135131';
+  var WS_BUILD = '20270101151232';
   var WS_APP_VER = 2026122601;   /* 2026-12-26 複製・貼り付けで足した支援（dupByHand）を知らない前の版の画面が、2人目の札を元の札へ畳んで消して送らないよう上げた（本人指示・サーバーの下限もこの版へ上げる）
                                   * （2026122403: 2026-12-24 翌日へ写した夜勤の枠・片づけた中身の無い枠を、前の版の画面が開いた時に元へ戻して送らないよう上げた（サーバーの下限は上げていない）
                                   * （2026122401: 2026-12-24 手で作った20分未満の札を読み込みで捨てないようにした。前の版の画面が、開いただけでその札を捨てて送り返さないよう上げた
