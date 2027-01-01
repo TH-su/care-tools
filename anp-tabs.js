@@ -149,7 +149,7 @@
 
   /* ── 過去の記録 ── */
   /* 年間の表の（未記録）を押した時に、入れる欄の種類を選んでおく。前の下書きの日付とメモは別の回の物なので空にする（日付は人が入れる） */
-  X.pastPick = function (code) { T.pastDraft = { item: code, date: '', note: '' }; };
+  X.pastPick = function (code) { if (T.pastDraft.item !== code) T.pastDraft = { item: code, date: '', note: '' }; };   /* 同じ種類の書きかけは残す（保存していない入力を黙って捨てない）。別の種類の日付とメモは持ち越さない */
   /* 開催が必要だった月で、記録の無い回（年度ごと・古い順）。並べるだけで、記録は作らない。年度は、いちばん古い「必要になった日」の年度から今の年度まで（新しい方から15年度） */
   function needBox(main) {
     var froms = X.itemsBySite()[S.site].map(function (it) { return it.since && it.since.from; }).filter(Boolean).sort(), now = X.nowFy(), body = h('tbody'), n = 0;
