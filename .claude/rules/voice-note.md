@@ -35,3 +35,7 @@ paths:
 - 録音を聞く画面は CSP の印 `<meta name="su-csp-media" content="blob">`（`check/csp.mjs` の MEDIA_BLOB_RE）を持つ。今は `voice-note.html` と `moushiokuri-viewer.html` だけ。
 - 共通 DB にまだ関数が無い時は「まだ使えません」と出し、話し始めるボタンを押せなくする。
 - 試験: `check/unit/su_voice_calc_test.js`・札は `check/unit/su_voice_badge_test.js`・通しは `check/voice_note_e2e.mjs`（偽のマイク・偽の共通 DB）。
+
+## CLAUDE.md §3 の表から移した行（2027-01-01・文は一字一句そのまま。外部の AI への送り方を決めた1句だけは CLAUDE.md の表に残し、ここからは除いた）
+
+- 話して残す: `voice-note.html` + `voice-note.js`・`su-voice.js` + `su-voice.css`（下書きの一覧と申送ビューアの帯）・`su-voice-calc.js`・`su-voice-badge.js`（メニューの管理者の札）（現場の端末で話した内容を、事務所の Mac の中だけで文字にし、申し送りの下書きとして見比べて1件ずつ確定する・現場の端末・現場のアカウントでも使う（現場は自分のアカウントの分だけ）・保存先は共通 DB（統合 0250）だけ・本人指示 2026-12-23）。
