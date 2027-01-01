@@ -392,7 +392,7 @@
       h('colgroup', null, [h('col', { style: 'width:4rem' }), h('col', { class: 'n' }), h('col'), h('col', { class: 'q' }), h('col', { class: 'c' }), h('col', { class: 'm' }), h('col', { class: 'o' })]),
       h('thead', null, h('tr', null, [h('th', { class: 'l', scope: 'col' }, '種別'), h('th', { class: 'l', scope: 'col' }, '名前と根拠'), h('th', { class: 'l', scope: 'col' }, '基準の言い方'), h('th', { class: 'l', scope: 'col' }, 'いつから必要か'),
         h('th', { scope: 'col' }, 'この事業所の回数'), h('th', { scope: 'col' }, '1回目の月'), h('th', { scope: 'col' }, '回数の出どころ')])), body])));
-    main.appendChild(h('div', { class: 'foot' }, [h('span', null, '委員会の周期と委員は、職員マスタの「委員会」で直します（同じ記録を使うため、ここでは直せません）'), h('a', { href: 'staff-master.html' }, '職員マスタを開く')]));
+    main.appendChild(h('div', { class: 'foot' }, [h('span', null, '委員会の周期と委員は、職員マスタの「委員会」で直します（同じ記録を使うため、ここでは直せません）'), h('a', { href: 'staff-master.html?scr=cmt', target: '_blank', rel: 'noopener' }, '職員マスタの委員会を開く（新しいタブ）')]));
 
     /* 事業所で足す研修・訓練 */
     main.appendChild(h('h2', { class: 'h' }, '当事業所で足す研修・訓練'));
