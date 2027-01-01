@@ -100,8 +100,7 @@ body.anp .mk { width: 1rem; height: 1rem; margin-right: var(--sp-1); vertical-al
 .anp .cell.now { font-weight: var(--fw-bold); }
 .anp .cell.skip { color: var(--c-ink2); }
 /* （未記録）: 未開催（赤）と見分ける灰の字。かっこの外側の空きを詰めて、月の欄に1行で収める */
-.anp .cell.none { color: var(--c-ink2); font-feature-settings: "halt" 1; }
-@media screen and (max-width: 1436px) { .anp .cell.none { white-space: normal; line-height: 1.2; } }   /* 月の欄が狭い幅では2行に折る（字は小さくしない） */
+.anp .cell.none { color: var(--c-ink2); font-feature-settings: "halt" 1; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }   /* 月の欄に収まらない幅・書体では折る（字は小さくしない）。書体で字の幅が変わるので、幅の条件では分けない */
 .anp .nm .since { white-space: nowrap; }
 
 /* 期限の順の一覧（左に一覧・右に回の窓） */
