@@ -160,7 +160,7 @@
       by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 12(8)・市の指針 13(8)'] },
       mat: ['この1年の事故とヒヤリハットの振り返り（種類・時間帯・場所）', '報告の書き方と、報告する理由（責めるためではなく、次を防ぐため）', '事故が起きた時の動きと連絡の流れ', '起きやすい場面と、防ぐ工夫', '当事業所の指針の読み合わせ'],
       quiz: [['けがが無かったヒヤリハットは、報告しなくてよい。', 0], ['事故が起きた時は、まず利用者の安全を確かめ、決められた手順で連絡する。', 1], ['事故の報告は、起こした人を責めるためのものである。', 0]] },
-    { code: 't_harassment', type: 't', label: 'ハラスメント防止の研修', mon: 1,
+    { code: 't_harassment', type: 't', label: 'ハラスメント防止の研修', mon: 1, noNeed: 1,   /* 基準の定めは方針の明確化と周知・啓発で、研修の開催そのものではないので、（未記録）は出さない（時期の記載は出す） */
       since: { facility: sinceY3(), visit: SINCE_HARASS, day: SINCE_HARASS },
       by: { facility: [1, 0, '方針の明確化と周知・啓発（研修の回数の定めなし）', 'yuryo', '国の指針 7(3)二'], visit: [1, 0, '方針の明確化と周知・啓発（研修の回数の定めなし）', 's37', '基準 第30条第4項'], day: [1, 0, '方針の明確化と周知・啓発（研修の回数の定めなし）', 's37', '基準 第101条第4項'] },
       mat: ['当事業所のハラスメント防止の方針', '職場のハラスメントに当たる言動の例', '利用者・ご家族からのひどい言動への対応', '相談の窓口と、相談した人を守る決まり'],
@@ -279,10 +279,10 @@
     if (sec && sec.items[code] && has(sec.items[code], site)) return { n: sec.items[code][site], from: 'fac' };
     return { n: base, from: 'tpl' };
   }
-  /* 時期の読み方。from: （未記録）を出し始める日。ひな形にその事業所の時期が無い項目は null */
+  /* 時期の読み方。from: （未記録）を出し始める日（noNeed の項目は空＝出さない）。ひな形にその事業所の時期が無い項目は null */
   function sinceOf(t, site) {
     var a = t && t.since && has(t.since, site) ? t.since[site] : null;
-    return a ? { kind: a[0], soft: a[1], must: a[2], from: a[2], src: a[3], clause: a[4], note: a[5] } : null;
+    return a ? { kind: a[0], soft: a[1], must: a[2], from: t.noNeed ? '' : a[2], src: a[3], clause: a[4], note: a[5] } : null;
   }
   function itemsFor(site, ctx) {
     ctx = ctx || {};

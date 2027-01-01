@@ -302,7 +302,7 @@ say('15. いつから必要になったか・（未記録）の旗（2027-01-01 
     R('c_accident t_accident c_kondan d_emergency', 'facility', 'old', '', '2018-07-01', 'y30', '改正の前からある定め'),
     R('d_fire', 'facility day', 'old', '', '2017-04-01', 'fire17', '第3条第10項'),
     R('d_flood', 'facility day', 'rule', '', '2017-06-19', 'flood17', '第15条の3'));
-  const bad = T.filter(([s, c, kind, soft, must, src, word]) => { const i = at(s, c), v = i && i.since; return !v || v.kind !== kind || v.soft !== soft || v.must !== must || v.from !== must || v.src !== src || v.clause.indexOf(word) < 0; });
+  const bad = T.filter(([s, c, kind, soft, must, src, word]) => { const i = at(s, c), v = i && i.since; return !v || v.kind !== kind || v.soft !== soft || v.must !== must || v.from !== (c === 't_harassment' ? '' : must) || v.src !== src || v.clause.indexOf(word) < 0; });
   t('項目と事業所ごとの 種類・努力義務の開始・必要になった日・資料が、確かめた表のとおり', bad.length === 0, bad);
   const listed = new Set(T.map((x) => x[0] + '|' + x[1]));
   t('ひな形の項目は、どれにも時期がある（表に無い項目が増えていない）', Object.keys(S3).every((s) => S3[s].every((i) => listed.has(s + '|' + i.code))) && T.length === S3.facility.length + S3.visit.length + S3.day.length, [T.length, S3.facility.length, S3.visit.length, S3.day.length]);
@@ -320,6 +320,10 @@ say('15. いつから必要になったか・（未記録）の旗（2027-01-01 
   t('長い文: 一言は全角の空白1つの後に続く・時期の無い項目は空', A.sinceText(at('day', 't_dementia')) === '令和6年4月1日から義務（令和3年4月1日から令和6年3月31日までは努力義務）　新しく入った方は採用後1年まで（解釈通知）' && A.sinceText({ since: null }) === '');
   t('短い文', A.sinceShort(at('visit', 't_bcp')) === '2024年4月から義務' && A.sinceShort(at('facility', 't_bcp')) === '2021年7月から（指針）' && A.sinceShort(at('facility', 'd_fire')) === '前からある定め' && A.sinceShort({ since: null }) === '');
 
+  /* ハラスメント防止の研修: 基準の定めは方針の明確化と周知・啓発で、研修の開催ではない。時期は出すが（未記録）は出さない */
+  const har = ['facility', 'visit', 'day'].map((st) => at(st, 't_harassment'));
+  t('ハラスメント防止の研修は、時期の文は出すが、（未記録）を出し始める日は持たない', har.every((x) => x.since && x.since.must && x.since.from === '' && A.sinceText(x) !== ''), har.map((x) => x.since));
+  t('ハラスメント防止の研修の過去の回は、どの年度でも（未記録）の旗が付かない', [2021, 2022, 2024].every((fy) => A.slotsOf(har[1], A.fyRange(fy, 4), [], '2026-01-14', 'visit', '2025-04-01').every((x) => x.state === 'off' && !x.need)));
   const src = A.sinceSources();
   t('時期の資料には URL と確かめた日があり、項目の資料の鍵が全部ある', src.every((x) => /^https:\/\//.test(x.url) && x.title && x.checked === '2027-01-01') && T.every((x) => src.some((y) => y.key === x[5])) && A.SINCE_CHECKED === '2027-01-01', src.map((x) => x.key));
   t('ひな形のもとにした資料（紙に出る物）は前のまま', A.sources('').length === 11 && A.CHECKED === '2026-12-26' && !src.some((x) => A.sources('').some((y) => y.key === x.key)));
