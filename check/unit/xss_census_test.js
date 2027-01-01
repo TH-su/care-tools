@@ -397,6 +397,7 @@ const CENSUS = {
   "kintai-staffing.js": [],        /* 2026-11-28: 今日の人員配置と設定の決まりの欄。HTML の文を返すだけで代入しない（代入は kintai.js の m.innerHTML の1か所・外からの値は esc） */
   "kintai-shift-check.js": [],   /* 2026-12-25: シフトと勤怠の予定の突き合わせの純関数（DOM に触れない） */
   "kintai-today.js": [],   /* 2026-11-27: ホームの今日の出勤状況（1人1行）の純関数（DOM に触れない） */
+  "kintai-preview-calc.js": [],   /* 2027-01-01: 締めの前の下見の純関数（DOM に触れない） */
   "kintai-sched-hist.js": [],   /* 2026-12-17: シフトの読み込みで変わった予定の純関数（DOM に触れない・文字を返すだけ。代入は kintai.js の m.innerHTML の1か所・外からの値は esc） */
   "kintai-rules.js": [],
   "kintai-shaho.js": [],
@@ -470,6 +471,7 @@ const CENSUS = {
     /* 2026-11-25: 年別・事業所別・休日のタブ（kintai-views.js の paint）も同じ所に入れる。氏名・事業所・休日の名前は ctx.esc を通し、数・日付は部品が作った値だけ（check/unit/kintai_yearly_test.js が esc を確かめる） */
     /* 段B（2026-11-25・統合 0130）: 申請のタブの下にお知らせ・補助項目の申請の欄、締めの画面の上に補助項目の承認待ちの帯（kintai-board.js・読んだ中身は全部 esc を通す・check/unit/kintai_board_test.js の4） */
     /* 2026-11-28: 勤怠一覧・シフト表（kintai-list.js の paint）も同じ所に入れる。氏名・番号・事業所・雇用形態・探す文字は ctx.esc を通し、数は月の集計の値だけ */
+    /* 2027-01-01: 締めの前の下見（paintCloseTop の pvHtml）も f() から同じ所に入る。氏名・日付・職員の ID は esc を通し、数は部品が数えた値だけ・種類の名前は部品の固定の文 */
     [E, "m.innerHTML = bands() + (kb && tab === 'close' ? kb.closeHtml() : '') + (vwT ? vwApi.paint(tab, vwCtx()) : klT ? KLI.paint(tab, klCtx()) : f()) + (kb && tab === 'requests' ? kb.html() : '')"],
     [E, "$('g-dlg-b').innerHTML = b"],
     [F, "$('g-dlg-f').innerHTML = '<button type=\"button\" class=\"btn\" data-act=\"dlg-close\">閉じる</button>' + (lk ? '' : '<button type=\"button\" class=\"btn pri\" data-act=\"dlg-save\">保存する</button>')"],

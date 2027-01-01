@@ -16,6 +16,9 @@
  *   「1月分 1回も押していない人 2人」と出す（別の札・別の口 kintai_clock_month_badge・統合 0291・期間と数える人は口が決める・数だけ）。
  *   0人・期間の外・口が無い・形が違う時は出さない。役割・端末・残さない決まりは上の札と同じ。
  * ★.due を付けない（札の付け直し・今日やることの帯に拾われない）。口が無い・断られた（勤怠の管理の名簿に無い）時は札を出さない。
+ * ★締めの前の下見の札と年末年始手当の確かめの札（2027-01-01 本人指示・文と出す日は仮置き）: 別の札・別の口（kintai_preview_badge・kintai_newyear_badge・統合 0298）。
+ *   下見は締め日の5日前と当日だけ「下見 残りn件」（その日に勤怠管理の画面が数えた数・まだ数えていない日は「下見 未確認」）、
+ *   年末年始は 1/1〜1/10 の間だけ「年末年始手当の確かめ n名」。数だけで、役割・端末・残さない決まりは上の札と同じ。
  *   使い方（index.html）: SUKclockBadge.start(root) / SUKclockBadge.apply(root)（組み立て直した後に付け直すだけ・通信しない）
  *   公開の前の確かめ（check/facility-secret-check.mjs）は、この部品の checkSection をそのまま使う。
  *   試験は check/unit/su_kclock_badge_test.js
@@ -39,6 +42,21 @@
     if (!d || d.ok !== true || d.show !== true) return '';
     var m = typeof d.ym === 'string' ? d.ym.match(/^20\d\d-(0[1-9]|1[0-2])$/) : null, n = count(d.count);
     return m && n > 0 ? (+m[1]) + '月分 1回も押していない人 ' + n + '人' : '';
+  }
+
+  /* 締めの前の下見の札の文（2027-01-01 本人指示・文は仮置き）。出す日（締め日の5日前と当日）は口が決める。
+     今日まだ勤怠管理を開いて数えていない時は「下見 未確認」。0件・形が違う時は ''（出さない） */
+  function previewText(d) {
+    if (!d || d.ok !== true || d.show !== true) return '';
+    if (d.fresh !== true) return d.fresh === false ? '下見 未確認' : '';
+    var n = count(d.n);
+    return n > 0 ? '下見 残り' + n + '件' : '';
+  }
+  /* 年末年始手当の確かめの札の文。0名・形が違う時は ''（出さない） */
+  function newYearText(d) {
+    if (!d || d.ok !== true || d.show !== true) return '';
+    var n = count(d.count);
+    return n > 0 ? '年末年始手当の確かめ ' + n + '名' : '';
   }
 
   function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
@@ -68,7 +86,7 @@
     return (n >= 1 && n <= 3) ? { p_placed: placed } : false;
   }
 
-  var pure = { text: text, monthText: monthText, checkSection: checkSection, placedOf: placedOf, argsOf: argsOf };
+  var pure = { text: text, monthText: monthText, previewText: previewText, newYearText: newYearText, checkSection: checkSection, placedOf: placedOf, argsOf: argsOf };
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
   if (typeof window === 'undefined' || window.SUKclockBadge) return;
 
@@ -91,11 +109,17 @@
     rpc: 'kintai_clock_month_badge',
     text: monthText
   });
+  /* 締めの前の下見の残りの数（締め日の5日前と当日だけ・統合 0298）と、年末年始手当の確かめの人数（1/1〜1/10 の間だけ・統合 0298）。
+     どちらも出す日と数はデータベースが決め、答えは数だけ。口が無い・断られた時は出さない */
+  var bp = window.SUTileBadge.make({ href: 'kintai.html', cls: 'kclockpv', roles: ['admin'], rpc: 'kintai_preview_badge', text: previewText });
+  var bn = window.SUTileBadge.make({ href: 'kintai.html', cls: 'kclockny', roles: ['admin'], rpc: 'kintai_newyear_badge', text: newYearText });
   /* 聞き始めるのは、施設情報を読み終えた後（読めないと分かった後）か、3秒待っても終わらない時。
      端末の古い控えのまま聞いて、置いた日を読み違えないため（反証レビュー 2026-12-30）。施設情報の部品が無い時はすぐ始める */
   var WAIT_MS = 3000;
   function start(root) {
     try { bm.start(root); } catch (e) { /* 月に1回の札が出なくても、3日の札は動く */ }
+    try { bp.start(root); } catch (e) { /* 下見の札が出なくても、ほかの札は動く */ }
+    try { bn.start(root); } catch (e) { /* 年末年始の札が出なくても、ほかの札は動く */ }
     var done = false;
     function go() { if (done) return; done = true; b.start(root); }
     function wait() {
@@ -111,5 +135,5 @@
       else window.addEventListener('load', wait);
     } catch (e) { go(); }
   }
-  window.SUKclockBadge = { start: start, apply: function (root) { b.apply(root); bm.apply(root); }, text: text, monthText: monthText, argsOf: argsOf };
+  window.SUKclockBadge = { start: start, apply: function (root) { b.apply(root); bm.apply(root); bp.apply(root); bn.apply(root); }, text: text, monthText: monthText, previewText: previewText, newYearText: newYearText, argsOf: argsOf };
 })();
