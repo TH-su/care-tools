@@ -148,6 +148,26 @@
   }
 
   /* ── 過去の記録 ── */
+  /* 年間の表の（未記録）を押した時に、入れる欄の種類を選んでおく。前の下書きの日付とメモは別の回の物なので空にする（日付は人が入れる） */
+  X.pastPick = function (code) { if (T.pastDraft.item !== code) T.pastDraft = { item: code, date: '', note: '' }; };   /* 同じ種類の書きかけは残す（保存していない入力を黙って捨てない）。別の種類の日付とメモは持ち越さない */
+  /* 開催が必要だった月で、記録の無い回（年度ごと・古い順）。並べるだけで、記録は作らない。年度は、いちばん古い「必要になった日」の年度から今の年度まで（新しい方から15年度） */
+  function needBox(main) {
+    var froms = X.itemsBySite()[S.site].map(function (it) { return it.since && it.since.from; }).filter(Boolean).sort(), now = X.nowFy(), body = h('tbody'), n = 0;
+    for (var fy = froms.length ? Math.max(A.fyOf(froms[0], S.cfg.start), now - 14) : now + 1; fy <= now; fy++) (function (fy) {
+      var fr = X.fyr(fy), list = A.needList(X.rowsFor(S.site, fr).filter(X.needOk)), by = {}, order = [];
+      if (!list.length) return;
+      n++;
+      list.forEach(function (x) { if (!by[x.code]) { by[x.code] = { label: x.label, ms: [] }; order.push(x.code); } by[x.code].ms.push((+x.ym.slice(5, 7)) + '月'); });
+      body.appendChild(h('tr', null, [h('th', { class: 'l num', scope: 'row' }, fr.label), h('td', { class: 'num' }, list.length + '回'),
+        h('td', { class: 'l why' }, order.map(function (c) { return by[c].label + ' ' + by[c].ms.join('・'); }).join('、')),
+        h('td', null, h('button', { type: 'button', class: 'btn', 'aria-label': fr.label + 'の表を開く', onclick: function () { X.go(function () { S.fy = fy; S.tab = 'plan'; S.mode = 'table'; S.win = null; S.msg = null; }); } }, 'この年度の表を開く'))]));
+    })(fy);
+    main.appendChild(h('section', { class: 'sec', id: 'anp-need' }, [h('header', null, [h('h3', null, '開催が必要だった月で、記録の無い回'), h('span', { class: 'src' }, '開催が必要になった日より後の回を、今の回数と予定の月で並べています。開いた記録があれば上の欄で入れ、開いていない回は入れないでください')]),
+      h('div', { class: 'bd' + (n ? ' flush' : '') }, [X.cmtReadOk() ? null : h('p', { class: 'msg warn' }, '委員会の会議の記録か職員の名簿を読めていないため、委員会は出していません'),
+        n ? h('div', { class: 'scroll' }, h('table', { class: 't', 'aria-label': '開催が必要だった月で、記録の無い回' }, [h('colgroup', null, [h('col', { class: 'y' }), h('col', { class: 'c' }), h('col'), h('col', { class: 'b' })]),
+          h('thead', null, h('tr', null, [h('th', { class: 'l', scope: 'col' }, '年度'), h('th', { scope: 'col' }, '回数'), h('th', { class: 'l', scope: 'col' }, '内訳'), h('th', { scope: 'col' }, '')])), body]))
+          : h('p', { class: 'sub' }, '記録の無い回はありません')])]));
+  }
   var isPaperMeet = A.isPaperMeet;
   function pastList() {
     var out = [], labelOf = function (code) { var it = X.itemOf(code); return it ? it.label : code; };
@@ -183,6 +203,7 @@
         h('label', { class: 'f', style: 'flex:2 1 16rem' }, ['メモ（任意）', h('input', { type: 'text', value: d.note, placeholder: '例 紙の議事録は事務所の棚に保管', oninput: function (e) { d.note = e.target.value; } })]), add]), msg])]));
 
     pasteBox(main, items);
+    needBox(main);
 
     main.appendChild(h('h2', { class: 'h' }, '入れた過去の記録'));
     if (!list.length) { main.appendChild(h('p', { class: 'empty' }, 'まだありません。')); return; }
@@ -365,11 +386,11 @@
       }
       body.appendChild(h('tr', { class: first ? 'grp' : '' }, [h('th', { class: 'l kind' }, first ? A.TYPE_LABEL[it.type] : ''),
         h('th', { class: 'l nm', scope: 'row' }, [h('b', null, it.label), h('small', null, [it.clause, it.cond ? '（' + it.cond + '）' : '', it.note].filter(Boolean).join('　') || (it.extra ? '当事業所で足した項目' : ''))]),
-        h('td', { class: 'l' }, it.words || '—'), nCell, mCell, h('td', { class: 'sub' }, FROM[it.from] || '')]));
+        h('td', { class: 'l' }, it.words || '—'), h('td', { class: 'l' }, A.sinceText(it) || '—'), nCell, mCell, h('td', { class: 'sub' }, FROM[it.from] || '')]));
     });
     main.appendChild(h('div', { class: 'scroll' }, h('table', { class: 't', id: 'anp-cfg', 'aria-label': X.siteLabel(site) + 'のひな形と回数' }, [
-      h('colgroup', null, [h('col', { style: 'width:4rem' }), h('col', { class: 'n' }), h('col'), h('col', { class: 'c' }), h('col', { class: 'm' }), h('col', { class: 'o' })]),
-      h('thead', null, h('tr', null, [h('th', { class: 'l', scope: 'col' }, '種別'), h('th', { class: 'l', scope: 'col' }, '名前と根拠'), h('th', { class: 'l', scope: 'col' }, '基準の言い方'),
+      h('colgroup', null, [h('col', { style: 'width:4rem' }), h('col', { class: 'n' }), h('col'), h('col', { class: 'q' }), h('col', { class: 'c' }), h('col', { class: 'm' }), h('col', { class: 'o' })]),
+      h('thead', null, h('tr', null, [h('th', { class: 'l', scope: 'col' }, '種別'), h('th', { class: 'l', scope: 'col' }, '名前と根拠'), h('th', { class: 'l', scope: 'col' }, '基準の言い方'), h('th', { class: 'l', scope: 'col' }, 'いつから必要か'),
         h('th', { scope: 'col' }, 'この事業所の回数'), h('th', { scope: 'col' }, '1回目の月'), h('th', { scope: 'col' }, '回数の出どころ')])), body])));
     main.appendChild(h('div', { class: 'foot' }, [h('span', null, '委員会の周期と委員は、職員マスタの「委員会」で直します（同じ記録を使うため、ここでは直せません）'), h('a', { href: 'staff-master.html' }, '職員マスタを開く')]));
 
@@ -422,6 +443,11 @@
         h('td', { class: 'l' }, h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, s.url))]);
     }))]));
     main.appendChild(h('div', { class: 'foot' }, h('span', null, '基準が変わった時は、この一覧の資料を確かめ直して、回数を直してください。「定期的に」とだけ書かれている物の回数は、当事業所で決めた回数です')));
+    main.appendChild(h('h2', { class: 'h' }, 'いつから必要かを確かめた資料（確かめた日 ' + A.jp(A.SINCE_CHECKED) + '）'));
+    main.appendChild(h('table', { class: 't srcs', id: 'anp-since-src', 'aria-label': 'いつから必要かを確かめた資料' }, [h('colgroup', null, [h('col'), h('col', { style: 'width:46%' })]), h('tbody', null, A.sinceSources().map(function (s) {
+      return h('tr', null, [h('td', { class: 'l' }, s.title), h('td', { class: 'l' }, h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, s.url))]);
+    }))]));
+    main.appendChild(h('div', { class: 'foot' }, h('span', null, '有料老人ホームは、省令ではなく国と市の指導指針の適用日です。市の指針に入った日は、国の指針の適用日と同じと見ています（市の当時の版は確かめていません）。事業所の指定がこの日より後の時は、指定の日からです')));
   }
 
   X.tabs = { staff: staffTab, past: pastTab, cfg: cfgTab };

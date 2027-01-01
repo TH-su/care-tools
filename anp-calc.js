@@ -9,10 +9,12 @@
  * ・「開催した」の記録は人が書いた物だけ。ここが作るのは議題・資料の骨組み・案内の文までで、話し合った事・決めた事は作らない。
  * ・過去の記録を表から貼ってまとめて入れる時の読み取り（日付・種類の当て方・入れる前の一覧）、見張りを始める日の前と後の違い、
  *   年度の実施状況の一覧（A4 縦1枚）もここで組む（2026-12-31 本人指示）。貼った行に無い回は作らない。
+ * ・項目ごとに「いつから必要になったか」（since）を持ち、その日より後の期限で、見張りを始める日より前の記録の無い回に旗（need）を付ける。
+ *   画面に（未記録）と出すだけの旗で、回の状態（state）・札の数・紙は変えない（2027-01-01 本人指示）
  * ・試験: check/unit/anp_calc_test.js */
 (function (root) {
   'use strict';
-  var VERSION = '2026-12-31';
+  var VERSION = '2027-01-01';
   var CHECKED = '2026-12-26';                       /* 一次資料を確かめた日 */
   var SITES = ['facility', 'visit', 'day'];
   var SITE_KIND = { facility: '住宅型有料老人ホーム', visit: '訪問介護', day: '通所介護' };
@@ -79,74 +81,121 @@
     });
   }
 
+  /* ── いつから必要になったか（2027-01-01 本人指示）──
+     もとの資料は SRC（ひな形のもと・紙に出る）と分けて持つ。項目ごとの値は TEMPLATE の since[事業所の種類]:
+       [種類, 努力義務の開始（無ければ ''）, 必要になった日, 資料の鍵, 条, 添える一言]
+       種類 rule = 省令・法律で義務になった日／guide = 有料老人ホームの国の指導指針の適用日／
+            old = 前からある定め（始まりの日は未確認）。日付は、原文でその定めがあることを確かめた、いちばん古い日（空なら（未記録）を出さない） */
+  var SINCE_CHECKED = '2027-01-01';                 /* 時期の資料を確かめた日 */
+  var SRC_SINCE = {
+    r3: { t: '指定居宅サービス等の事業の人員、設備及び運営に関する基準 令和3年4月1日施行の版（令和3年厚生労働省令第9号の附則）', u: 'https://laws.e-gov.go.jp/api/2/law_data/411M50000100037_20210401_503M60000100009?response_format=xml' },
+    y3: { t: '有料老人ホームの設置運営標準指導指針について（令和3年4月1日 老発0401第14号）', u: 'https://www.mhlw.go.jp/content/000934510.pdf' },
+    y30: { t: '有料老人ホームの設置運営標準指導指針について（平成30年4月2日 老発0402第1号・消防庁の事務連絡の別添）', u: 'https://www.fdma.go.jp/laws/tutatsu/assets/300426_jimurenraku.pdf' },
+    s34v: { t: '指定地域密着型サービスの基準 平成28年4月1日施行の版', u: 'https://laws.e-gov.go.jp/api/2/law_data/418M60000100034_20160401_428M60000100014?response_format=xml' },
+    flood17: { t: '水防法 平成29年6月19日施行の版', u: 'https://laws.e-gov.go.jp/api/2/law_data/324AC0000000193_20170619_429AC0000000031?response_format=xml' },
+    fire17: { t: '消防法施行規則 平成29年4月1日施行の版', u: 'https://laws.e-gov.go.jp/api/2/law_data/336M50000008006_20170401_429M60000008004?response_format=xml' },
+    s37v16: { t: '指定居宅サービス等の事業の人員、設備及び運営に関する基準 平成28年4月1日施行の版', u: 'https://laws.e-gov.go.jp/api/2/law_data/411M50000100037_20160401_428M60000100014?response_format=xml' }
+  };
+  function sinceSources() {
+    return Object.keys(SRC_SINCE).map(function (k) { return { key: k, title: SRC_SINCE[k].t, url: SRC_SINCE[k].u, checked: SINCE_CHECKED }; });
+  }
+  var R3 = '令和3年厚生労働省令第9号', Y3 = '国の指針（令和3年4月1日 老発0401第14号）令和3年7月1日適用', Y30 = '国の指針（平成30年4月2日 老発0402第1号）平成30年7月1日適用';
+  function sinceR3(no, memo) { return ['rule', '2021-04-01', '2024-04-01', 'r3', R3 + ' 附則第' + no + '条', memo || '']; }   /* 3年の努力義務の後に義務 */
+  function sinceY3(memo) { return ['guide', '', '2021-07-01', 'y3', Y3, memo || '']; }
+  var SINCE_Y30 = ['guide', '', '2018-07-01', 'y30', Y30, ''];
+  var SINCE_Y30_OLD = ['old', '', '2018-07-01', 'y30', '平成30年7月1日適用の指針に、改正の前からある定めとして載っている', ''];
+  var SINCE_HARASS = ['rule', '', '2021-04-01', 'r3', R3 + '（経過措置なし）', '義務は方針の明確化と周知・啓発。研修の回数は当事業所の決め'];
+  var SINCE_FIRE = ['old', '', '2017-04-01', 'fire17', '消防法施行規則 第3条第10項（平成29年4月1日施行の版に同じ定め）', ''];
+  var SINCE_FLOOD = ['rule', '', '2017-06-19', 'flood17', '水防法 第15条の3（平成29年6月19日施行）', '市の地域防災計画に名前が載った施設だけ。訓練の結果の報告は令和3年7月15日から'];
+
   /* ── ひな形 ──
      by[事業所の種類] = [年の回数, 原文に回数があるか(1/0), 原文の言い方, 資料の鍵（複数は , で区切る）, 条・項]
      回数が 0 の物は、条件に当たる事業所だけが画面の設定で足す（cond に条件を書く）。
+     since[事業所の種類]: いつから必要になったか（上の説明）。
      hire: [入職からの日数, 必ず(1)／望ましい(0)]。once: 1人1回きり。mon: 1回目の予定の月の既定。
      委員会（type c）で cmt のある物は、職員マスタの委員会の記号。回数は cmt-meet-calc.js の周期から出すので、ここの回数は周期が読めない時の控え。 */
   var TEMPLATE = [
     { code: 'c_restraint', type: 'c', cmt: 'restraint', label: '身体的拘束等の適正化のための対策を検討する委員会', mon: 6,
+      since: { facility: SINCE_Y30 },
       by: { facility: [4, 1, '三月に一回以上', 'yuryo,city', '国の指針 9(7)イ・市の指針 10(7)イ'] } },
     { code: 'c_abuse', type: 'c', cmt: 'abuse', label: '虐待の防止のための対策を検討する委員会', mon: 9,
+      since: { facility: sinceY3(), visit: sinceR3(2), day: sinceR3(2) },
       by: { facility: [2, 0, '定期的に', 'yuryo,city', '国の指針 9(4)・市の指針 10(4)'], visit: [2, 0, '定期的に', 's37,k25', '基準 第37条の2第1号・通知 第3の一の3(31)①'], day: [2, 0, '定期的に', 's37', '基準 第105条（第37条の2の準用）'] } },
     { code: 'c_infection', type: 'c', cmt: 'infection', label: '感染症の予防及びまん延の防止のための対策を検討する委員会', mon: 9,
+      since: { facility: sinceY3(), visit: sinceR3(4), day: sinceR3(4) },
       by: { facility: [2, 1, 'おおむね六月に一回以上', 'yuryo,city', '国の指針 8(7)イ・市の指針 9(7)イ'], visit: [2, 1, 'おおむね六月に一回以上', 's37,k25', '基準 第31条第3項第1号・通知 第3の一の3(23)②イ'], day: [2, 1, 'おおむね六月に一回以上', 's37', '基準 第104条第2項第1号'] } },
     { code: 'c_accident', type: 'c', cmt: 'accident', label: '事故発生の防止のための委員会', mon: 6,
+      since: { facility: SINCE_Y30_OLD },
       by: { facility: [4, 0, '定期的に', 'yuryo,city', '国の指針 12(8)・市の指針 13(8)'] } },
     { code: 'c_kondan', type: 'c', cmt: 'kondan', label: '運営懇談会', mon: 9,
+      since: { facility: SINCE_Y30_OLD },
       by: { facility: [2, 0, '回数の定めなし（定期的に開く）', 'yuryo,city,cityG', '国の指針 8(11)・市の指針 9(11)'] } },
     { code: 'c_suishin', type: 'c', label: '運営推進会議', mon: 9, local: 1,
+      since: { day: ['rule', '', '2016-04-01', 's34v', '地域密着型の基準 第34条（平成28年4月1日施行）', ''] },
       by: { day: [2, 1, 'おおむね六月に一回以上', 's34', '地域密着型の基準 第34条'] }, cond: '地域密着型通所介護の事業所だけ',
       agenda: ['活動の状況の報告（利用の人数・行事・事故とヒヤリハット）', '出席した方からの評価・要望・助言', '前回の要望への対応の報告'] },
 
     { code: 't_abuse', type: 't', label: '虐待防止の研修', mon: 6, hire: [HIRE_DAYS, 1],
+      since: { facility: sinceY3('定期的な研修の形になった日。虐待防止の研修そのものは前からある'), visit: sinceR3(2), day: sinceR3(2) },
       by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 9(4)・市の指針 10(4)'], visit: [1, 1, '年1回以上・新規採用時には必ず', 's37,k25', '基準 第37条の2第3号・通知 第3の一の3(31)③'], day: [1, 1, '年1回以上・新規採用時には必ず', 's37,k25', '基準 第105条（第37条の2の準用）'] },
       mat: ['虐待の5つの種類（身体的・心理的・性的・経済的・介護の放棄）と、不適切なケアとの境目', '当事業所の虐待防止の指針の読み合わせ', '気づいた時の相談・通報の窓口と流れ', '職員のセルフチェックと、疲れ・いら立ちへの気づき', '架空の場面を使った話し合い'],
       quiz: [['利用者のためを思ってした強い口調の注意は、虐待に当たることはない。', 0], ['虐待かもしれないと気づいた時は、確かでなくても、決められた窓口へ相談・通報する。', 1], ['必要な介護をしない・放っておくこと（介護の放棄）も、虐待の1つである。', 1]] },
     { code: 't_restraint', type: 't', label: '身体的拘束等の適正化の研修', mon: 7, hire: [HIRE_DAYS, 0],
+      since: { facility: SINCE_Y30 },
       by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 9(7)ハ・市の指針 10(7)ハ'] }, note: '介護保険施設・特定施設では年2回以上と新規採用時とされている',
       mat: ['身体拘束に当たる行為の例（柵で囲む・ベルト・つなぎ服・言葉で動きを止める・薬で抑える）', 'やむを得ない時の3つの要件（切迫性・非代替性・一時性）と手続き', '行った時の記録（様子・時間・心身の状況・理由）とご家族への説明', '当事業所の指針の読み合わせ', '拘束をしないための工夫の出し合い'],
       quiz: [['ベッドを柵で囲んで、自分で降りられないようにすることは、身体拘束に当たる。', 1], ['やむを得ず身体拘束を行えるのは、切迫性・非代替性・一時性の3つをすべて満たす時だけである。', 1], ['身体拘束を行った時、ご家族の同意があれば記録は要らない。', 0]] },
     { code: 't_infection', type: 't', label: '感染症の予防及びまん延の防止のための研修', mon: 10, hire: [HIRE_DAYS, 0],
+      since: { facility: sinceY3(), visit: sinceR3(4), day: sinceR3(4) },
       by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 8(7)ハ・市の指針 9(7)ハ'], visit: [1, 1, '年1回以上', 's37,k25', '基準 第31条第3項第3号・通知 第3の一の3(23)②ハ'], day: [1, 1, '年1回以上', 's37', '基準 第104条第2項第3号'] },
       mat: ['標準予防策（手洗い・手指消毒・手袋・マスク・エプロンの着け外し）', '嘔吐物・排泄物の片づけ方と消毒', '感染症が疑われる時の連絡の流れと、広げないための動き', '当事業所の指針の読み合わせ', '流行する時期の前の備え（物品の数・置き場所）'],
       quiz: [['手袋を外した後は、手洗いや手指消毒は要らない。', 0], ['嘔吐物を片づける時は、使い捨ての手袋・マスク・エプロンを着ける。', 1], ['感染症が疑われる時は、決められた連絡先へすぐに知らせる。', 1]] },
     { code: 't_bcp', type: 't', label: '業務継続計画（BCP）の研修', mon: 11, hire: [HIRE_DAYS, 0],
+      since: { facility: sinceY3(), visit: sinceR3(3), day: sinceR3(3) },
       by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 8(5)ロ・市の指針 9(5)ロ'], visit: [1, 1, '定期的に（年1回以上）', 's37,k25', '基準 第30条の2第2項・通知 第3の一の3(22)③'], day: [1, 1, '定期的に（年1回以上）', 's37', '基準 第105条（第30条の2の準用）'] },
       mat: ['業務継続計画の読み合わせ（災害・感染症）', '連絡の方法と、集まる基準', '優先して続ける仕事と、止める仕事', '備蓄の置き場所と数', '自分の役割の確かめ'],
       quiz: [['業務継続計画は、災害や感染症の時にも大事な仕事を続けるための計画である。', 1], ['災害の時の連絡の方法と集まる基準は、計画を読まなくても、その時に決めればよい。', 0], ['備蓄の置き場所と数は、職員が知っておく必要がある。', 1]] },
     { code: 't_accident', type: 't', label: '事故発生の防止のための研修', mon: 2,
+      since: { facility: SINCE_Y30_OLD },
       by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 12(8)・市の指針 13(8)'] },
       mat: ['この1年の事故とヒヤリハットの振り返り（種類・時間帯・場所）', '報告の書き方と、報告する理由（責めるためではなく、次を防ぐため）', '事故が起きた時の動きと連絡の流れ', '起きやすい場面と、防ぐ工夫', '当事業所の指針の読み合わせ'],
       quiz: [['けがが無かったヒヤリハットは、報告しなくてよい。', 0], ['事故が起きた時は、まず利用者の安全を確かめ、決められた手順で連絡する。', 1], ['事故の報告は、起こした人を責めるためのものである。', 0]] },
-    { code: 't_harassment', type: 't', label: 'ハラスメント防止の研修', mon: 1,
+    { code: 't_harassment', type: 't', label: 'ハラスメント防止の研修', mon: 1, noNeed: 1,   /* 基準の定めは方針の明確化と周知・啓発で、研修の開催そのものではないので、（未記録）は出さない（時期の記載は出す） */
+      since: { facility: sinceY3(), visit: SINCE_HARASS, day: SINCE_HARASS },
       by: { facility: [1, 0, '方針の明確化と周知・啓発（研修の回数の定めなし）', 'yuryo', '国の指針 7(3)二'], visit: [1, 0, '方針の明確化と周知・啓発（研修の回数の定めなし）', 's37', '基準 第30条第4項'], day: [1, 0, '方針の明確化と周知・啓発（研修の回数の定めなし）', 's37', '基準 第101条第4項'] },
       mat: ['当事業所のハラスメント防止の方針', '職場のハラスメントに当たる言動の例', '利用者・ご家族からのひどい言動への対応', '相談の窓口と、相談した人を守る決まり'],
       quiz: [['利用者やご家族からのひどい言動も、相談してよい。', 1], ['ハラスメントを受けた・見た時の相談の窓口が決められている。', 1], ['相談した人が不利益な扱いを受けても仕方がない。', 0]] },
     { code: 't_dementia', type: 't', label: '認知症介護基礎研修', once: 1, hire: [ONCE_DAYS, 1],
+      since: { facility: sinceY3(), day: sinceR3(5, '新しく入った方は採用後1年まで（解釈通知）') },
       by: { facility: [0, 1, '資格の無い方に受けさせる', 'yuryo', '国の指針 7(2)二'], day: [0, 1, '採用後1年を経過するまでに', 's37,k25,qa6', '基準 第101条第3項・Q&A 問159'] },
       note: '医療・福祉の資格の無い、介護に直接たずさわる方が対象（ヘルパー3級・社会福祉主事だけの方も対象）。修了証の写しを添付に残す' },
 
     { code: 'd_infection', type: 'd', label: '感染症の訓練（発生した時の動きの確かめ）', mon: 10,
+      since: { facility: sinceY3(), visit: sinceR3(4), day: sinceR3(4) },
       by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 8(7)ハ・市の指針 9(7)ハ'], visit: [1, 1, '年1回以上', 's37,k25', '基準 第31条第3項第3号・通知 第3の一の3(23)②ハ'], day: [1, 1, '年1回以上', 's37', '基準 第104条第2項第3号'] },
       note: '業務継続計画（感染症）の訓練と一体で行ってよい',
       mat: ['想定（例: 利用者1名に発熱と嘔吐）', '連絡の流れの確かめ', '防護具の着け外しの実技', '区域を分ける動き・ケアの順番', '終わった後の気づきの出し合い'] },
     { code: 'd_bcp', type: 'd', label: '業務継続計画（BCP）の訓練', mon: 11,
+      since: { facility: sinceY3(), visit: sinceR3(3), day: sinceR3(3) },
       by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 8(5)ロ・市の指針 9(5)ロ'], visit: [1, 1, '定期的に（年1回以上）', 's37,k25', '基準 第30条の2第2項・通知 第3の一の3(22)④'], day: [1, 1, '定期的に（年1回以上）', 's37', '基準 第105条（第30条の2の準用）'] },
       note: '感染症の訓練・非常災害の訓練と一体で行ってよい',
       mat: ['想定（例: 夜間の地震で停電）', '連絡網を実際に回す', '役割ごとの動きの確かめ', '備蓄と持ち出す物の確かめ', '計画の直す所の出し合い'] },
     { code: 'd_fire', type: 'd', label: '消火・避難の訓練（消防計画）', mon: 5,
+      since: { facility: SINCE_FIRE, day: SINCE_FIRE },
       by: { facility: [2, 1, '年二回以上', 'fire,cityG', '消防法施行規則 第3条第10項'], day: [2, 1, '年二回以上', 'fire', '消防法施行規則 第3条第10項'] },
       cond: '防火管理者を置く事業所（通所は収容人員30人以上）。当たらない事業所は回数を0にする', note: '市の立入検査では、うち1回は夜間を想定しているかを見られる',
       mat: ['想定（出火の場所・時刻。うち1回は夜間）', '通報・初期消火・避難誘導の役割', '避難の経路と集まる場所', '消火器・火災報知設備の使い方', '終わった後の気づき（かかった時間・困った所）'] },
     { code: 'd_disaster', type: 'd', label: '非常災害の訓練（地震・風水害）', mon: 9,
+      since: { facility: sinceY3(), day: ['old', '', '2016-04-01', 's37v16', '基準 第103条（平成28年4月1日施行の版に同じ定め）', ''] },
       by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 8(6)・市の指針 9(6)'], day: [1, 0, '定期的に', 's37', '基準 第103条'] },
       note: '消火・避難の訓練と一体で行ってよい',
       mat: ['想定（地震・大雨・台風）', '非常災害の計画と連絡の体制の確かめ', '避難する場所・経路・持ち出す物', '地域・関係機関との連携'] },
     { code: 'd_emergency', type: 'd', label: '緊急時の対応の訓練（急変・事故）', mon: 12,
+      since: { facility: SINCE_Y30_OLD },
       by: { facility: [1, 0, '定期的に', 'yuryo,city', '国の指針 8(8)・市の指針 9(8)'] },
       mat: ['想定（例: 夜間に入居者が倒れている）', '観察と救急要請の判断', '連絡の順番（医療機関・ご家族・管理者）', '救急隊へ渡す紙の出し方', '終わった後の気づき'] },
     { code: 'd_flood', type: 'd', label: '洪水・土砂災害の避難の訓練（避難確保計画）', mon: 6,
+      since: { facility: SINCE_FLOOD, day: SINCE_FLOOD },
       by: { facility: [0, 1, '計画に基づき行う', 'flood', '水防法 第15条の3'], day: [0, 1, '計画に基づき行う', 'flood', '水防法 第15条の3'] },
       cond: '市の地域防災計画に名前が載った施設だけ。当たる事業所は回数を1にする',
       mat: ['想定（川の水位・避難の情報）', '避難を始める基準と避難先', '移動の手段と人の割り当て', '市への訓練の報告'] }
@@ -221,13 +270,19 @@
   /* ── 事業所ごとの項目の一覧 ──
      ctx: { sec（sectionOf の答え）, cfg（normCfg の答え）, cmtDefs: [{code,label,alias,kind,sites,inactive}]（職員マスタの委員会）,
             cmtMonths: fn(記号)→周期の月数, dayLocal: 通所が地域密着型か, all: 回数0の物も返す（設定の表） }
-     答え: [{ code, type, label, alias, cmt, n, fixed, words, src:[鍵], clause, note, cond, from: 'tpl'|'fac'|'cfg'|'cmt', base（ひな形の回数）, mon, hire, once, extra }] */
+     答え: [{ code, type, label, alias, cmt, n, fixed, words, src:[鍵], clause, note, cond, from: 'tpl'|'fac'|'cfg'|'cmt', base（ひな形の回数）, mon, hire, once, extra,
+              since: { kind, soft, must, from, src, clause, note } | null（いつから必要になったか）}] */
   function nOf(code, site, base, ctx) {
     var cfg = ctx && ctx.cfg, sec = ctx && ctx.sec;
     if (sec && !Array.isArray(sec.bad)) sec = sectionOf(sec);       /* 施設情報をそのまま渡された時も、形を確かめた値だけを使う */
     if (cfg && cfg.n[code] && has(cfg.n[code], site)) return { n: cfg.n[code][site], from: 'cfg' };
     if (sec && sec.items[code] && has(sec.items[code], site)) return { n: sec.items[code][site], from: 'fac' };
     return { n: base, from: 'tpl' };
+  }
+  /* 時期の読み方。from: （未記録）を出し始める日（noNeed の項目は空＝出さない）。ひな形にその事業所の時期が無い項目は null */
+  function sinceOf(t, site) {
+    var a = t && t.since && has(t.since, site) ? t.since[site] : null;
+    return a ? { kind: a[0], soft: a[1], must: a[2], from: t.noNeed ? '' : a[2], src: a[3], clause: a[4], note: a[5] } : null;
   }
   function itemsFor(site, ctx) {
     ctx = ctx || {};
@@ -247,7 +302,7 @@
         if (!inSite) months = 0;
         if (!months && !ctx.all) return;
         out.push({ code: t.code, type: 'c', cmt: t.cmt, label: txt(d && d.label) || t.label, alias: txt(d && d.alias), months: months, n: months ? 12 / months : 0,
-          fixed: !!(by && by[1]), words: by ? by[2] : '', src: by ? by[3].split(',') : [], clause: by ? by[4] : '', note: txt(t.note), cond: txt(t.cond), from: 'cmt', base: by ? by[0] : 0, mon: monOf(t) });
+          fixed: !!(by && by[1]), words: by ? by[2] : '', src: by ? by[3].split(',') : [], clause: by ? by[4] : '', note: txt(t.note), cond: txt(t.cond), from: 'cmt', base: by ? by[0] : 0, mon: monOf(t), since: sinceOf(t, site) });
         return;
       }
       if (!by) return;
@@ -255,7 +310,7 @@
       if (t.local && !ctx.dayLocal) r = { n: 0, from: 'tpl' };
       if (!r.n && !t.once && !ctx.all) return;
       out.push({ code: t.code, type: t.type, cmt: '', label: t.label, alias: '', months: r.n ? 12 / r.n : 0, n: r.n, fixed: !!by[1], words: by[2], src: by[3].split(','), clause: by[4],
-        note: txt(t.note), cond: txt(t.cond), from: r.from, base: by[0], mon: monOf(t), hire: t.hire || null, once: !!t.once });
+        note: txt(t.note), cond: txt(t.cond), from: r.from, base: by[0], mon: monOf(t), hire: t.hire || null, once: !!t.once, since: sinceOf(t, site) });
     });
     /* 職員マスタにあって、ひな形に無い委員会（事業所が足した委員会・認知症ケアの会議など）。対象の事業所に入っている物だけ */
     defs.forEach(function (d) {
@@ -263,14 +318,14 @@
       var months = typeof ctx.cmtMonths === 'function' ? Number(ctx.cmtMonths(d.code)) || 0 : 0;
       if (!months && !ctx.all) return;
       out.push({ code: 'c_' + d.code, type: 'c', cmt: d.code, label: txt(d.label) || d.code, alias: txt(d.alias), months: months, n: months ? 12 / months : 0,
-        fixed: false, words: txt(d.freq), src: [], clause: '', note: '', cond: '', from: 'cmt', base: 0, mon: 0 });
+        fixed: false, words: txt(d.freq), src: [], clause: '', note: '', cond: '', from: 'cmt', base: 0, mon: 0, since: null });
     });
     /* 事業所が足した研修・訓練 */
     ((ctx.cfg && ctx.cfg.extra) || []).forEach(function (x) {
       var r = nOf(x.code, site, 0, ctx);
       if (!r.n && !ctx.all) return;
       out.push({ code: x.code, type: x.type, cmt: '', label: x.label, alias: '', months: r.n ? 12 / r.n : 0, n: r.n, fixed: false, words: '当事業所で決めた', src: [], clause: '',
-        note: '', cond: '', from: 'cfg', base: 0, mon: (ctx.cfg.mon[x.code]) || 0, hire: x.hire ? [HIRE_DAYS, 0] : null, once: false, extra: true });
+        note: '', cond: '', from: 'cfg', base: 0, mon: (ctx.cfg.mon[x.code]) || 0, hire: x.hire ? [HIRE_DAYS, 0] : null, once: false, extra: true, since: null });
     });
     var ord = { c: 0, t: 1, d: 2 };
     return out.map(function (x, i) { x._i = i; return x; }).sort(function (a, b) { return ord[a.type] - ord[b.type] || a._i - b._i; });
@@ -282,6 +337,31 @@
     if (!it.words) return mine;
     if (it.fixed && it.n === it.base) return it.words;
     return it.words + '（当事業所は' + mine + '）';
+  }
+
+  /* 西暦の日付を和暦の文にする（令和は 2019-05-01・平成は 1989-01-08 から。それより前は西暦の文・崩れた値は空） */
+  function wareki(d) {
+    if (!isDate(d)) return '';
+    var g = d >= '2019-05-01' ? ['令和', 2018] : (d >= '1989-01-08' ? ['平成', 1988] : null);
+    if (!g) return jp(d);
+    var y = +d.slice(0, 4) - g[1];
+    return g[0] + (y === 1 ? '元' : y) + '年' + (+d.slice(5, 7)) + '月' + (+d.slice(8, 10)) + '日';
+  }
+  /* 「いつから必要か」の長い文（ひな形と回数の表）。時期の無い項目は '' */
+  function sinceText(it) {
+    var s = it && it.since, t;
+    if (!s) return '';
+    if (s.kind === 'rule') t = wareki(s.must) + 'から義務' + (s.soft ? '（' + wareki(s.soft) + 'から' + wareki(addDays(s.must, -1)) + 'までは努力義務）' : '');
+    else if (s.kind === 'guide') t = wareki(s.must) + 'から（国の指針の適用日）';
+    else t = '前からある定め（始まりの日は未確認' + (s.must ? '。' + wareki(s.must) + 'には定めあり' : '') + '）';
+    return t + (s.note ? '　' + s.note : '');
+  }
+  /* 短い文（年間の表の名前の下）。紙には出さないので、freqText には混ぜない */
+  function sinceShort(it) {
+    var s = it && it.since;
+    if (!s) return '';
+    if (s.kind === 'old') return '前からある定め';
+    return jpYm(s.must.slice(0, 7)) + (s.kind === 'rule' ? 'から義務' : 'から（指針）');
   }
 
   /* ── 記録の読み方 ──
@@ -327,11 +407,12 @@
        予定の記録（plan）がその区切りにあれば、その日付の月が予定の月になる。
      委員会: cmt-meet-calc.js の periods（始める月から周期ごと）の区切りをそのまま使い、期限は区切りの終わりの日。
      答え: [{ from, to, ym（表に置く月）, due（期限の日）, state: 'held'|'skip'|'plan'|'over'|'now'|'wait'|'off', held:[rec], plan: rec|null, skip: rec|null }]
-       off = 見張りを始める日より前で記録が無い（数えない） */
-  function classify(s, today, watchFrom) {
+       off = 見張りを始める日より前で記録が無い（数えない）。そのうち、期限が必要になった日（needFrom）以後の回には need: true を付ける
+         （画面に（未記録）と出すだけの旗。state は off のまま＝札・年度の進み・紙の数は変わらない） */
+  function classify(s, today, watchFrom, needFrom) {
     if (s.held.length) { s.state = 'held'; s.ym = s.held[0].date.slice(0, 7); return s; }
     if (s.skip) { s.state = 'skip'; return s; }
-    if (s.due < today) { s.state = (watchFrom && s.due < watchFrom) ? 'off' : 'over'; return s; }
+    if (s.due < today) { s.state = (watchFrom && s.due < watchFrom) ? 'off' : 'over'; if (s.state === 'off' && needFrom && s.due >= needFrom) s.need = true; return s; }
     s.state = s.plan ? 'plan' : (s.ym <= today.slice(0, 7) ? 'now' : 'wait');
     if (s.plan && s.ym === today.slice(0, 7)) s.now = true;
     return s;
@@ -352,24 +433,38 @@
       s.held.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
       if (s.plan) s.ym = s.plan.date.slice(0, 7);
       s.due = monthEnd(s.ym);
-      out.push(classify(s, today, watchFrom));
+      out.push(classify(s, today, watchFrom, it.since && it.since.from));
     }
     return out;
   }
-  /* 委員会の回。periods: CmtMeetCalc.periods(始める月, 周期, 年度の終わりの日, 会議の記録) の答え。meets: その委員会の会議の記録 */
-  function cmtSlots(periods, meets, fyr, today, watchFrom) {
-    var out = [];
+  /* 委員会の回。periods: CmtMeetCalc.periods(始める月, 周期, 年度の終わりの日, 会議の記録) の答え。meets: その委員会の会議の記録。
+     opt: { needFrom: 必要になった日, preBefore: 職員マスタの「始める月」の1日 }。preBefore より前に始まる区切り（pre: true）は、開催・未開催の記録が無ければ
+     期限と見張りの日付に関わらず off（未開催に数えない）。（未記録）の旗は、期限が今日より前の回だけに付ける */
+  function cmtSlots(periods, meets, fyr, today, watchFrom, opt) {
+    var out = [], needFrom = opt && opt.needFrom, preBefore = opt && opt.preBefore;
     (periods || []).forEach(function (p) {
       if (!p || p.to < fyr.from || p.to > fyr.to) return;
       var s = { from: p.from, to: p.to, ym: p.to.slice(0, 7), due: p.to, held: (p.held || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }), plan: null, skip: p.skip || null, state: '' };
       (meets || []).forEach(function (m) { if (m && m.status === 'plan' && isDate(m.date) && m.date >= p.from && m.date <= p.to && (!s.plan || m.date < s.plan.date)) s.plan = m; });
       if (s.plan) s.ym = s.plan.date.slice(0, 7);
-      classify(s, today, watchFrom);
+      classify(s, today, watchFrom, needFrom);
+      if (preBefore && p.from < preBefore) {
+        s.pre = true;
+        if (!s.held.length && !s.skip) { s.state = 'off'; delete s.now; delete s.need; if (needFrom && s.due >= needFrom && s.due < today) s.need = true; }
+      }
       /* 区切りは終わりの日で年度に当てるので、開いた日・予定の日が前の年度に入ることがある。その時は年度の最初の月のますに置く（日付は年も出す） */
       if (s.ym < fyr.months[0]) { s.ym = fyr.months[0]; s.early = true; }
       out.push(s);
     });
     return out;
+  }
+  /* （未記録）の回の一覧。rows: [{ it, slots }]。答え: [{ code, label, type, ym, due }]（月の順・同じ月は行の並びの順） */
+  function needList(rows) {
+    var out = [];
+    (rows || []).forEach(function (r, i) {
+      (r.slots || []).forEach(function (s) { if (s.state === 'off' && s.need) out.push({ i: i, v: { code: r.it.code, label: r.it.label, type: r.it.type, ym: s.ym, due: s.due } }); });
+    });
+    return out.sort(function (a, b) { return a.v.ym < b.v.ym ? -1 : (a.v.ym > b.v.ym ? 1 : a.i - b.i); }).map(function (x) { return x.v; });
   }
   /* 年間の表の1行のまとめ */
   function rowSum(slots) {
@@ -992,6 +1087,7 @@
     checkRec: checkRec, newId: newId, yearSheet: yearSheet, recSheet: recSheet, staffSheet: staffSheet,
     PAPER: PAPER, PASTE_MAX: PASTE_MAX, PASTE_COLS: PASTE_COLS, pasteDate: pasteDate, pasteCells: pasteCells, matchItem: matchItem, pasteRows: pasteRows, markDup: markDup, siteMiss: siteMiss,
     paperNote: paperNote, paperParse: paperParse, isPaperMeet: isPaperMeet, paperMeetText: paperMeetText, askSheetText: askSheetText,
+    wareki: wareki, sinceText: sinceText, sinceShort: sinceShort, sinceSources: sinceSources, SINCE_CHECKED: SINCE_CHECKED, needList: needList,
     overList: overList, overDiff: overDiff, mineText: mineText, recKind: recKind, statusRow: statusRow, statusRecText: statusRecText, statusSheet: statusSheet
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
