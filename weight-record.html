@@ -20,11 +20,11 @@
 <link rel="preload" as="script" href="su-resident-hop.js?v=2026-12-25">
 <link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
 <link rel="preload" as="script" href="su-res-event.js?v=2026-12-23.4">
-<link rel="preload" as="script" href="su-intro.js?v=2026-12-06">
+<link rel="preload" as="script" href="su-intro.js?v=2027-01-01">
 <link rel="preload" as="script" href="su-health.js?v=2026-11-14">
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-31">
-<link rel="preload" as="script" href="su-appnav.js?v=2026-12-31">
-<link rel="preload" as="script" href="su-report.js?v=2026-12-31">
+<link rel="preload" as="script" href="su-appnav.js?v=2027-01-01">
+<link rel="preload" as="script" href="su-report.js?v=2027-01-01">
 <!-- /su-preload -->
 <!-- 機微情報を含むためキャッシュ無効 -->
 <meta http-equiv="Cache-Control" content="no-store">
@@ -197,6 +197,7 @@ body.wr-view-only :is(#inSave,#inEditDelete,[data-iex-del],#bulkSave,.bk-save,#m
 /* ── 使いやすさの改善 第1弾（2026-10-17・代表者承認） ── */
 /* 右下の「不具合を報告」ボタンが一覧・表の最後の行を隠さないよう、画面の下に余白を取る */
 .scr{padding-bottom:88px}
+@media screen{ body.sur-in-nav .scr{padding-bottom:14px} }   /* ボタンが右上の丸の窓へ移っている間（su-report.js）は空けない（下のタブが固定になる幅の分は下の方で足す） */
 /* 入力画面の保存ボタンは画面の下に貼り付けて、スクロールせずに押せるようにする */
 #inSave{position:sticky;bottom:12px;z-index:6;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 /* 個別：縦軸の範囲の指定は畳んでおく（普段は自動で足りる） */
@@ -968,7 +969,7 @@ input[type="text"],input[type="number"],input[type="month"],input[type="date"],i
   .tnav svg{width:20px;height:20px}
   .tnav .badge{position:absolute;top:4px;left:calc(50% + 6px);margin-left:0}
   .scr{padding-bottom:150px}
-  @media screen{ body.sur-in-nav .scr{padding-bottom:78px} }   /* 狭い幅で「不具合を報告」が右上の丸の窓へ移っている間（su-report.js）は、下のタブの分だけ空ける */
+  @media screen{ body.sur-in-nav .scr{padding-bottom:78px} }   /* 「不具合を報告」が右上の丸の窓へ移っている間（su-report.js）は、下のタブの分だけ空ける */
   /* 下に固定したタブ（58px）の上に保存ボタンを出す（タブに隠れて押せない・レビュー指摘） */
   #inSave{bottom:calc(70px + env(safe-area-inset-bottom, 0px))}
 }
@@ -9984,13 +9985,13 @@ $('#mdResident').addEventListener('click', e=>{
 })();
 </script>
 <!-- 見出しの下の初回の案内の帯（2026-11-02 本人の決定）。×で閉じた端末では出さない。画面の動き・保存・印刷には触れない -->
-<script src="su-intro.js?v=2026-12-06"></script>
+<script src="su-intro.js?v=2027-01-01"></script>
 <!-- 現場から不具合を1タップで報告する共有部品（全画面共通・2026-10-04）。画面の動き・保存・印刷には触れない -->
 <!-- 本番の健康（2026-11-14・統合 0088）: 新しい保存先への保存の失敗を種類と理由だけ数えて送る。保存の動きには触れない・読めなくても動く -->
 <script src="su-health.js?v=2026-11-14"></script>
 <!-- アプリの使える人で「―」にした人が開いた時だけ覆う（軽い確かめ・読めなくても画面は動く・2026-12-29） -->
 <script src="su-app-gate.js?v=2026-12-31" data-soft="weight-record.html"></script>
-<script src="su-appnav.js?v=2026-12-31"></script>
-<script defer src="su-report.js?v=2026-12-31" data-tool="体重管理システム"></script>
+<script src="su-appnav.js?v=2027-01-01"></script>
+<script defer src="su-report.js?v=2027-01-01" data-tool="体重管理システム"></script>
 </body>
 </html>

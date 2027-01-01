@@ -87,7 +87,7 @@
     var res = C.search(index, q, from, window.HelpAlias);
     last = res; lastQ = q;
     if (!res.list.length) {
-      st.textContent = '「' + q.slice(0, 40) + '」に合う困りごとは見つかりませんでした。下の札から近いものを選ぶか、「不具合を報告」から知らせてください。';
+      st.textContent = '「' + q.slice(0, 40) + '」に合う困りごとは見つかりませんでした。下の札から近いものを選ぶか、右上の丸（三本線）の中の「不具合を報告」から知らせてください。';
       return res;
     }
     st.textContent = res.list.length + '件の困りごとが見つかりました' + (res.list.length > SHOW ? '（多い順に' + SHOW + '件を出しています）' : '') + '。押すと対処へ移ります。';

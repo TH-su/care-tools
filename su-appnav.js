@@ -23,8 +23,8 @@
   'use strict';
   try {
     if (window.SUAppNav) return;
-    var VERSION = '2026-12-31';
-    var CSS_HREF = 'su-appnav.css?v=2026-12-31';
+    var VERSION = '2027-01-01';
+    var CSS_HREF = 'su-appnav.css?v=2027-01-01';
     var LOAD_MS = 8000, FAC_MS = 3000, KEEP_MS = 10 * 60000, IDLE_MS = 2 * 60000;   // KEEP_MS＝読めた定義を使い回す長さ・IDLE_MS＝触らない窓を閉じるまで
     var STEP = 8, MAX_SHIFT = 240, MAX_RATE = 0.4, FAR_RATE = 0.6, RIM_STEP = 2, RIM_TRIES = 6;
     /* 開く先の形。メニュー（index.html の build）が go に受ける2つの形と同じ */
@@ -717,7 +717,7 @@
       lookSoon();
     }
 
-    /* ── 窓の一番下の「不具合を報告」の行（su-report.js が、狭い幅の時だけ頼む・代表者の決定 2026-12-28 案C） ──
+    /* ── 窓の一番下の「不具合を報告」の行（su-report.js が頼む・代表者の決定 2026-12-28 案C・2027-01-01 の本人指示で PC も） ──
        report(run) … run(後)＝押した時の動き（後＝報告の窓を閉じた時に呼ぶ物・無い時は null）。行を置き、今その行へ行けるかを返す:
          'on'＝丸を押せば行がある／'hide'＝画面の窓や覆いが出ていて、丸が一時的に隠れている／''＝丸が使えない（行は置かない）
        report(null) … 行を外す。
