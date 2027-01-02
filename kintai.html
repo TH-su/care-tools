@@ -19,6 +19,7 @@
 <link rel="preload" as="script" href="kintai-monitor.js?v=2026-11-20.2">
 <link rel="preload" as="script" href="kintai-today.js?v=2026-12-31">
 <link rel="preload" as="script" href="kintai-preview-calc.js?v=2027-01-01">
+<link rel="preload" as="script" href="kintai-fix-calc.js?v=2027-01-02">
 <link rel="preload" as="script" href="kintai-rules.js?v=2026-11-20">
 <link rel="preload" as="script" href="kintai-freee-import.js?v=2026-12-21.2">
 <link rel="preload" as="script" href="kintai-extras.js?v=2026-11-25">
@@ -47,7 +48,7 @@
 <link rel="preload" as="script" href="su-xlsx.js?v=2026-12-25">
 <link rel="preload" as="script" href="kintai-freee-forms.js?v=2026-12-25">
 <link rel="preload" as="script" href="su-qr.js?v=2026-11-08">
-<link rel="preload" as="script" href="kintai.js?v=2027-01-01.3">
+<link rel="preload" as="script" href="kintai.js?v=2027-01-02">
 <link rel="preload" as="script" href="kintai-board-calc.js?v=2026-12-23">
 <link rel="preload" as="script" href="kintai-board.js?v=2026-11-25">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-28">
@@ -79,6 +80,7 @@
 <script src="kintai-monitor.js?v=2026-11-20.2"></script>
 <script src="kintai-today.js?v=2026-12-31"></script>
 <script src="kintai-preview-calc.js?v=2027-01-01"></script>
+<script src="kintai-fix-calc.js?v=2027-01-02"></script>
 <script src="kintai-rules.js?v=2026-11-20"></script>
 <script src="kintai-freee-import.js?v=2026-12-21.2"></script>
 <script src="kintai-extras.js?v=2026-11-25"></script>
@@ -236,7 +238,8 @@ html.kn-only-on #g-app > :not(#g-main),html.kn-only-on .sui-band,html.kn-only-on
 .tdnp{margin:0;padding:8px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--sub);font-size:16px}
 .tdnp p{margin:0}.tdnp b{font-size:20px;font-variant-numeric:tabular-nums}
 .tdnp.on{border-color:var(--warn);border-left-width:6px;background:var(--warn-bg);color:var(--warn);font-weight:700}
-.tdnp-l{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tdnp-l .btn{min-height:44px}
+.tdnp-l{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tdnp-l .btn{min-height:44px}.tdnp-br{flex-basis:100%;height:0}
+@media screen{.tw td.fx-c,.tw td:has(+.fx-c){white-space:normal}.fx-c{min-width:190px}}.fx-t{display:block;margin-bottom:4px;font-size:14px;line-height:1.5}
 .tdb-hd{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
 .tdb-hd h3{font-size:16px;margin:0}
 .tdb-hd .chips{margin:0}
@@ -471,7 +474,7 @@ body:has(#g-gate:not([hidden])) .sui-band{display:none}
 <script src="su-xlsx.js?v=2026-12-25"></script>
 <script src="kintai-freee-forms.js?v=2026-12-25"></script>
 <script src="su-qr.js?v=2026-11-08"></script>
-<script src="kintai.js?v=2027-01-01.3"></script>
+<script src="kintai.js?v=2027-01-02"></script>
 <script src="kintai-board-calc.js?v=2026-12-23"></script>
 <script src="kintai-board.js?v=2026-11-25"></script>
 <script src="su-shell.js?v=2026-12-28"></script>
