@@ -6,7 +6,7 @@
      2. paths のどのグロブも、公開されているファイルに1つ以上当たる（名前を変えた画面を取りこぼさない）
      3. CLAUDE.md §3 の索引と .claude/rules/*.md が1対1（索引に無いファイル・ファイルの無い索引を作らない）
      4. .claude/rules/*.md は .gitignore で公開に入る（足し忘れるとクラウドのセッションに届かない）
-     5. 横断の決まりと禁止事項を CLAUDE.md に残している（外部の AI へ送らない・端末に残してよい物）
+     5. 横断の決まりと禁止事項を CLAUDE.md に残している（外部の AI へ送ってよい物の一覧・端末に残してよい物）。機能ごとの「外部の AI へ送らない」の細目は枚の決まった節に置く（2027-01-02）
      6. .gitignore は決まりのファイルを1つずつ名前で公開し、*.md でまとめて開けない
    見るのは .gitignore が公開に入れるファイルだけ。テーマの手元には公開しない内部の決まり（データの約束事・個人情報の扱い）が
    同じフォルダにあり、それを数えると手元でだけ落ちる（2026-11-22 朝の点検の赤）。手元だけにあるファイルに頼らない。
@@ -75,7 +75,8 @@ for (const f of rules) {
   /* 本文に名前の出るファイルが paths に当たる（書き足した画面の取りこぼしを止める）。このサイトの外の画面と「乗らない」と書いた部品だけ除く */
   /* このサイトの外の画面・「乗らない」と書いた部品と、ほかのリポジトリ・別の正本にあるファイル（care-backend の vendor・tools、シフト作成の正本の src/logic）。2026-12-08 に勤怠・シフトの決まりを CLAUDE.md から移した時に足した */
   /* facility-profile.json は公開の時に Secret から置くファイルで、git の管理下に無い（2026-12-11 に共通部品の表の行を shared-parts.md へ移した時に足した） */
-  const NOT_HERE = new Set(['medication.html', 'su-auth.js', 'vendor/MANIFEST.json', 'tools/kintai-vendor-sync.mjs', 'src/logic/esc.js', 'facility-profile.json']);
+  /* care-backend の sup-acl の写しと置き直しの道具・ほかのリポジトリの画面が部品を読む時の道（2027-01-02 に CLAUDE.md の行の全文を枚へ移した時に足した） */
+  const NOT_HERE = new Set(['medication.html', 'su-auth.js', 'vendor/MANIFEST.json', 'tools/kintai-vendor-sync.mjs', 'src/logic/esc.js', 'facility-profile.json', 'vendor/sup-acl.js', 'tools/sup-acl-sync.mjs', '../care-tools/su-appnav.js']);
   const body = L.slice(end + 1).join('\n');
   const named = [...new Set(body.match(/[A-Za-z0-9_./-]+\.(?:html|js|mjs|cjs|css|json|swift)\b/g) || [])].filter((n) => !NOT_HERE.has(n));
   const uncovered = named.filter((n) => {
@@ -89,14 +90,25 @@ const listed = [...claude.matchAll(/^- `\.claude\/rules\/([^`]+)` … /gm)].map(
 const orphan = listed.filter((f) => !rules.includes(f));
 t('3 索引のファイルがどれもある', listed.length === rules.length && orphan.length === 0, orphan);
 
-t('5 外部の AI へ送らない決まり（薬の変更候補・担当者会議の振り分け・印の無い議事録・ほかの形の表）は CLAUDE.md に残す',
-  /「薬の変更候補」は、外部の AI へ処方を送らない/.test(claude) && /NotebookLM が「◆欄名：」の印つきで出した議事録/.test(claude) &&
-  /^- 担当者会議の記録の議事録に「◆欄名：」の印が1つも無い時は/m.test(claude) && /^- 過去の担当者会議をほかの形の表/m.test(claude));
+/* 2027-01-02（代表者の決定）: 外部の AI の決まりは「送ってよい物だけを CLAUDE.md に並べる」形に変えた。機能ごとの「送らない」の細目は各画面の枚の節に置く */
+t('5 外部の AI へ送ってよい物の一覧（3つだけ・足す時は代表者に聞く）と、送る3つの決まりは CLAUDE.md に残す',
+  /^- 業務の画面から外部の AI へ送ってよいのは、次の3つ（入居者マスタの薬効の下書き・申送ビューアの「AI要約（1人ずつ）」・個別機能訓練計画書の AI の下書き）だけ。/m.test(claude) &&
+  /送る機能を足す時・送る中身を広げる時は、作る前に代表者に聞く/.test(claude) &&
+  /「薬の変更候補」は、外部の AI へ処方を送らない/.test(claude) && /^- 申送ビューアの「AI要約（1人ずつ）」は、1回の呼び出しに1人の入居者の記録だけを/m.test(claude) &&
+  /^  - 個別機能訓練計画書の AI の下書きは、外部 AI へ送ることの同意を/m.test(claude) && /NotebookLM が「◆欄名：」の印つきで出した議事録/.test(claude));
+{
+  const cm = fs.readFileSync(path.join(DIR, 'care-meeting.md'), 'utf8');
+  t('5 担当者会議の「印の無い議事録」「ほかの形の表」の決まりは、枚の「外部の AI へ送らない決まり」の節にある',
+    /^## 外部の AI へ送らない決まり/m.test(cm) && /^- 担当者会議の記録の議事録に「◆欄名：」の印が1つも無い時は/m.test(cm) && /^- 過去の担当者会議をほかの形の表/m.test(cm));
+}
 t('5 複数の画面に効く決まり（未送信の一覧・アレルゲンと禁食の一字一句）は CLAUDE.md に残す',
   /^- 未送信の一覧（`unsent\.html`）は/m.test(claude) && /新しい種類の送信待ちは作らない/.test(claude) && /アレルゲン・禁食の選択肢と符号一覧は一字一句そろえる/.test(claude));
+/* 枚に「外部の AI へ送らない」の行がある時は、決まった節（CLAUDE.md の一覧の細目）の中にだけ置く（節の外へばらばらに書かない） */
 for (const f of rules) {
   const b = fs.readFileSync(path.join(DIR, f), 'utf8');
-  t(`5 ${f}: 外部の AI へ送らない決まりを含む行を移していない`, !/外部の AI へ(は)?(処方を)?送らない/.test(b));
+  const i = b.search(/^## 外部の AI へ送らない決まり/m);
+  const before = i < 0 ? b : b.slice(0, i);
+  t(`5 ${f}: 外部の AI へ送らない決まりの行は、決まった節の中にだけある`, !/外部の AI へ(は)?(処方を)?送らない/.test(before));
 }
 t('5 勤怠管理・給与の「端末に残してよい物」は CLAUDE.md に残す',
   /^  - 端末に残してよい物: 打刻の画面は/m.test(claude) && /^  - 端末に残してよい物は開いていたタブ（payroll_tab）だけ/m.test(claude));

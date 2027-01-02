@@ -87,7 +87,7 @@ t('画面の末尾に ほかのアプリの丸 → 不具合を報告 の順で�
 const GI = read('.gitignore');
 t('公開の許可に部品が全部ある', ['annual-plan.html', 'anp.js', 'anp-win.js', 'anp-tabs.js', 'anp-calc.js', 'anp.css', 'su-anp-badge.js', 'ds-tokens.css', 'check/annual_plan_e2e.mjs', '.claude/rules/annual-plan.md'].every((f) => GI.split('\n').includes('!/' + f)));
 const CM = read('CLAUDE.md');
-t('決まりの文書の索引・施設情報の節の一覧・外部の AI へ送らない の行がある', /\.claude\/rules\/annual-plan\.md` … /.test(CM) && /voiceNote・annualPlan と、/.test(CM) && /「委員会・研修・訓練」の開催の案内[^\n]*外部の AI へは送らない/.test(CM));
+t('決まりの文書の索引・施設情報の節の一覧・外部の AI へ送らない の行がある', /\.claude\/rules\/annual-plan\.md` … /.test(CM) && /voiceNote・annualPlan と、/.test(CM) && /外部の AI へ送ってよいのは、次の3つ/.test(CM) && /「委員会・研修・訓練」の開催の案内[^\n]*外部の AI へは送らない/.test(read('.claude/rules/annual-plan.md')));
 t('画面が読む部品の版が、部品ごとに1種類', ['anp.js', 'anp-win.js', 'anp-tabs.js', 'anp-calc.js'].every((f) => new Set(ver(HTML, f)).size === 1));
 
 say('');
