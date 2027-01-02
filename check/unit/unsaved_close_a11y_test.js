@@ -168,6 +168,9 @@ PENDING.push((async () => {
       visit: { tokuteijigyo: { selId: 'oi-v-tokuteijigyo', label: '特定事業所加算', opts: opts.visit } },
       daycare: { heavyCare: { selId: 'oi-dc-heavy', label: '中重度者ケア体制加算', opts: opts.daycare } } } } };
     const ctx = vm.createContext({ DB, RATE_MASTER_DEFAULT: DB.rateMaster, $: (s) => sels[s.slice(1)] || null, escHtml: (x) => String(x), String });
+    /* 窓に描く選択肢の一覧（2027-01-02・処遇改善加算だけ今の区分の名前で出す）も一緒に載せる */
+    vm.runInContext(CS.slice(CS.indexOf('const ADDON_OPTS_SHOWN_ = {'), CS.indexOf('function addonOptsShown_(')).replace('const ADDON_OPTS_SHOWN_', 'var ADDON_OPTS_SHOWN_'), ctx);
+    vm.runInContext(cutF(CS, 'addonOptsShown_'), ctx);
     vm.runInContext(cutF(CS, 'renderAddonOptions_'), ctx);
     return { ctx, sels };
   }
