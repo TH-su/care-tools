@@ -32,3 +32,8 @@ paths:
 ## CLAUDE.md §3 の表から移した行（2027-01-01・文は一字一句そのまま。外部の AI への送り方を決めた1句だけは CLAUDE.md の表に残し、ここからは除いた。表の同じ行にある週間計画・ワークスケジュール・デイ利用表の名前は CLAUDE.md の表に残し、ここにはこの画面の分だけを移した）
 
 - 予定・支援: `support-overview.html`（全支援俯瞰・`?view=visit` で訪問俯瞰＝「訪問だけ」・訪問の処理は `visit-overview.js`・受入れ案内の数え方は `so-accept-calc.js`・実績と照合は `visit-recon.js` と `visit-recon-calc.js`） `visit-overview.html`（前の URL を残す転送だけ・`visit-overview-go.js`） `support-overview.html?view=compare`（左右比較・処理は `overview-compare.js`） `overview-compare.html`（前の URL を残す転送だけ・`overview-compare-go.js`）
+
+## 外部の AI へ送らない決まり（CLAUDE.md §3 から移した・2027-01-02・文は一字一句そのまま・代表者の決定 2027-01-02）
+
+- この節の行は、CLAUDE.md §3 の「外部の AI へ送ってよいのは次の3つだけ」の決まりの、この画面の分の細目。この枚の中で「外部の AI の決まり・送り先の決まりは CLAUDE.md」「CLAUDE.md §3 に残した文の続き」「CLAUDE.md（§3）の〜の行」と指している所は、この節の行（CLAUDE.md に短い形が残る行は、この枚の終わりの「CLAUDE.md から移した行」の節の全文）を指す。
+- 全支援 週間俯瞰の「実績と照合」は、実績のファイル・予定・在宅の方の打刻（外へ行く職員の打刻・変更・中止）を、画面の中の決まった規則（`visit-recon-calc.js`）で突き合わせるだけで、外部の AI へは送らない。共通 DB（統合 0301）へ送るのは日付だけ（端末に残さず、どのデータも直さない・決まりの全文は `.claude/rules/support-overview.md`・本人の決定 2027-01-02）。
