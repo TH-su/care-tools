@@ -55,7 +55,7 @@ const NO_TARGET_FIELD = 'この端末には週間計画・ワースケ・シフ�
 
 /* 1台の端末。device＝端末の用途、role＝ログインのアカウントの役割（null＝ログインしていない）、flags＝su-backend.json、
    withCfg＝接続先を入れてある端末、care＝新しい保存先の週間計画（null＝空）、delayMs＝新しい保存先の答えを遅らせる */
-async function run(pg, { device = 'office', role = 'office', flags = FLAGS_ON, withCfg = false, care, delayMs = 0, label }) {
+async function run(pg, { device = 'office', role = 'office', flags = FLAGS_ON, withCfg = false, care, punch, delayMs = 0, label }) {
   const st = { sb: [], gas: [], gasReq: [], ext: [], selfPost: [], errors: [] };
   const careData = care === undefined ? F.careDb() : care;
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
@@ -90,6 +90,7 @@ async function run(pg, { device = 'office', role = 'office', flags = FLAGS_ON, w
       if (req.method() === 'OPTIONS') return base(route);
       const p = new URL(u).pathname;
       const m = /\/rest\/v1\/rpc\/kv_get$/.test(p);
+      if (punch && /\/rest\/v1\/rpc\/kintai_ext_visits_get$/.test(p)) { st.punch = (st.punch || []).concat([JSON.parse(req.postData() || '{}')]); return route.fulfill({ status: punch.status || 200, contentType: 'application/json', headers: cors, body: JSON.stringify(punch.body) }); }
       if ((m || /\/rest\/v1\/kv_entries$/.test(p)) && st.kvFail) { st.sb.push('fail ' + p.split('/').pop()); return route.fulfill({ status: 500, contentType: 'application/json', headers: cors, body: '{"message":"test"}' }); }
       if (m) {
         let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (e) { b = {}; }
@@ -405,6 +406,36 @@ console.log('\n— 実績と照合 —');
   t('照合: 閉じると結果と貼った表を捨てる', !!(await waitFor(() => E.page.evaluate(() => !document.querySelector('#vrDlg table') && document.getElementById('vrPaste').value === ''), 3000)));
   t('照合: 端末に残さない・Google と外へ送らない・エラーなし', (await keys()) === before && E.st.gas.length === gas0 && !E.st.ext.length && !E.st.selfPost.length && !E.st.errors.length, [E.st.ext, E.st.errors]);
   await E.context.close();
+  /* 在宅の方の打刻（2027-01-02・統合 0301） */
+  const care = F.careDb(); care.residents.slice(0, 4).forEach((r) => { r.external = true; });
+  const IDS = care.residents.map((r) => r.id), D1 = '2026-12-01';
+  const k = (i, s, e, o) => Object.assign({ res: IDS[i], d: D1, s, e, cat: '身体１', pd: D1, ps: s, pe: e, st: 'done', mv: false }, o);
+  const PR = [row(NAMES[0], '10:00', '10:30', '身1Ⅱ', '架空　乙'), row(NAMES[1], '11:00', '11:30', '身1', '架空　乙'), row(NAMES[2], '12:00', '12:30', '身1', '架空　乙')];
+  const PX = { ok: true, rows: [k(1, 660, 690, { st: 'skip' }), k(3, 780, 810)], assign: [{ res: IDS[0], from: '2026-11-01', to: null }, { res: IDS[1], from: '2026-11-01', to: null }, { res: IDS[3], from: '2026-11-01', to: null }] };
+  const ask = async (punch, label) => {
+    const G = await run('support-overview.html', { label, care, punch });
+    await waitFor(async () => /^集計OK/.test(await stateOf(G.page)));
+    const ls = () => G.page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort()) + JSON.stringify(Object.keys(sessionStorage).sort()));
+    const b = await ls();
+    await G.page.click('#btnRecon');
+    await G.page.setInputFiles('#vrFile', file('2026-12-01.xlsx', PR));
+    await waitFor(() => G.page.isVisible('#vrDlg .vr-sum'));
+    return { G, same: (await ls()) === b, txt: await G.page.textContent('#vrDlg'), rows: await G.page.evaluate(() => Array.from(document.querySelectorAll('#vrDlg tbody tr')).map((r) => r.innerText.replace(/\s+/g, ' '))) };
+  };
+  {
+    const r = await ask({ body: PX }, '打刻');
+    t('照合（打刻）: 送るのは日付だけ', JSON.stringify(r.G.st.punch) === '[{"p_days":["2026-12-01"]}]', r.G.st.punch);
+    t('照合（打刻）: 違う訪問は、中止にしたのに実績がある・打刻したのに実績がない の2件', /違う訪問が2件あります（合っている訪問 1件）/.test(r.txt) && /中止にしたのに実績がある/.test(r.rows[0]) && /打刻したのに実績がない.*打刻済み/.test(r.rows[1]), r.rows);
+    t('照合（打刻）: 打刻だけが無い訪問は分けて出す', /打刻がない訪問 1件（押し忘れかもしれません）/.test(r.txt) && r.rows.length === 3 && /打刻なし/.test(r.rows[2]), r.rows);
+    t('照合（打刻）: 端末に残さない・エラーなし・外へ送らない', r.same && !r.G.st.errors.length && !r.G.st.ext.length, [r.G.st.errors, r.G.st.ext]);
+    if (shots) { await r.G.page.screenshot({ path: path.join(shots, 'recon-punch.png') }); await r.G.page.setViewportSize({ width: 375, height: 740 }); await r.G.page.screenshot({ path: path.join(shots, 'recon-punch-375.png') }); }
+    await r.G.context.close();
+  }
+  for (const [punch, label, re] of [[null, '口が無い', null], [{ status: 403, body: { code: '42501', message: 'x' } }, '勤怠の管理の人でない', /勤怠の管理を許された人だけ/], [{ body: { ok: false } }, '答えの形が違う', /打刻を読めなかった/]]) {
+    const r = await ask(punch, label);
+    t('照合（打刻・' + label + '）: 今までどおり予定と実績だけを比べる', /違う訪問が1件あります（合っている訪問 3件）/.test(r.txt) && !/打刻（在宅/.test(r.txt) && !/打刻がない訪問/.test(r.txt) && (re ? re.test(r.txt) : !/打刻/.test(r.txt)) && !r.G.st.errors.length, [r.txt.slice(-300), r.G.st.errors]);
+    await r.G.context.close();
+  }
   for (const [pg, opt, label] of [['support-overview.html', { device: 'field', role: 'field' }, '現場の端末'], ['support-overview.html?view=visit', {}, '訪問だけの盤面']]) {
     const F2 = await run(pg, opt); await F2.page.waitForTimeout(500);
     t('照合: ' + label + 'ではボタンを出さない', !(await F2.page.locator('#btnRecon:visible').count()));

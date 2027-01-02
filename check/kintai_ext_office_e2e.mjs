@@ -6,6 +6,7 @@
  *   1. 関数がまだ無い時: 「まだ使えません」と出て、タブの名前に数が出ない・画面のエラーが無い
  *   2. 関数がある時: タブの名前に未確認の数・変更の一覧（前後と理由）・「確認した」で数が減る
  *   3. 担当: 職員を選ぶ → ✔︎ → 一覧の読み直しでも✔︎が残る → 保存で送る中身 → 一覧に出る
+ *      担当の抜け（外部で訪問の予定があるのに担当の職員がいない方・統合 0301・2027-01-02）: 名前が出る・保存すると読み直す・口が無ければ出ない
  *   4. 今ある補助項目のボタン（ex- で始まる操作）を、外の支援の振り分けが横取りしない（反証レビュー 2026-12-31 の重大1）
  *   5. 氏名を端末に残さない・危ない文字の名前が画面で動かない
  * ★架空データだけ（CLAUDE.md §2-1）。
@@ -52,6 +53,7 @@ async function open(browser, st) {
         if (st.on && name === 'kintai_ext_seen_put') { let n = 0; st.rows.forEach((x) => { if (p.p_ids.includes(x.id) && !x.seen) { x.seen = true; n++; } }); return json({ ok: true, n }); }
         if (st.on && name === 'kintai_ext_assign_get') return json({ ok: true, live: true, staff: [{ id: SID, name: SNAME, active: true }],
           residents: [{ id: 'r1', name: '見本 一郎', external: true, split: true }, { id: 'r2', name: EVIL, external: true, split: true }, { id: 'r3', name: '架空花子', external: true, split: false }], assign: st.assign });
+        if (st.on && st.gap && name === 'kintai_ext_gap_get') return json({ ok: true, ids: ['r1', 'r2', 'r3'].filter((x) => !st.assign.some((a) => a.res_id === x)) });
         if (st.on && name === 'kintai_ext_assign_put') { st.assign = p.p_res.map((x) => ({ staff_id: p.p_staff, res_id: x })); return json({ ok: true }); }
         return r.handle(route);
       });
@@ -79,12 +81,13 @@ try {
     await page.waitForFunction(() => /まだ使えません/.test(document.querySelector('#g-main').textContent), null, { timeout: 15000 });
     const txt = await page.textContent('#g-main');
     t('「外の支援の予定はまだ使えません」「外の支援の担当はまだ使えません」と出る', /外の支援の予定はまだ使えません/.test(txt) && /外の支援の担当はまだ使えません/.test(txt));
+    t('担当の抜けの文は出ない', !/担当の職員がいない|担当の抜け/.test(txt));
     t('タブの名前は「支援の時間」のまま', (await tabText(page)) === '支援の時間', await tabText(page));
     t('画面のエラーが無い', errs.length === 0, errs);
     await ctx.close();
   }
   console.log('\n— 2. 予定の変更 —');
-  const st = { base: server.url, calls: [], on: true, withExtras: true, assign: [],
+  const st = { base: server.url, calls: [], on: true, withExtras: true, assign: [], gap: true,
     rows: [slot('00000000-0000-4000-8000-00000000e001', { d: '2025-12-09', s: 630, e: 690, why: 'ご家族の都合' }),
       slot('00000000-0000-4000-8000-00000000e002', { st: 'skip', ev: 'e2', why: '受診のため', name: EVIL }),
       slot('00000000-0000-4000-8000-00000000e003', { ev: 'e3', seen: true, st: 'done', s: 605 })] };
@@ -99,6 +102,8 @@ try {
   t('「確認した」で1件だけ送り、数が減る', sentOf(st, 'kintai_ext_seen_put').length === 1 && sentOf(st, 'kintai_ext_seen_put')[0][1].p_ids.length === 1 && (await tabText(page)) === '支援の時間（変更 1）', await tabText(page));
 
   console.log('\n— 3. 担当 —');
+  await page.waitForFunction(() => /担当の職員がいない方が 3 人います/.test(document.querySelector('#g-main').textContent), null, { timeout: 15000 });
+  t('担当の抜け: 人数と名前が出る・危ない文字は動かない', /3 人います：見本 一郎、架空 <img src=x onerror="window.__xss=1">、架空花子/.test(await main()) && (await page.evaluate(() => window.__xss)) === undefined);
   await page.selectOption('#xt-staff', SID);
   await page.waitForSelector('input[data-xt-res="r1"]', { timeout: 10000 });
   t('空白の無い名前の方には、氏名がそのまま出る知らせ', /姓と名の間に空白が無いため/.test(await main()));
@@ -111,6 +116,8 @@ try {
   await page.waitForFunction(() => /見本 一郎、架空花子/.test(document.querySelector('#g-main').textContent), null, { timeout: 15000 });
   const put = sentOf(st, 'kintai_ext_assign_put');
   t('保存で送るのは職員と利用者の番号だけ', put.length === 1 && put[0][1].p_staff === SID && JSON.stringify(put[0][1].p_res) === '["r1","r3"]' && Object.keys(put[0][1]).sort().join() === 'p_res,p_staff', put[0] && put[0][1]);
+  await page.waitForFunction(() => /担当の職員がいない方が 1 人います/.test(document.querySelector('#g-main').textContent), null, { timeout: 15000 }).catch(() => {});
+  t('担当の抜け: 保存すると読み直して減る', /担当の職員がいない方が 1 人います/.test(await main()));
   t('担当の一覧に出る', /見本 一郎、架空花子/.test(await main()));
 
   console.log('\n— 4. 補助項目のボタンを横取りしない —');
