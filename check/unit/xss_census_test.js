@@ -400,6 +400,7 @@ const CENSUS = {
   "kintai-staffing.js": [],        /* 2026-11-28: 今日の人員配置と設定の決まりの欄。HTML の文を返すだけで代入しない（代入は kintai.js の m.innerHTML の1か所・外からの値は esc） */
   "kintai-shift-check.js": [],   /* 2026-12-25: シフトと勤怠の予定の突き合わせの純関数（DOM に触れない） */
   "kintai-today.js": [],   /* 2026-11-27: ホームの今日の出勤状況（1人1行）の純関数（DOM に触れない） */
+  "kintai-fix-calc.js": [],   /* 2027-01-02: 直しの案と件数の純関数（DOM に触れない） */
   "kintai-preview-calc.js": [],   /* 2027-01-01: 締めの前の下見の純関数（DOM に触れない） */
   "kintai-sched-hist.js": [],   /* 2026-12-17: シフトの読み込みで変わった予定の純関数（DOM に触れない・文字を返すだけ。代入は kintai.js の m.innerHTML の1か所・外からの値は esc） */
   "kintai-rules.js": [],
@@ -479,6 +480,8 @@ const CENSUS = {
     [E, "$('g-dlg-b').innerHTML = b"],
     [F, "$('g-dlg-f').innerHTML = '<button type=\"button\" class=\"btn\" data-act=\"dlg-close\">閉じる</button>' + (lk ? '' : '<button type=\"button\" class=\"btn pri\" data-act=\"dlg-save\">保存する</button>')"],
     [F, "$('g-edits').innerHTML = '<p class=\"empty\">読み込んでいます…</p>'"],
+    /* 2027-01-02: 直しの件数と締めの日数。fxStatsInner は種類の名前・断りの文を esc で入れ、ほかは部品が数えた数と月の名前だけ */
+    [E, "if (el && tab === 'close' && view === 'app') el.innerHTML = fxStatsInner()"],
     [E, "if (tab === 'close' && $('g-edits')) $('g-edits').innerHTML = editsHtml(editsCache)"],
     [E, "if (el) el.innerHTML = '<div class=\"band ng\">' + esc(msgOf(e)) + '</div>'"],
     /* v5 1-5（2026-11-20）: 勤怠の管理者の欄。mgrHtml はメール・役割・足した人・日時・断りの文を全部 esc で入れる（ほかは固定の文） */
