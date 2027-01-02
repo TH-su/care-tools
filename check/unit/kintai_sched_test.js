@@ -58,7 +58,7 @@ t('前提の取り消しは kintai_fixed_void(p_id, p_reason)・理由は必ず�
 t('前提の週の形は 0（日）〜6（土）の7つ・休みは {off:true}・勤務は start・end・break_min', /w\[String\(i\)\] = \{ off: true \}/.test(K) && /w\[String\(i\)\] = \{ start: s0, end: e0, break_min: bm \}/.test(K) && /var WD_ORDER = \[1, 2, 3, 4, 5, 6, 0\]/.test(K));
 t('締めた月分は予定の窓を止める（保存のボタンを出さない）', /openDlg\('出勤予定を直す・入れる（' \+ perLabel\(\) \+ '）', b, lk, '保存する', 'sched-save'\)/.test(K));
 t('断りの言葉: 締めた日は日付つき・版の食い違い・形の違い・前提の締めと週の形', /e\.kintai === 'locked'\) return \(e\.date \?/.test(K) && /NG_SCHED = \{ conflict:/.test(K) && /NG_FIXED = \{ locked:/.test(K) && /badweek:/.test(K));
-t('入口: 日ごと・個人の月の道具の行・直す窓の「この日の予定を直す」・職員と番号の「前提の時間」', (K.match(/data-act="sched-open"/g) || []).length === 2 && /data-act="sched-day"/.test(K) && (K.match(/data-act="fx-open"/g) || []).length === 2
+t('入口: 日ごと・個人の月の道具の行・直す窓の「この日の予定を直す」・職員と番号の「前提の時間」', (K.match(/data-act="sched-open"/g) || []).length === 3 /* 要確認の「案」の列の「予定を直す」を足した（2027-01-02） */ && /data-act="sched-day"/.test(K) && (K.match(/data-act="fx-open"/g) || []).length === 2
   && /else if \(a === 'sched-save'\) saveSched\(b\);/.test(K) && /else if \(a === 'fx-save'\) saveFixed\(b\);/.test(K) && /else if \(a === 'fx-void'\) voidFixed\(b\.getAttribute\('data-id'\), b\);/.test(K));
 t('シフトに載る人の前提の窓には注意を出す', /この人はシフトに載っています。前提の時間を入れると、シフトの空いた日（休み）にも前提の予定が入り/.test(K));
 
@@ -84,7 +84,7 @@ t('理由の「その他」は新しい窓の定型の文も消す・休止中�
 
 console.log('\n— 3. 端末に残さない・保存していない入力 —');
 t('localStorage.setItem は今までどおり1か所（lsSet）だけ', (K.match(/localStorage\.setItem/g) || []).length === 1);
-t('新しい2つの窓は保存していない入力を確かめる', /var DIRTY_MODES = \{[^}]*sched: 1, fixed: 1 \}/.test(K));
+t('新しい窓（予定・前提・指示を先に入れる）は保存していない入力を確かめる', /var DIRTY_MODES = \{[^}]*sched: 1, fixed: 1, inst: 1 \}/.test(K));
 t('直す窓から予定の窓へ移る時も、保存していない直しを確かめる', /else if \(a === 'sched-day'\) \{[^\n]*if \(!dirty\(\) \|\| confirm\(/.test(K));
 
 console.log('\n— 4. エスケープと履歴の文 —');
