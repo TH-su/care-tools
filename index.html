@@ -79,7 +79,7 @@
 <link rel="preload" as="script" href="kaitei-plan.js?v=2027-01-01">
 <link rel="preload" as="script" href="su-kaitei-badge.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-anp-badge.js?v=2026-12-26">
-<link rel="preload" as="script" href="su-kclock-badge.js?v=2027-01-01">
+<link rel="preload" as="script" href="su-kclock-badge.js?v=2027-01-02">
 <link rel="preload" as="script" href="su-haken-badge.js?v=2026-12-31">
 <link rel="preload" as="script" href="res-event-calc.js?v=2026-12-23.5">
 <link rel="preload" as="script" href="su-event-badge.js?v=2026-12-23">
@@ -144,7 +144,7 @@
 <script src="su-kaitei-badge.js?v=2026-12-31"></script>
 <!-- 委員会・研修・訓練の、期限を過ぎて開いていない回・受けていない職員の数の札（2026-12-26 本人指示）。管理者だけ・数だけ -->
 <script src="su-anp-badge.js?v=2026-12-26"></script>
-<script src="su-kclock-badge.js?v=2027-01-01"></script>
+<script src="su-kclock-badge.js?v=2027-01-02"></script>
 <script src="su-haken-badge.js?v=2026-12-31"></script>
 <script src="res-event-calc.js?v=2026-12-23.5"></script>
 <script src="su-event-badge.js?v=2026-12-23"></script>
@@ -306,7 +306,7 @@ main {
 /* 委員会・研修・訓練の札（su-anp-badge.js・2026-12-26）。証の期限の札と同じ見た目・.due でない */
 .tile .anpdue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 打刻のタブレットを置いた後の最初の3日の札（su-kclock-badge.js・2026-12-30）。同じ見た目・.due でない */
-.tile .kclockdue, .tile .kclockmon, .tile .kclockpv, .tile .kclockny { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
+.tile .kclockdue, .tile .kclockmon, .tile .kclockpv, .tile .kclockny, .tile .kclockext { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 派遣の枠が前の月より増えた時の札（su-haken-badge.js・2026-12-31）。打刻の札と同じ見た目・.due でない */
 .tile .hakendue { font-size: 0.6875rem; color: var(--due-tx); font-weight: 700; line-height: 1.4; }
 /* 法定の期限切れの赤の札（2026-11-13 代表者の指示）。地を --due-tx・文字を白にして約 7.9:1。色だけに頼らず「法定の期限切れ」の語で書く */
@@ -470,7 +470,7 @@ main {
   .tile .certdue { font-size: 0.9375rem; }
   .tile .kaiteidue { font-size: 0.9375rem; }
   .tile .anpdue { font-size: 0.9375rem; }
-  .tile .kclockdue, .tile .kclockmon, .tile .kclockpv, .tile .kclockny { font-size: 0.9375rem; }
+  .tile .kclockdue, .tile .kclockmon, .tile .kclockpv, .tile .kclockny, .tile .kclockext { font-size: 0.9375rem; }
   .tile .hakendue { font-size: 0.9375rem; }
   .tile .evdue { font-size: 0.9375rem; }
   .tile .vndue { font-size: 0.9375rem; }
@@ -535,7 +535,7 @@ main {
   .tile .certdue { color: var(--tc-danger); }
   .tile .kaiteidue { color: var(--tc-danger); }
   .tile .anpdue { color: var(--tc-danger); }
-  .tile .kclockdue, .tile .kclockmon, .tile .kclockpv, .tile .kclockny { color: var(--tc-danger); }
+  .tile .kclockdue, .tile .kclockmon, .tile .kclockpv, .tile .kclockny, .tile .kclockext { color: var(--tc-danger); }
   .tile .hakendue { color: var(--tc-danger); }
   .tile .evdue { color: var(--tc-danger); }
   .tile .vndue { color: var(--tc-danger); }
