@@ -11,6 +11,11 @@
 //     CS_UNITS_RECORD=<消す前の care-schedule.html> node check/unit/cs_units_calc_test.js
 //   （例: git show 97dbe13:care-schedule.html > /tmp/x.html。記録の時は切り出しの指紋が LEGACY_SHA と同じでなければ止まる）
 //
+// ★比べる「新しい計算」は、切り捨てに戻した計算（2027-01-02 代表者の指示「率を掛けるたびに四捨五入」）:
+//   旧い画面は切り捨てなので、今の cs-units-calc.js に下の TRUNC_BACK（今の行 → 前の切り捨ての行）を当てて「切り捨てに戻した計算」を組み立て、
+//   固定の答えと比べる。これで、四捨五入で変えたのが一覧の行だけで、ほかの式は旧い画面のままだと確かめられる。
+//   一覧の行は今の計算にちょうど1か所ずつ当たること（当たらなければ止まる）。四捨五入の答えそのものは cs_units_calc_test.js の7章が手計算で確かめる。
+//
 // 使い方（材料を渡す照合は、材料の旧い答えが固定の中にある時だけ使える）:
 //   node check/cs_units_parity.mjs <材料.json>
 // 材料の形: { ym:'2026-11', asOf:'2026-11-30', baseUnitPrice, office, rateMaster,
@@ -21,16 +26,48 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { buildLegacy, LEGACY_SHA } from './cs-units-legacy-build.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const require = createRequire(import.meta.url);
-let NEW = require(path.join(ROOT, 'cs-units-calc.js'));
-/* 試験から、わざと式を変えた新しい計算を差し込むための口（照合が違いを見逃さないことの確かめに使う） */
-export function useNewCalc(mod) { NEW = mod || require(path.join(ROOT, 'cs-units-calc.js')); }
+/* 今の行 → 2027-01-02 の四捨五入の前（切り捨て）の行。戻した行は前の式の字のまま（浮動小数の端まで旧い画面と同じにするため） */
+export const TRUNC_BACK = [
+  ['単位×率の分',
+    'function pctOf(units, pct) { return Math.floor((units * Math.round(pct * 1000) + 50000) / 100000); }',
+    'function pctOf(units, pct) { return Math.floor(units * pct / 100); }'],
+  ['単位×（1＋率）',
+    'function pctUp(units, pct) { return pctOf(units, 100 + pct); }',
+    'function pctUp(units, pct) { return Math.floor(units * (1 + pct / 100)); }'],
+  ['訪問の時間帯（段の表の値がある時は、その値に足す）',
+    '    if (zone) units = pctUp(units, zone.pct);\n',
+    '    var baseTierKey = category + tier;\n'
+    + '    if (tier && T.VISIT_CODE_TABLE[baseTierKey] !== undefined && zone) {\n'
+    + '      var tierBase = T.VISIT_CODE_TABLE[baseTierKey];\n'
+    + '      return { label: codeKey, units: tierBase + Math.floor(tierBase * zone.pct / 100), base: base };\n'
+    + '    }\n'
+    + '    if (zone) units += Math.floor(base * zone.pct / 100);\n'],
+  ['訪問の特定事業所加算（基本に足す）',
+    'if (tokuteijigyoPct > 0) units = pctUp(units, tokuteijigyoPct);',
+    'if (tokuteijigyoPct > 0) units += Math.floor(base * tokuteijigyoPct / 100);'],
+];
+export function truncSource(src) {
+  return TRUNC_BACK.reduce((s, [name, now, before]) => {
+    const hit = s.split(now).length - 1;
+    if (hit !== 1) throw new Error('切り捨てに戻す行が1か所に当たりません（' + hit + 'か所）: ' + name);
+    return s.replace(now, () => before);
+  }, src);
+}
+/* 文字列の計算を、ほかの写しに触れずに読み込む */
+export function loadCalc(src) {
+  const m = { exports: {} };
+  new Function('module', 'globalThis', src)(m, {});
+  return m.exports;
+}
+const truncCalc = () => loadCalc(truncSource(fs.readFileSync(path.join(ROOT, 'cs-units-calc.js'), 'utf8')));
+let NEW = truncCalc();
+/* 試験から、わざと式を変えた新しい計算を差し込むための口（照合が違いを見逃さないことの確かめに使う）。null で切り捨てに戻した計算へ */
+export function useNewCalc(mod) { NEW = mod || truncCalc(); }
 const PAIRS_FILE = path.join(ROOT, 'check', 'fixtures', 'cs-units-pairs.json');
 const RECORD = process.env.CS_UNITS_RECORD || '';
 let LEGACY_SRC = null, PAIRS = null;

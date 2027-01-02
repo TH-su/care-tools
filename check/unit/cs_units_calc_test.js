@@ -11,7 +11,9 @@
      1 と 5 の「旧い計算」は、画面から切り出すのをやめ、消す前の画面（切り出しの指紋が LEGACY_SHA＝f22aeec と同じ）で数えて
      check/fixtures/cs-units-pairs.json に固定した答えを使う（画面に式が無くなり切り出せないため）。材料・期待値・回数は変えていない。
      6 は「固定の答えを作った時の切り出しの指紋が LEGACY_SHA と同じ」と「固定の答えの数と指紋」を確かめる形に置き換えた。
-     材料を変えると固定の答えに無い材料になり、照合が「旧い答えなし」で落ちる（作り直しは cs_units_parity.mjs の頭の手順）。 */
+     材料を変えると固定の答えに無い材料になり、照合が「旧い答えなし」で落ちる（作り直しは cs_units_parity.mjs の頭の手順）。
+   ★2027-01-02 率を掛けるたびに四捨五入（代表者の指示）: 旧い画面は切り捨てなので、1〜6 の照合は「切り捨てに戻した計算」
+     （cs_units_parity.mjs の TRUNC_BACK）で比べる。四捨五入の答えは 7 が手計算で、戻す一覧と7の場面の効き目は 8 が確かめる。 */
 'use strict';
 const path = require('path');
 const fs = require('fs');
@@ -64,6 +66,98 @@ function fakeRates() {
 }
 function monthSpan(ym, lv) { return [{ from: ym + '-01', to: ym + '-' + String(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate()).padStart(2, '0'), level: lv, src: 'cert' }]; }
 
+/* ── 7章の場面（2027-01-02 代表者の指示・老企第36号 第二の1(1)「割合を乗ずる計算を行う度に四捨五入」） ──
+   calc（計算の部品）を受け取り、[組, 名前, 出た値, 期待値] を並べて返す。8章がわざと変えた部品にも同じ場面を通す。
+   期待値は決まりから手で計算した物（計算の過程を各行に書く）。率・基本の単位は架空の組み合わせ。 */
+function roundCases(calc) {
+  const out = [];
+  const add = (group, name, got, want) => out.push([group, name, got, want]);
+  /* 訪問1コマ。base を渡すと、単位表に値の無い架空の区分「試験」の基本にする */
+  const visit = (o) => {
+    const rm = {};
+    if (o.base !== undefined) rm.visitBase = { '試験': o.base };
+    if (o.zonePct !== undefined) rm.timeZones = [{ startH: 18, endH: 22, label: '夜間加算', pct: o.zonePct }];
+    const ev = (id, day) => ({ id, serviceType: 'visit', category: o.cat || '試験', dayOfWeek: day, startTime: o.at || '10:00', endTime: '23:50' });
+    const r = calc.compute({ ym: '2026-11', asOf: '2026-11-15', baseUnitPrice: 10, rateMaster: rm, office: { visitAddons: o.a || {} },
+      residents: [{ id: 'k', spans: monthSpan('2026-11', '要介護3'), events: [ev('v1', 1), ev('v2', 2)] }] }).residents.k;
+    return Object.assign({ week: r.weekUnits, month: r.monthUnits }, r.events.v1);
+  };
+  const day = (o) => calc.compute({ ym: '2026-11', asOf: '2026-11-15', baseUnitPrice: 10,
+    rateMaster: o.base === undefined ? {} : { daycareBase: { '要介護3': { '7h': o.base } } }, office: { daycareAddons: o.a || {} },
+    residents: [{ id: 'k', spans: monthSpan('2026-11', '要介護3'),
+      events: [{ id: 'd', serviceType: 'daycare', dayOfWeek: 1, startTime: '09:00', endTime: '16:10', bathing: !!o.bath }] }] }).residents.k.events.d;
+  const sum = (b) => b.reduce((t, r) => t + r.units, 0);
+
+  /* (a) サービスコード表（令和6年4月版）の実例。時間帯 → 特定事業所加算の順に、掛けるたびに四捨五入 */
+  for (const [cat, at, pct, want, how] of [
+    ['身体２', '19:00', 20, 581, '387×1.25＝483.75→484、484×1.2＝580.8→581'],
+    ['身体２', '23:00', 20, 697, '387×1.5＝580.5→581、581×1.2＝697.2→697'],
+    ['身体２', '19:00', 10, 532, '484×1.1＝532.4→532'],
+    ['身体０１', '23:00', 10, 270, '163×1.5＝244.5→245、245×1.1＝269.5→270'],
+    ['身体１', '23:00', 20, 439, '244×1.5＝366、366×1.2＝439.2→439'],
+  ]) {
+    const v = visit({ cat, at, a: { tokuteijigyo: pct } });
+    /* 週は同じコマが2つ。月は 週×4.3 の四捨五入（丸めの位置は前のまま） */
+    add('コード表', cat + '・' + at + '・' + pct + '%（' + how + '）', [v.units, v.display, v.limitUnits, v.week], [want, want, want, want * 2]);
+  }
+  /* 581×2＝1162、1162×4.3＝4996.6→4997 */
+  add('コード表', '月の単位にも入る', visit({ cat: '身体２', at: '19:00', a: { tokuteijigyo: 20 } }).month, 4997);
+  add('コード表', '名前は前と同じ', visit({ cat: '身体２', at: '23:00', a: { tokuteijigyo: 20 } }).breakdown, [{ label: '身体２深Ⅰ', units: 697 }]);
+  /* 時間帯の加算が無くても、特定事業所加算の率を掛けたら四捨五入: 387×1.1＝425.7→426 */
+  add('特定事業所加算', '身体２・昼・10%', visit({ cat: '身体２', a: { tokuteijigyo: 10 } }).units, 426);
+
+  /* (b) 境目。x.5 ちょうどは切り上げ、その下は切り捨て、その上は切り上げ */
+  for (const [base, at, pct, want, how] of [
+    [390, '19:00', 25, 488, '487.5'], [245, '19:00', 25, 306, '306.25'], [387, '19:00', 25, 484, '483.75'],
+    [163, '23:00', undefined, 245, '深夜50%: 244.5'],
+    [249, '19:00', 1, 251, '架空の1%: 251.49'], [251, '19:00', 1, 254, '架空の1%: 253.51'],
+    [170, '19:00', 15, 196, '架空の15%: 195.5（浮動小数では 195.49999…）'],
+  ]) add('時間帯', base + '→' + how, visit({ base, at, zonePct: pct }).units, want);
+  for (const [base, pct, want, how] of [
+    [155, 10, 171, '170.5'], [183, 3, 188, '188.49'], [217, 3, 224, '223.51'], [170, 15, 196, '195.5（浮動小数では 195.49999…）'],
+  ]) add('特定事業所加算', base + '×' + pct + '%→' + how, visit({ base, a: { tokuteijigyo: pct } }).units, want);
+  for (const [base, pct, want, how] of [   /* 基本に「率を掛けた分」を足す */
+    [170, 15, 196, '分 25.5→26'], [149, 1, 150, '分 1.49→1'], [151, 1, 153, '分 1.51→2'],
+  ]) add('特別地域加算', base + '×' + pct + '%→' + how, [visit({ base, a: { chiikiKasan: pct } }).units, visit({ base, a: { chiikiKasan: pct } }).display], [want, want]);
+  for (const [base, pct, want, how] of [
+    [150, 15, 128, '127.5'], [241, 11, 214, '214.49'], [159, 11, 142, '141.51'], [250, 7, 233, '232.5（浮動小数では 232.49999…）'],
+  ]) add('同一建物減算', base + '−' + pct + '%→' + how, visit({ base, a: { douitsuGensan: pct } }).units, want);
+  for (const [base, pct, want, how] of [
+    [500, 13.7, 569, '568.5'], [208, 13.7, 236, '236.496'], [157, 13.7, 179, '178.509'], [170, 15, 196, '195.5（浮動小数では 195.49999…）'],
+  ]) add('処遇改善（訪問）', base + '×' + pct + '%→' + how, visit({ base, a: { nursingKasan: pct } }).units, want);
+  for (const [base, pct, g, want, how] of [
+    [500, 5.9, 0, 530, '529.5'], [547, 5.9, 47, 530, '減算の後 500→529.5'], [449, 5.9, 0, 475, '475.491'], [517, 5.9, 0, 548, '547.503'],
+    [170, 15, 0, 196, '195.5（浮動小数では 195.49999…）'],
+  ]) add('処遇改善（通所）', base + '−' + g + '×' + pct + '%→' + how, day({ base, a: { nursingKasan: pct, douitsuGensan: g } }).units, want);
+
+  /* (c) 減算で丸め、処遇改善でもう一度丸める。
+     150×0.85＝127.5→128、128×1.224＝156.672→157（まとめて掛けると 150×0.85×1.224＝156.06→156） */
+  add('2段の丸め', '150・減算15%・処遇改善22.4%', visit({ base: 150, a: { douitsuGensan: 15, nursingKasan: 22.4 } }).units, 157);
+  /* 154×0.88＝135.52→136、136×1.137＝154.632→155（まとめて掛けると 154.086…→154） */
+  add('2段の丸め', '154・減算12%・処遇改善13.7%', visit({ base: 154, a: { douitsuGensan: 12, nursingKasan: 13.7 } }).units, 155);
+
+  /* (d) 1回の単位＝内訳の合計。
+     484×1.1＝532.4→532、387×0.15＝58.05→58、計590。590×0.88＝519.2→519（−71）、＋3＝522、522×1.224＝638.928→639（＋117） */
+  const full = visit({ cat: '身体２', at: '19:00', a: { tokuteijigyo: 10, chiikiKasan: 15, douitsuGensan: 12, svcStrength: 3, nursingKasan: 22.4 } });
+  add('内訳', '訪問・全部の加算と減算', [full.units, full.display, full.limitUnits, full.breakdown], [639, 593, 522, [
+    { label: '身体２夜Ⅱ', units: 532 }, { label: '特別地域加算（+15%）', units: 58 }, { label: '同一建物減算（-12%）', units: -71, hideInDisplay: true },
+    { label: 'サービス提供体制強化加算', units: 3 }, { label: '処遇改善加算', units: 117, outsideLimit: true }]]);
+  /* 887＋45＋60＋20＋55＝1067、−47＝1020、1020×1.081＝1102.62→1103（＋83） */
+  const dfull = day({ bath: true, a: { heavyCare: 45, dementia: 60, indvTraining: 20, bathingType: 55, douitsuGensan: 47, nursingKasan: 8.1 } });
+  add('内訳', '通所・加算と減算', [dfull.units, dfull.display, dfull.limitUnits, dfull.breakdown.slice(-2)], [1103, 1067, 1020,
+    [{ label: '処遇改善加算', units: 83, outsideLimit: true }, { label: '同一建物減算', units: -47, hideInDisplay: true }]]);
+  for (const cat of ['身体０１', '身体１', '身体２', '生活３']) for (const at of ['10:00', '19:00', '23:00']) for (const a of [
+    { tokuteijigyo: 3, nursingKasan: 24.5 }, { tokuteijigyo: 5, chiikiKasan: 15, douitsuGensan: 15 }, { chiikiKasan: 10, douitsuGensan: 12, svcStrength: 6, nursingKasan: 13.7 }]) {
+    const v = visit({ cat, at, a });
+    add('内訳の合計', '訪問 ' + cat + ' ' + at + ' ' + JSON.stringify(a), v.units, sum(v.breakdown));
+  }
+  for (const a of [{ nursingKasan: 9.2 }, { nursingKasan: 5.9, douitsuGensan: 47, svcStrength: 22 }, { douitsuGensan: 94, heavyCare: 45 }]) {
+    const d = day({ a, bath: true });
+    add('内訳の合計', '通所 ' + JSON.stringify(a), d.units, sum(d.breakdown));
+  }
+  return out;
+}
+
 (async () => {
   const { runParity } = await import(path.join(ROOT, 'check', 'cs_units_parity.mjs'));
 
@@ -105,9 +199,9 @@ function monthSpan(ym, lv) { return [{ from: ym + '-01', to: ym + '-' + String(n
     eq('3時間以上・入浴なし: 1回の単位', k.events.z.units, 430);
     eq('1回の単位＝内訳の合計（減算と処遇改善を含む）', k.events.d.units, k.events.d.breakdown.reduce((t, r) => t + r.units, 0));
     eq('限度額に数える単位は減算の後（処遇改善は入れない）', k.events.d.limitUnits, 833);
-    /* 端数が .5 以上でも切り捨て: 887 → 減算の後 793 → ×1.118＝886.57… → 886 */
+    /* 端数は四捨五入: 887 → 減算の後 793 → ×1.118＝886.57… → 887（2027-01-02 に決まりが切り捨てから変わったので、期待値を 886 から直した） */
     const kf = one({ nursingKasan: 11.8, douitsuGensan: 94 }, dEvs);
-    eq('7時間以上・入浴なし: 端数は切り捨て', kf.events.d.units, 886);
+    eq('7時間以上・入浴なし: 端数は四捨五入', kf.events.d.units, 887);
     const kn = one({ nursingKasan: -150, douitsuGensan: 0 }, dEvs);
     eq('率が崩れて負でも、1回の単位を負にしない', kn.events.d.units, 0);
     const k0 = one({ bathingType: 40, nursingKasan: 0, douitsuGensan: 94 }, dEvs);
@@ -179,7 +273,9 @@ function monthSpan(ym, lv) { return [{ from: ym + '-01', to: ym + '-' + String(n
 
   /* わざと式を変えた新しい計算を照合に通し、違いが出ることを確かめる（3通り） */
   const { useNewCalc } = await import(pathToFileURL(path.join(ROOT, 'check', 'cs_units_parity.mjs')).href);
-  const srcNew = fs.readFileSync(path.join(ROOT, 'cs-units-calc.js'), 'utf8');
+  const { TRUNC_BACK, truncSource, loadCalc } = await import(pathToFileURL(path.join(ROOT, 'check', 'cs_units_parity.mjs')).href);
+  const srcNow = fs.readFileSync(path.join(ROOT, 'cs-units-calc.js'), 'utf8');
+  const srcNew = truncSource(srcNow);   /* 照合が比べるのは切り捨てに戻した計算なので、わざと変えるのもその文字列（2027-01-02） */
   const MUT = [
     ['月の週数を変える', 'var WEEKS_PER_MONTH = 4.3;', 'var WEEKS_PER_MONTH = 4.4;'],
     ['月の単位の丸めを切り捨てにする', 'monthUnits = Math.round(weekUnits * WEEKS_PER_MONTH) + sogo;', 'monthUnits = Math.floor(weekUnits * WEEKS_PER_MONTH) + sogo;'],
@@ -194,8 +290,9 @@ function monthSpan(ym, lv) { return [{ from: ym + '-01', to: ym + '-' + String(n
   ok('式を変える前は一致する', runParity(mutInput).ok);
   /* 通所の処遇改善を前の数え方（減算を引く前に掛ける）へ戻すと、照合が違いを見つける */
   {
-    const a2 = 'var units = Math.floor(Math.max(0, base + flat - okuriGensan) * (1 + nursingKasan / 100));';
-    const b2 = 'var units = Math.max(0, Math.floor((base + flat) * (1 + nursingKasan / 100)) - okuriGensan);';
+    /* 丸めを小関数に寄せて行の文字が変わったので書き直した（変える中身は前と同じ・2027-01-02） */
+    const a2 = 'var units = pctUp(Math.max(0, base + flat - okuriGensan), nursingKasan);';
+    const b2 = 'var units = Math.max(0, pctUp(base + flat, nursingKasan) - okuriGensan);';
     ok('変える所が1か所ある: 通所の処遇改善を前の数え方へ戻す', srcNew.split(a2).length - 1 === 1);
     ok('直した式に当たる材料がある', !!fixInput && runParity(fixInput).ok);
     const m2 = { exports: {} };
@@ -222,6 +319,43 @@ function monthSpan(ym, lv) { return [{ from: ym + '-01', to: ym + '-' + String(n
   const miss = runParity({ ym: '2026-11', residents: [{ id: 'q1', careLevel: '要介護2', events: [{ id: 'x', serviceType: 'visit', category: '身体１', dayOfWeek: 6, startTime: '23:10', endTime: '23:40' }] }],
     spans: { q1: monthSpan('2026-11', '要介護2') } });
   if (!process.env.CS_UNITS_RECORD) ok('固定の答えに無い材料は一致にしない', !miss.ok && miss.diffs.some((d) => d.field === 'legacy:missing'));
+
+  console.log('7. 率を掛けるたびに小数点以下を四捨五入する（2027-01-02 代表者の指示・老企第36号 第二の1(1)）');
+  for (const [group, name, got, want] of roundCases(C)) eq(group + ': ' + name, got, want);
+  {
+    const v1 = (cat, at, a) => C.compute({ ym: '2026-11', rateMaster: null, office: { visitAddons: a },
+      residents: [{ id: 'k', spans: monthSpan('2026-11', '要介護3'), events: [{ id: 'v', serviceType: 'visit', category: cat, dayOfWeek: 1, startTime: at, endTime: '23:50' }] }] }).residents.k.events.v;
+    /* 単位表に値がある型・総合事業は、表の値のまま */
+    eq('表に値がある型は表の値（身体０１・夜・10%）', v1('身体０１', '19:00', { tokuteijigyo: 10 }).units, 224);
+    eq('表に値がある型は表の値（身体２・昼・20%）', v1('身体２', '10:00', { tokuteijigyo: 20 }).units, 464);
+    eq('総合事業は率を掛けない', v1('A2111', '23:00', { tokuteijigyo: 10, douitsuGensan: 12, nursingKasan: 13.7 }).units, 1176);
+    eq('率が全部 0 なら基本のまま', v1('身体２', '10:00', { tokuteijigyo: 0, chiikiKasan: 0, douitsuGensan: 0, nursingKasan: 0 }).units, 387);
+    eq('減算が100%を超える・処遇改善が負でも 1回の単位を負にしない', [v1('身体２', '10:00', { douitsuGensan: 150 }).units,
+      v1('身体２', '10:00', { douitsuGensan: 150, nursingKasan: 13.7 }).units, v1('身体２', '10:00', { tokuteijigyo: -10, nursingKasan: -150 }).units], [0, 0, 387]);
+  }
+
+  console.log('8. 切り捨てへ戻す一覧と、7章の場面の効き目');
+  for (const [name, now] of TRUNC_BACK) ok('今の計算にちょうど1か所ある: ' + name, srcNow.split(now).length - 1 === 1);
+  {
+    let stopped = false;
+    try { truncSource(srcNow.replace(TRUNC_BACK[1][1], '')); } catch (e) { stopped = true; }
+    ok('一覧の行が当たらなければ止まる', stopped);
+  }
+  {
+    /* 丸めをわざと変えた計算を7章の場面に通し、どの組が違いを見つけたかを見る */
+    const missed = (src) => new Set(roundCases(loadCalc(src)).filter(([, , got, want]) => JSON.stringify(got) !== JSON.stringify(want)).map(([group]) => group));
+    const PCT = ['時間帯', '特定事業所加算', '同一建物減算', '処遇改善（訪問）', '処遇改善（通所）'];
+    const change = (name, a, b, groups) => {
+      ok('変える所が1か所ある: ' + name, srcNow.split(a).length - 1 === 1);
+      const got = missed(srcNow.replace(a, () => b));
+      for (const g of groups) ok(name + ' → 「' + g + '」の場面が見つける', got.has(g));
+    };
+    eq('変える前は全部合う', [...missed(srcNow)], []);
+    change('四捨五入を切り捨てに戻す', '+ 50000) / 100000)', ') / 100000)', ['コード表', ...PCT, '特別地域加算', '2段の丸め', '内訳']);
+    change('四捨五入を切り上げにする', '+ 50000) / 100000)', '+ 99999) / 100000)', ['コード表', ...PCT, '特別地域加算']);
+    change('浮動小数のまま掛けて丸める', TRUNC_BACK[1][1], 'function pctUp(units, pct) { return Math.round(units * (1 + pct / 100)); }', PCT);
+    change('特定事業所加算を基本に足す（時間帯の後に掛けない）', TRUNC_BACK[3][1], 'if (tokuteijigyoPct > 0) units += pctOf(base, tokuteijigyoPct);', ['コード表']);
+  }
 
   console.log(`\ncs_units_calc_test: ${pass} 件合格 / ${fail} 件失敗`);
   process.exit(fail ? 1 : 0);
