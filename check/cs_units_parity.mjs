@@ -100,6 +100,31 @@ function legacyOne(box, res) {
 
 const FIELDS = ['level', 'limit', 'weekUnits', 'monthUnits', 'welfareUnits', 'totalUnits', 'pct', 'copayRate', 'copayAmt', 'fee', 'expectedUnits', 'feeExpected'];
 
+/* ★旧い計算と違ってよい所（2027-01-02 本人指示「通所の処遇改善の数え方を直して」）:
+     通所の1コマで、事業所情報の処遇改善の率と同一建物減算の両方が 0 より大きい時だけ、
+     旧い計算は「減算を引く前の単位に率を掛けてから減算を引く」、新しい計算は「減算を引いた後の単位に率を掛ける」。
+     違ってよいのは、その1コマの単位（units）と内訳の「処遇改善加算」の行だけ。旧い答えから新しい式の期待値を作って比べる
+     （週・月の単位・限度額・自己負担・display・limitUnits は旧い答えと同じでなければ違いに数える）。 */
+let FIXED = 0;
+export function fixedCount() { return FIXED; }
+function daycareFix(input, ev, o) {
+  const a = (input.office && typeof input.office === 'object' && !Array.isArray(input.office) && input.office.daycareAddons) || {};
+  const n = Number(a.nursingKasan) || 0, g = Number(a.douitsuGensan) || 0;
+  if (!ev || ev.serviceType === 'visit' || !(n > 0) || !(g > 0) || !Array.isArray(o.breakdown) || typeof o.display !== 'number') return o;
+  if (!o.breakdown.some((r) => r.label === '同一建物減算')) return o;   /* 算定対象外（介護度に表が無い）などは旧い答えのまま */
+  const after = Math.max(0, o.display - g);
+  const units = Math.floor(after * (1 + n / 100));
+  const nu = units - after;
+  const breakdown = [];
+  o.breakdown.forEach((r) => {
+    if (r.label === '処遇改善加算') return;
+    if (r.label === '同一建物減算' && nu > 0) breakdown.push({ label: '処遇改善加算', units: nu, outsideLimit: true });
+    breakdown.push(r);
+  });
+  FIXED++;
+  return { units, display: o.display, limitUnits: o.limitUnits, breakdown };
+}
+
 export function runParity(input) {
   const box = RECORD ? legacyBox(input) : null;
   const spans = input.spans || {};
@@ -130,7 +155,8 @@ export function runParity(input) {
     }
     for (const evId of Object.keys(old.events)) {
       events++;
-      const o = old.events[evId], n = nu.events[evId];
+      const n = nu.events[evId];
+      const o = daycareFix(input, (r.events || []).find((e) => e && String(e.id) === evId), old.events[evId]);
       if (!n) { diffs.push({ id: r.id, field: 'event-missing' }); continue; }
       for (const f of ['units', 'display', 'limitUnits', 'breakdown']) if (JSON.stringify(o[f]) !== JSON.stringify(n[f])) diffs.push({ id: r.id, field: 'event.' + f });
     }

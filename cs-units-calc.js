@@ -9,6 +9,9 @@
  *   1. 計算の式は 2026-12-12 時点の週間計画（care-schedule.html f22aeec）の getVisitCodeUnits・calcVisitUnits・calcDaycareUnits・
  *      getUnitBreakdown・sumDisplayUnits・sogoMonthlyUnits_・kaigoWeekUnits_・getEventCoverage・computeResidentSummary・
  *      renderSummaryBar の自己負担の式を、名前の対応が分かる形で写したもの。端数の切り捨て・四捨五入の位置を変えない
+ *      ★1つだけ旧い画面と違う（2027-01-02 本人指示）: 通所の処遇改善加算は、同一建物減算を引いた後の単位に掛ける
+ *        （旧い画面は引く前に掛けていた。一次資料の決まりは「処遇改善加算を除く加減算後の単位数に率を掛ける」）。
+ *        変わるのは通所の1コマの単位と内訳の処遇改善加算の行だけで、週・月の単位・限度額・自己負担は変わらない
  *   2. 介護度はここでは決めない。日ごとの介護度（spans）は呼び出し側（受け口が共通 DB の cs_care_levels から）が渡す
  *   3. 月の中で介護度が1つなら、答えは旧い画面の計算と同じ（11月の照合で確かめる）
  *   4. 月の途中で介護度が変わる月（代表者の決定 2026-12-12「重い方の限度額」）:
@@ -21,7 +24,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2026-12-12';
+  var VERSION = '2027-01-02';
   var WEEKS_PER_MONTH = 4.3;
 
   /* ── 報酬マスタの既定（care-schedule.html の RATE_MASTER_DEFAULT の計算に使う部分の写し） ── */
@@ -234,10 +237,10 @@
     var flat = (Number(a.heavyCare) || 0) + (Number(a.dementia) || 0) + (Number(a.indvTraining) || 0)
              + (Number(a.svcStrength) || 0) + (bathing ? (Number(a.bathingType) || 0) : 0);
     var nursingKasan = Number(a.nursingKasan) || 0;
-    var units = Math.floor((base + flat) * (1 + nursingKasan / 100));
+    /* 処遇改善加算は、減算を引いた後の単位に掛ける（2027-01-02・前は減算を引く前に掛けていて多めに出ていた） */
     var okuriGensan = Number(a.douitsuGensan) || 0;
-    units = Math.max(0, units - okuriGensan);
-    return units;
+    var units = Math.floor(Math.max(0, base + flat - okuriGensan) * (1 + nursingKasan / 100));
+    return Math.max(0, units);
   }
 
   function getUnitBreakdown(T, ev, careLevel) {
@@ -283,11 +286,13 @@
       if (bat && Number(a.bathingType) > 0) rows.push({ label: '入浴介助加算', units: Number(a.bathingType) });
       var flatTotal = rows.reduce(function (t, r) { return t + r.units; }, 0);
       nursing = Number(a.nursingKasan) || 0;
+      gensan = Number(a.douitsuGensan) || 0;
       if (nursing > 0) {
-        var nu2 = Math.floor(flatTotal * (1 + nursing / 100)) - flatTotal;
+        /* 減算を引いた後の単位に掛ける（calcDaycareUnits と同じ・2027-01-02） */
+        var afterDc = Math.max(0, flatTotal - gensan);
+        var nu2 = Math.floor(afterDc * (1 + nursing / 100)) - afterDc;
         if (nu2 > 0) rows.push({ label: '処遇改善加算', units: nu2, outsideLimit: true });
       }
-      gensan = Number(a.douitsuGensan) || 0;
       if (gensan > 0) rows.push({ label: '同一建物減算', units: -gensan, hideInDisplay: true });
     }
     return rows;
