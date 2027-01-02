@@ -9,11 +9,17 @@
  *   1. 計算の式は 2026-12-12 時点の週間計画（care-schedule.html f22aeec）の getVisitCodeUnits・calcVisitUnits・calcDaycareUnits・
  *      getUnitBreakdown・sumDisplayUnits・sogoMonthlyUnits_・kaigoWeekUnits_・getEventCoverage・computeResidentSummary・
  *      renderSummaryBar の自己負担の式を、名前の対応が分かる形で写したもの。端数の切り捨て・四捨五入の位置を変えない
- *      ★1つだけ旧い画面と違う（2027-01-02 本人指示）: 通所の処遇改善加算は、同一建物減算を引いた後の単位に掛ける
+ *      ★旧い画面と違う所の1つ目（2027-01-02 本人指示）: 通所の処遇改善加算は、同一建物減算を引いた後の単位に掛ける
  *        （旧い画面は引く前に掛けていた。一次資料の決まりは「処遇改善加算を除く加減算後の単位数に率を掛ける」）。
  *        変わるのは通所の1コマの単位と内訳の処遇改善加算の行だけで、週・月の単位・限度額・自己負担は変わらない
+ *      ★2つ目（2027-01-02 代表者の指示）: 率を掛けるたびに小数点以下を四捨五入する（老企第36号 第二の1(1)。旧い画面は切り捨て）。
+ *        訪問は「基本 → 時間帯 → 四捨五入 → 特定事業所加算 → 四捨五入」の順（pctOf・pctUp の2つだけで丸める）。
+ *        表に「区分＋段」の値があり、基本×特定事業所加算の率とそろっていない時（片方だけ直した時）の時間帯つきは、昼と同じく表の段の値 → 時間帯 → 四捨五入。
+ *        請求では同一建物減算（訪問）と処遇改善加算は月の合計に率を掛けるので、1コマの減算後・処遇改善込みの単位は目安。
+ *        週・月の単位と限度額との比べが変わりうるのは、訪問の単位表に値の無い型（時間帯つき・特定事業所加算つき）と特別地域加算だけ
+ *        （減算と処遇改善の丸めは display の外）
  *   2. 介護度はここでは決めない。日ごとの介護度（spans）は呼び出し側（受け口が共通 DB の cs_care_levels から）が渡す
- *   3. 月の中で介護度が1つなら、答えは旧い画面の計算と同じ（11月の照合で確かめる）
+ *   3. 月の中で介護度が1つなら、答えは上の★2つのほかは旧い画面の計算と同じ（11月の照合で確かめる）
  *   4. 月の途中で介護度が変わる月（代表者の決定 2026-12-12「重い方の限度額」）:
  *        限度額＝その月の日に出てくる介護度の限度額のうち大きい方
  *        月の単位＝介護度ごとに「週の単位 × 4.3 × その介護度の日数 ÷ 月の日数」を足して四捨五入（仮置き）
@@ -24,7 +30,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '2027-01-02';
+  var VERSION = '2027-01-02b';
   var WEEKS_PER_MONTH = 4.3;
 
   /* ── 報酬マスタの既定（care-schedule.html の RATE_MASTER_DEFAULT の計算に使う部分の写し） ── */
@@ -170,6 +176,10 @@
   function timeToMins(hhmm) { var p = hhmm.split(':').map(Number); return p[0] * 60 + p[1]; }
   function timeDiffMins(s, e) { return timeToMins(e) - timeToMins(s); }
 
+  /* 率（%・小数3桁まで）を掛けて小数点以下を四捨五入（0.5 は切り上げ）。率を整数にしてから掛ける（170×1.15＝195.5 が浮動小数で 195.49… になり落ちるのを防ぐ） */
+  function pctOf(units, pct) { return Math.floor((units * Math.round(pct * 1000) + 50000) / 100000); }   /* 単位 × 率 */
+  function pctUp(units, pct) { return pctOf(units, 100 + pct); }   /* 単位 ×（1＋率）。減算は率を負で渡す */
+
   function getTimeSurchargeZone(T, startTime) {
     var h = parseInt((startTime || '').split(':')[0], 10);
     if (isNaN(h)) return null;
@@ -201,14 +211,12 @@
     var tShort = zone ? (T.TIME_ZONE_SHORT[zone.label] || '') : '';
     var codeKey = category + tShort + tier;
     if (T.VISIT_CODE_TABLE[codeKey] !== undefined) return { label: codeKey, units: T.VISIT_CODE_TABLE[codeKey], base: base };
-    var baseTierKey = category + tier;
-    if (tier && T.VISIT_CODE_TABLE[baseTierKey] !== undefined && zone) {
-      var tierBase = T.VISIT_CODE_TABLE[baseTierKey];
-      return { label: codeKey, units: tierBase + Math.floor(tierBase * zone.pct / 100), base: base };
-    }
+    /* 表の段の値が基本とそろっていない時は、時間帯つきも表の段の値から数える（昼は表・夜は基本からと、値が混ざるのを防ぐ） */
+    var tierUnits = tier ? T.VISIT_CODE_TABLE[category + tier] : undefined;
+    if (zone && tierUnits !== undefined && tierUnits !== pctUp(base, tokuteijigyoPct)) return { label: codeKey, units: pctUp(tierUnits, zone.pct), base: base };
     var units = base;
-    if (zone) units += Math.floor(base * zone.pct / 100);
-    if (tokuteijigyoPct > 0) units += Math.floor(base * tokuteijigyoPct / 100);
+    if (zone) units = pctUp(units, zone.pct);
+    if (tokuteijigyoPct > 0) units = pctUp(units, tokuteijigyoPct);
     return { label: codeKey || category, units: units, base: base };
   }
 
@@ -220,12 +228,12 @@
     var tokuteijigyo = Number(a.tokuteijigyo) || 0;
     var chiikiKasan = Number(a.chiikiKasan) || 0;
     var units = getVisitCodeUnits(T, category, tokuteijigyo, startTime).units;
-    if (chiikiKasan > 0) units += Math.floor(base * chiikiKasan / 100);
+    if (chiikiKasan > 0) units += pctOf(base, chiikiKasan);
     var gensan = Number(a.douitsuGensan) || 0;
-    if (gensan > 0) units = Math.floor(units * (1 - gensan / 100));
+    if (gensan > 0) units = pctUp(units, -gensan);
     units += Number(a.svcStrength) || 0;
     var nursingKasan = Number(a.nursingKasan) || 0;
-    if (nursingKasan > 0) units = Math.floor(units * (1 + nursingKasan / 100));
+    if (nursingKasan > 0) units = pctUp(units, nursingKasan);
     return Math.max(0, units);
   }
 
@@ -239,7 +247,7 @@
     var nursingKasan = Number(a.nursingKasan) || 0;
     /* 処遇改善加算は、減算を引いた後の単位に掛ける（2027-01-02・前は減算を引く前に掛けていて多めに出ていた） */
     var okuriGensan = Number(a.douitsuGensan) || 0;
-    var units = Math.floor(Math.max(0, base + flat - okuriGensan) * (1 + nursingKasan / 100));
+    var units = pctUp(Math.max(0, base + flat - okuriGensan), nursingKasan);
     return Math.max(0, units);
   }
 
@@ -255,13 +263,13 @@
       var code = getVisitCodeUnits(T, cat, tokuteijigyo, ev.startTime);
       rows.push({ label: code.label, units: code.units });
       if (chiikiKasan > 0) {
-        var cUnits = Math.floor(base * chiikiKasan / 100);
+        var cUnits = pctOf(base, chiikiKasan);
         if (cUnits > 0) rows.push({ label: '特別地域加算（+' + chiikiKasan + '%）', units: cUnits });
       }
       var subtotal = rows.reduce(function (t, r) { return t + r.units; }, 0);
       gensan = Number(a.douitsuGensan) || 0;
       if (gensan > 0) {
-        var afterGensan = Math.floor(subtotal * (1 - gensan / 100));
+        var afterGensan = pctUp(subtotal, -gensan);
         rows.push({ label: '同一建物減算（-' + gensan + '%）', units: afterGensan - subtotal, hideInDisplay: true });
         subtotal = afterGensan;
       }
@@ -269,7 +277,7 @@
       if (svc > 0) { rows.push({ label: 'サービス提供体制強化加算', units: svc }); subtotal += svc; }
       nursing = Number(a.nursingKasan) || 0;
       if (nursing > 0) {
-        var nu = Math.floor(subtotal * (1 + nursing / 100)) - subtotal;
+        var nu = pctUp(subtotal, nursing) - subtotal;
         if (nu > 0) rows.push({ label: '処遇改善加算', units: nu, outsideLimit: true });
       }
     } else {
@@ -290,7 +298,7 @@
       if (nursing > 0) {
         /* 減算を引いた後の単位に掛ける（calcDaycareUnits と同じ・2027-01-02） */
         var afterDc = Math.max(0, flatTotal - gensan);
-        var nu2 = Math.floor(afterDc * (1 + nursing / 100)) - afterDc;
+        var nu2 = pctUp(afterDc, nursing) - afterDc;
         if (nu2 > 0) rows.push({ label: '処遇改善加算', units: nu2, outsideLimit: true });
       }
       if (gensan > 0) rows.push({ label: '同一建物減算', units: -gensan, hideInDisplay: true });

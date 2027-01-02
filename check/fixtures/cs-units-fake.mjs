@@ -28,7 +28,8 @@ function monthEnd(ym) {
 function fullMonth(ym, level, src) { return [{ from: ym + '-01', to: monthEnd(ym), level: typeof level === 'string' ? level : '', src }]; }
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 
-/* 本文から答え（{status, body}）を作る。opts.levels(masterId, ym) … 入居者マスタの日ごとの介護度 */
+/* 本文から答え（{status, body}）を作る。opts.levels(masterId, ym) … 入居者マスタの日ごとの介護度。
+   opts.calc … 数える部品（渡さない時は今の cs-units-calc.js）。自分で単位を数える古い画面と、同じ単位の決まりで比べる試験だけが渡す（2027-01-02） */
 export function answer(body, opts = {}) {
   if (!isObj(body)) return { status: 400, body: { ok: false, error: 'json' } };
   const ym = body.ym;
@@ -46,7 +47,7 @@ export function answer(body, opts = {}) {
     } else sp = fullMonth(ym, r.careLevel, 'plan');
     return { id: r.id, spans: sp, events: r.events, welfareEquipUnits: r.welfareEquipUnits, copayRate: r.copayRate };
   });
-  const out = CsUnitsCalc.compute({ ym, asOf: body.asOf, rateMaster: body.rateMaster, office: body.office, baseUnitPrice: body.baseUnitPrice, residents });
+  const out = (opts.calc || CsUnitsCalc).compute({ ym, asOf: body.asOf, rateMaster: body.rateMaster, office: body.office, baseUnitPrice: body.baseUnitPrice, residents });
   if (!out || out.ok !== true) return { status: 400, body: { ok: false, error: String((out && out.error) || 'calc') } };
   for (const id of nomaster) { const x = out.residents[id]; if (x && Array.isArray(x.notices)) x.notices.push({ kind: 'nomaster' }); }
   return { status: 200, body: JSON.parse(JSON.stringify(out)) };

@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { loadPlaywright, startServer, parseArgs } from './lib.mjs';
 import * as F from './fixtures/flow.mjs';
 import * as GATE from './fixtures/care-plan-gate.mjs';
+import { truncSource, loadCalc } from './cs_units_parity.mjs';
 
 const repoDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -86,7 +87,7 @@ const browser = await chromium.launch();
 
 /* gate … 共通 DB の口 cs_plan_gate（移行 0136）が答えるか。pre0136 … 0136 より前の本番を真似る（cs_plan_gate・cs_plan_status・cs_plan_switch が無く、
    kv_put は門を持たず最上位の csAppVer を取り除かずに保存する・check/fixtures/care-plan-gate.mjs の kvPutPre0136） */
-async function makeEnv({ db, blockOld = false, gate = true, pre0136 = false }) {
+async function makeEnv({ db, blockOld = false, gate = true, pre0136 = false, csUnitsOpts }) {
   const st = { kv: { data: JSON.parse(JSON.stringify(db)), rev: 5, log: [] }, ext: [], errors: [], pages: new Map(), switched: 0 };
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
   await context.addInitScript(({ s }) => {
@@ -110,7 +111,7 @@ async function makeEnv({ db, blockOld = false, gate = true, pre0136 = false }) {
     }).observe(document, { subtree: true, childList: true, attributes: true });
   });
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
-  const sbBase = F.supabase({ sb: [] }, 'office');
+  const sbBase = F.supabase({ sb: [], csUnitsOpts }, 'office');
   const tagOf = (req) => { try { return st.pages.get(req.frame().page()) || '?'; } catch (e) { return '?'; } };
   const rpc = {
     kv_get: () => ({ rev: st.kv.rev, data: st.kv.data, mode: 'live', updatedAt: '' }),
@@ -317,10 +318,14 @@ if (run('E')) {
   console.log('\n— E 予約を使っていない時: 送れない古いタブの未送信を別のタブが運ぶ（古い版どうし と 古い版＋新しい版 で同じ結果） —');
   /* 除いて比べる項目: editedAt・editedBy（直した時刻と人）・updatedAt（サービス辞書などを整えた時刻）・csAppVer（版の印） */
   const strip = (d) => JSON.parse(JSON.stringify(d), (k, v) => (k === 'editedAt' || k === 'editedBy' || k === 'updatedAt' || k === 'csAppVer' ? undefined : v));
+  /* 古い画面（918f014）は単位を自分で切り捨てて数える。2027-01-02 から受け口は率を掛けるたびに四捨五入するので、そのままでは単位の決まりの差が出る。
+     新旧を同じ単位の決まりで比べるため、E だけ偽の受け口を「切り捨てに戻した計算」で答えさせる（比べる項目は単位も含めて前のまま）。
+     E が守る物（古い版と新しい版が混ざっても保存結果が同じ）は変わらない */
+  const truncCalc = loadCalc(truncSource(fs.readFileSync(path.join(repoDir, 'cs-units-calc.js'), 'utf8')));
   const outs = {};
   for (const carrier of ['old', 'new']) {
     const db = F.careDb(); db.currentResidentId = 'fl01';
-    const env = await makeEnv({ db, blockOld: true });
+    const env = await makeEnv({ db, blockOld: true, csUnitsOpts: { calc: truncCalc } });
     try {
       const x = await openTab(env, 'old', 'old-x');
       await x.evaluate(() => SYNC.stopPolling());
