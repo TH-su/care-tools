@@ -167,7 +167,7 @@ async function open(role, width, o) {
   await p.clock.setFixedTime(NOW);
   const errs = [], logs = [], files = [];
   p.on('console', (m) => logs.push(m.text()));
-  p.on('request', (q) => { if (/(rm-vacancy|vacancy-calc|admission-kpi-calc|rm-bill|month-bill-calc|rm-samebld|samebld-diff-calc)\.js/.test(q.url())) files.push(q.url()); });
+  p.on('request', (q) => { if (/(rm-vacancy|vacancy-calc|admission-kpi-calc|rm-bill|month-bill-calc|rm-samebld|samebld-diff-calc|rm-moshimo|kaitei-moshimo-calc)\.js/.test(q.url())) files.push(q.url()); });
   p.on('pageerror', (e) => errs.push(String(e && e.message)));
   await p.goto(srv.url + '/resident-master.html' + (o.q || ''), { waitUntil: 'load' });
   return { ctx, p, sent, errs, who, vac, logs, files, stopDb, more, bill };
@@ -600,6 +600,44 @@ try {
       Object.assign(q.who, OFFICE); await v.evaluate(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'sb-check-auth-token' })); });
       await v.waitForFunction(() => revSt_ === 'no', null, { timeout: 10000 });
       t('21h. 事務所のアカウントへ替わると、節が画面から消え、率も捨てる', !(await seen(v, '#revSb')) && await v.evaluate(() => csDouitsu_ === null));
+    }
+    await q.ctx.close();
+  }
+
+  /* 22. 改定のもしも（管理者だけ・仮の値は保存しない・2027-01-02） */
+  for (const w of [1280, 390]) {
+    const at = w === 390 ? 'iPhone' : 'PC', q = await open('office', w, { q: '?view=rev', office: { visitAddons: { douitsuGensan: 10 } } }), v = q.p;
+    await v.waitForFunction(() => document.querySelector('#revVac .vac-two') && REV.st && !REV.stLoading && RmVacancy.state() === 'ok' && !!csShare_, null, { timeout: 30000 });
+    const sentBefore = q.sent.length;
+    if (w === 1280) t('22. 押すまでは部品を読まない・押す前から「仮の値（告示前）」と出す', !q.files.some((x) => /moshimo/.test(x)) && (await v.$eval('#revMs', (e) => e.innerText)).includes('仮の値（告示前）'), q.files);
+    await v.click('#msOpen'); await v.waitForSelector('#revMs .kmo-tbl', { timeout: 15000 });
+    const T0 = await v.$eval('#revMs', (e) => e.innerText.replace(/[\s ]+/g, ' '));
+    await v.click('#msPre10'); await v.waitForFunction(() => /−\d/.test(document.querySelector('#revMs tfoot').innerText), null, { timeout: 10000 });
+    const T = await v.$eval('#revMs', (e) => e.innerText.replace(/[\s ]+/g, ' '));
+    if (w === 1280) {
+      const big = await v.$eval('#revMs .kmo-big', (e) => ({ t: e.innerText, fs: parseFloat(getComputedStyle(e).fontSize), base: parseFloat(getComputedStyle(document.querySelector('#revMs .rev-note')).fontSize) }));
+      t('22b. 「仮の値（告示前）」を本文より大きく出す', big.t === '仮の値（告示前）' && big.fs >= big.base * 1.4, big);
+      t('22c. 入れる前は差0・−10% を押すと6月から後に差が出て、4〜5月は変わらない', /2027年6月 [\d,]+ 0 /.test(T0) && /2027年6月 [\d,]+ −[\d,]+ /.test(T) && /2027年4月 [\d,]+ 12%になった時 −[\d,]+ /.test(T) && T.includes('12か月の合計（仮の値（告示前））'), T.slice(0, 600));
+      t('22d. 新しい読み取り・書き込みは0本', q.sent.length === sentBefore, q.sent.slice(sentBefore));
+      await v.fill('#msIn_day', '-5'); await v.press('#msIn_day', 'Tab');
+      t('22e. 欄に入れて Tab を押すと、入れた値が残り、焦点は次の欄へ移る', await v.$eval('#msIn_day', (e) => e.value) === '-5' && await v.$eval('#msIn_visit', (e) => e.value) === '-10' && await v.evaluate(() => document.activeElement.id) === 'msIn_sogo', await v.evaluate(() => document.activeElement.id));
+      await v.keyboard.type('-1'); await v.keyboard.press('Enter'); await v.keyboard.type('5'); await v.keyboard.press('Enter');
+      t('22k. Enter で確かめた後に続けて打っても、文字は後ろに入る', await v.$eval('#msIn_sogo', (e) => e.value) === '-15' && await v.evaluate(() => document.activeElement.id) === 'msIn_sogo', await v.$eval('#msIn_sogo', (e) => e.value));
+      await v.evaluate(() => { REV.force = true; renderRoster(); });
+      t('22f. 画面を作り直しても、入れた値と表が残る', await v.$('#revMs .kmo-tbl') !== null && await v.$eval('#msIn_visit', (e) => e.value) === '-10');
+      const nm = await v.evaluate(() => roster.map((r) => r.name).filter(Boolean)), left = await v.evaluate(() => JSON.stringify(Object.assign({}, localStorage)) + JSON.stringify(Object.assign({}, sessionStorage)) + location.href);
+      t('22g. 節に氏名を出さず、端末・住所・console に仮の値が残らない・画面の例外0件', !nm.some((n) => T.includes(n)) && !/moshimo|kmo|仮の値/.test(left) && !q.logs.some((x) => /仮の値|moshimo/.test(x)) && q.errs.length === 0, q.errs);
+      await v.emulateMedia({ media: 'print' });
+      t('22h. 印刷に出ない', !(await seen(v, '#revMs')));
+      await v.emulateMedia({ media: 'screen' });
+    }
+    const lay = await v.evaluate(() => ({ over: document.documentElement.scrollWidth - document.documentElement.clientWidth, cut: [...document.querySelectorAll('#revMs .rev-tw')].filter((e) => e.scrollWidth > e.clientWidth + 1).length, small: [...document.querySelectorAll('#revMs button,#revMs input')].filter((e) => e.getBoundingClientRect().height < 44).length, fs: parseFloat(getComputedStyle(document.querySelector('#revMs input')).fontSize) }));
+    t('22i. ' + at + '：横にはみ出さない・表の右が切れない・押す所は44px以上・入力の文字は16px以上', lay.over <= 0 && lay.cut === 0 && lay.small === 0 && lay.fs >= 16, lay);
+    if (shots) { fs.mkdirSync(shots, { recursive: true }); await v.addStyleTag({ content: '#suReportBtn,#suAppNavBtn{visibility:hidden}' }); await v.locator('#revMs').screenshot({ path: path.join(shots, 'moshimo-' + w + '.png') }); }
+    if (w === 1280) {
+      Object.assign(q.who, OFFICE); await v.evaluate(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'sb-check-auth-token' })); });
+      await v.waitForFunction(() => revSt_ === 'no', null, { timeout: 10000 });
+      t('22j. 事務所のアカウントへ替わると、節が画面から消える', !(await seen(v, '#revMs')));
     }
     await q.ctx.close();
   }

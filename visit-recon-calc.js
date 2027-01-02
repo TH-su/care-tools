@@ -9,10 +9,13 @@
  *   4. 区分は身体・生活の数字だけを比べる（時間帯の割増・Ⅱ などの付く字は見ない）。読めない区分（総合事業・自費など）は比べず、数だけ返す
  *   5. 組にするのは同じ方の訪問どうしだけ。始まりが NEAR 分より離れたものは別の訪問とみなす（仮置き）
  *   6. 時刻の変更は、ワイズマンでは元の行を「止」にして新しい行を足す。先に「止」でない行と組にし、残った予定だけを「止」の行と組にする
+ *   7. 在宅（週間計画で「外部」の印）の方だけ、外へ行く職員の打刻・変更・中止（care-backend 統合 0301）を並べる（withPunch・2027-01-02 本人の決定 案 (a)）。
+ *      打刻が無いだけの訪問は、押し忘れか中止か分からないので、ほかの違いと分けて soft で返す。担当の職員がいない日は「対象外」で、違いに数えない
  */
 (function (root) {
   'use strict';
 
+  var TIGHT = 15;                       // 打刻を訪問に結ぶ時の、始まりの時刻の差の上限（仮置き）。隣の訪問に付けないため NEAR より狭くする
   var NEAR = 120;                       // 始まりがこの分数より離れたら別の訪問（仮置き）
   var MAX_ROWS = 3000, MAX_FILE = 8 * 1024 * 1024, MAX_OPEN = 40 * 1024 * 1024;
   var VAR = { '髙': '高', '﨑': '崎', '濵': '浜', '濱': '浜', '邊': '辺', '邉': '辺', '齋': '斎', '齊': '斉', '德': '徳', '瀨': '瀬', '澤': '沢', '廣': '広', '櫻': '桜', '國': '国', '嶋': '島', '𠮷': '吉' };
@@ -98,27 +101,147 @@
     c.forEach(function (x) { if (!hit.has(x.p) && !used.has(x.a)) { hit.set(x.p, x.a); used.add(x.a); } });
   }
 
-  /* 突き合わせる。戻り: { same, diffs:[{kinds, plan, act}], unread } */
-  function compare(plan, act) {
+  function gapKinds(p, a) {
+    var k = [], un = 0, x = svcKey(p.svc), y = svcKey(a.svc);
+    if (p.s !== a.s || p.e !== a.e) k.push('時刻が違う');
+    if (a.svc) { if (!x || !y) un = 1; else if (x !== y) k.push('区分が違う'); }
+    if (a.staff && p.staff && !sameStaff(p.staff, a.staff)) k.push('職員が違う');
+    return { kinds: k, unread: un };
+  }
+  /* 予定と実績を組にした一覧（合っている物は kinds が空） */
+  function unitsOf(plan, act) {
     var live = act.filter(function (a) { return !a.stop; }), stop = act.filter(function (a) { return a.stop; });
-    var hit = new Map(), used = new Set(), out = [], same = 0, unread = 0;
+    var hit = new Map(), used = new Set(), out = [];
     pair(plan, live, used, hit);
     pair(plan, stop, used, hit);
     plan.forEach(function (p) {
-      var a = hit.get(p), k = [];
-      if (!a) k.push('実績がない');
-      else if (a.stop) k.push('中止');
-      else {
-        if (p.s !== a.s || p.e !== a.e) k.push('時刻が違う');
-        var x = svcKey(p.svc), y = svcKey(a.svc);
-        if (a.svc) { if (!x || !y) unread++; else if (x !== y) k.push('区分が違う'); }
-        if (a.staff && p.staff && !sameStaff(p.staff, a.staff)) k.push('職員が違う');
-      }
-      if (k.length) out.push({ kinds: k, plan: p, act: a || null }); else same++;
+      var a = hit.get(p), g = !a ? { kinds: ['実績がない'], unread: 0 } : a.stop ? { kinds: ['中止'], unread: 0 } : gapKinds(p, a);
+      out.push({ kinds: g.kinds, plan: p, act: a || null, unread: g.unread });
     });
-    live.forEach(function (a) { if (!used.has(a)) out.push({ kinds: ['予定にない'], plan: null, act: a }); });
-    out.sort(function (x, y) { var p = x.plan || x.act, q = y.plan || y.act; return p.s - q.s || (p.name < q.name ? -1 : 1); });
-    return { same: same, diffs: out, unread: unread };
+    live.forEach(function (a) { if (!used.has(a)) out.push({ kinds: ['予定にない'], plan: null, act: a, unread: 0 }); });
+    return out;
+  }
+  function startOf(u) { return (u.plan || u.act || u.punch).s; }
+  function nameOf(u) { return (u.plan || u.act || u).name; }
+  function byStart(x, y) { return startOf(x) - startOf(y) || (nameOf(x) < nameOf(y) ? -1 : 1); }
+
+  /* 突き合わせる。戻り: { same, diffs:[{kinds, plan, act}], unread } */
+  function compare(plan, act) {
+    var us = unitsOf(plan, act), unread = 0, out = [];
+    us.forEach(function (u) { unread += u.unread; if (u.kinds.length) out.push({ kinds: u.kinds, plan: u.plan, act: u.act }); });
+    return { same: us.length - out.length, diffs: out.sort(byStart), unread: unread };
+  }
+
+  /* 在宅の方の名前 → { assigned, list }。同じ名前の方が2人以上いる時は、誰の打刻か決められないので比べない（推測しない） */
+  function punchBook(day, src) {
+    var n = Object.create(null), book = Object.create(null), by = Object.create(null);
+    (src.residents || []).forEach(function (r) {
+      var k = r && r.id != null ? normName(r.name) : ''; if (!k) return;
+      (n[k] = n[k] || []).push(r);
+    });
+    (src.rows || []).forEach(function (x) { if (x && x.res != null) (by[x.res] = by[x.res] || []).push(x); });
+    Object.keys(n).forEach(function (k) {
+      if (n[k].length !== 1 || n[k][0].external !== true) return;
+      var id = String(n[k][0].id), g = Object.create(null), list = [];
+      (by[id] || []).forEach(function (x, i) {
+        var here = x.d === day, away = !here && x.pd === day;
+        if (!here && !away) return;
+        if (x.st === 'plan' && x.mv !== true) return;   // 打刻も変更も無い行（元に戻した物）
+        if (away && typeof x.ps !== 'number') return;
+        var key = x.pd == null ? 'a' + i : x.pd + '/' + x.ps + '/' + x.pe;
+        (g[key] = g[key] || []).push({ s: away ? x.ps : x.s, e: away ? x.pe : x.e, svc: away ? '' : str(x.cat), st: away ? 'away' : x.st, mv: x.mv === true,
+          ps: x.pd === day && typeof x.ps === 'number' ? x.ps : null, from: here && x.pd && x.pd !== day ? x.pd : '', to: away ? x.d : '', key: key });
+      });
+      /* 担当が2人以上いる方: 行った人の打刻があれば、行かなかった人の中止・変更は使わない */
+      Object.keys(g).forEach(function (q) {
+        var done = g[q].filter(function (x) { return x.st === 'done'; });
+        list = list.concat(done.length ? done : [g[q].sort(function (x, y) { return (x.st === 'skip') - (y.st === 'skip'); })[0]]);
+      });
+      book[k] = { list: list, assigned: (src.assign || []).some(function (a) { return a && String(a.res) === id && a.from <= day && (a.to == null || a.to >= day); }) };
+    });
+    return book;
+  }
+  /* 同じ名前の方がいて打刻を並べられない在宅の方の数 */
+  function twinsOf(src) {
+    var n = Object.create(null), c = 0;
+    (src.residents || []).forEach(function (r) { var k = r ? normName(r.name) : ''; if (k) n[k] = (n[k] || 0) + 1; });
+    (src.residents || []).forEach(function (r) { if (r && r.external === true && n[normName(r.name)] > 1) c++; });
+    return c;
+  }
+  /* 予定・実績に、外の支援の打刻を並べて比べる。src: { residents:[{id,name,external}], rows, assign }（週間計画の利用者と、統合 0301 の答え）。
+     戻り: compare と同じ形に、soft（実績はあるのに打刻だけが無い訪問）と、在宅の方の punch を足した物。punch: 打刻の行 か { st:'none' }（打刻なし）か { st:'out' }（担当がいない＝対象外） */
+  function withPunch(plan, act, day, src) {
+    var us = unitsOf(plan, act), book = punchBook(day, src), unread = 0, out = [], soft = [], same = 0;
+    Object.keys(book).forEach(function (k) {
+      var b = book[k], mine = us.filter(function (u) { return normName(nameOf(u)) === k; }), c = [], held = new Set(), keys = Object.create(null);
+      /* その日のうちに時刻を大きく変えた時: 元の予定と、新しい時刻の実績を1件にまとめる */
+      b.list.forEach(function (x) {
+        if (x.ps == null || !x.mv || (x.st !== 'done' && x.st !== 'plan')) return;
+        var p = null, a = null;
+        mine.forEach(function (u) {
+          if (u.plan && (!u.act || u.act.stop) && !held.has(u) && u.plan.s === x.ps) p = p || u;
+          if (!u.plan && u.act && !u.act.stop && !held.has(u) && Math.abs(u.act.s - x.s) <= NEAR && (!a || Math.abs(u.act.s - x.s) < Math.abs(a.act.s - x.s))) a = u;
+        });
+        if (!p || !a) return;
+        var g = gapKinds(p.plan, a.act);
+        p.act = a.act; p.kinds = g.kinds; p.unread = g.unread; p.punch = x; held.add(p); held.add(a); keys[x.key] = 1; x.used = true;
+        us.splice(us.indexOf(a), 1); mine.splice(mine.indexOf(a), 1);
+      });
+      b.list.forEach(function (x) {
+        if (x.used) return;
+        mine.forEach(function (u) {
+          if (held.has(u)) return;
+          var d = Infinity, w = x.ps != null ? x.ps : x.s;
+          if (u.plan) d = Math.min(Math.abs(u.plan.s - w), Math.abs(u.plan.s - x.s));
+          if (u.act) d = Math.min(d, Math.abs(u.act.s - x.s));
+          if (d <= TIGHT) c.push({ x: x, u: u, d: d + (x.st === 'done' ? 0 : x.st === 'plan' ? 0.3 : 0.6) });
+        });
+      });
+      c.sort(function (p, q) { return p.d - q.d || p.x.s - q.x.s; });
+      c.forEach(function (q) { if (!q.x.used && !q.u.punch) { q.u.punch = q.x; q.x.used = true; keys[q.x.key] = 1; } });
+      /* 予定に無い実績が残っていれば、少し離れた打刻（足した支援など）を結ぶ */
+      b.list.forEach(function (x) {
+        if (x.used || keys[x.key] || (x.st !== 'done' && x.st !== 'plan')) return;
+        var best = null;
+        mine.forEach(function (u) { if (!u.plan && u.act && !u.punch && Math.abs(u.act.s - x.s) <= NEAR && (!best || Math.abs(u.act.s - x.s) < Math.abs(best.act.s - x.s))) best = u; });
+        if (best) { best.punch = x; x.used = true; keys[x.key] = 1; }
+      });
+      b.list.forEach(function (x) {
+        if (x.used || keys[x.key]) return;
+        var nm = ''; (src.residents || []).some(function (r) { if (r && normName(r.name) === k) { nm = str(r.name).trim(); return true; } return false; });
+        var off = x.st !== 'done' ? null : act.filter(function (a) {
+          return a.stop && normName(a.name) === k && Math.abs(a.s - x.s) <= TIGHT && !us.some(function (u) { return u.act === a; });
+        })[0];
+        if (off) us.push({ name: nm, kinds: ['打刻したのに実績が中止'], plan: null, act: off, punch: x, unread: 0, lone: true });
+        else if (x.st === 'done') us.push({ name: nm, kinds: ['打刻したのに実績がない'], plan: null, act: null, punch: x, unread: 0, lone: true });
+        else if (x.st === 'plan') us.push({ name: nm, kinds: ['変えた予定の実績がない'], plan: null, act: null, punch: x, unread: 0, lone: true });
+      });
+      mine.forEach(function (u) {
+        var x = u.punch, live = u.act && !u.act.stop;
+        function swap(a, t) { var i = u.kinds.indexOf(a); if (i >= 0) u.kinds[i] = t; else u.kinds.push(t); }
+        if (!x && ((u.plan && u.plan.e > 1440) || (u.act && u.act.e > 1440))) { u.punch = { st: 'over' }; return; }   // 日をまたぐ訪問は、本人の画面に出ない＝打刻できない
+        if (!x) { u.punch = { st: b.assigned ? 'none' : 'out' }; if (b.assigned && live) u.soft = true; return; }
+        if (x.st === 'done') {
+          if (!u.act) swap('実績がない', '打刻したのに実績がない');
+          else if (!live) swap('中止', '打刻したのに実績が中止');
+          else {
+            if (x.s !== u.act.s || x.e !== u.act.e) u.kinds.push('打刻と時刻が違う');
+            var p = svcKey(x.svc), a = svcKey(u.act.svc);
+            if (p && a && p !== a) u.kinds.push('打刻と区分が違う');
+          }
+        } else if (live && x.st === 'skip') u.kinds.push('中止にしたのに実績がある');
+        else if (live && x.st === 'away') u.kinds.push('別の日へ変えたのに実績がある');
+        else if (live) {
+          if (x.s !== u.act.s || x.e !== u.act.e) u.kinds.push('変えた予定と時刻が違う'); else u.soft = true;
+        }
+      });
+    });
+    us.forEach(function (u) {
+      unread += u.unread;
+      var o = { kinds: u.kinds, plan: u.plan, act: u.act, name: nameOf(u), punch: u.punch || null };
+      if (u.kinds.length) out.push(o); else if (u.soft) soft.push(o); else same++;
+    });
+    return { same: same, diffs: out.sort(byStart), unread: unread, soft: soft.sort(byStart), ext: Object.keys(book).length, twins: twinsOf(src) };
   }
 
   /* ファイルの名前から日付を読む（20261225・2026-12-25・1225）。月日だけなら今日までのいちばん近い年。読めなければ空 */
@@ -202,6 +325,6 @@
     return out;
   }
 
-  root.VisitRecon = { NEAR: NEAR, normName: normName, sameStaff: sameStaff, svcKey: svcKey, toMin: toMin, hm: hm, readTable: readTable, planOf: planOf, compare: compare, dateOf: dateOf, splitText: splitText, readXlsx: readXlsx };
+  root.VisitRecon = { NEAR: NEAR, normName: normName, sameStaff: sameStaff, svcKey: svcKey, toMin: toMin, hm: hm, readTable: readTable, planOf: planOf, compare: compare, withPunch: withPunch, dateOf: dateOf, splitText: splitText, readXlsx: readXlsx };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.VisitRecon;
 })(typeof window !== 'undefined' ? window : globalThis);

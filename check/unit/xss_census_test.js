@@ -263,6 +263,9 @@ const CENSUS = {
   "accounts.js": [],
   "app-access.html": [],
   "app-access.js": [],
+  "app-access-calc.js": [],   // 変更の記録・試し見・紙の純関数（2027-01-02）: 画面に触らない
+  "app-access-more.js": [],   // 足した4つの節（2027-01-02）: 代入なし（createElement と textContent だけ）
+  "su-retdev-badge.js": [],   // メニューの退職した方の端末の札（2027-01-02）: 代入なし（su-tile-badge.js が textContent で出す）
   "admission-kpi-calc.js": [],   // 段階ごとの集計（経路別・2026-12-12）: 代入なし（HTML の文字列を返すだけ・値は esc を通す）
   "admission-flow.html": [
     [E, "$('lgrp').innerHTML = defs.map(function (d) { var on = (listGroup === d[0]); return '<button type=\"button\" data-g=\"' + d[0] + '\" class=\"' + (on ? 'on' : '') + '\" aria-pressed=\"' + (on ? 'true' : 'false') + '\">' + esc(d[1]) + '<b>' + n[d[0]] + '</b></button>'; }).join('')"],
@@ -510,6 +513,12 @@ const CENSUS = {
   "samebld-diff-calc.js": [],   // 同一建物減算の差の見込みの計算の純関数（2026-12-31）: 画面に触らない
   "rm-samebld.js": [
     [E, "box.innerHTML = h"],   // 同一建物減算の差の見込み（2026-12-31）: 率・月・金額・文は全部 esc
+  ],
+  "kaitei-moshimo-calc.js": [],   // 改定のもしもの計算の純関数（2027-01-02）: 画面に触らない
+  "rm-moshimo.js": [
+    [E, "box.innerHTML = H2 + st"],   // 改定のもしも（2027-01-02）: 決まった見出しと決まった文（esc）
+    [E, "box.innerHTML = H2 + head(C)"],   // 入力欄の文字・項目名・見本の数は全部 esc
+    [E, "ob.innerHTML = o"],   // 月・金額・項目名・文は全部 esc
   ],
   "res-photo-calc.js": [],   // 顔写真の純関数（2026-12-02）: 代入なし
   "fs-aud-calc.js": [],   // フェイスシートの渡す相手と渡した控えの純関数（2026-12-20）: 代入なし

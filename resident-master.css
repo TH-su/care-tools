@@ -1989,6 +1989,17 @@ body.meal-on #sc-list{max-width:none}
 .rev-vac h2{font-size:1.125rem; margin:0}
 .rev-vac>.rev-note{margin:2px 0 10px}
 .rev-vac h3{font-size:1rem; margin:14px 0 6px}
+/* 改定のもしも（2027-01-02 本人指示・管理者だけ・画面だけ） */
+#revMs .kmo-big{margin:10px 0 6px; padding:10px 14px; border:3px solid var(--g9); background:var(--g1); color:var(--g9); font-size:1.375rem; font-weight:700; text-align:center}
+#revMs .kmo-form{margin:10px 0; padding:10px 0; border-top:1px solid var(--g2); border-bottom:1px solid var(--g2)}
+#revMs .kmo-row{display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:0 0 6px}
+#revMs .kmo-lab{flex:0 0 15em; font-weight:600}
+#revMs .kmo-in{width:6em; min-height:44px; padding:6px 8px; border:1px solid var(--g3); border-radius:6px; font-size:1rem; text-align:right}
+#revMs .kmo-in[aria-invalid="true"]{border-color:#b00020; border-width:2px}
+#revMs .kmo-bad{color:#b00020; font-weight:600}
+#revMs .kmo-pre{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px}
+#revMs .kmo-tbl .kmo-grp th{text-align:left; background:var(--g1); font-weight:700}
+@media (max-width:700px){ #revMs .kmo-lab{flex-basis:100%} #revRoot #revMs .kmo-tbl th,#revRoot #revMs .kmo-tbl td,#revRoot #revMs .kmo-tbl caption{white-space:normal; word-break:keep-all; overflow-wrap:anywhere; padding-inline:4px} }
 .vac-two{display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:0 16px}
 .vac-fold{margin-top:10px}
 .vac-fold .rev-tw{margin:0 0 6px}

@@ -15,7 +15,9 @@
 <link rel="preload" as="script" href="su-app-gate.js?v=2026-12-31">
 <link rel="preload" as="script" href="su-menu.js?v=2026-12-31">
 <link rel="preload" as="script" href="accounts-noemail.js?v=2026-12-12">
-<link rel="preload" as="script" href="app-access.js?v=2026-12-31.2">
+<link rel="preload" as="script" href="app-access-calc.js?v=2027-01-02">
+<link rel="preload" as="script" href="app-access.js?v=2027-01-02">
+<link rel="preload" as="script" href="app-access-more.js?v=2027-01-02">
 <link rel="preload" as="script" href="app-access-devices.js?v=2026-12-03.2">
 <link rel="preload" as="script" href="su-shell.js?v=2026-12-28">
 <link rel="preload" as="script" href="su-net.js?v=2026-11-12.2">
@@ -35,7 +37,7 @@
   ★端末の用途（2026-11-08 代表者の決定 段3 案A・統合 0081）: 最近見た端末の用途と呼び名を、管理者が1台ずつ決める（app-access-devices.js）。
 -->
 <link rel="stylesheet" href="su-auth.css?v=2026-09-26">
-<link rel="stylesheet" href="app-access.css?v=2026-12-31">
+<link rel="stylesheet" href="app-access.css?v=2027-01-02">
 <!-- 見た目の共通の型（画面だけ・印刷は変えない・代表者の決定 2026-11-02） -->
 <link rel="stylesheet" href="su-theme.css?v=2026-12-26">
 <!-- 見出しの「← メニュー」とログイン中の役割の札の見た目（画面だけ・印刷しない・2026-11-12） -->
@@ -78,6 +80,7 @@
       </section>
       <section class="cd mx-card">
         <h2 id="mx-h">アプリ × 区分</h2>
+        <p class="aa-print-row"><button type="button" class="btn sm" id="b-print" hidden>この表を紙に刷る（A4 1枚）</button></p>
         <div class="mx-wrap" tabindex="0" role="region" aria-labelledby="mx-h">
           <table class="mx" id="mx"></table>
         </div>
@@ -88,6 +91,33 @@
       <h2>管理者だけの画面（変えられません）</h2>
       <ul class="fixed" id="fixed"></ul>
     </section>
+
+    <!-- 足した3つの節（本人指示 2027-01-02・動きは app-access-more.js・管理者だけ・読むだけ／端末の取り消しだけ書く） -->
+    <div id="v-more" hidden>
+      <section class="cd" aria-labelledby="pv-h">
+        <h2 id="pv-h">メニューの試し見 <span class="n" id="pv-n"></span></h2>
+        <p class="muted">区分を選ぶと、その区分の人のメニューに今出るボタンを並べます。見るだけで、何も変わりません。その人としてログインし直す必要はありません。</p>
+        <p><label for="pv-sel">区分</label> <select id="pv-sel" class="pp-sel pv-sel"></select></p>
+        <p class="muted" id="pv-note"></p>
+        <div id="pv-out" class="pv-out"></div>
+        <p class="muted">その人だけの決まりを付けた人は、左の名前を押して表の右端の列で確かめてください。端末の用途が「現場」の端末では、事務所向けのボタンはここに出ていても出ません。施設で使わないと決めたアプリ・施設に無い事業所のボタンも、ここには出ていても出ません。「使い方・困った時」は必ず出ます。</p>
+      </section>
+      <section class="cd" aria-labelledby="lg-h">
+        <h2 id="lg-h">変更の記録（直近30日）</h2>
+        <p class="muted">「保存する」を押した時に、いつ・誰が・どのアプリのどの区分を・どう変えたかが残ります。退職した方の端末を取り消した記録も、ここに出ます。</p>
+        <div id="lg-msg" class="msg" role="status" aria-live="polite"></div>
+        <ul class="lg-list" id="lg-list"></ul>
+        <div class="acts"><button type="button" class="btn sm" id="lg-reload">読み直す</button></div>
+      </section>
+      <section class="cd" aria-labelledby="rt-h">
+        <h2 id="rt-h">退職した方に残っている端末</h2>
+        <p class="muted">職員マスタに退職の日が入り、その日を過ぎた方のうち、「自分の勤怠」で登録したスマホが残っている方です。取り消すと、そのスマホからは自分の勤怠を開けなくなります。</p>
+        <div id="rt-msg" class="msg" role="status" aria-live="polite"></div>
+        <ul class="rt-list" id="rt-list"></ul>
+        <div class="acts"><button type="button" class="btn sm" id="rt-reload">読み直す</button></div>
+        <p class="muted">ログインのアカウント（メールアドレス）に結んだ端末は、ここには出ません。<a href="accounts.html">使える人の管理</a> でその人を停止すると、その人の端末も使えなくなります。</p>
+      </section>
+    </div>
 
     <section class="cd sticky-acts" aria-live="polite">
       <p class="muted" id="state">まだ保存していない変更はありません。</p>
@@ -109,13 +139,24 @@
   </section>
 </main>
 
+<!-- 区分の表の紙（A4 1枚・区分 × アプリ・本人指示 2027-01-02）。画面では出さない。氏名・メールアドレスは入れない。中身は app-access-more.js が刷る時に入れる -->
+<section id="aa-sheet" class="aa-sheet" hidden>
+  <h1 class="sh-h su-print-head-host">アプリの使える人（区分ごとの表）<span class="su-print-head su-print-head-abs" data-su-print-head="name date"></span></h1>
+  <table class="sh-table" id="sh-table"></table>
+  <p class="sh-note">○＝メニューにボタンが出て使える　―＝ボタンが出ず使えない　管理者は全部を使えます。「区分なし」は、区分を付けていない人の列です。</p>
+  <p class="sh-note" id="sh-stop">※ の付いたアプリは、「―」の人にはデータの読み書きもできません。</p>
+  <p class="sh-note">「訪問」「通所」の列は、事務所の人に付けた時の内容です。現場の人に付けた時は、事務所向けのアプリ（現場の人には開けないアプリ）は使えません。人ごとに付けた決まりは、この表には入っていません。端末の用途が「現場」の端末では、事務所向けのアプリは開きません。</p>
+</section>
+
 <script src="su-errors.js?v=2026-12-23"></script>
 <script src="supabase-js-2.112.4.js"></script>
 <script src="su-auth.js?v=2026-11-21"></script>
 <script src="su-app-gate.js?v=2026-12-31"></script>
 <script src="su-menu.js?v=2026-12-31"></script>
 <script src="accounts-noemail.js?v=2026-12-12"></script>
-<script src="app-access.js?v=2026-12-31.2"></script>
+<script src="app-access-calc.js?v=2027-01-02"></script>
+<script src="app-access.js?v=2027-01-02"></script>
+<script src="app-access-more.js?v=2027-01-02"></script>
 <script src="app-access-devices.js?v=2026-12-03.2"></script>
 <script src="su-shell.js?v=2026-12-28"></script>
 <script src="su-net.js?v=2026-11-12.2"></script>

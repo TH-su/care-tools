@@ -333,7 +333,16 @@ function revSb_(how){
   RmLazy.loadFile('rm-samebld.js?v=2026-12-31').then(function(){ if(revOk_()&&curView==='rev'&&window.RmSameBld) window.RmSameBld.open(); })
     .catch(function(e){ rmNote_('同一建物減算の差の見込み（部品）', e); var b=$('sbOpen'); if(b){ b.disabled=false; b.textContent='差の見込みを出す'; } toast('差の見込みの部品を読めませんでした。電波・Wi-Fi を確かめて、もう一度押してください'); });
 }
-function revPurge_(){ if(window.RmVacancy) window.RmVacancy.purge(); if(window.RmBill) window.RmBill.purge(); if(window.RmSameBld) window.RmSameBld.purge(); csDouitsu_=null; REV.stRedo={}; csShare_=null; REV.form={}; REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; REV.plan=[]; REV.stopDb={}; REV.stopForm=null; REV.stopGen++; REV.welDb={}; REV.welForm=null; REV.welGen++; REV.svc={}; REV.svcGen++; REV.auto=null; REV.typ=null; REV.autoOpen=false; REV.sel=''; REV.csAsked=false; csRateMaster_=null; }
+/* 改定のもしも（2027-01-02）。「もしもを入れる」を押すまで部品を読まない */
+function revMs_(how){
+  if(!revOk_()||!window.RmLazy) return;
+  if(window.RmMoshimo){ if(how==='open') window.RmMoshimo.open(); else window.RmMoshimo.show(how==='force'); return; }
+  if(how!=='open') return;
+  var t=$('msOpen'); if(t){ t.disabled=true; t.textContent='読み込み中…'; }
+  RmLazy.loadFile('rm-moshimo.js?v=2027-01-02').then(function(){ if(revOk_()&&curView==='rev'&&window.RmMoshimo) window.RmMoshimo.open(); })
+    .catch(function(e){ rmNote_('改定のもしも（部品）', e); var b=$('msOpen'); if(b){ b.disabled=false; b.textContent='もしもを入れる'; } toast('改定のもしもの部品を読めませんでした。電波・Wi-Fi を確かめて、もう一度押してください'); });
+}
+function revPurge_(){ if(window.RmVacancy) window.RmVacancy.purge(); if(window.RmBill) window.RmBill.purge(); if(window.RmSameBld) window.RmSameBld.purge(); if(window.RmMoshimo) window.RmMoshimo.purge(); csDouitsu_=null; REV.stRedo={}; csShare_=null; REV.form={}; REV.st=null; REV.stTried={}; REV.stBad=0; REV.stGen++; REV.stLoading=false; REV.plan=[]; REV.stopDb={}; REV.stopForm=null; REV.stopGen++; REV.welDb={}; REV.welForm=null; REV.welGen++; REV.svc={}; REV.svcGen++; REV.auto=null; REV.typ=null; REV.autoOpen=false; REV.sel=''; REV.csAsked=false; csRateMaster_=null; }
 function revPaintStatus_(){
   var el=$('revStatus'); if(!el) return;
   el.textContent=revStatusText_();
@@ -475,7 +484,7 @@ function revHtml(mainOnly){
   if(mainOnly) return {main:h, o:o};
   return '<div class="rev" id="revRoot">'+hd+'<section id="revVac" class="rev-vac" aria-label="空室と案件"></section>'+
      '<section id="revBill" class="rev-vac" aria-label="月の請求の下書き"><h2>🧾 月の請求の下書き</h2><p class="rev-note">利用料・自費サービス・トロミ代・消耗品を入居者ごとに1枚にまとめ、前の月から消えた項目と、消耗品の入金の遅れを出します。</p><button type="button" class="rev-btn" id="billOpen" data-rev="bill">下書きを作る</button></section>'+
-     '<section id="revSb" class="rev-vac" aria-label="同一建物減算の差の見込み"><h2>同一建物減算（訪問介護）が12%になった時の差の見込み</h2><button type="button" class="rev-btn" id="sbOpen" data-rev="samebld">差の見込みを出す</button></section><div id="revMain">'+h+'</div>'+revPlanHtml_()+revPremiseHtml_(o)+'</div>';
+     '<section id="revSb" class="rev-vac" aria-label="同一建物減算の差の見込み"><h2>同一建物減算（訪問介護）が12%になった時の差の見込み</h2><button type="button" class="rev-btn" id="sbOpen" data-rev="samebld">差の見込みを出す</button></section><section id="revMs" class="rev-vac" aria-label="改定のもしも"><h2>改定のもしも（令和9年6月から後の介護報酬の見込み）</h2><p class="rev-note">仮の値（告示前）を人がその場で入れて数えます。保存しません。</p><button type="button" class="rev-btn" id="msOpen" data-rev="moshimo">もしもを入れる</button></section><div id="revMain">'+h+'</div>'+revPlanHtml_()+revPremiseHtml_(o)+'</div>';
 }
 /* 数字の部分（大きな数字・グラフ・表・内訳・知らせ）だけを差し替える。入力欄はそのまま。
    ★マウスを押している間（押した部品が消えると1回目のクリックが効かない）は、離した後に差し替える */
@@ -496,7 +505,7 @@ function revRedrawMain_(){
   var fp=$('revFpu'); if(fp) fp.textContent=String(r.o.L.feePerUnit);
   var ll=$('revLimLine'); if(ll) ll.innerHTML=revLimLineText_(r.o.L);
   if(keep){ var el=$('revMain').querySelector(keep); if(el) el.focus(); }
-  revVac_(false); revBill_(); revSb_();
+  revVac_(false); revBill_(); revSb_(); revMs_();
 }
 /* 描き直した後に同じ部品へ戻るための目印（属性だけ・中身の値は使わない） */
 function revFocusKey_(el){
@@ -683,9 +692,10 @@ function revBind_(){
   function pick(e){ var t=e.target; while(t&&t!==box){ if(t.getAttribute&&t.getAttribute('data-rev')) return t; t=t.parentNode; } return null; }
   box.addEventListener('click',async function(e){
     if(curView!=='rev') return; var t=pick(e); if(!t) return; var a=t.getAttribute('data-rev');
-    if(a==='reload'){ REV.stopForm=null; REV.welForm=null; revEnsure(true); revRedraw_(); revVac_(true); revBill_('force'); revSb_('force'); }
+    if(a==='reload'){ REV.stopForm=null; REV.welForm=null; revEnsure(true); revRedraw_(); revVac_(true); revBill_('force'); revSb_('force'); revMs_('force'); }
     else if(a==='bill') revBill_('open');
     else if(a==='samebld') revSb_('open');
+    else if(a==='moshimo') revMs_('open');
     else if(a==='basis'){ REV.ui.basis=t.getAttribute('data-val')==='accrual'?'accrual':'cash'; revSaveUi_(); revRedrawMain_(); }
     else if(a==='sel'){ REV.sel=t.getAttribute('data-ym')||''; revRedrawMain_(); var d=$('revDetH'); if(d&&d.scrollIntoView) d.scrollIntoView({block:'nearest'}); }
     else if(a==='addplan') revAddPlan_();

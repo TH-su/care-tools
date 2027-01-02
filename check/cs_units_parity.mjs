@@ -11,6 +11,11 @@
 //     CS_UNITS_RECORD=<消す前の care-schedule.html> node check/unit/cs_units_calc_test.js
 //   （例: git show 97dbe13:care-schedule.html > /tmp/x.html。記録の時は切り出しの指紋が LEGACY_SHA と同じでなければ止まる）
 //
+// ★比べる「新しい計算」は、切り捨てに戻した計算（2027-01-02 代表者の指示「率を掛けるたびに四捨五入」）:
+//   旧い画面は切り捨てなので、今の cs-units-calc.js に下の TRUNC_BACK（今の行 → 前の切り捨ての行）を当てて「切り捨てに戻した計算」を組み立て、
+//   固定の答えと比べる。これで、四捨五入で変えたのが一覧の行だけで、ほかの式は旧い画面のままだと確かめられる。
+//   一覧の行は今の計算にちょうど1か所ずつ当たること（当たらなければ止まる）。四捨五入の答えそのものは cs_units_calc_test.js の7章が手計算で確かめる。
+//
 // 使い方（材料を渡す照合は、材料の旧い答えが固定の中にある時だけ使える）:
 //   node check/cs_units_parity.mjs <材料.json>
 // 材料の形: { ym:'2026-11', asOf:'2026-11-30', baseUnitPrice, office, rateMaster,
@@ -21,16 +26,50 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { buildLegacy, LEGACY_SHA } from './cs-units-legacy-build.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const require = createRequire(import.meta.url);
-let NEW = require(path.join(ROOT, 'cs-units-calc.js'));
-/* 試験から、わざと式を変えた新しい計算を差し込むための口（照合が違いを見逃さないことの確かめに使う） */
-export function useNewCalc(mod) { NEW = mod || require(path.join(ROOT, 'cs-units-calc.js')); }
+/* 今の行 → 2027-01-02 の四捨五入の前（切り捨て）の行。戻した行は前の式の字のまま（浮動小数の端まで旧い画面と同じにするため） */
+export const TRUNC_BACK = [
+  ['単位×率の分',
+    'function pctOf(units, pct) { return Math.floor((units * Math.round(pct * 1000) + 50000) / 100000); }',
+    'function pctOf(units, pct) { return Math.floor(units * pct / 100); }'],
+  ['単位×（1＋率）',
+    'function pctUp(units, pct) { return pctOf(units, 100 + pct); }',
+    'function pctUp(units, pct) { return Math.floor(units * (1 + pct / 100)); }'],
+  ['訪問の時間帯（段の表の値がある時は、いつもその値に足す）',
+    'if (zone && tierUnits !== undefined && tierUnits !== pctUp(base, tokuteijigyoPct)) return { label: codeKey, units: pctUp(tierUnits, zone.pct), base: base };',
+    'if (zone && tierUnits !== undefined) return { label: codeKey, units: tierUnits + Math.floor(tierUnits * zone.pct / 100), base: base };'],
+  ['訪問の時間帯（段の表の値が無い時は、基本に足す）',
+    'if (zone) units = pctUp(units, zone.pct);',
+    'if (zone) units += Math.floor(base * zone.pct / 100);'],
+  ['訪問の特定事業所加算（基本に足す）',
+    'if (tokuteijigyoPct > 0) units = pctUp(units, tokuteijigyoPct);',
+    'if (tokuteijigyoPct > 0) units += Math.floor(base * tokuteijigyoPct / 100);'],
+];
+/* 一覧の数と中身の指紋。試験が固定の値と比べる（行を足すだけで関係の無い式の変更が照合を通るのを防ぐ） */
+export function truncInfo(list = TRUNC_BACK) {
+  return [list.length, crypto.createHash('sha256').update(JSON.stringify(list)).digest('hex')];
+}
+export function truncSource(src) {
+  return TRUNC_BACK.reduce((s, [name, now, before]) => {
+    const hit = s.split(now).length - 1;
+    if (hit !== 1) throw new Error('切り捨てに戻す行が1か所に当たりません（' + hit + 'か所）: ' + name);
+    return s.replace(now, () => before);
+  }, src);
+}
+/* 文字列の計算を、ほかの写しに触れずに読み込む */
+export function loadCalc(src) {
+  const m = { exports: {} };
+  new Function('module', 'globalThis', src)(m, {});
+  return m.exports;
+}
+const truncCalc = () => loadCalc(truncSource(fs.readFileSync(path.join(ROOT, 'cs-units-calc.js'), 'utf8')));
+let NEW = truncCalc();
+/* 試験から、わざと式を変えた新しい計算を差し込むための口（照合が違いを見逃さないことの確かめに使う）。null で切り捨てに戻した計算へ */
+export function useNewCalc(mod) { NEW = mod || truncCalc(); }
 const PAIRS_FILE = path.join(ROOT, 'check', 'fixtures', 'cs-units-pairs.json');
 const RECORD = process.env.CS_UNITS_RECORD || '';
 let LEGACY_SRC = null, PAIRS = null;
@@ -100,6 +139,31 @@ function legacyOne(box, res) {
 
 const FIELDS = ['level', 'limit', 'weekUnits', 'monthUnits', 'welfareUnits', 'totalUnits', 'pct', 'copayRate', 'copayAmt', 'fee', 'expectedUnits', 'feeExpected'];
 
+/* ★旧い計算と違ってよい所（2027-01-02 本人指示「通所の処遇改善の数え方を直して」）:
+     通所の1コマで、事業所情報の処遇改善の率と同一建物減算の両方が 0 より大きい時だけ、
+     旧い計算は「減算を引く前の単位に率を掛けてから減算を引く」、新しい計算は「減算を引いた後の単位に率を掛ける」。
+     違ってよいのは、その1コマの単位（units）と内訳の「処遇改善加算」の行だけ。旧い答えから新しい式の期待値を作って比べる
+     （週・月の単位・限度額・自己負担・display・limitUnits は旧い答えと同じでなければ違いに数える）。 */
+let FIXED = 0;
+export function fixedCount() { return FIXED; }
+function daycareFix(input, ev, o) {
+  const a = (input.office && typeof input.office === 'object' && !Array.isArray(input.office) && input.office.daycareAddons) || {};
+  const n = Number(a.nursingKasan) || 0, g = Number(a.douitsuGensan) || 0;
+  if (!ev || ev.serviceType === 'visit' || !(n > 0) || !(g > 0) || !Array.isArray(o.breakdown) || typeof o.display !== 'number') return o;
+  if (!o.breakdown.some((r) => r.label === '同一建物減算')) return o;   /* 算定対象外（介護度に表が無い）などは旧い答えのまま */
+  const after = Math.max(0, o.display - g);
+  const units = Math.floor(after * (1 + n / 100));
+  const nu = units - after;
+  const breakdown = [];
+  o.breakdown.forEach((r) => {
+    if (r.label === '処遇改善加算') return;
+    if (r.label === '同一建物減算' && nu > 0) breakdown.push({ label: '処遇改善加算', units: nu, outsideLimit: true });
+    breakdown.push(r);
+  });
+  FIXED++;
+  return { units, display: o.display, limitUnits: o.limitUnits, breakdown };
+}
+
 export function runParity(input) {
   const box = RECORD ? legacyBox(input) : null;
   const spans = input.spans || {};
@@ -130,7 +194,8 @@ export function runParity(input) {
     }
     for (const evId of Object.keys(old.events)) {
       events++;
-      const o = old.events[evId], n = nu.events[evId];
+      const n = nu.events[evId];
+      const o = daycareFix(input, (r.events || []).find((e) => e && String(e.id) === evId), old.events[evId]);
       if (!n) { diffs.push({ id: r.id, field: 'event-missing' }); continue; }
       for (const f of ['units', 'display', 'limitUnits', 'breakdown']) if (JSON.stringify(o[f]) !== JSON.stringify(n[f])) diffs.push({ id: r.id, field: 'event.' + f });
     }
