@@ -1,6 +1,6 @@
 /* check/kintai_fix_e2e.mjs — 勤怠管理の「要確認の案」「指示を先に入れる」「直しの件数と締めの日数」の通し試験（本人指示 2027-01-02）
  *   node check/kintai_fix_e2e.mjs（check/ で npm install 済みか NODE_PATH に playwright）
- * 偽のデータベース（保存した中身を持つ）と本物の Chromium で確かめる。★架空データだけ（見本 一郎・二美・三太）。今日は 2026-01-14 09:00。
+ * 偽のデータベース（保存した中身を持つ）と本物の Chromium で確かめる。★架空データだけ（見本 甲一・二美・三太）。今日は 2026-01-14 09:00。
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +23,7 @@ function world(o) {
   m.absences = []; m.leave_uses = []; m.settings = { config: { earlyAlertMin: 35, overtimeAlertMin: 25 }, rev: 3 };
   m.punches = [P('sK01', 'in', '2026-01-05', '09:00'), P('sK01', 'out', '2026-01-05', '18:40'), P('sK01', 'in', '2026-01-06', '08:20'), P('sK01', 'out', '2026-01-06', '18:30'), P('sK01', 'in', '2026-01-07', '09:00'),
     P('sK01', 'in', '2026-01-08', '09:00'), P('sK01', 'out', '2026-01-08', '21:00'), P('sK01', 'in', '2026-01-13', '09:00'), P('sK01', 'out', '2026-01-13', '18:40')];
-  return Object.assign({ m, calls: [], reqs: [{ id: 'r1', staff_id: 'sK01', name: '見本 一郎', staff_active: true, kind: 'overtime', work_date: '2026-01-13', ym: YM, body: { ot_until: iso('2026-01-13', '18:30') }, reason: '見本の会議', status: 'pending', rev: 1, created_at: iso('2026-01-13', '18:45') }], edits: [], reqFail: false, conflict: false }, o || {});
+  return Object.assign({ m, calls: [], reqs: [{ id: 'r1', staff_id: 'sK01', name: '見本 甲一', staff_active: true, kind: 'overtime', work_date: '2026-01-13', ym: YM, body: { ot_until: iso('2026-01-13', '18:30') }, reason: '見本の会議', status: 'pending', rev: 1, created_at: iso('2026-01-13', '18:45') }], edits: [], reqFail: false, conflict: false }, o || {});
 }
 async function open(browser, base, w, tab, vp) {
   const ctx = await browser.newContext({ viewport: vp || { width: 1280, height: 900 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
@@ -152,7 +152,7 @@ try {
     await page.click('#k-np30 [data-act="sched-open"]');
     t('「予定を直す」でその人・その日の窓が開く', await page.evaluate(() => document.getElementById('sc-sid').value === 'sK02' && document.getElementById('sc-from').value === '2026-01-14'));
     await page.click('#g-dlg [data-act="dlg-close"]'); await page.click('#k-np30 [data-act="edit"]');
-    t('「打刻・欠勤を入れる」でその人・その日の窓が開く', /見本 二美 さん/.test(await page.textContent('#g-dlg')) && /1\/14/.test(await page.textContent('#g-dlg')));
+    t('「打刻・欠勤を入れる」でその人・その日の窓が開く', /見本 乙二 さん/.test(await page.textContent('#g-dlg')) && /1\/14/.test(await page.textContent('#g-dlg')));
     t('画面のエラー 0', errs.length === 0, errs); await ctx.close();
   }
   console.log('\n— iPhone の幅 —');
