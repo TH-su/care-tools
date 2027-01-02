@@ -4,6 +4,10 @@ paths:
   - "unsent-calc.js"
   - "check/unit/unsent_calc_test.js"
   - "check/unit/unsent_entry_test.js"
+  - "unsent.js"
+  - "supplies.html"
+  - "admission-flow.html"
+  - "/index.html"
 ---
 # 未送信の一覧 の決まり（CLAUDE.md §3 から移した・2027-01-02）
 
