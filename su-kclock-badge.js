@@ -19,6 +19,8 @@
  * ★締めの前の下見の札と年末年始手当の確かめの札（2027-01-01 本人指示・文と出す日は仮置き）: 別の札・別の口（kintai_preview_badge・kintai_newyear_badge・統合 0298）。
  *   下見は締め日の5日前と当日だけ「下見 残りn件」（その日に勤怠管理の画面が数えた数・まだ数えていない日は「下見 未確認」）、
  *   年末年始は 1/1〜1/10 の間だけ「年末年始手当の確かめ n名」。数だけで、役割・端末・残さない決まりは上の札と同じ。
+ * ★3日たっても確認していない、外の支援の予定の変更の札（2027-01-02 本人指示・文と位置は仮置き）: 別の札・別の口（kintai_ext_stale_badge・統合 0300）。
+ *   最後に変わってから3日たち、まだ「確認した」を押していない変更・中止の数だけを「支援の変更 3日未確認 n件」と出す。0件・口が無い時は出さない。
  *   使い方（index.html）: SUKclockBadge.start(root) / SUKclockBadge.apply(root)（組み立て直した後に付け直すだけ・通信しない）
  *   公開の前の確かめ（check/facility-secret-check.mjs）は、この部品の checkSection をそのまま使う。
  *   試験は check/unit/su_kclock_badge_test.js
@@ -59,6 +61,13 @@
     return n > 0 ? '年末年始手当の確かめ ' + n + '名' : '';
   }
 
+  /* 3日たっても確認していない、外の支援の予定の変更の札の文。0件・形が違う時は ''（出さない） */
+  function extText(d) {
+    if (!d || d.ok !== true || d.show !== true) return '';
+    var n = count(d.count);
+    return n > 0 ? '支援の変更 3日未確認 ' + n + '件' : '';
+  }
+
   function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
   /* 暦にある日付（YYYY-MM-DD・2020〜2099年）なら、その日の通し番号（日）。違えば -1 */
   function dayOf(s) {
@@ -86,7 +95,7 @@
     return (n >= 1 && n <= 3) ? { p_placed: placed } : false;
   }
 
-  var pure = { text: text, monthText: monthText, previewText: previewText, newYearText: newYearText, checkSection: checkSection, placedOf: placedOf, argsOf: argsOf };
+  var pure = { text: text, monthText: monthText, previewText: previewText, newYearText: newYearText, extText: extText, checkSection: checkSection, placedOf: placedOf, argsOf: argsOf };
   if (typeof module === 'object' && module && module.exports) module.exports = pure;
   if (typeof window === 'undefined' || window.SUKclockBadge) return;
 
@@ -113,6 +122,8 @@
      どちらも出す日と数はデータベースが決め、答えは数だけ。口が無い・断られた時は出さない */
   var bp = window.SUTileBadge.make({ href: 'kintai.html', cls: 'kclockpv', roles: ['admin'], rpc: 'kintai_preview_badge', text: previewText });
   var bn = window.SUTileBadge.make({ href: 'kintai.html', cls: 'kclockny', roles: ['admin'], rpc: 'kintai_newyear_badge', text: newYearText });
+  /* 3日たっても確認していない、外の支援の予定の変更の数（統合 0300） */
+  var bx = window.SUTileBadge.make({ href: 'kintai.html', cls: 'kclockext', roles: ['admin'], rpc: 'kintai_ext_stale_badge', text: extText });
   /* 聞き始めるのは、施設情報を読み終えた後（読めないと分かった後）か、3秒待っても終わらない時。
      端末の古い控えのまま聞いて、置いた日を読み違えないため（反証レビュー 2026-12-30）。施設情報の部品が無い時はすぐ始める */
   var WAIT_MS = 3000;
@@ -120,6 +131,7 @@
     try { bm.start(root); } catch (e) { /* 月に1回の札が出なくても、3日の札は動く */ }
     try { bp.start(root); } catch (e) { /* 下見の札が出なくても、ほかの札は動く */ }
     try { bn.start(root); } catch (e) { /* 年末年始の札が出なくても、ほかの札は動く */ }
+    try { bx.start(root); } catch (e) { /* 外の支援の札が出なくても、ほかの札は動く */ }
     var done = false;
     function go() { if (done) return; done = true; b.start(root); }
     function wait() {
@@ -135,5 +147,5 @@
       else window.addEventListener('load', wait);
     } catch (e) { go(); }
   }
-  window.SUKclockBadge = { start: start, apply: function (root) { b.apply(root); bm.apply(root); bp.apply(root); bn.apply(root); }, text: text, monthText: monthText, previewText: previewText, newYearText: newYearText, argsOf: argsOf };
+  window.SUKclockBadge = { start: start, apply: function (root) { b.apply(root); bm.apply(root); bp.apply(root); bn.apply(root); bx.apply(root); }, text: text, monthText: monthText, previewText: previewText, newYearText: newYearText, extText: extText, argsOf: argsOf };
 })();

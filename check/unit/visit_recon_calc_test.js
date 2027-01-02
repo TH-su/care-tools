@@ -40,6 +40,40 @@ function zip(files) {
     const b = JSON.stringify(d), r = V.planOf(d);
     assert.deepStrictEqual(r, { rows: [p('見本甲', 420, 439, '身体０１', '架空乙')], loose: 1 }); assert.strictEqual(JSON.stringify(d), b); assert.deepStrictEqual(V.planOf(null), { rows: [], loose: 0 });
   });
+  /* ── 在宅の方の打刻（2027-01-02・統合 0300） ── */
+  const D = '2026-12-08', RES = [{ id: 'r1', name: '見本　甲', external: true }, { id: 'r2', name: '見本 乙', external: false }, { id: 'r3', name: '見本 丙', external: true }];
+  const k = (o) => Object.assign({ res: 'r1', d: D, s: 420, e: 439, cat: '身体０１', pd: D, ps: 420, pe: 439, st: 'done', mv: false }, o);
+  const W = (pl, ac, rows, o) => V.withPunch(pl, ac, D, Object.assign({ residents: RES, rows, assign: [{ res: 'r1', from: '2026-12-01', to: null }] }, o));
+  const P1 = p('見本 甲', 420, 439, '身体０１', ''), A1 = a('見本甲', 420, 439, '身01', '');
+  const sum = (r) => [r.same, kinds(r), r.soft.length];
+  t('打刻: 3つとも合えば違いは0', () => assert.deepStrictEqual(sum(W([P1], [A1], [k()])), [1, [], 0]));
+  t('打刻: 打刻だけが無い時は、違いに数えず分けて返す', () => { const r = W([P1], [A1], []); assert.deepStrictEqual(sum(r), [0, [], 1]); assert.strictEqual(r.soft[0].punch.st, 'none'); });
+  t('打刻: 担当がいない日は対象外（担当の始まる前・終わった後も）', () => { for (const as of [[], [{ res: 'r1', from: '2026-12-09', to: null }], [{ res: 'r1', from: '2026-11-01', to: '2026-12-07' }]]) assert.deepStrictEqual(sum(W([P1], [A1], [], { assign: as })), [1, [], 0]); assert.strictEqual(W([P1], [], [], { assign: [] }).diffs[0].punch.st, 'out'); });
+  t('打刻: 施設の方は今までどおり（打刻を並べない）', () => { const r = W([p('見本乙', 420, 439, '身体０１', '')], [], []); assert.deepStrictEqual(sum(r), [0, ['実績がない'], 0]); assert.strictEqual(r.diffs[0].punch, null); });
+  t('打刻: 行ったのに実績が無い・中止になっている', () => { assert.deepStrictEqual(sum(W([P1], [], [k()])), [0, ['打刻したのに実績がない'], 0]); assert.deepStrictEqual(sum(W([P1], [a('見本甲', 420, 439, '身01', '', 1)], [k()])), [0, ['打刻したのに実績が中止'], 0]); });
+  t('打刻: 中止にしたのに実績がある・両方とも無ければ「実績がない」のまま', () => { assert.deepStrictEqual(sum(W([P1], [A1], [k({ st: 'skip' })])), [0, ['中止にしたのに実績がある'], 0]); assert.deepStrictEqual(sum(W([P1], [], [k({ st: 'skip' })])), [0, ['実績がない'], 0]); });
+  t('打刻: 時刻と区分の違い', () => assert.deepStrictEqual(sum(W([P1], [A1], [k({ s: 425, cat: '生活２', mv: true })])), [0, ['打刻と時刻が違う+打刻と区分が違う'], 0]));
+  t('打刻: その日のうちに3時間ずらした訪問は1件にまとめる', () => { const r = W([P1], [a('見本甲', 620, 639, '身01', '')], [k({ s: 620, e: 639, mv: true })]); assert.deepStrictEqual(sum(r), [0, ['時刻が違う'], 0]); assert.strictEqual(r.diffs[0].act.s, 620); });
+  t('打刻: 別の日へ変えた（元の日に実績があれば違い・無ければ「実績がない」のまま）', () => { const x = k({ d: '2026-12-09', st: 'plan', mv: true }); assert.deepStrictEqual(sum(W([P1], [A1], [x])), [0, ['別の日へ変えたのに実績がある'], 0]); const r = W([P1], [], [x]); assert.deepStrictEqual(kinds(r), ['実績がない']); assert.strictEqual(r.diffs[0].punch.to, '2026-12-09'); assert.deepStrictEqual(sum(W([], [], [x])), [0, [], 0]); });
+  t('打刻: 別の日から来た・足した支援', () => { assert.deepStrictEqual(sum(W([], [A1], [k({ pd: '2026-12-07' })])), [0, ['予定にない'], 0]); assert.deepStrictEqual(sum(W([], [], [k({ pd: null, ps: null, pe: null })])), [0, ['打刻したのに実績がない'], 0]); assert.deepStrictEqual(sum(W([], [], [k({ pd: '2026-12-07', st: 'plan', mv: true })])), [0, ['変えた予定の実績がない'], 0]); });
+  t('打刻: 変えただけで押していない訪問は「打刻なし」', () => assert.deepStrictEqual(sum(W([P1], [A1], [k({ st: 'plan', mv: true })])), [0, [], 1]));
+  t('打刻: 担当が2人いて1人が行った時、もう1人の中止を使わない・2人とも打刻しても1件', () => { assert.deepStrictEqual(sum(W([P1], [A1], [k({ st: 'skip' }), k()])), [1, [], 0]); assert.deepStrictEqual(sum(W([P1], [A1], [k(), k()])), [1, [], 0]); });
+  t('打刻: 同じ方の続く訪問を取り違えない', () => assert.deepStrictEqual(sum(W([P1, p('見本 甲', 440, 460, '生活２', '')], [A1, a('見本甲', 440, 460, '生2', '')], [k({ s: 440, e: 460, ps: 440, pe: 460, cat: '生活２', st: 'skip' }), k()])), [1, ['中止にしたのに実績がある'], 0]));
+  /* 反証レビュー 2027-01-02: 打刻・中止を、2時間以内の別の訪問に付けない */
+  const P2 = p('見本 甲', 510, 540, '身体０１', ''), A2 = a('見本甲', 510, 540, '身01', '');
+  t('打刻: 隣の訪問に付けない（中止・日を変えた・別の日から来た中止・盤面と実績から消えた打刻）', () => {
+    assert.deepStrictEqual(sum(W([P2], [A2], [k({ st: 'skip' })])), [0, [], 1]);
+    assert.deepStrictEqual(sum(W([P2], [A2], [k({ st: 'plan', mv: true, d: '2026-12-09' })])), [0, [], 1]);
+    assert.deepStrictEqual(sum(W([P2], [A2], [k({ st: 'skip', pd: '2026-12-07', s: 480, e: 500 })])), [0, [], 1]);
+    assert.deepStrictEqual(sum(W([P2], [A2], [k()])), [0, ['打刻したのに実績がない'], 1]);
+  });
+  t('打刻: 2人とも打刻した余りを隣の訪問に付けない', () => assert.deepStrictEqual(sum(W([P1, P2], [A1, A2], [k(), k()])), [1, [], 1]));
+  t('打刻: 変えた時刻と実績が違えば「違い」に出す', () => assert.deepStrictEqual(sum(W([P1], [A1], [k({ st: 'plan', mv: true, s: 480, e: 499 })])), [0, ['変えた予定と時刻が違う'], 0]));
+  t('打刻: 中止にして近い時刻に足した支援は、足した方を結ぶ', () => assert.deepStrictEqual(sum(W([P1], [a('見本甲', 480, 499, '身01', '')], [k({ st: 'skip' }), k({ st: 'plan', mv: true, pd: null, ps: null, pe: null, s: 480, e: 499 })])), [0, ['時刻が違う'], 0]));
+  t('打刻: 足した支援の実績が少し離れていても1件', () => assert.deepStrictEqual(sum(W([], [a('見本甲', 450, 469, '身01', '')], [k({ pd: null, ps: null, pe: null })])), [0, ['予定にない+打刻と時刻が違う'], 0]));
+  t('打刻: 予定に無い「止」の行と打刻', () => assert.deepStrictEqual(sum(W([], [a('見本甲', 420, 439, '身01', '', 1)], [k()])), [0, ['打刻したのに実績が中止'], 0]));
+  t('打刻: 日をまたぐ訪問は対象外', () => assert.deepStrictEqual(sum(W([p('見本甲', 1430, 1449, '身体０１', '')], [a('見本甲', 1430, 1449, '身01', '')], [])), [1, [], 0]));
+  t('打刻: 同じ名前の方が2人いれば比べない・引数を変えない', () => { const rs = RES.concat([{ id: 'r9', name: '見本甲', external: false }]); const ar = [k()], b = JSON.stringify([P1, A1, ar]); assert.deepStrictEqual(sum(W([P1], [], ar, { residents: rs })), [0, ['実績がない'], 0]); W([P1], [A1], ar); assert.strictEqual(JSON.stringify([P1, A1, ar]), b); });
   const HEAD = ['利用者', '開始', '終了', '訪問時間', '', '', 'ｻｰﾋﾞｽｺｰﾄﾞ', '', '訪問職員', '初', '', '止', '備考'];
   const ROW = ['見本　甲', '23:50', '00:09', '19分', '118529', '', '身01･深Ⅱ', '', '架空　乙', '', '', '1', ''];
   t('表: 見出しで列を探す・日をまたぐ・止', () => { const r = V.readTable([['実績'], HEAD, ROW, ['合計'], ['見本　丁', '', '']]); assert.deepStrictEqual(r.rows, [a('見本　甲', 1430, 1449, '身01･深Ⅱ', '架空　乙', 1)]); assert.strictEqual(r.bad, 2); assert.strictEqual(V.readTable([['a']]).ok, false); });
