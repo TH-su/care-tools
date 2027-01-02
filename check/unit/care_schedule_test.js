@@ -108,7 +108,9 @@ vm.runInContext([
   grabFn('csProfileMunicipality_'),   // 「自治体」の既定は施設情報から（2026-10-08・監査10月版 #10）
   grabFn('csProfileUnitPrice_'),      // 単位単価の既定は施設情報から（無い時は 10.27・2026-11-13）
   grabFn('rmBaseUnitPrice_'),
-  grabFn('normalizeRateMaster_')
+  grabFn('normalizeRateMaster_'),
+  grabDeclAsVar('ADDON_OPTS_SHOWN_'),   // 事業所情報の窓に出す処遇改善加算の選択肢（表示だけ・2027-01-02）
+  grabFn('addonOptsShown_')
 ].join('\n'), box);
 
 /* ═══ 1. 競合リベース（過去3度の入浴消失の対処コード本体）═══ */
@@ -242,6 +244,37 @@ eq('未保存でも単価は既定値', NR(null).master.feePerUnit, box.RATE_MAS
 }
 eq('正しい施設類型はそのまま', NR({ facilityType: 'tokutei' }).master.facilityType, 'tokutei');
 eq('版数は必ず現行スキーマ', NR({ v: 99 }).master.v, box.RATE_MASTER_SCHEMA_V);
+/* ★処遇改善加算の選択肢（2027-01-02）: 事業所情報の窓には今の区分の名前と率（令和8年6月からの表）で出し、前の版の画面にあった値も残す。
+   保存する報酬マスタの選択肢（保存の形）は変えない＝前の版の画面と同じ中身をサーバーへ送る（check/care_plan_oldtab_e2e.mjs の E） */
+{
+  const D = box.RATE_MASTER_DEFAULT.addonOptions;
+  const oldV = [[0, 'なし'], [6.2, 'V（+6.2%）'], [8.3, 'III（+8.3%）'], [13.3, 'II（+13.3%）'], [14.5, 'I（+14.5%）'], [28.7, 'Iロ（+28.7%）R8.6〜']];
+  const oldD = [[0, 'なし'], [5.8, 'IV（+5.8%）'], [7.7, 'III（+7.7%）'], [12.5, 'II（+12.5%）'], [13.6, 'I（+13.6%）'], [11.8, 'IIロ（+11.8%）R8.6〜']];
+  eq('保存する報酬マスタの訪問の選択肢は前の版のまま', D.visit.nursingKasan.opts, oldV);
+  eq('保存する報酬マスタの通所の選択肢は前の版のまま', D.daycare.nursingKasan.opts, oldD);
+  eq('前の版の保存値を読んでも、保存する中身は変わらない', NR({ addonOptions: { visit: { nursingKasan: { opts: oldV } } } }).master.addonOptions.visit.nursingKasan.opts, oldV);
+  const S = box.ADDON_OPTS_SHOWN_, shown = box.addonOptsShown_;
+  const wantV = [[0, 'なし'], [27, 'Ⅰイ（+27.0%）'], [28.7, 'Ⅰロ（+28.7%）'], [24.9, 'Ⅱイ（+24.9%）'], [26.6, 'Ⅱロ（+26.6%）'], [20.7, 'Ⅲ（+20.7%）'], [17, 'Ⅳ（+17.0%）'],
+    [14.5, '前の選択肢（+14.5%）'], [13.3, '前の選択肢（+13.3%）'], [8.3, '前の選択肢（+8.3%）'], [6.2, '前の選択肢（+6.2%）']];
+  const wantD = [[0, 'なし'], [11.1, 'Ⅰイ（+11.1%）'], [12, 'Ⅰロ（+12.0%）'], [10.9, 'Ⅱイ（+10.9%）'], [11.8, 'Ⅱロ（+11.8%）'], [9.9, 'Ⅲ（+9.9%）'], [8.3, 'Ⅳ（+8.3%）'],
+    [13.6, '前の選択肢（+13.6%）'], [12.5, '前の選択肢（+12.5%）'], [7.7, '前の選択肢（+7.7%）'], [5.8, '前の選択肢（+5.8%）']];
+  eq('窓に出す訪問の処遇改善の選択肢（今の区分6つが先・前の選択肢が後）', shown('visit', 'nursingKasan', oldV), wantV);
+  eq('窓に出す通所の処遇改善の選択肢（今の区分6つが先・前の選択肢が後）', shown('daycare', 'nursingKasan', oldD), wantD);
+  for (const kind of ['visit', 'daycare']) {
+    const vals = S[kind].nursingKasan.map(p => p[0]);
+    eq('窓に出す選択肢の値が重ならない: ' + kind, new Set(vals).size, vals.length);
+    eq('前の版の画面にあった値は全部残る: ' + kind, D[kind].nursingKasan.opts.every(p => vals.indexOf(p[0]) >= 0), true);
+  }
+  /* 報酬マスタにだけある値は、その名前のまま末尾に出す（選んでいる設定が「なし」へ落ちないように） */
+  const o2 = shown('daycare', 'nursingKasan', [[0, 'なし'], [3.3, '独自（+3.3%）'], [11.8, '古い名前'], [3.3, '重なり']]);
+  eq('報酬マスタにだけある値は末尾に1つだけ残る', o2.slice(wantD.length), [[3.3, '独自（+3.3%）']]);
+  eq('一覧にある値は今の名前', o2.filter(p => p[0] === 11.8), [[11.8, 'Ⅱロ（+11.8%）']]);
+  eq('報酬マスタの選択肢が無い・崩れている時は今の一覧だけ', [shown('visit', 'nursingKasan', null), shown('visit', 'nursingKasan', 'x')], [wantV, wantV]);
+  const other = [[0, 'なし'], [47, '片道送迎なし（−47単位）']];
+  eq('ほかの項目は報酬マスタの選択肢のまま', shown('daycare', 'douitsuGensan', other), other);
+  eq('窓を描く処理はこの一覧を通す', /Object\.assign\(\{\}, saved, \{ opts: addonOptsShown_\(kind, field, saved\.opts\) \}\)/.test(SRC), true);
+  eq('注意書きは新しい数え方の文', SRC.indexOf('※同一建物減算を引いた後の単位に、処遇改善加算の率を掛けます') > 0 && SRC.indexOf('処遇改善加算適用後に固定単位で減算') < 0, true);
+}
 
 /* ═══ 6. 取り込みガードと全体エラー捕捉（静的照合）═══ */
 group('取り込みガード _csBusyEditing（2026-08-29 B1）');
