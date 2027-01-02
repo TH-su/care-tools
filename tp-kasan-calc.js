@@ -416,7 +416,9 @@
      日は ×の要件の範囲（ranges・新しい期が受け持つ日は入れない）を合わせた日のうち、通所の曜日の日。
      level（介護度）を渡した時は、要支援・事業対象者なら skip（0円・数えた扱い）、分からなければ数えられない。
      返す: { ok:true, from, to, days, unit, units, kaizenUnits, total, yen, price } か { ok:true, skip:true, yen:0, why } か { ok:false, why }。
-     金額は「(加算の単位×日数＋処遇改善の単位（切り捨て）)×単価」の円未満切り捨て（10割・利用者負担を含む・仮置き） */
+     金額は「(加算の単位×日数＋処遇改善の単位（小数点以下を四捨五入）)×単価」の円未満切り捨て（10割・利用者負担を含む・仮置き）。
+     端数は請求と同じ（2027-01-02 本人指示）: 処遇改善の単位は率を掛けて四捨五入（介護給付費請求書等の記載要領）、金額は1円未満を切り捨て（老企第36号 第二の1(1)）。
+     請求では処遇改善は1か月の総単位数に率を掛けるので、この加算の分だけに掛けた単位は目安 */
   function lossOf(cells, ym, dows, rate, level) {
     if (!isObj(cells) || !isYm(ym)) return null;
     var any = false, ranges = [], i, j;
@@ -446,7 +448,8 @@
       }
     }
     if (f === null) return null;   /* 範囲に通所の日が1日も無い時は days 0・0円（画面は金額の行を出さず、期限は出す） */
-    var units = rate.units * days, kz = Math.floor(units * rate.kaizen / 100), total = units + kz;
+    /* 率（%・小数3桁まで）を整数にしてから掛ける（浮動小数の誤差で .5 ちょうどが切り捨てにならないように） */
+    var units = rate.units * days, kz = Math.floor((units * Math.round(rate.kaizen * 1000) + 50000) / 100000), total = units + kz;
     var yen = Math.floor(Math.round(total * rate.price * 100) / 100);   /* 浮動小数の誤差で1円減らないよう、銭の位で丸めてから切り捨てる */
     if (yen > MAX_YEN) return { ok: false, why: '金額が大きすぎます' };
     return { ok: true, from: ymdOfDay(f), to: ymdOfDay(t), days: days, unit: rate.units, units: units, kaizenUnits: kz, total: total, yen: yen, price: rate.price };
