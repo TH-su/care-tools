@@ -34,6 +34,8 @@
   var updatedAt = null;
   var secs = [];            // 表の行 [{title, rows:[{key, href, nm, app, officeOnly, adminOnly, same}]}]
   var menuHide = {};        // {role: {href: true}}（メニューの設定で隠しているボタン）
+  var menuDef = null;       // メニューの定義（試し見が使う・読めない時は null）
+  var menuClean = null;     // メニューの設定（clean 済み・無ければ null）
   var canWrite = false;     // 全部を読めた時だけ
   var busy = false;
   var sel = null;           // 左で選んでいる人のメールアドレス
@@ -167,6 +169,7 @@
       if (!res.ok) throw new Error('menu');
       var doc = new DOMParser().parseFromString(await res.text(), 'text/html');
       var def = JSON.parse(doc.getElementById('menuDef').textContent);
+      menuDef = def; menuClean = menuCfg || null;
       var lay = SUMenu.layout(def, menuCfg || SUMenu.clean({ ver: 1 }));
       lay.forEach(function (s) {
         (s && Array.isArray(s.tiles) ? s.tiles : []).forEach(function (t) {
@@ -183,6 +186,7 @@
     } catch (e) {
       out = [];
       used = {}; exact = {};
+      menuDef = null; menuClean = null;
     }
     /* メニューに無い、確かめのあるアプリ・操作の許可 */
     var rest = G.APPS.filter(function (a) { return !used[a.key]; }).map(function (a) {
@@ -384,6 +388,8 @@
         if (!row.app && !row.adminOnly && !(G.softOfHref && G.softOfHref(row.href))) tags.push('メニューに出すかだけ');
         ['office', 'field'].forEach(function (r) { if (menuHide[r] && menuHide[r][row.href]) tags.push('メニューの設定で' + ROLE[r] + 'に非表示'); });
         if (isFixed(row)) tags.push('管理者と総務だけ（変えられません）');
+        /* 「―」にするとデータの読み書きまで止まるアプリの印（給与・勤怠管理・受診連絡・本人指示 2027-01-02・文は仮置き） */
+        if (row.app && !row.same && window.AACalc && window.AACalc.dbStop(row.app.key)) tags.push('「―」の人はデータの読み書きも止まります');
         if (tags.length) th.appendChild(el('span', 'sub', tags.join('・')));
         tr.appendChild(th);
         /* ほかの行と同じ決まりで動く行（誕生日一覧など）は、列に分けず1つのセルにまとめて中央に出す（列ごとに書くと文字が重なって読めないため・本人指示 2026-12-31） */
@@ -437,7 +443,24 @@
     renderPeople();
     renderTable();
     paintState();
+    tell();
   }
+
+  /* 変更の記録・メニューの試し見・紙（app-access-more.js）へ、今の表を渡す窓口（読むだけ・本人指示 2027-01-02） */
+  function tell() { try { document.dispatchEvent(new CustomEvent('aa:render')); } catch (e) { /* 知らせられなくても表は動く */ } }
+  function cellText(row, c) {
+    if (row.same) return '';
+    if (isFixed(row)) return fixedText(colState(row, c));
+    if (lockWhy(row, c.any ? 'any' : c.tier, colHas(row, c))) return '―';
+    return colState(row, c).allow ? '使える' : '―';
+  }
+  window.AAView = {
+    state: function () {
+      return { ready: !!cfg, cfg: cfg ? toSave(cfg) : null, secs: secs, cols: COLS, accounts: accounts, menuDef: menuDef, menuCfg: menuClean,
+        dirty: dirty(), busy: busy, admin: !!me && me.role === 'admin' };
+    },
+    cellText: cellText, grpName: grpName, msg: msg, friendly: friendly, missingFn: missingFn
+  };
 
   // ── 保存 ──
   function movedNote(n) { return n ? '（' + n + '人の役割は変わっています。区分の決まりは保存できていません。ページを読み込み直してから、続きを変えてください）' : ''; }
@@ -465,6 +488,7 @@
       if (reset) { cfg = cleanCfg(null); roleEdit = {}; }
       baseFlat = flat();
       msg(reset ? '既定に戻しました。メニューと各アプリを次に開いた時から効きます。' : '保存しました。メニューと各アプリを次に開いた時から効きます。', 'ok');
+      try { document.dispatchEvent(new CustomEvent('aa:saved')); } catch (e2) { /* 記録の読み直しができないだけ */ }
     } catch (e) {
       msg(friendly(e) + movedNote(moved), 'ng');
     } finally {
@@ -491,6 +515,7 @@
     renderFixed();
     render();
     view('admin');
+    try { document.dispatchEvent(new CustomEvent('aa:ready')); } catch (e3) { /* 足した節が出ないだけ */ }
   }
 
   $('b-save').addEventListener('click', function () { save(false); });

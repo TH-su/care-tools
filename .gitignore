@@ -865,6 +865,10 @@ mailer/.DS_Store
 # 打刻のタブレットを置いた後の最初の3日の札（2026-12-30・管理者だけ・数だけ）
 !/su-kclock-badge.js
 !/su-haken-badge.js
+!/su-retdev-badge.js
+!/app-access-calc.js
+!/app-access-more.js
+!/check/unit/app_access_more_test.js
 !/haken-calc.js
 !/haken-slot.js
 !/haken-slot.css
