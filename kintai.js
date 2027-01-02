@@ -846,7 +846,10 @@
     var head = '始まりの時刻から30分たっても打刻が無い人 <b>' + l.length + '</b>人';
     if (!l.length) return '<p class="tdnp no-print" id="k-np30">' + head + '</p>';
     return '<div class="tdnp on no-print" id="k-np30"><p>' + head + '</p><div class="tdnp-l">' + l.map(function (r) {
-      return '<button type="button" class="btn sm" data-tab="day" data-tdr="1" data-allof="1" data-date="' + esc(r.date) + '">' + esc(r.name) + '（' + esc(tdHm(r.schedStart)) + '〜）</button>';
+      return '<button type="button" class="btn sm" data-tab="day" data-tdr="1" data-allof="1" data-date="' + esc(r.date) + '">' + esc(r.name) + '（' + esc(tdHm(r.schedStart)) + '〜）</button>' + ['edit|打刻・欠勤を入れる', 'sched-open|予定を直す'].map(function (x) {   /* その場で直す（2027-01-02 本人指示・文と位置は仮置き） */
+        x = x.split('|');
+        return !inPer(r.date) || isLocked() ? '' : '<button type="button" class="btn sm" data-act="' + x[0] + '" data-sid="' + esc(r.staff_id) + '" data-date="' + esc(r.date) + '" aria-label="' + esc(r.name + ' さんの' + x[1]) + '">' + x[1] + '</button>';
+      }).join('') + '<span class="tdnp-br" aria-hidden="true"></span>';
     }).join('') + '</div></div>';
   }
   function todayBoardHtml(td) {
@@ -940,15 +943,186 @@
       var n = all.filter(function (r) { return rvIs(r, k[0]); }).length;
       return !n ? '' : '<button type="button" class="chip" data-act="rvf" data-f="' + k[0] + '" aria-pressed="' + (rvF === k[0] ? 'true' : 'false') + '">' + k[1] + ' <b>' + n + '</b></button>';
     }).join('') + '</div>';
-    if (!list.length) return printHead('要確認の一覧') + '<div class="cd"><div class="band ok" role="status">要確認はありません。締めに進めます。</div><div class="row no-print"><button type="button" class="btn" data-tab="close">締めと出力へ</button></div></div>' + lkx;
+    if (!list.length) return printHead('要確認の一覧') + fxTop(0) + '<div class="cd"><div class="band ok" role="status">要確認はありません。締めに進めます。</div><div class="row no-print"><button type="button" class="btn" data-tab="close">締めと出力へ</button></div></div>' + lkx;
     var rows = list.map(function (r, i) {
       var p = personOf(r.staffId), d = p && p.days.filter(function (x) { return x.date === r.date; })[0], b = d && d.blocks[r.blockIndex];
       return '<tr><td>' + md(r.date) + '（' + wd(r.date) + '）</td><td>' + esc(nameOf(r.staffId)) + '</td><td>' + (b ? schedText(b) : '') + '</td><td class="raw">' + (b ? esc(rawPunches(b)) : '') + '</td><td>' + flagTags(r.marks, false) + '</td>' +
-        '<td class="no-print"><button type="button" class="btn sm" data-act="edit" data-sid="' + esc(r.staffId) + '" data-date="' + esc(r.date) + '" data-bi="' + r.blockIndex + '" data-rv="' + i + '">直す</button></td></tr>';
+        fxCell(r, d, b) + '<td class="no-print"><button type="button" class="btn sm" data-act="edit" data-sid="' + esc(r.staffId) + '" data-date="' + esc(r.date) + '" data-bi="' + r.blockIndex + '" data-rv="' + i + '">直す</button></td></tr>';
     }).join('');
-    return printHead('要確認の一覧（' + (rvF ? kn + 'だけ ' : '') + list.length + ' 件' + (rvF ? '／全部で ' + all.length + ' 件' : '') + '）') + '<div class="cd"><div class="row no-print"><b>要確認 ' + all.length + ' 件' + (rvF ? 'のうち ' + kn + ' ' + list.length + ' 件' : '') + '</b><button type="button" class="btn sm pri" data-act="rvd-start">1件目から決める</button><button type="button" class="btn sm" data-act="print">印刷</button></div>' + chips +
+    return printHead('要確認の一覧（' + (rvF ? kn + 'だけ ' : '') + list.length + ' 件' + (rvF ? '／全部で ' + all.length + ' 件' : '') + '）') + fxTop(list.length) + '<div class="cd"><div class="row no-print"><b>要確認 ' + all.length + ' 件' + (rvF ? 'のうち ' + kn + ' ' + list.length + ' 件' : '') + '</b><button type="button" class="btn sm pri" data-act="rvd-start">1件目から決める</button><button type="button" class="btn sm" data-act="print">印刷</button></div>' + chips +
       '<p class="help no-print">要確認が残っている月分は締められません。「1件目から決める」を押すと、1件ずつ「認める／認めない（理由）」を決める窓が開きます（決めると次の1件が開きます）。打刻の漏れは「直す」で打刻を足すか欠勤にします。「直す」で開いた窓の「保存して次へ」を押すと、保存した後に次の行の窓がそのまま開きます。直す所が無い時は窓の中の「確認済みにする」を選んで保存します。</p>' +
-      '<div class="tw"><table><thead><tr><th>日</th><th>職員</th><th>予定</th><th>打刻（そのまま）</th><th>印</th><th class="no-print"></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' + lkx;
+      '<div class="tw"><table><thead><tr><th>日</th><th>職員</th><th>予定</th><th>打刻（そのまま）</th><th>印</th>' + (FX && !isLocked() ? '<th class="no-print">案</th>' : '') + '<th class="no-print"></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' + lkx;
+  }
+
+  /* ── 要確認の案（kintai-fix-calc.js・本人指示 2027-01-02・文と位置と線引きは仮置き）──
+   * 決まりから決まる案を1件に1つだけ出し、人が「この案で決める」を1件ずつ押した時だけ保存する（自動では直さない・まとめて決めるボタンは作らない）。
+   * 保存は今ある口だけ（申請の承認・日の行・事務所が足す打刻）。生の打刻は変えない。申請を読めるまでは案を出さない（申請のある残業を「申請が無い」と扱わないため） */
+  var FX = window.KintaiFix || null, fxLast = null, fxShown = {}, fxHold = false;
+  function fxReady() { return !!FX && !isLocked() && !impYm && !!reqSum && reqSum.ym === ym && (!reqSum.err || reqNoDb); }
+  function fxProp(r, d, b) {
+    if (!fxReady() || !b || !d || d.blocks.filter(function (x) { return C.needsReview(x); }).length !== 1) return null;   /* 決める勤務が2つある日は窓で決める */
+    return FX.propose(b, dayRow(r.staffId, r.date), (reqSum.rows || []).filter(function (x) { return String(x.staff_id) === r.staffId && x.work_date === r.date; }), C.REVIEW);
+  }
+  function dayRow(sid, date) { return (data.days || []).filter(function (x) { return x.staff_id === sid && x.work_date === date; })[0] || null; }
+  function fxText(x, r, b) {
+    if (x.type === 'req') return '申請を承認する: ' + rqBody(x.req);
+    if (x.type === 'punch') return (x.kind === 'out' ? '退勤 ' : '出勤 ') + rqAt(x.at, r.date) + '（予定の時刻）を足す。本人に確かめてから押してください';
+    var t = [];
+    if (x.early) t.push('早出 ' + x.early + '分は認めない（' + hm(b.schedStart) + ' から数える）');
+    if (x.ot) t.push('残業 ' + x.ot + '分は認めない（' + hm(b.schedEnd) + ' まで数える）');
+    return t.join('・') + '。' + FX.NG_WHY + 'ため';
+  }
+  function fxCell(r, d, b) {
+    if (!FX || isLocked()) return '';
+    var x = fxProp(r, d, b), at = ' data-sid="' + esc(r.staffId) + '" data-date="' + esc(r.date) + '"', k = r.staffId + '|' + r.date, h = '';
+    delete fxShown[k];
+    if (x) { fxShown[k] = JSON.stringify(x); h = '<span class="fx-t">' + esc(fxText(x, r, b)) + '</span><button type="button" class="btn sm" data-act="fx-go"' + at + ' aria-label="' + esc(nameOf(r.staffId) + ' さん ' + md(r.date) + ' をこの案で決める') + '">この案で決める</button>'; }
+    else if ((r.marks.indexOf('no_punch') >= 0 || r.marks.indexOf('no_schedule') >= 0)) h = '<button type="button" class="btn sm" data-act="sched-open"' + at + '>' + (r.marks.indexOf('no_punch') >= 0 ? '予定を直す' : '予定を入れる') + '</button>';
+    return '<td class="no-print fx-c">' + h + '</td>';
+  }
+  /* 一覧の上: 指示を先に入れるボタンと、直前に案で決めた1件を戻すボタン（画面の中だけに覚える） */
+  function fxTop(n) {
+    if (!FX || isLocked()) return '';
+    var wait = n && !fxReady() ? '<p class="help" role="status">' + (reqSum && reqSum.err && reqSum.ym === ym ? '申請を読めないため、案を出していません。「直す」で決められます。' : '案を用意しています…') + '</p>' : '';
+    return '<div class="cd no-print" id="k-fx"><div class="row"><button type="button" class="btn sm" data-act="fx-inst">指示のあった残業・早出を先に入れる</button>' +
+      (fxLast && fxLast.ym === ym ? '<span role="status">' + esc(nameOf(fxLast.sid) + ' さん ' + md(fxLast.date) + ' を案で決めました') + '</span><button type="button" class="btn sm" data-act="fx-undo">元に戻す</button>' : '') + '</div>' + wait +
+      '<p class="help">「案」の列は、申請があれば承認、申請も指示も無ければ予定の時刻まで、という決まりから出しています。自動では決めません。合っている時だけ「この案で決める」を1件ずつ押してください。違う時は「直す」で決めます。' + FX.LONG_MIN + '分以上の残業・早出には案を出しません。</p></div>';
+  }
+  /* 日の行だけが変わった時は、月を丸ごと読み直さずに手元の行を直して数え直す（30秒ごとの読み直しで答え合わせをする） */
+  function fxLocal(sid, date, patch, rev) {
+    var dn = dayRow(sid, date);
+    if (!dn) { dn = { staff_id: sid, work_date: date }; data.days = (data.days || []).concat([dn]); }
+    for (var k in patch) dn[k] = patch[k];
+    dn.rev = rev;
+    quietSeq++; quietBusy = 0;   /* 保存の前に出した読み直しの答えで、古い行へ戻さない */
+    editsCache = null; fxCur = null;
+    /* 有給・36協定のために読んだほかの月分は変わらないので捨てず、この月分だけ数え直した物に替える（1件押すたびに何か月分も読み直さない）。読んでいる途中の時は、今までどおり捨てて読み直す */
+    if (!leaveBusy && leaveSt && !leaveSt.err && Array.isArray(leaveSt.months)) { leaveSt.months = leaveSt.months.map(function (m) { return m && m.ym === ym ? monthFor(ym, data) : m; }); monthCache = {}; if (typeof VW !== 'undefined' && VW) VW.drop(); }
+    else dropMonthCaches();
+    recompute();
+  }
+  function fxSave(btn, call, done) {
+    busy = true; var restore = pressBusy(btn, '保存中…', $('g-main')), my = gen;
+    call().then(okOr).then(function (res) { busy = false; if (my !== gen) return load(false); return done(res); })['catch'](function (e) {
+      busy = false; restore(); note('要確認の案', e);
+      toast('保存できませんでした: ' + reqMsg(e));
+      if (e && e.kintai) { reqSumReset(); return load(false); }   /* 先に直されていた時などは、読み直して今の形を出す */
+    });
+  }
+  function fxGo(btn) {
+    if (fxHold || busy || impWait() || !month) return;
+    var sid = btn.getAttribute('data-sid'), date = btn.getAttribute('data-date'), k = sid + '|' + date;
+    var r = C.reviewList(month).filter(function (x) { return x.staffId === sid && x.date === date; })[0], p = r && personOf(sid), d = p && p.days.filter(function (x) { return x.date === date; })[0];
+    var x = r && d ? fxProp(r, d, d.blocks[r.blockIndex]) : null;
+    if (!x || JSON.stringify(x) !== fxShown[k]) { toast('中身が変わったため、案を出し直しました。もう一度確かめてください'); paint(); return; }   /* 見ていた案と違う物は保存しない */
+    var bs = [].slice.call($('g-main').querySelectorAll('[data-act="fx-go"]')), at = bs.indexOf(btn);
+    var focus = function () { var l = $('g-main').querySelectorAll('[data-act="fx-go"]'), b = l[Math.min(at, l.length - 1)]; if (b) try { b.focus({ preventScroll: true }); } catch (_) {} };
+    /* 決めた行が消えて次の行が同じ位置へ上がるので、続けて2回押した時の2回目で次の人を決めないよう、少しの間は受けない */
+    var hold = function () { fxHold = true; setTimeout(function () { fxHold = false; }, 700); };
+    var said = nameOf(sid) + ' さん ' + md(date) + ' を案で決めました';
+    if (x.type === 'day') {
+      var dn = dayRow(sid, date);
+      fxSave(btn, function () { return rpc('kintai_day_put', { p_staff_id: sid, p_date: date, p_patch: x.patch, p_rev: dn ? dn.rev : 0, p_reason: FX.PLAN + ': ' + FX.NG_WHY }); }, function (res) {
+        fxLast = { ym: ym, sid: sid, date: date, undo: x.undo };
+        if (typeof res.rev !== 'number') return load(false);
+        fxLocal(sid, date, x.patch, res.rev); hold(); paint(); focus(); toast(said);
+      });
+      return;
+    }
+    fxSave(btn, function () {
+      return x.type === 'req' ? rpc('kintai_requests_decide', { p_id: x.id, p_rev: x.rev, p_approve: true, p_note: null }) :
+        rpc('kintai_punch_add', { p_staff_id: sid, p_kind: x.kind, p_at: x.at, p_reason: FX.PLAN + ': 打刻忘れ・本人に確認' });
+    }, function () {
+      fxLast = null; editsCache = null; dropMonthCaches();
+      if (x.type === 'req') { reqReset(); reqSumReset(); }
+      toast(said);
+      hold(); return load(false).then(function () { hold(); focus(); });
+    });
+  }
+  function fxUndo(btn) {
+    if (busy || !fxLast || fxLast.ym !== ym || !month) return;
+    var l = fxLast, dn = dayRow(l.sid, l.date);
+    if (!dn) { fxLast = null; paint(); return; }
+    fxSave(btn, function () { return rpc('kintai_day_put', { p_staff_id: l.sid, p_date: l.date, p_patch: l.undo, p_rev: dn.rev, p_reason: FX.UNDO }); }, function (res) {
+      fxLast = null;
+      if (typeof res.rev !== 'number') return load(false);
+      fxLocal(l.sid, l.date, l.undo, res.rev); paint(); toast('元に戻しました（' + nameOf(l.sid) + ' さん ' + md(l.date) + '）');
+    });
+  }
+  /* 指示のあった残業・早出を先に入れる窓。入れた時刻は「この時刻から／まで認める」と同じ日の行に入る（勤務の前の日でも入れられる） */
+  var FX_NG = { nosched: 'この日は予定がありません。先に予定を入れてください。', none: '早出か残業の時刻を入れてください。', early: '早出の時刻は、予定の開始より前の12時間以内で入れてください。', ot: '残業の時刻は、予定の終わりより後の12時間以内で入れてください。',
+    all_e: 'この日の早出は、もう全部認めてあります。', all_o: 'この日の残業は、もう全部認めてあります。' };
+  /* その人・その日の予定（計算の前の予定の行から・夜勤の終わりは翌日の時刻） */
+  function fxSched(sid, date) {
+    var l = (data.schedule || []).filter(function (x) { return x.staff_id === sid && x.work_date === date && (x.kind === 'work' || x.kind === 'night') && x.start_at && x.end_at; }).map(function (x) { return { schedStart: ms(x.start_at), schedEnd: ms(x.end_at) }; });
+    l.sort(function (a, b) { return a.schedStart - b.schedStart; });
+    return l;
+  }
+  function openInst() {
+    if (!month || busy || impWait()) return;
+    var ds = dateList(), td = today(), dv = ds.indexOf(td) >= 0 ? td : ds[0];
+    dlgCtx = { mode: 'inst' };
+    openDlg('指示のあった残業・早出を先に入れる', '<div class="row"><label>職員 <select id="fi-sid"><option value="">選んでください</option>' + staffSorted().filter(function (s) { return s.active !== false; }).map(function (s) { return '<option value="' + esc(s.staff_id) + '">' + esc(dispName(s)) + '</option>'; }).join('') + '</select></label></div>' +
+      '<div class="row"><label>日付 <input type="date" id="fi-date" min="' + ds[0] + '" max="' + ds[ds.length - 1] + '" value="' + esc(dv) + '"></label></div><p id="fi-now" role="status"></p>' +
+      '<div class="row"><label>早出 <input type="time" id="fi-early"> から</label><label>残業 <input type="time" id="fi-ot"> まで</label></div>' +
+      '<div class="row"><label style="flex:1">指示の内容（必ず）<input type="text" id="e-reason" maxlength="190" style="flex:1;min-width:0;width:100%" placeholder="例: 会議のため" autocomplete="off"></label></div>' +
+      '<p class="help">入れた時刻までは、締めの時に要確認に出ません。打刻がその時刻より短い時は、打刻のとおりに数えます。</p><p class="help" id="e-msg" role="alert"></p>', isLocked(), '入れる', 'fx-inst-save');
+    var now = function () { var l = $('fi-sid').value ? fxSched($('fi-sid').value, $('fi-date').value) : []; $('fi-now').textContent = !$('fi-sid').value ? '' : l.length ? '予定 ' + l.map(function (x) { return hm(x.schedStart) + '〜' + hm(x.schedEnd); }).join('・') : FX_NG.nosched; };
+    $('fi-sid').onchange = now; $('fi-date').onchange = now;
+    dlgCtx.init = formState();
+  }
+  function saveInst(btn) {
+    if (!dlgCtx || dlgCtx.mode !== 'inst' || busy) return;
+    var msg = $('e-msg'), sid = $('fi-sid').value, date = $('fi-date').value, why = ($('e-reason').value || '').trim();
+    if (!sid) { msg.textContent = '職員を選んでください。'; return; }
+    if (!C.isDate(date) || !inPer(date)) { msg.textContent = 'この月分（' + perLabel() + '）の日を選んでください。'; return; }
+    var l = fxSched(sid, date), dn = dayRow(sid, date), r = FX.instruct(l[0], l[l.length - 1], dn, $('fi-early').value, $('fi-ot').value);
+    if (r.err) { msg.textContent = FX_NG[r.err]; return; }
+    if (!why) { msg.textContent = '指示の内容を書いてください。'; $('e-reason').focus(); return; }
+    busy = true; msg.textContent = '保存しています…'; var restore = pressBusy(btn, '保存しています…', $('g-dlg-f'));
+    rpc('kintai_day_put', { p_staff_id: sid, p_date: date, p_patch: r.patch, p_rev: dn ? dn.rev : 0, p_reason: '指示のあった残業・早出: ' + why }).then(okOr).then(function () {
+      busy = false; closeDlg(); editsCache = null; dropMonthCaches(); toast('入れました（' + nameOf(sid) + ' さん ' + md(date) + '）'); return load(false);
+    })['catch'](function (e) {
+      busy = false; restore(); note('指示のあった残業・早出', e);
+      if ($('g-dlg').open && $('e-msg') === msg) msg.textContent = msgOf(e); else toast('保存できませんでした: ' + msgOf(e));
+    });
+  }
+  /* ── 直しの件数と締めの日数（締めと出力・画面だけ・氏名は出さない・本人指示 2027-01-02）── この月分と前の月分を並べる。
+     前の月分は開いている間に1回だけ読み、この月分は読み直しのたび（gen）に履歴を読み直す。読めない時はその旨だけを出し、締めは止めない */
+  var fxPrev = {}, fxCur = null, fxStBusy = false;
+  function fxLoadStats() {
+    if (fxStBusy || !data || !data.period) return;
+    var atYm = ym, py = C.prevYm(ym), my = gen, per0 = { from: data.period.from, to: data.period.to };
+    fxStBusy = true;
+    var cur = editsCache ? Promise.resolve(editsCache) : rpc('kintai_edits_get', { p_ym: atYm }).then(okOr).then(function (r) { if (my === gen) editsCache = r.edits || []; return r.edits || []; });
+    var prev = fxPrev[py] ? Promise.resolve(fxPrev[py]) : Promise.all([rpc('kintai_edits_get', { p_ym: py }).then(okOr), rpc('kintai_month_get', { p_ym: py }).then(okOr)]).then(function (a) {
+      var pd = a[1].period;
+      return (fxPrev[py] = { st: FX.stats(a[0].edits, pd.from, pd.to), cl: FX.closing(a[1].month && a[1].month.history, pd.to, today()) });
+    });
+    Promise.all([cur, prev]).then(function (a) { fxCur = { ym: atYm, gen: my, st: FX.stats(a[0], per0.from, per0.to), prev: a[1] }; })['catch'](function (e) {
+      if (!isNetErr(e)) note('直しの件数', e);
+      fxCur = { ym: atYm, gen: my, err: '直しの件数を読めませんでした: ' + msgOf(e) };
+    }).then(function () {
+      fxStBusy = false;
+      var el = $('k-fxst'); if (el && tab === 'close' && view === 'app') el.innerHTML = fxStatsInner();
+    });
+  }
+  function fxStatsHtml() { return FX ? '<div class="cd no-print" id="k-fxst">' + fxStatsInner() + '</div>' : ''; }
+  function fxStatsInner() {
+    var h = '<h2 style="font-size:16px;margin:0 0 8px">直しの件数と締めの日数</h2>', f = fxCur && fxCur.ym === ym ? fxCur : null;
+    if (!f || f.gen !== gen) fxLoadStats();
+    if (!f) return h + '<p class="empty">数えています…</p>';
+    if (f.err) return h + '<div class="band warn" role="status">' + esc(f.err) + '</div>';
+    var P = f.prev, n = function (v) { return '<td class="num">' + v + '</td>'; }, df = function (a, b) { return '<td class="num">' + (a === b ? '±0' : (a > b ? '＋' : '−') + Math.abs(a - b)) + '</td>'; };
+    var rows = FX.KINDS.filter(function (k) { return f.st.hand[k] || f.st.plan[k] || P.st.hand[k] || P.st.plan[k]; }).map(function (k) {
+      return '<tr><td>' + esc(FX.LABEL[k]) + '</td>' + n(P.st.hand[k]) + n(f.st.hand[k]) + df(f.st.hand[k], P.st.hand[k]) + n(P.st.plan[k]) + n(f.st.plan[k]) + '</tr>';
+    }).join('') + '<tr><td><b>合計</b></td>' + n('<b>' + P.st.handTotal + '</b>') + n('<b>' + f.st.handTotal + '</b>') + df(f.st.handTotal, P.st.handTotal) + n(P.st.planTotal) + n(f.st.planTotal) + '</tr>';
+    var c = FX.closing(data.month && data.month.history, per().to, today()), d = function (v) { return v == null ? '—' : v + '日'; };
+    var cr = function (name, x) { return '<tr><td>' + esc(name) + '</td>' + '<td class="num">' + (x.first == null && x.wait ? 'まだ（' + x.wait + '日たちました）' : d(x.first)) + '</td><td class="num">' + d(x.last) + '</td><td class="num">' + x.unlocks + '回</td></tr>'; };
+    var a = ymJa(C.prevYm(ym)), b = ymJa(ym);
+    return h + '<div class="tw"><table><thead><tr><th>種類</th><th class="num">' + a + '</th><th class="num">' + b + '</th><th class="num">差</th><th class="num">' + a + 'の1押し</th><th class="num">' + b + 'の1押し</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="help">その月分の日付の勤怠を、後から直した件数です。1押しは、案のとおりに決めた物と、本人の申請を承認した物で、直しの件数には入れていません。職員の名簿・設定・取り込みは数えません。</p>' +
+      '<div class="tw"><table><thead><tr><th>月分</th><th class="num">締め日から最初の締めまで</th><th class="num">最後の締めまで</th><th class="num">締めの解除</th></tr></thead><tbody>' + cr(a, P.cl) + cr(b, c) + '</tbody></table></div>';
   }
 
   function personVisible(p) { return !officeFilter || p.staff.office === officeFilter || (p.sum.byOffice && p.sum.byOffice[officeFilter] > 0); }
@@ -1822,6 +1996,7 @@
         (!stop && !review && isAdmin() ? '<p class="help no-print">「この月を締める」は締めるだけで、給与の画面へは移りません。</p>' : '') + '<p class="help">締める直前に月を読み直して数え直し、その数字を「締めた時の控え」としてデータベースに残します。締めると、この月の打刻の足し・取り消し・承認・休憩の直し・シフトの取り込みが止まります。タブレットの打刻は締めた後も記録され、「締めた後の打刻」の印が付きます。</p>') + '</div>';
     if (lk) h += fiHtml();   /* 締めた後は取り込めないので、freee の箱は月の締めの後ろへ（箱は紙に出さない no-print・締める前の並びは今のまま・2026-11-26） */
     h += reqCloseHtml();   /* v5 段5: 承認待ちの申請と月の確認の数（締めは止めない・画面だけ） */
+    h += fxStatsHtml();   /* 直しの件数と締めの日数（画面だけ・2027-01-02） */
     var hist = (data.month && Array.isArray(data.month.history)) ? data.month.history : [];
     if (hist.length) h += '<div class="cd"><h2 style="font-size:16px;margin:0 0 8px">締めと解除の記録</h2><div class="tw"><table><thead><tr><th>日時</th><th>した人</th><th>内容</th><th>理由</th></tr></thead><tbody>' +
       hist.slice().reverse().map(function (x) { return '<tr><td>' + esc(x && x.at ? new Date(x.at).toLocaleString('ja-JP') : '') + '</td><td>' + esc(x && x.by) + '</td><td>' + esc(x && x.action === 'unlock' ? '締めを解除した' : x && x.action === 'lock' ? '締めた' : (x && x.action) || '') + '</td><td>' + esc(x && x.reason) + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
@@ -3342,7 +3517,7 @@
       note('直しの履歴', e); if (dlgCtx !== ctx || !$('e-hist')) return; var bx = $('e-hist'); bx.textContent = ''; bx.appendChild(mk('p', 'empty', '直しの履歴を読めませんでした: ' + msgOf(e)));
     });
   }
-  var DIRTY_MODES = { edit: 1, work: 1, leave: 1, link: 1, mimport: 1, clockvis: 1, madd: 1, dname: 1, rq: 1, sprv: 1, sched: 1, fixed: 1 };   /* v5 段5: 差し戻し・承認のメモ（rq）と、スマホの取り消しの理由（sprv）を足した（反証レビュー 2026-11-21） */   /* 0111 で予定の手直し・前提を足した */   /* 保存していない入力を確かめる窓（v4 で手入力・有給・結び付けを足した） */
+  var DIRTY_MODES = { edit: 1, work: 1, leave: 1, link: 1, mimport: 1, clockvis: 1, madd: 1, dname: 1, rq: 1, sprv: 1, sched: 1, fixed: 1, inst: 1 };   /* v5 段5: 差し戻し・承認のメモ（rq）と、スマホの取り消しの理由（sprv）を足した（反証レビュー 2026-11-21） */   /* 0111 で予定の手直し・前提を足した */   /* 保存していない入力を確かめる窓（v4 で手入力・有給・結び付けを足した） */
   DIRTY_MODES.mgr = 1;
   DIRTY_MODES.rvd = 1; DIRTY_MODES.extra = 1;   /* 0120: 締めの前の要確認を決める窓 */   /* v5 1-5: 勤怠の管理者を足す・外す窓も確かめる */
   function closeDlg() { wipeEnroll(); dlgCtx = null; try { $('g-dlg').close(); } catch (_) { $('g-dlg').removeAttribute('open'); } }
@@ -4955,7 +5130,7 @@
     rpc('kintai_requests_list', { p_ym: atYm, p_status: 'pending' }).then(okOr).then(function (r) {
       if (my !== reqSumGen) return;
       var num = function (v) { var n = +v; return isFinite(n) && n >= 0 ? Math.floor(n) : null; };
-      reqSum = { ym: atYm, at: Date.now(), pending: num(r.pending) || 0, monthPending: Array.isArray(r.rows) ? r.rows.length : 0, confirmed: num(r.month_confirmed), active: num(r.active_staff) };
+      reqSum = { ym: atYm, at: Date.now(), rows: Array.isArray(r.rows) ? r.rows : [], pending: num(r.pending) || 0, monthPending: Array.isArray(r.rows) ? r.rows.length : 0, confirmed: num(r.month_confirmed), active: num(r.active_staff) };
     })['catch'](function (e) {
       if (my !== reqSumGen) return;
       if (noDb(e)) reqNoDb = true;
@@ -4966,7 +5141,7 @@
       reqSumBusy = false;
       if (atYm !== ym) { loadReqSum(false); return; }   /* 待つ間に月を替えた時は、今の月分を読み直す（前の月分の数では描かない） */
       paintTabs();
-      if (view === 'app' && !busy && !printAll && (tab === 'home' || tab === 'close')) paint();
+      if (view === 'app' && !busy && !printAll && (tab === 'home' || tab === 'close' || tab === 'review')) paint();   /* 要確認: 申請が読めてから案を出す（2027-01-02） */
     });
   }
   function loadReqs() {
@@ -5441,7 +5616,11 @@
       else if (a === 'addday') openAddDay();
       else if (a === 'work-open') openWork();
       else if (a === 'work-save') saveWork(b);
-      else if (a === 'sched-open') openSched(tab === 'person' ? selStaff : null, selDate);
+      else if (a === 'sched-open') openSched(b.getAttribute('data-sid') || (tab === 'person' ? selStaff : null), b.getAttribute('data-date') || selDate);
+      else if (a === 'fx-go') fxGo(b);   /* 要確認の案（2027-01-02） */
+      else if (a === 'fx-undo') fxUndo(b);
+      else if (a === 'fx-inst') openInst();
+      else if (a === 'fx-inst-save') saveInst(b);
       else if (a === 'sched-cell') openSched(b.getAttribute('data-sid'), b.getAttribute('data-date'));   /* シフト表の升から（kintai-list.js・2026-11-28） */
       else if (a === 'sched-day') { var sd = b.getAttribute('data-sid'), dd2 = b.getAttribute('data-date'); if (!dirty() || confirm('保存していない直しがあります。閉じて予定の窓を開きますか？')) { closeDlg(); openSched(sd, dd2); } }
       else if (a === 'sched-save') saveSched(b);
