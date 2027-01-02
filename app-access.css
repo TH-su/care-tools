@@ -93,4 +93,60 @@ main.aac { max-width: 1560px; }
   .mx td.same .t { left: 158px; }
 }
 @media (max-width: 480px) { .mx td.same .t { white-space: normal; max-width: 8.5em; } }   /* 見えている幅に1行で入らないので2行に折り返す */
-@media print { .sticky-acts, .hdr .back, #v-devices { display: none !important; } .aa-grid { display: block; } }
+@media print { .sticky-acts, .hdr .back, #v-devices, #v-more, .aa-print-row { display: none !important; } .aa-grid { display: block; } }
+
+/* ── 足した節（本人指示 2027-01-02）: メニューの試し見・変更の記録・退職した方に残っている端末。線で区切る・差し色1色 ── */
+.aa-print-row { margin: 0 0 6px; }
+.pv-sel { max-width: 16em; }
+.pv-out { border-top: 1px solid var(--g3); }
+.pv-sec { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 4px 12px; padding: 6px 0; border-bottom: 1px solid var(--g2); align-items: baseline; }
+.pv-h { margin: 0; font-size: 0.875rem; font-weight: 700; color: var(--g7); }
+.pv-tiles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.pv-tiles li { padding: 2px 8px; border: 1px solid var(--g3); border-radius: 4px; font-size: 0.9375rem; line-height: 1.5; background: #fff; }
+#pv-n { font-weight: 400; color: var(--g7); font-size: 0.875rem; }
+.lg-list, .rt-list { list-style: none; margin: 0 0 8px; padding: 0; border-top: 1px solid var(--g3); }
+.lg, .rt, .lg-none { padding: 8px 0; border-bottom: 1px solid var(--g2); }
+.lg-none { color: var(--g7); }
+.lg-h { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; }
+.lg-at { font-weight: 700; font-variant-numeric: tabular-nums; }
+.lg-by { color: var(--g9); }
+.lg-kind { color: var(--g7); font-size: 0.875rem; }
+.lg-lines { margin: 4px 0 0; padding: 0 0 0 1.25em; }
+.lg-lines li { line-height: 1.6; overflow-wrap: anywhere; }
+.lg .muted { margin: 4px 0 0; }
+.rt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; }
+.rt-who .nm { display: block; font-weight: 700; }
+.rt-who .sub { display: block; font-size: 0.875rem; color: var(--g7); line-height: 1.5; }
+.rt-b { min-height: 44px; }
+.rt-b.arm { background: var(--ng); border-color: var(--ng); color: #fff; }
+@media (max-width: 899px) {
+  .pv-sec { grid-template-columns: minmax(0, 1fr); }
+  .rt { grid-template-columns: minmax(0, 1fr); }
+  .pv-sel { min-height: 44px; font-size: 1rem; }
+  #b-print, #lg-reload, #rt-reload { min-height: 44px; }
+}
+
+/* ── 区分の表の紙（A4 縦 1枚・区分 × アプリ）。画面では出さない。印刷の間だけ html に印 su-aa-print が付き、紙だけを出す ── */
+@page aasheet { size: A4 portrait; margin: 10mm 9mm; }
+#aa-sheet { page: aasheet; }
+@media screen { #aa-sheet { display: none !important; } }
+@media print {
+  html.su-aa-print body > *:not(#aa-sheet) { display: none !important; }
+  html.su-aa-print #aa-sheet { display: block !important; }
+  #aa-sheet { color: #000; --sh-f: 9pt; --sh-pad: 0.9mm; font-size: var(--sh-f); line-height: 1.3; }
+  #aa-sheet.sz1 { --sh-f: 8pt; --sh-pad: 0.6mm; }
+  #aa-sheet.sz2 { --sh-f: 7pt; --sh-pad: 0.4mm; }
+  #aa-sheet.sz3 { --sh-f: 6pt; --sh-pad: 0.2mm; }
+  #aa-sheet .sh-h { font-size: 13pt; margin: 0 0 2.5mm; padding-bottom: 1.5mm; border-bottom: 1.5pt solid #000; }
+  #aa-sheet .sh-h .su-print-head { font-size: 8.5pt; font-weight: 400; }
+  #aa-sheet .sh-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  #aa-sheet .sh-table th, #aa-sheet .sh-table td { border: 0.5pt solid #000; padding: var(--sh-pad) 1mm; text-align: center; vertical-align: middle; font-size: var(--sh-f); }
+  #aa-sheet .sh-table thead th { background: #eee; font-weight: 700; }
+  #aa-sheet .sh-table th.sh-app { width: 27%; text-align: left; font-weight: 400; }
+  #aa-sheet .sh-table thead th.sh-app { font-weight: 700; }
+  #aa-sheet .sh-g th { text-align: left; background: #f4f4f4; font-weight: 700; }
+  #aa-sheet .sh-ng { color: #000; }
+  #aa-sheet .sh-same { text-align: center; }
+  #aa-sheet .sh-note { margin: 1.5mm 0 0; font-size: 8pt; }
+  #aa-sheet tr { break-inside: avoid; }
+}

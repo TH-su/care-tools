@@ -263,6 +263,9 @@ const CENSUS = {
   "accounts.js": [],
   "app-access.html": [],
   "app-access.js": [],
+  "app-access-calc.js": [],   // 変更の記録・試し見・紙の純関数（2027-01-02）: 画面に触らない
+  "app-access-more.js": [],   // 足した4つの節（2027-01-02）: 代入なし（createElement と textContent だけ）
+  "su-retdev-badge.js": [],   // メニューの退職した方の端末の札（2027-01-02）: 代入なし（su-tile-badge.js が textContent で出す）
   "admission-kpi-calc.js": [],   // 段階ごとの集計（経路別・2026-12-12）: 代入なし（HTML の文字列を返すだけ・値は esc を通す）
   "admission-flow.html": [
     [E, "$('lgrp').innerHTML = defs.map(function (d) { var on = (listGroup === d[0]); return '<button type=\"button\" data-g=\"' + d[0] + '\" class=\"' + (on ? 'on' : '') + '\" aria-pressed=\"' + (on ? 'true' : 'false') + '\">' + esc(d[1]) + '<b>' + n[d[0]] + '</b></button>'; }).join('')"],
