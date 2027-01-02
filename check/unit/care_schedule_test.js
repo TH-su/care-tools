@@ -242,6 +242,33 @@ eq('未保存でも単価は既定値', NR(null).master.feePerUnit, box.RATE_MAS
 }
 eq('正しい施設類型はそのまま', NR({ facilityType: 'tokutei' }).master.facilityType, 'tokutei');
 eq('版数は必ず現行スキーマ', NR({ v: 99 }).master.v, box.RATE_MASTER_SCHEMA_V);
+/* ★処遇改善加算の選択肢（2027-01-02）: 今の区分の名前と率（令和8年6月からの表）で出し、前の版の画面にあった値も残す */
+{
+  const D = box.RATE_MASTER_DEFAULT.addonOptions;
+  eq('訪問の処遇改善の選択肢（今の区分6つが先・前の選択肢が後）', D.visit.nursingKasan.opts,
+    [[0, 'なし'], [27, 'Ⅰイ（+27.0%）'], [28.7, 'Ⅰロ（+28.7%）'], [24.9, 'Ⅱイ（+24.9%）'], [26.6, 'Ⅱロ（+26.6%）'], [20.7, 'Ⅲ（+20.7%）'], [17, 'Ⅳ（+17.0%）'],
+      [14.5, '前の選択肢（+14.5%）'], [13.3, '前の選択肢（+13.3%）'], [8.3, '前の選択肢（+8.3%）'], [6.2, '前の選択肢（+6.2%）']]);
+  eq('通所の処遇改善の選択肢（今の区分6つが先・前の選択肢が後）', D.daycare.nursingKasan.opts,
+    [[0, 'なし'], [11.1, 'Ⅰイ（+11.1%）'], [12, 'Ⅰロ（+12.0%）'], [10.9, 'Ⅱイ（+10.9%）'], [11.8, 'Ⅱロ（+11.8%）'], [9.9, 'Ⅲ（+9.9%）'], [8.3, 'Ⅳ（+8.3%）'],
+      [13.6, '前の選択肢（+13.6%）'], [12.5, '前の選択肢（+12.5%）'], [7.7, '前の選択肢（+7.7%）'], [5.8, '前の選択肢（+5.8%）']]);
+  for (const kind of ['visit', 'daycare']) for (const f in D[kind]) {
+    const vals = D[kind][f].opts.map(p => p[0]);
+    eq('選択肢の値が重ならない: ' + kind + '.' + f, new Set(vals).size, vals.length);
+  }
+  /* 前の版の画面が保存した選択肢（前の名前）を読んでも、名前と並びは今の既定・値は1つも消えない */
+  const oldV = [[0, 'なし'], [6.2, 'V（+6.2%）'], [8.3, 'III（+8.3%）'], [13.3, 'II（+13.3%）'], [14.5, 'I（+14.5%）'], [28.7, 'Iロ（+28.7%）R8.6〜']];
+  const r = NR({ addonOptions: { visit: { nursingKasan: { opts: oldV } } } });
+  eq('前の版の保存値を読むと、今の既定の名前と並びになる', r.master.addonOptions.visit.nursingKasan.opts, D.visit.nursingKasan.opts);
+  eq('前の版の保存値の値は全部残る', oldV.every(p => r.master.addonOptions.visit.nursingKasan.opts.some(q => q[0] === p[0])), true);
+  /* 既定に無い値を持つ保存値は、その値を末尾に残す（選んでいる設定が「なし」へ落ちないように） */
+  const r2 = NR({ addonOptions: { daycare: { nursingKasan: { opts: [[0, 'なし'], [3.3, '独自（+3.3%）'], [11.8, '古い名前']] } } } });
+  const o2 = r2.master.addonOptions.daycare.nursingKasan.opts;
+  eq('既定に無い保存値は末尾に残る', o2[o2.length - 1], [3.3, '独自（+3.3%）']);
+  eq('既定にある値は既定の名前', o2.filter(p => p[0] === 11.8), [[11.8, 'Ⅱロ（+11.8%）']]);
+  eq('足した後の長さ', o2.length, D.daycare.nursingKasan.opts.length + 1);
+  eq('ほかの項目は既定のまま', r2.master.addonOptions.daycare.douitsuGensan.opts, D.daycare.douitsuGensan.opts);
+  eq('注意書きは新しい数え方の文', SRC.indexOf('※同一建物減算を引いた後の単位に、処遇改善加算の率を掛けます') > 0 && SRC.indexOf('処遇改善加算適用後に固定単位で減算') < 0, true);
+}
 
 /* ═══ 6. 取り込みガードと全体エラー捕捉（静的照合）═══ */
 group('取り込みガード _csBusyEditing（2026-08-29 B1）');
