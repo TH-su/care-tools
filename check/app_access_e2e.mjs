@@ -8,6 +8,7 @@
  * を確かめ、check/out/app-access/ に絵を残す。
  */
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, startServer, ensureDir } from './lib.mjs';
 
@@ -45,6 +46,18 @@ function supabase(st) {
       if (m[1] === 'app_access_mine') return st.mine === 'fail' ? json({ message: 'check: down' }, 500) : json(Object.assign({ ok: true, role: st.role, rules: null, mine: null, updatedAt: null }, st.mine || {}));
       if (m[1] === 'app_access_get') return json({ ok: true, config: st.config || null, updatedAt: null });
       if (m[1] === 'app_access_put') { st.calls.push({ name: 'put', body }); return json({ ok: true, updatedAt: '2026-12-29T00:00:00Z' }); }
+      /* 足した口（統合 0300・2027-01-02）: st.more がある時だけ答える（無い時は「口がまだ無い」） */
+      if (st.more && m[1] === 'app_access_log') { st.calls.push({ name: 'log', body }); return json({ ok: true, now: '2027-01-02T01:00:00Z', days: 30, rows: st.more.log }); }
+      if (st.more && m[1] === 'app_access_retired_list') return json({ ok: true, rows: st.more.ret });
+      if (st.more && m[1] === 'app_access_retired_badge') return json({ ok: true, staff: st.more.ret.length, devices: st.more.ret.reduce((n, r) => n + r.devices, 0) });
+      if (st.more && m[1] === 'app_access_retired_revoke') {
+        st.calls.push({ name: 'revoke', body });
+        const hit = st.more.ret.find((r) => r.staffId === body.p_staff_id);
+        if (!hit) return json({ ok: false, error: 'none' });
+        st.more.ret = st.more.ret.filter((r) => r !== hit);
+        st.more.log.unshift({ at: '2027-01-02T01:00:00Z', by: MAIL, byLabel: '架空 管理', kind: 'kintai_self_device', fields: ['revoked', 'retired'], n: hit.devices });
+        return json({ ok: true, revoked: hit.devices });
+      }
       return json({ code: 'PGRST202', message: 'app_access_e2e: not served' }, 404);
     }
     if (/\/rest\/v1\/allowed_accounts/.test(u.pathname)) {
@@ -273,6 +286,112 @@ console.log('\n— C 軽い確かめ（開く前の確かめを持たない画�
   t('C9 決まりの無い画面（過去シフト分析）は覆わない', x.r === false); await x.ctx.close();
   x = await open({ role: 'field', calls: [], mine: deny3 }, 'office', 'shift-app.html', true);
   t('C10 ログインしていない端末は、シフト作成も今までどおり開く', x.r === false); await x.ctx.close();
+}
+
+console.log('\n— D 変更の記録・メニューの試し見・退職した方の端末・紙（2027-01-02）—');
+{
+  const mk = () => ({ role: 'admin', calls: [], config: { ver: 2, grp: { 'weight-record.html': { chori: false }, kintai: { jimu: false } }, who: { 'check-acc-chori@example.invalid': 'chori' } },
+    more: {
+      log: [
+        { at: '2027-01-01T03:05:00Z', by: MAIL, byLabel: '架空 管理', kind: 'app_access_diff', n: 1, fields: ['grp|t|f|chori|weight-record.html', 'grp|-|f|jimu|kintai', 'who|-|chori|check-acc-chori@example.invalid', '<img src=x onerror=alert(1)>'] },
+        { at: '2026-12-20T03:05:00Z', by: 'inai@example.invalid', byLabel: '', kind: 'app_access', n: 1, fields: ['role', 'acct', 'grp', 'who'] }],
+      ret: [{ staffId: 'k-001', name: '見本 甲一', retireDate: '2026-12-15', devices: 2, lastUsedAt: '2026-12-14T09:00:00Z' }, { staffId: 'k-002', name: '見本 乙二', retireDate: '2026-11-30', devices: 1, lastUsedAt: null }]
+    } });
+  const st = mk();
+  const ctx = await ctxOf(st, 'office');
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
+  await page.goto(srv.url + '/app-access.html'); await page.waitForSelector('#mx tbody tr', { timeout: 15000 });
+  await page.waitForSelector('#rt-list .rt', { timeout: 15000 });
+  t('D1 足した3つの節と紙のボタンが出る', await page.evaluate(() => !document.getElementById('v-more').hidden && !document.getElementById('b-print').hidden));
+  // 試し見
+  const pv = async (v) => { await page.selectOption('#pv-sel', v); return page.evaluate(() => Array.from(document.querySelectorAll('#pv-out .pv-tiles li')).map((x) => x.textContent)); };
+  const chori = await pv('chori@field'), shisetsu = await pv('shisetsu@field'), jimu = await pv('jimu@office'), soumu = await pv('soumu@office');
+  t('D2 試し見: 調理に「―」の体重管理は調理の人に出ず、施設の人には出る', !chori.includes('体重管理') && shisetsu.includes('体重管理') && chori.length > 2, { chori, shisetsu });
+  t('D3 試し見: 事務に「―」の勤怠管理は事務の人に出ず、総務の人には出る。給与は総務だけ', !jimu.includes('勤怠管理') && soumu.includes('勤怠管理') && soumu.includes('給与') && !jimu.includes('給与'), { jimu, soumu });
+  t('D4 試し見は見るだけ（決まりを送らない・変更なしのまま）', st.calls.filter((c) => c.name === 'put' || c.name === 'role').length === 0 && await page.evaluate(() => document.getElementById('b-save').disabled));
+  // 試し見は保存していない変更も含める
+  await page.evaluate(() => { const tr = Array.from(document.querySelectorAll('#mx tbody tr')).find((r) => r.querySelector('th.appc .nm') && r.querySelector('th.appc .nm').textContent === '体重管理'); const ths = Array.from(document.querySelectorAll('#mx thead th')); const i = ths.findIndex((h) => h.querySelector('.nm') && h.querySelector('.nm').textContent === '施設'); tr.children[i].querySelector('button').click(); });
+  t('D5 ます目を押すと、保存の前でも試し見が変わる（その旨を出す）', !(await pv('shisetsu@field')).includes('体重管理') && /まだ保存していない変更/.test(await page.textContent('#pv-note')));
+  t('D6 保存していない変更がある時は紙に刷らない', await page.evaluate(() => { let n = 0; window.print = () => { n++; }; document.getElementById('b-print').click(); return new Promise((ok) => setTimeout(() => ok(n === 0 && /保存していない変更があります/.test(document.getElementById('msg').textContent)), 300)); }));
+  await page.click('#b-undo'); await page.waitForFunction(() => document.getElementById('b-save').disabled && !document.getElementById('b-undo').disabled === false, null, { timeout: 15000 });
+  // 変更の記録
+  const lg = await page.evaluate(() => Array.from(document.querySelectorAll('#lg-list .lg')).map((x) => x.textContent));
+  t('D7 記録: いつ・誰が・どのアプリのどの区分を・どう変えたか', lg.length === 2 && /1月1日 12:05/.test(lg[0]) && /架空 管理/.test(lg[0]) && /「体重管理」の「調理」を 使える → ―/.test(lg[0]) && /「勤怠管理」の「事務」を 決まりなし → ―/.test(lg[0]) && /架空 調理 さんの区分を 区分なし → 調理/.test(lg[0]), lg);
+  t('D8 記録: 読めない項目は数だけ・絵の部品にならない・メールアドレスを出さない', /読めない記録 1 件/.test(lg[0]) && !/@example/.test(lg.join('')) && await page.evaluate(() => !document.querySelector('#lg-list img')), lg);
+  t('D9 記録: 前の仕組みの保存は「記録はありません」・一覧に無い人はそう書く', /変えた所の記録はありません/.test(lg[1]) && /今は一覧に無い人/.test(lg[1]), lg[1]);
+  t('D10 記録は30日で聞く', st.calls.some((c) => c.name === 'log' && c.body.p_days === 30));
+  // 退職した方に残っている端末（2回押し）
+  const btn = (i) => page.locator('#rt-list .rt').nth(i).locator('button');
+  t('D11 端末: 退職日と台数が出る', /退職日 2026年12月15日・残っている端末 2台/.test(await page.locator('#rt-list .rt').nth(0).textContent()));
+  await btn(0).click();
+  t('D12 端末: 1回目は確かめの文に変わるだけ（取り消さない）', st.calls.filter((c) => c.name === 'revoke').length === 0 && (await btn(0).textContent()) === 'もう一度押すと、2台を取り消します');
+  await btn(1).click();
+  t('D13 端末: 別の人を押すと、前の人の確かめは外れる（取り消さない）', st.calls.filter((c) => c.name === 'revoke').length === 0 && (await btn(0).textContent()) === 'この人の端末をすべて取り消す' && (await btn(1).textContent()) === 'もう一度押すと、1台を取り消します');
+  await page.waitForTimeout(5600);
+  t('D14 端末: 5秒押さなければ元に戻る', (await btn(1).textContent()) === 'この人の端末をすべて取り消す' && st.calls.filter((c) => c.name === 'revoke').length === 0);
+  await btn(0).dblclick();
+  await page.waitForTimeout(300);
+  t('D14b 端末: ダブルクリック（速すぎる2打目）では取り消さない', st.calls.filter((c) => c.name === 'revoke').length === 0 && (await btn(0).textContent()) === 'もう一度押すと、2台を取り消します' && await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-sid') === 'k-001'));
+  await page.waitForTimeout(600); await btn(0).click();
+  await page.waitForFunction(() => document.querySelectorAll('#rt-list .rt').length === 1, null, { timeout: 15000 });
+  const rv = st.calls.filter((c) => c.name === 'revoke');
+  t('D15 端末: 同じ人を続けて2回押した時だけ、その人の番号で1回取り消す', rv.length === 1 && rv[0].body.p_staff_id === 'k-001' && Object.keys(rv[0].body).join() === 'p_staff_id', rv);
+  t('D16 端末: 台数を知らせ、一覧から消え、記録に残る', /2台を取り消しました/.test(await page.textContent('#rt-msg')) && /見本 乙二/.test(await page.textContent('#rt-list')) && await page.waitForFunction(() => /端末を 2台取り消しました/.test(document.getElementById('lg-list').textContent), null, { timeout: 15000 }).then(() => true, () => false));
+  await page.screenshot({ path: path.join(OUT, 'more.png'), fullPage: true });
+  // 「―」でデータの読み書きまで止まるアプリの印
+  const tags = await page.evaluate(() => Array.from(document.querySelectorAll('#mx tbody th.appc')).filter((h) => /データの読み書きも止まります/.test(h.textContent)).map((h) => h.querySelector('.nm').textContent));
+  t('D17 印: 給与・勤怠管理・受診連絡の行にだけ付く', tags.slice().sort().join() === ['給与', '勤怠管理', '受診連絡'].sort().join(), tags);
+  // 紙
+  const printed = await page.evaluate(() => new Promise((ok) => { window.print = () => ok(true); document.getElementById('b-print').click(); setTimeout(() => ok(false), 8000); }));
+  t('D18 紙: 施設情報を読めてから刷る', printed === true, await page.textContent('#msg'));
+  await page.emulateMedia({ media: 'print' });
+  const sheet = await page.evaluate(() => {
+    const s = document.getElementById('aa-sheet'), vis = (e) => !!e && getComputedStyle(e).display !== 'none';
+    return { on: vis(s), mainOff: !vis(document.querySelector('main')), hdrOff: !vis(document.querySelector('header')), head: s.querySelector('[data-su-print-head]').textContent,
+      cols: Array.from(s.querySelectorAll('thead th')).map((x) => x.textContent), rows: s.querySelectorAll('tbody tr').length, text: s.textContent,
+      stop: Array.from(s.querySelectorAll('tbody th.sh-app')).filter((x) => / ※$/.test(x.textContent)).map((x) => x.textContent) };
+  });
+  t('D19 紙: 紙だけが出て、列は アプリ・管理者・区分の8列', sheet.on && sheet.mainOff && sheet.hdrOff && sheet.cols.length === 10 && sheet.cols[0] === 'アプリ' && sheet.cols[1] === '管理者' && sheet.cols.includes('調理') && sheet.rows > 15, sheet.cols);
+  t('D20 紙: 施設名と印刷日の印が入り、氏名・メールアドレスは入らない', sheet.head.trim().length > 3 && !/架空 |見本 甲一|見本 乙二|@example|check-acc/.test(sheet.text), sheet.head);
+  t('D21 紙: データまで止まるアプリに ※', sheet.stop.length === 3 && /※ の付いたアプリは/.test(sheet.text), sheet.stop);
+  const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+  const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+  t('D22 紙: A4 1枚に収まる', pages === 1, pages);
+  fs.writeFileSync(path.join(OUT, 'sheet.pdf'), pdf);
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await page.emulateMedia({ media: 'screen' });
+  t('D23 紙: 刷り終えると画面に戻る', await page.evaluate(() => document.getElementById('aa-sheet').hidden && !document.documentElement.classList.contains('su-aa-print')));
+  t('D24 画面の誤りなし・端末に何も足していない', errs.length === 0 && await page.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).every((k) => !/k-001|k-002|見本 甲一|見本 乙二/.test(k + (localStorage.getItem(k) || '') + (sessionStorage.getItem(k) || '')))), errs);
+  await ctx.close();
+
+  // 口がまだ無い時（統合 0300 の前）
+  const st2 = { role: 'admin', calls: [], config: null };
+  const c2 = await ctxOf(st2, 'office'); const p2 = await c2.newPage();
+  await p2.goto(srv.url + '/app-access.html'); await p2.waitForSelector('#mx tbody tr', { timeout: 15000 });
+  await p2.waitForFunction(() => document.getElementById('lg-msg').textContent && document.getElementById('rt-msg').textContent, null, { timeout: 15000 });
+  t('D25 口がまだ無い時は「まだ使えません」と出し、表は今までどおり動く', /まだ使えません/.test(await p2.textContent('#lg-msg')) && /まだ使えません/.test(await p2.textContent('#rt-msg')) && await p2.evaluate(() => document.querySelectorAll('#mx .cell').length > 20 && document.querySelectorAll('#rt-list button').length === 0));
+  await c2.close();
+
+  // 管理者でない人
+  const st3 = Object.assign(mk(), { role: 'office' });
+  const c3 = await ctxOf(st3, 'office'); const p3 = await c3.newPage();
+  await p3.goto(srv.url + '/app-access.html'); await p3.waitForSelector('#v-gate:not([hidden])', { timeout: 15000 });
+  t('D26 管理者でない人には、節も出さず口も呼ばない', await p3.evaluate(() => document.getElementById('v-more').hidden && document.getElementById('v-admin').hidden) && st3.calls.length === 0, st3.calls);
+  await c3.close();
+
+  // メニューの札
+  const st4 = mk();
+  const c4 = await ctxOf(st4, 'office'); const p4 = await c4.newPage();
+  await p4.goto(srv.url + '/index.html'); await settle(p4);
+  const bd = await p4.evaluate(() => Array.from(document.querySelectorAll('a.tile .retdevdue')).map((x) => [x.parentNode.getAttribute('href'), x.textContent]));
+  t('D27 メニュー: 管理者の職員マスタのボタンに「退職者の端末 3台」の札', bd.length >= 1 && bd.every((x) => x[0] === 'staff-master.html' && x[1] === '退職者の端末 3台（アプリの使える人で取り消す）'), bd);
+  await c4.close();
+  const st5 = Object.assign(mk(), { role: 'office' });
+  const c5 = await ctxOf(st5, 'office'); const p5 = await c5.newPage();
+  await p5.goto(srv.url + '/index.html'); await settle(p5);
+  t('D28 メニュー: 事務所の人には札を出さない', await p5.evaluate(() => document.querySelectorAll('.retdevdue').length === 0));
+  await c5.close();
 }
 
 await browser.close(); await srv.close();
