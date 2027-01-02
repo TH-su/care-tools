@@ -14,6 +14,7 @@
  *        変わるのは通所の1コマの単位と内訳の処遇改善加算の行だけで、週・月の単位・限度額・自己負担は変わらない
  *      ★2つ目（2027-01-02 代表者の指示）: 率を掛けるたびに小数点以下を四捨五入する（老企第36号 第二の1(1)。旧い画面は切り捨て）。
  *        訪問は「基本 → 時間帯 → 四捨五入 → 特定事業所加算 → 四捨五入」の順（pctOf・pctUp の2つだけで丸める）。
+ *        表に「区分＋段」の値があり、基本×特定事業所加算の率とそろっていない時（片方だけ直した時）の時間帯つきは、昼と同じく表の段の値 → 時間帯 → 四捨五入。
  *        請求では同一建物減算（訪問）と処遇改善加算は月の合計に率を掛けるので、1コマの減算後・処遇改善込みの単位は目安。
  *        週・月の単位と限度額との比べが変わりうるのは、訪問の単位表に値の無い型（時間帯つき・特定事業所加算つき）と特別地域加算だけ
  *        （減算と処遇改善の丸めは display の外）
@@ -210,6 +211,9 @@
     var tShort = zone ? (T.TIME_ZONE_SHORT[zone.label] || '') : '';
     var codeKey = category + tShort + tier;
     if (T.VISIT_CODE_TABLE[codeKey] !== undefined) return { label: codeKey, units: T.VISIT_CODE_TABLE[codeKey], base: base };
+    /* 表の段の値が基本とそろっていない時は、時間帯つきも表の段の値から数える（昼は表・夜は基本からと、値が混ざるのを防ぐ） */
+    var tierUnits = tier ? T.VISIT_CODE_TABLE[category + tier] : undefined;
+    if (zone && tierUnits !== undefined && tierUnits !== pctUp(base, tokuteijigyoPct)) return { label: codeKey, units: pctUp(tierUnits, zone.pct), base: base };
     var units = base;
     if (zone) units = pctUp(units, zone.pct);
     if (tokuteijigyoPct > 0) units = pctUp(units, tokuteijigyoPct);

@@ -24,6 +24,10 @@ const C = require(path.join(ROOT, 'cs-units-calc.js'));
 /* 固定の答え（check/fixtures/cs-units-pairs.json）の数と、答え全体の sha256。作り直した時だけ書き換える */
 const PAIRS_PIN = [504, 'd487478f790bc906d1f24ee1c783d077d0b6d2d6d32ae734349850ae1ac0ee13'];
 
+/* 切り捨てへ戻す一覧（cs_units_parity.mjs の TRUNC_BACK）の数と中身の sha256。一覧を変えた時だけ、変えた理由を確かめてから書き換える
+   （一覧に行を足すと、その式の変更は旧い答えとの照合に出なくなるため・反証レビュー 2027-01-02） */
+const TRUNC_PIN = [5, 'dcb514a4e2bfc01768195bb6a0e576815f64aa49abb04887ce005c183bcfa50a'];
+
 let pass = 0, fail = 0;
 function ok(name, cond) { if (cond) pass++; else { fail++; console.log('  ✗ ' + name); } }
 function eq(name, a, b) { ok(name + '（' + JSON.stringify(a) + ' / ' + JSON.stringify(b) + '）', JSON.stringify(a) === JSON.stringify(b)); }
@@ -273,7 +277,7 @@ function roundCases(calc) {
 
   /* わざと式を変えた新しい計算を照合に通し、違いが出ることを確かめる（3通り） */
   const { useNewCalc } = await import(pathToFileURL(path.join(ROOT, 'check', 'cs_units_parity.mjs')).href);
-  const { TRUNC_BACK, truncSource, loadCalc } = await import(pathToFileURL(path.join(ROOT, 'check', 'cs_units_parity.mjs')).href);
+  const { TRUNC_BACK, truncInfo, truncSource, loadCalc } = await import(pathToFileURL(path.join(ROOT, 'check', 'cs_units_parity.mjs')).href);
   const srcNow = fs.readFileSync(path.join(ROOT, 'cs-units-calc.js'), 'utf8');
   const srcNew = truncSource(srcNow);   /* 照合が比べるのは切り捨てに戻した計算なので、わざと変えるのもその文字列（2027-01-02） */
   const MUT = [
@@ -334,7 +338,28 @@ function roundCases(calc) {
       v1('身体２', '10:00', { douitsuGensan: 150, nursingKasan: 13.7 }).units, v1('身体２', '10:00', { tokuteijigyo: -10, nursingKasan: -150 }).units], [0, 0, 387]);
   }
 
+  console.log('7b. 報酬マスタの基本と段の表がそろっていない時は、時間帯つきも表の段の値から数える（昼と夜で値が混ざらない・反証レビュー 2027-01-02）');
+  {
+    /* 身体２・特定20%（段 Ⅰ）を 昼・夜（25%）・深夜（50%）で数えた display。既定は 基本387・段の表464（387×1.2＝464.4→464 でそろっている） */
+    const three = (rm) => ['10:00', '19:00', '23:00'].map((at) => C.compute({ ym: '2026-11', rateMaster: rm, office: { visitAddons: { tokuteijigyo: 20 } },
+      residents: [{ id: 'k', spans: monthSpan('2026-11', '要介護3'), events: [{ id: 'v', serviceType: 'visit', category: '身体２', dayOfWeek: 1, startTime: at, endTime: '23:50' }] }] }).residents.k.events.v.display);
+    eq('そろっている既定の表: 基本から（484×1.2＝580.8→581・581×1.2＝697.2→697）', three({}), [464, 581, 697]);
+    eq('基本だけ 420 に直した: 表の段 464 から（464×1.25＝580・464×1.5＝696）', three({ visitBase: { '身体２': 420 } }), [464, 580, 696]);
+    eq('表の段だけ 500 に直した: 500 から（500×1.25＝625・500×1.5＝750）', three({ visitCodeTable: { '身体２Ⅰ': 500 } }), [500, 625, 750]);
+    eq('基本が 0 で表の段だけある: 夜も 0 にしない', three({ visitBase: { '身体２': 0 } }), [464, 580, 696]);
+    eq('基本の行が無く表の段だけある: 夜も 0 にしない', three({ visitBase: { '身体１': 244 } }), [464, 580, 696]);
+    eq('表の段から数える時も四捨五入（470×1.25＝587.5→588・470×1.5＝705）', three({ visitCodeTable: { '身体２Ⅰ': 470 } }), [470, 588, 705]);
+    /* 両方を直してそろえた: 420×1.2＝504。420×1.25＝525、525×1.2＝630。420×1.5＝630、630×1.2＝756 */
+    eq('基本 420・段 504 とそろえて直した', three({ visitBase: { '身体２': 420 }, visitCodeTable: { '身体２Ⅰ': 504 } }), [504, 630, 756]);
+  }
+
   console.log('8. 切り捨てへ戻す一覧と、7章の場面の効き目');
+  eq('一覧の数と中身が固定の値と同じ', truncInfo(), TRUNC_PIN);
+  {
+    const same = (list) => JSON.stringify(truncInfo(list)) === JSON.stringify(TRUNC_PIN);
+    ok('一覧に1行足すと固定の値と合わない', !same([...TRUNC_BACK, ['月の単位の丸め', 'Math.round(weekUnits', 'Math.floor(weekUnits']]));
+    ok('行の中身だけ変えても固定の値と合わない', !same(TRUNC_BACK.map((r, i) => (i ? r : [r[0], r[1], r[2] + ' ']))));
+  }
   for (const [name, now] of TRUNC_BACK) ok('今の計算にちょうど1か所ある: ' + name, srcNow.split(now).length - 1 === 1);
   {
     let stopped = false;
@@ -354,7 +379,7 @@ function roundCases(calc) {
     change('四捨五入を切り捨てに戻す', '+ 50000) / 100000)', ') / 100000)', ['コード表', ...PCT, '特別地域加算', '2段の丸め', '内訳']);
     change('四捨五入を切り上げにする', '+ 50000) / 100000)', '+ 99999) / 100000)', ['コード表', ...PCT, '特別地域加算']);
     change('浮動小数のまま掛けて丸める', TRUNC_BACK[1][1], 'function pctUp(units, pct) { return Math.round(units * (1 + pct / 100)); }', PCT);
-    change('特定事業所加算を基本に足す（時間帯の後に掛けない）', TRUNC_BACK[3][1], 'if (tokuteijigyoPct > 0) units += pctOf(base, tokuteijigyoPct);', ['コード表']);
+    change('特定事業所加算を基本に足す（時間帯の後に掛けない）', TRUNC_BACK[4][1], 'if (tokuteijigyoPct > 0) units += pctOf(base, tokuteijigyoPct);', ['コード表']);
   }
 
   console.log(`\ncs_units_calc_test: ${pass} 件合格 / ${fail} 件失敗`);

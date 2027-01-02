@@ -39,18 +39,20 @@ export const TRUNC_BACK = [
   ['単位×（1＋率）',
     'function pctUp(units, pct) { return pctOf(units, 100 + pct); }',
     'function pctUp(units, pct) { return Math.floor(units * (1 + pct / 100)); }'],
-  ['訪問の時間帯（段の表の値がある時は、その値に足す）',
-    '    if (zone) units = pctUp(units, zone.pct);\n',
-    '    var baseTierKey = category + tier;\n'
-    + '    if (tier && T.VISIT_CODE_TABLE[baseTierKey] !== undefined && zone) {\n'
-    + '      var tierBase = T.VISIT_CODE_TABLE[baseTierKey];\n'
-    + '      return { label: codeKey, units: tierBase + Math.floor(tierBase * zone.pct / 100), base: base };\n'
-    + '    }\n'
-    + '    if (zone) units += Math.floor(base * zone.pct / 100);\n'],
+  ['訪問の時間帯（段の表の値がある時は、いつもその値に足す）',
+    'if (zone && tierUnits !== undefined && tierUnits !== pctUp(base, tokuteijigyoPct)) return { label: codeKey, units: pctUp(tierUnits, zone.pct), base: base };',
+    'if (zone && tierUnits !== undefined) return { label: codeKey, units: tierUnits + Math.floor(tierUnits * zone.pct / 100), base: base };'],
+  ['訪問の時間帯（段の表の値が無い時は、基本に足す）',
+    'if (zone) units = pctUp(units, zone.pct);',
+    'if (zone) units += Math.floor(base * zone.pct / 100);'],
   ['訪問の特定事業所加算（基本に足す）',
     'if (tokuteijigyoPct > 0) units = pctUp(units, tokuteijigyoPct);',
     'if (tokuteijigyoPct > 0) units += Math.floor(base * tokuteijigyoPct / 100);'],
 ];
+/* 一覧の数と中身の指紋。試験が固定の値と比べる（行を足すだけで関係の無い式の変更が照合を通るのを防ぐ） */
+export function truncInfo(list = TRUNC_BACK) {
+  return [list.length, crypto.createHash('sha256').update(JSON.stringify(list)).digest('hex')];
+}
 export function truncSource(src) {
   return TRUNC_BACK.reduce((s, [name, now, before]) => {
     const hit = s.split(now).length - 1;
