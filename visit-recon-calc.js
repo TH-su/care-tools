@@ -9,7 +9,7 @@
  *   4. 区分は身体・生活の数字だけを比べる（時間帯の割増・Ⅱ などの付く字は見ない）。読めない区分（総合事業・自費など）は比べず、数だけ返す
  *   5. 組にするのは同じ方の訪問どうしだけ。始まりが NEAR 分より離れたものは別の訪問とみなす（仮置き）
  *   6. 時刻の変更は、ワイズマンでは元の行を「止」にして新しい行を足す。先に「止」でない行と組にし、残った予定だけを「止」の行と組にする
- *   7. 在宅（週間計画で「外部」の印）の方だけ、外へ行く職員の打刻・変更・中止（care-backend 統合 0300）を並べる（withPunch・2027-01-02 本人の決定 案 (a)）。
+ *   7. 在宅（週間計画で「外部」の印）の方だけ、外へ行く職員の打刻・変更・中止（care-backend 統合 0301）を並べる（withPunch・2027-01-02 本人の決定 案 (a)）。
  *      打刻が無いだけの訪問は、押し忘れか中止か分からないので、ほかの違いと分けて soft で返す。担当の職員がいない日は「対象外」で、違いに数えない
  */
 (function (root) {
@@ -168,7 +168,7 @@
     (src.residents || []).forEach(function (r) { if (r && r.external === true && n[normName(r.name)] > 1) c++; });
     return c;
   }
-  /* 予定・実績に、外の支援の打刻を並べて比べる。src: { residents:[{id,name,external}], rows, assign }（週間計画の利用者と、統合 0300 の答え）。
+  /* 予定・実績に、外の支援の打刻を並べて比べる。src: { residents:[{id,name,external}], rows, assign }（週間計画の利用者と、統合 0301 の答え）。
      戻り: compare と同じ形に、soft（実績はあるのに打刻だけが無い訪問）と、在宅の方の punch を足した物。punch: 打刻の行 か { st:'none' }（打刻なし）か { st:'out' }（担当がいない＝対象外） */
   function withPunch(plan, act, day, src) {
     var us = unitsOf(plan, act), book = punchBook(day, src), unread = 0, out = [], soft = [], same = 0;

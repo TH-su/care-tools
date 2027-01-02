@@ -19,7 +19,7 @@
  * ★締めの前の下見の札と年末年始手当の確かめの札（2027-01-01 本人指示・文と出す日は仮置き）: 別の札・別の口（kintai_preview_badge・kintai_newyear_badge・統合 0298）。
  *   下見は締め日の5日前と当日だけ「下見 残りn件」（その日に勤怠管理の画面が数えた数・まだ数えていない日は「下見 未確認」）、
  *   年末年始は 1/1〜1/10 の間だけ「年末年始手当の確かめ n名」。数だけで、役割・端末・残さない決まりは上の札と同じ。
- * ★3日たっても確認していない、外の支援の予定の変更の札（2027-01-02 本人指示・文と位置は仮置き）: 別の札・別の口（kintai_ext_stale_badge・統合 0300）。
+ * ★3日たっても確認していない、外の支援の予定の変更の札（2027-01-02 本人指示・文と位置は仮置き）: 別の札・別の口（kintai_ext_stale_badge・統合 0301）。
  *   最後に変わってから3日たち、まだ「確認した」を押していない変更・中止の数だけを「支援の変更 3日未確認 n件」と出す。0件・口が無い時は出さない。
  *   使い方（index.html）: SUKclockBadge.start(root) / SUKclockBadge.apply(root)（組み立て直した後に付け直すだけ・通信しない）
  *   公開の前の確かめ（check/facility-secret-check.mjs）は、この部品の checkSection をそのまま使う。
@@ -122,7 +122,7 @@
      どちらも出す日と数はデータベースが決め、答えは数だけ。口が無い・断られた時は出さない */
   var bp = window.SUTileBadge.make({ href: 'kintai.html', cls: 'kclockpv', roles: ['admin'], rpc: 'kintai_preview_badge', text: previewText });
   var bn = window.SUTileBadge.make({ href: 'kintai.html', cls: 'kclockny', roles: ['admin'], rpc: 'kintai_newyear_badge', text: newYearText });
-  /* 3日たっても確認していない、外の支援の予定の変更の数（統合 0300） */
+  /* 3日たっても確認していない、外の支援の予定の変更の数（統合 0301） */
   var bx = window.SUTileBadge.make({ href: 'kintai.html', cls: 'kclockext', roles: ['admin'], rpc: 'kintai_ext_stale_badge', text: extText });
   /* 聞き始めるのは、施設情報を読み終えた後（読めないと分かった後）か、3秒待っても終わらない時。
      端末の古い控えのまま聞いて、置いた日を読み違えないため（反証レビュー 2026-12-30）。施設情報の部品が無い時はすぐ始める */

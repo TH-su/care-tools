@@ -406,7 +406,7 @@ console.log('\n— 実績と照合 —');
   t('照合: 閉じると結果と貼った表を捨てる', !!(await waitFor(() => E.page.evaluate(() => !document.querySelector('#vrDlg table') && document.getElementById('vrPaste').value === ''), 3000)));
   t('照合: 端末に残さない・Google と外へ送らない・エラーなし', (await keys()) === before && E.st.gas.length === gas0 && !E.st.ext.length && !E.st.selfPost.length && !E.st.errors.length, [E.st.ext, E.st.errors]);
   await E.context.close();
-  /* 在宅の方の打刻（2027-01-02・統合 0300） */
+  /* 在宅の方の打刻（2027-01-02・統合 0301） */
   const care = F.careDb(); care.residents.slice(0, 4).forEach((r) => { r.external = true; });
   const IDS = care.residents.map((r) => r.id), D1 = '2026-12-01';
   const k = (i, s, e, o) => Object.assign({ res: IDS[i], d: D1, s, e, cat: '身体１', pd: D1, ps: s, pe: e, st: 'done', mv: false }, o);

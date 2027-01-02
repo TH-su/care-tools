@@ -40,7 +40,7 @@ function zip(files) {
     const b = JSON.stringify(d), r = V.planOf(d);
     assert.deepStrictEqual(r, { rows: [p('見本甲', 420, 439, '身体０１', '架空乙')], loose: 1 }); assert.strictEqual(JSON.stringify(d), b); assert.deepStrictEqual(V.planOf(null), { rows: [], loose: 0 });
   });
-  /* ── 在宅の方の打刻（2027-01-02・統合 0300） ── */
+  /* ── 在宅の方の打刻（2027-01-02・統合 0301） ── */
   const D = '2026-12-08', RES = [{ id: 'r1', name: '見本　甲', external: true }, { id: 'r2', name: '見本 乙', external: false }, { id: 'r3', name: '見本 丙', external: true }];
   const k = (o) => Object.assign({ res: 'r1', d: D, s: 420, e: 439, cat: '身体０１', pd: D, ps: 420, pe: 439, st: 'done', mv: false }, o);
   const W = (pl, ac, rows, o) => V.withPunch(pl, ac, D, Object.assign({ residents: RES, rows, assign: [{ res: 'r1', from: '2026-12-01', to: null }] }, o));
