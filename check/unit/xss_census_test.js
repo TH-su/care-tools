@@ -508,6 +508,12 @@ const CENSUS = {
   "rm-samebld.js": [
     [E, "box.innerHTML = h"],   // 同一建物減算の差の見込み（2026-12-31）: 率・月・金額・文は全部 esc
   ],
+  "kaitei-moshimo-calc.js": [],   // 改定のもしもの計算の純関数（2027-01-02）: 画面に触らない
+  "rm-moshimo.js": [
+    [E, "box.innerHTML = H2 + st"],   // 改定のもしも（2027-01-02）: 決まった見出しと決まった文（esc）
+    [E, "box.innerHTML = H2 + head(C)"],   // 入力欄の文字・項目名・見本の数は全部 esc
+    [E, "ob.innerHTML = o"],   // 月・金額・項目名・文は全部 esc
+  ],
   "res-photo-calc.js": [],   // 顔写真の純関数（2026-12-02）: 代入なし
   "fs-aud-calc.js": [],   // フェイスシートの渡す相手と渡した控えの純関数（2026-12-20）: 代入なし
   "fs-emg-calc.js": [],   // フェイスシートの病院・救急隊用の紙の純関数（2026-12-21）: 代入なし
