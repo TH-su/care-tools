@@ -68,7 +68,8 @@ function monthSpan(ym, lv) { return [{ from: ym + '-01', to: ym + '-' + String(n
   const { runParity } = await import(path.join(ROOT, 'check', 'cs_units_parity.mjs'));
 
   console.log('1. 介護度が月の中で1つなら旧い計算と同じ（架空・乱数 60 回 × 6〜10名）');
-  let people = 0, events = 0, diffs = 0;
+  let people = 0, events = 0, diffs = 0, fixInput = null;
+  const { fixedCount } = await import(pathToFileURL(path.join(ROOT, 'check', 'cs_units_parity.mjs')).href);
   for (let round = 0; round < 60; round++) {
     const ym = pick(['2026-11', '2026-02', '2027-01']);
     const residents = [], spans = {};
@@ -78,11 +79,45 @@ function monthSpan(ym, lv) { return [{ from: ym + '-01', to: ym + '-' + String(n
       residents.push({ id, careLevel: lv, welfareEquipUnits: pick([0, 0, 500, 1200, 'x']), copayRate: pick([1, 2, 3, undefined]), events: fakeEvents(Math.floor(rnd() * 14)) });
       spans[id] = monthSpan(ym, lv);
     }
-    const r = runParity({ ym, asOf: ym + '-15', baseUnitPrice: pick([undefined, 10.27, 10.84]), office: pick([fakeOffice(), fakeOffice(), null]), rateMaster: fakeRates(), residents, spans });
+    const inp = { ym, asOf: ym + '-15', baseUnitPrice: pick([undefined, 10.27, 10.84]), office: pick([fakeOffice(), fakeOffice(), null]), rateMaster: fakeRates(), residents, spans };
+    const f0 = fixedCount();
+    const r = runParity(inp);
+    if (!fixInput && fixedCount() - f0 >= 5) fixInput = inp;
     people += r.people; events += r.events; diffs += r.diffs.length;
     if (!r.ok) console.log('    違い: ' + JSON.stringify(r.diffs.slice(0, 5)));
   }
   ok(`全員一致（${people}名・${events}コマ）`, diffs === 0 && people > 300 && events > 1000);
+  /* 通所の処遇改善の数え方を直した所（2027-01-02）: 旧い答えから作った期待値と比べたコマが実際にある */
+  ok(`直した式で比べた通所のコマがある（${fixedCount()}コマ）`, fixedCount() > 50 && fixedCount() < events / 2);
+
+  console.log('1b. 通所の処遇改善加算は、同一建物減算を引いた後の単位に掛ける（2027-01-02 本人指示）');
+  {
+    const one = (addons, evs2) => C.compute({ ym: '2026-11', asOf: '2026-11-15', rateMaster: null, baseUnitPrice: 10, office: { daycareAddons: addons },
+      residents: [{ id: 'k', spans: monthSpan('2026-11', '要介護3'), events: evs2 }] }).residents.k;
+    const dEvs = [{ id: 'd', serviceType: 'daycare', dayOfWeek: 1, startTime: '09:00', endTime: '16:10', bathing: true },
+                  { id: 'z', serviceType: 'daycare', dayOfWeek: 2, startTime: '09:00', endTime: '12:10', bathing: false }];
+    const k = one({ bathingType: 40, nursingKasan: 11.8, douitsuGensan: 94 }, dEvs);
+    /* 887＋40＝927 → 減算の後 833 → ×1.118＝931.29… → 931（前の数え方は 927×1.118＝1036 → −94＝942） */
+    eq('7時間以上・入浴あり: 1回の単位', k.events.d.units, 931);
+    eq('7時間以上・入浴あり: 内訳', k.events.d.breakdown, [{ label: '通所介護', units: 887 }, { label: '入浴介助加算', units: 40 },
+      { label: '処遇改善加算', units: 98, outsideLimit: true }, { label: '同一建物減算', units: -94, hideInDisplay: true }]);
+    /* 479 → 減算の後 385 → ×1.118＝430.43 → 430 */
+    eq('3時間以上・入浴なし: 1回の単位', k.events.z.units, 430);
+    eq('1回の単位＝内訳の合計（減算と処遇改善を含む）', k.events.d.units, k.events.d.breakdown.reduce((t, r) => t + r.units, 0));
+    eq('限度額に数える単位は減算の後（処遇改善は入れない）', k.events.d.limitUnits, 833);
+    /* 端数が .5 以上でも切り捨て: 887 → 減算の後 793 → ×1.118＝886.57… → 886 */
+    const kf = one({ nursingKasan: 11.8, douitsuGensan: 94 }, dEvs);
+    eq('7時間以上・入浴なし: 端数は切り捨て', kf.events.d.units, 886);
+    const kn = one({ nursingKasan: -150, douitsuGensan: 0 }, dEvs);
+    eq('率が崩れて負でも、1回の単位を負にしない', kn.events.d.units, 0);
+    const k0 = one({ bathingType: 40, nursingKasan: 0, douitsuGensan: 94 }, dEvs);
+    eq('率が 0 なら減算を引くだけ', k0.events.d.units, 833);
+    const k1 = one({ bathingType: 40, nursingKasan: 11.8, douitsuGensan: 0 }, dEvs);
+    eq('減算が 0 なら今までと同じ（927×1.118 → 1036）', k1.events.d.units, 1036);
+    eq('週・月の単位は処遇改善の数え方で変わらない', [k.weekUnits, k.monthUnits], [k1.weekUnits, k1.monthUnits]);
+    const k2 = one({ nursingKasan: 11.8, douitsuGensan: 5000 }, dEvs);
+    eq('減算の方が大きい時は 0（負にしない・処遇改善の行も出さない）', [k2.events.d.units, k2.events.d.breakdown.some((r) => r.label === '処遇改善加算')], [0, false]);
+  }
 
   console.log('2. 月の途中で介護度が変わる月');
   const evs = [{ id: 'd1', serviceType: 'daycare', dayOfWeek: 1, startTime: '09:00', endTime: '16:00', bathing: true },
@@ -157,6 +192,17 @@ function monthSpan(ym, lv) { return [{ from: ym + '-01', to: ym + '-' + String(n
     mutInput.spans[id] = monthSpan('2026-11', lv);
   }
   ok('式を変える前は一致する', runParity(mutInput).ok);
+  /* 通所の処遇改善を前の数え方（減算を引く前に掛ける）へ戻すと、照合が違いを見つける */
+  {
+    const a2 = 'var units = Math.floor(Math.max(0, base + flat - okuriGensan) * (1 + nursingKasan / 100));';
+    const b2 = 'var units = Math.max(0, Math.floor((base + flat) * (1 + nursingKasan / 100)) - okuriGensan);';
+    ok('変える所が1か所ある: 通所の処遇改善を前の数え方へ戻す', srcNew.split(a2).length - 1 === 1);
+    ok('直した式に当たる材料がある', !!fixInput && runParity(fixInput).ok);
+    const m2 = { exports: {} };
+    new Function('module', 'globalThis', srcNew.replace(a2, b2))(m2, {});
+    useNewCalc(m2.exports);
+    try { ok('照合が違いを見つける: 通所の処遇改善を前の数え方へ戻す', !!fixInput && !runParity(fixInput).ok); } finally { useNewCalc(null); }
+  }
   for (const [name, a, b] of MUT) {
     const hit = srcNew.split(a).length - 1;
     ok('変える所が1か所ある: ' + name, hit === 1);
